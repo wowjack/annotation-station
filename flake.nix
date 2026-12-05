@@ -1,13 +1,51 @@
 {
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+  description = "Annotation Station development environment";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
+
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, rust-overlay, ... }:
     let
-      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      system = "x86_64-linux";
+      pkgs = import nixpkgs {
+        inherit system;
+        overlays = [ rust-overlay.overlays.default ];
+      };
+
+      # Version and components come from rust-toolchain.toml.
+      rust = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+
+      # Must equal the `wasm-bindgen` version pinned in Cargo.toml (`=x.y.z`);
+      # the CLI refuses to process a module built with a different version.
+      wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_126;
+
+      python = pkgs.python3.withPackages (ps: [
+        ps.pytest
+        ps.playwright
+        ps.pytest-playwright
+      ]);
     in
     {
-      devShells.x86_64-linux.default = pkgs.mkShell {
-        packages = [  ];
+      devShells.${system}.default = pkgs.mkShell {
+        packages = [
+          rust
+          wasm-bindgen-cli
+          pkgs.nodejs_24
+          pkgs.just
+          pkgs.biome
+          python
+          pkgs.ruff
+        ];
+
+        # Playwright uses nixpkgs' browser builds, which match its driver version.
+        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
       };
     };
 }
