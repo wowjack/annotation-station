@@ -74,15 +74,21 @@ web/
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
    │  │  ├─ registry.ts            RendererDef, list of renderers   ← plugin point
-   │  │  ├─ Text.svelte  Code.svelte  DiffPrev.svelte
-   │  │  └─ shiki.ts               lazy highlighter
+   │  │  ├─ Text.svelte            (M5 adds Code.svelte, DiffPrev.svelte)
+   │  │  └─ shiki.ts               lazy highlighter (M5)
+   │  ├─ workspace/
+   │  │  ├─ state.svelte.ts        WorkspaceState: view, page, active unit, selection,
+   │  │  │                         search; the target of a code click (§6.2)
+   │  │  ├─ colors.ts              readable text color on a code's color
+   │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
+   │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
+   │  │                            NodeDialog, ConfirmDialog, ViewEditor
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, save-status.ts; later CodeChip,
-   │                               CodePicker, CodebookTree, UnitCard, …
+   │     └─ …                      OptionsForm, Banners, save-status.ts
    └─ screens/
-      Home  NewProject  IdentityPicker  Workspace  ViewEditor
-      Compare  Agreement  Summary  ExportDialog  ProjectInfo  Fatal
+      Home  NewProject  IdentityPicker  Workspace  ProjectInfo  Fatal
+      (later: Compare  Agreement  Summary  ExportDialog)
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -283,11 +289,20 @@ client-side cache or store of project data.
 Purely presentational state: current screen, current view and page, search text,
 selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
+The workspace keeps its part in one `WorkspaceState` per open session
+(`lib/workspace/state.svelte.ts`). Its project data (views, codebook, the current page)
+are `$derived` queries as in §6.1; its own state is the view id, page, active unit,
+selection (a `SvelteSet`, which may span pages), search text and which dialog is open.
+`target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
+turns one click into one `set_codes` command over all of them, so a bulk apply is saved
+together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
+`Workspace.svelte`; it ignores keys while focus is in a text field or a dialog is open.
+
 ### 6.3 What is persisted in the browser
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; last view per project id; theme; panel sizes |
+| `localStorage` | last identity per project id; last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); theme (not yet) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -298,8 +313,8 @@ selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 | Home | Open a folder, start a new project, reopen a recent one | — |
 | NewProject | Wizard: destination → source files → importer → options → preview → name | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Codebook`, `Views`, coding and codebook commands |
-| ViewEditor | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |
+| Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands |
+| ViewEditor (side sheet in the workspace) | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |
 | Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, export |
 | Summary | Code frequencies | `Summary`, export |
@@ -324,7 +339,7 @@ export interface RendererProps<O = Record<string, OptionValue>> {
   next: UnitView | null;
   options: O;                    // per-view options, already validated against `options`
   search: string | null;         // active search text
-  core: { diffLines(oldText: string, newText: string): DiffLine[] };
+  core: { diffLines(oldText: string, newText: string): DiffLine[] };   // from M5
 }
 
 export interface RendererDef<O = Record<string, OptionValue>> {
@@ -348,6 +363,9 @@ Rules for a renderer:
 
 A view that names a renderer id this build does not know (made by a newer build) is
 drawn with `text` and a visible "unknown renderer" marker.
+
+As built in M4, `prev` and `next` are the core's `Neighbor` (id and fields) and `core`
+is not passed yet; it arrives with `diff-prev` in M5. The registry holds `text` only.
 
 ### 8.2 Version 1 renderers
 
@@ -442,10 +460,19 @@ contexts are not private-browsing windows) and is left to the M9 manual check.
   Content-Security-Policy (SECURITY.md §6.1).
 - The theme switch must not use mode-watcher's `<ModeWatcher>` component, which emits an
   inline `<script>` that the Content-Security-Policy blocks.
-- The codebook tree (nesting, drag to reorder and re-parent, inline rename) is written
-  for this app; no kit provides one.
-- A code's color is applied through a CSS custom property on its chip; chip text color
-  is chosen for contrast. Color is never the only carrier of meaning: chips always show
+- The codebook tree (nesting, drag to reorder and re-parent) is written for this app; no
+  kit provides one. It is an ARIA `tree` of rows; each row's actions are in a dropdown
+  menu (and a group's "+"), so everything dragging does is also reachable by keyboard
+  ("Move up", "Move down", "Move to…"). Naming, describing and coloring happen in a side
+  sheet.
+- Small choosers (view picker, filter fields, renderer per field) are native `<select>`
+  elements: keyboard and screen-reader behavior for free, no `select` component needed
+  so far.
+- Biome lints Svelte templates but does not see uses inside `{#snippet}` blocks. Where a
+  shadcn component uses an import only there, the import carries a
+  `biome-ignore lint/correctness/noUnusedImports` comment saying so.
+- A code's color is applied with `style:background-color` on its chip; the chip's text is
+  black or white, whichever contrasts more (WCAG relative luminance, `colors.ts`). Color is never the only carrier of meaning: chips always show
   the code's name.
 - Lists and tables are paginated by the core (`page_size`), so no virtual-scrolling
   library is needed.

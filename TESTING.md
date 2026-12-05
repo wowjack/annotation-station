@@ -131,6 +131,12 @@ files, a second tab, failing writes); `e2e/helpers.py` has the steps they share,
 reading and writing files in the fake folder as another program would, and `sync_now`,
 which triggers a sync cycle the way regaining focus does.
 
+`e2e/test_workspace.py` covers the workspace (SPEC §4–§6: keyboard coding, bulk apply,
+search, the codebook panel by mouse and keyboard, delete/restore and merge/unmerge with
+two coders, the view editor, shared and shuffled views). It uses
+`e2e/fixtures/responses.csv`: 240 answers, 40 participants × 6 questions, with
+timestamps that are out of order for some participants.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.

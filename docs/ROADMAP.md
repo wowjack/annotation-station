@@ -248,6 +248,63 @@ code renderers).
 **Implements**: `SPEC.md` §4–§6 · `crates/core/ARCHITECTURE.md` §10 ·
 `web/ARCHITECTURE.md` §7–§9, §11.
 
+**Outcome** (2026-12-04)
+
+Delivered: in the core, the view engine (filters, natural order, grouping, seeded
+shuffle) and the `Page` and `Locate` queries, plus three queries the plan did not name
+but the workspace needed: `Select` (every unit of a view, for "Select all N"),
+`Selection` (how many selected units carry each code, for the all/some/none marks) and
+`Impact` (what a delete or merge touches, for its confirmation). `Codebook` also returns
+the 12-color palette, so the UI does not keep a second copy. In the web app: the
+workspace with resizable unit area and codebook panel; `focus`, `list` and `table`
+layouts with group headings and paging; the `text` renderer with search highlighting;
+unit display (my codes, others' codes, consensus, notes, discuss flags); the code
+picker; bulk apply over a selection that may span pages; the codebook panel (tree with
+colors, counts per coder on hover, duplicate/unknown/moved-back/no-group markers, add,
+edit in a side sheet, move by menu or drag, delete and restore, merge and unmerge); the
+view picker, search box and view editor with a live preview; the "All units" view on
+project creation; the keyboard map; the last view and position restored per project
+(stored as a view id and a position, never a unit id, since unit ids can be made from
+the data: SECURITY.md §7). The coder list moved from the M3 overview card into Project
+info.
+
+Exit check, end to end in Chromium (`e2e/test_workspace.py`, 18 tests, on a 240-unit
+fixture): a unit is coded, uncoded, annotated and flagged by keyboard alone; the keyboard
+turns pages, moves and selects, and leaves keys typed into text fields alone; 200
+selected units get a code in one command, so one stamp and one save; panel codes show
+all/some/none of a selection; another coder's chips appear within one cycle of their
+file being saved; the last view and position come back after reopening; search narrows,
+counts and highlights. Every codebook action is driven by mouse and by keyboard
+(dragging between rows and onto a group included); deleting a group with two coders'
+codings and restoring it returns the same tree and leaves both coder files' codings
+unchanged; a merged code counts as its target in counts, chips and a `has_code` view
+until unmerged; two coders adding to one group both keep their codes; editing a node's
+name while a teammate recolors it keeps both (the form sends only the fields changed in
+it, and a teammate's edit arriving does not reset it). The three walks of
+SPEC §6.3 are built in the editor; a saved view appears, is renamed and is deleted
+(after confirmation) for another coder within 10 s; a filter naming a deleted code
+matches nothing and is marked; a shuffled view shows the same order to two coders and
+after reopening; a view naming an unknown renderer opens as text with a marker. The
+concurrent cases of `FORMATS.md` §5.8 are covered by the core's
+`crates/core/tests/worked_cases.rs`. `just bench`: `Page` takes 1.9 ms (grouped and
+sorted), 0.5 ms (filtered and shuffled) and 0.3 ms (search) at 5 000 units × 5 coders,
+within its 5 ms budget.
+
+**Open problems**
+
+1. Dialogs and the code picker move focus into themselves one frame after opening, so
+   keys typed within that frame after `c` or `n` land elsewhere. The tests wait for the
+   focus, as a person's next keystroke does; it has not been seen by hand.
+2. The editor's marker for a filter naming an unknown coder shares its code with the
+   deleted-code marker but has no end-to-end test of its own: the editor cannot produce
+   such a filter, so it needs a crafted coder file.
+3. "One save" for a bulk apply is checked as one command (one stamp on all 200 codings,
+   all in the file), not by counting file writes.
+4. Importing a codebook (SPEC §5.2, last row) is M8; the light/dark theme switch is not
+   built yet.
+5. M3's open problems 2 and 3 are resolved (editing through the UI; the default view).
+   The manual real-disk checklist (M3 open problem 1) is still waiting for a person.
+
 ## M5 — Code renderers
 
 **Delivers**: line diff in the core; Shiki integration; `code` and `diff-prev`.
