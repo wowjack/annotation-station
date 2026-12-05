@@ -11,11 +11,13 @@
 		"test": "vitest run"
 	},
 	"devDependencies": {
+		"@internationalized/date": "3.12.4",
 		"@lucide/svelte": "1.87.0",
 		"@sveltejs/vite-plugin-svelte": "7.3.3",
 		"@tailwindcss/vite": "4.3.5",
 		"@tsconfig/svelte": "5.0.9",
 		"@types/node": "24.19.4",
+		"bits-ui": "2.23.0",
 		"cn": "0.5.2",
 		"shadcn-svelte": "1.8.2",
 		"svelte": "5.60.2",
