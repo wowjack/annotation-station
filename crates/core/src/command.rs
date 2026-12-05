@@ -1,0 +1,539 @@
+//! Commands: one user action, one stamp (`crates/core/ARCHITECTURE.md` §6).
+//!
+//! A command is first turned into a [`Plan`] of register writes by a pure function of the
+//! current state, which either rejects it or lists everything it will write. Only an
+//! accepted plan is applied, so a command applies completely or not at all.
+
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{CoreError, ErrorCode, Result};
+use crate::format::coder::{CodeSet, CoderDoc};
+use crate::format::json::double_option;
+use crate::ids::{CodeId, GroupId, NodeId, UnitId, ViewId, truncate};
+use crate::merge::Effective;
+use crate::model::{Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, Reg, check_text};
+use crate::view::ViewDef;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum Command {
+    /// For each unit: my codes become my stored set plus `add`, minus `remove` and minus
+    /// stored codes that resolve to a removed code. Deleted codes are left alone.
+    SetCodes {
+        units: Vec<UnitId>,
+        #[serde(default)]
+        add: Vec<CodeId>,
+        #[serde(default)]
+        remove: Vec<CodeId>,
+    },
+    /// My note on a unit; empty removes it.
+    SetNote {
+        unit: UnitId,
+        text: String,
+    },
+    /// My discuss flag on a unit.
+    SetDiscuss {
+        unit: UnitId,
+        on: bool,
+    },
+    /// A new group or code at the end of `parent` (or the top level).
+    CreateNode {
+        kind: NodeKind,
+        name: String,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        parent: Option<GroupId>,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        color: Option<Color>,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        description: Option<String>,
+    },
+    /// Changes the given members; `color: null` means inherit.
+    EditNode {
+        id: NodeId,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        name: Option<String>,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        description: Option<String>,
+        #[serde(default, deserialize_with = "double_option")]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        color: Option<Option<Color>>,
+    },
+    /// Puts a node into `parent` (or the top level), before `before` or at the end.
+    MoveNode {
+        id: NodeId,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        parent: Option<GroupId>,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        before: Option<NodeId>,
+    },
+    /// Deletes a node, everything displayed beneath it, and every code merged into them.
+    DeleteNode {
+        id: NodeId,
+    },
+    /// Restores everything deleted by the action that deleted `id`.
+    RestoreNode {
+        id: NodeId,
+    },
+    /// From now on, `from`'s codings count as `into`'s.
+    MergeCode {
+        from: CodeId,
+        into: CodeId,
+    },
+    UnmergeCode {
+        id: CodeId,
+    },
+    /// Creates (without `id`) or replaces a view.
+    PutView {
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        id: Option<ViewId>,
+        def: ViewDef,
+    },
+    DeleteView {
+        id: ViewId,
+    },
+    /// The consensus of each unit becomes `codes`; empty clears it.
+    SetConsensus {
+        units: Vec<UnitId>,
+        codes: Vec<CodeId>,
+    },
+    /// My display name.
+    SetName {
+        name: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum NodeKind {
+    Group,
+    Code,
+}
+
+/// One register to write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Write {
+    Codes(UnitId, CodeSet),
+    Note(UnitId, String),
+    Discuss(UnitId, bool),
+    NodeName(NodeId, String),
+    Description(NodeId, String),
+    Color(NodeId, Option<Color>),
+    Parent(NodeId, Option<GroupId>),
+    Deleted(NodeId, bool),
+    MergedInto(CodeId, Option<CodeId>),
+    Children(GroupId, Vec<NodeId>),
+    RootChildren(Vec<NodeId>),
+    View(ViewId, Option<ViewDef>),
+    Consensus(UnitId, CodeSet),
+    Name(String),
+}
+
+/// What a command will do.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Plan {
+    pub writes: Vec<Write>,
+    /// Ids of nodes or views the command creates.
+    pub created: Vec<String>,
+    /// How many units, nodes or views it changes.
+    pub affected: usize,
+}
+
+/// What the state looks like to a command.
+pub struct Context<'a> {
+    pub dataset: &'a Dataset,
+    pub effective: &'a Effective,
+    pub mine: &'a CoderDoc,
+    pub entropy: [u8; 16],
+}
+
+fn unit(ctx: &Context, id: &UnitId) -> Result<()> {
+    if ctx.dataset.unit(id).is_some() {
+        Ok(())
+    } else {
+        Err(CoreError::new(
+            ErrorCode::UnknownUnit,
+            format!("there is no unit {:?}", truncate(id.as_str())),
+        )
+        .with("unit", id))
+    }
+}
+
+fn not_live(id: &dyn std::fmt::Display) -> CoreError {
+    CoreError::new(
+        ErrorCode::NotLive,
+        format!("{id} is not in the codebook (deleted, merged or unknown)"),
+    )
+    .with("node", id)
+}
+
+fn live_code(ctx: &Context, code: &CodeId) -> Result<()> {
+    if ctx.effective.is_live_code(code) {
+        Ok(())
+    } else {
+        Err(not_live(code))
+    }
+}
+
+fn live_node(ctx: &Context, id: &NodeId) -> Result<()> {
+    if ctx.effective.is_live(id) {
+        Ok(())
+    } else {
+        Err(not_live(id))
+    }
+}
+
+fn live_group(ctx: &Context, group: Option<&GroupId>) -> Result<()> {
+    match group {
+        Some(g) if !ctx.effective.is_live_group(g) => Err(not_live(g)),
+        _ => Ok(()),
+    }
+}
+
+fn node_name(name: &str) -> Result<()> {
+    check_text("A name", name, 1, MAX_NODE_NAME, false)
+}
+
+fn description(text: &str) -> Result<()> {
+    check_text("A description", text, 0, MAX_TEXT, true)
+}
+
+/// A fresh id from either half of the entropy that no node or view uses yet.
+fn fresh<T>(
+    entropy: &[u8; 16],
+    make: impl Fn(&[u8; 16]) -> T,
+    taken: impl Fn(&T) -> bool,
+) -> Result<T> {
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = *entropy;
+    [
+        entropy.to_owned(),
+        [i, j, k, l, m, n, o, p, a, b, c, d, e, f, g, h],
+    ]
+    .iter()
+    .map(make)
+    .find(|id| !taken(id))
+    .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
+}
+
+/// The writes `command` makes, or why it is rejected.
+pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
+    let eff = ctx.effective;
+    let mut p = Plan::default();
+    match command {
+        Command::SetCodes { units, add, remove } => {
+            units.iter().try_for_each(|u| unit(ctx, u))?;
+            add.iter().try_for_each(|c| live_code(ctx, c))?;
+            let removed: BTreeSet<&CodeId> = remove.iter().filter_map(|c| eff.resolve(c)).collect();
+            let mut seen = BTreeSet::new();
+            for u in units.iter().filter(|u| seen.insert(*u)) {
+                let stored = ctx
+                    .mine
+                    .units
+                    .get(u)
+                    .and_then(|r| r.codes.as_ref())
+                    .map(|r| &r.v.0);
+                let mut set: BTreeSet<CodeId> = stored.cloned().unwrap_or_default();
+                set.extend(add.iter().cloned());
+                set.retain(|c| {
+                    !remove.contains(c) && eff.resolve(c).is_none_or(|r| !removed.contains(r))
+                });
+                if Some(&set) != stored && !(stored.is_none() && set.is_empty()) {
+                    p.writes.push(Write::Codes(u.clone(), CodeSet(set)));
+                    p.affected += 1;
+                }
+            }
+        }
+        Command::SetNote { unit: u, text } => {
+            unit(ctx, u)?;
+            check_text("A note", text, 0, MAX_TEXT, true)?;
+            let current = ctx
+                .mine
+                .units
+                .get(u)
+                .and_then(|r| r.note.as_ref())
+                .map_or("", |r| r.v.as_str());
+            if current != text {
+                p.writes.push(Write::Note(u.clone(), text.clone()));
+                p.affected = 1;
+            }
+        }
+        Command::SetDiscuss { unit: u, on } => {
+            unit(ctx, u)?;
+            let current = ctx
+                .mine
+                .units
+                .get(u)
+                .and_then(|r| r.discuss.as_ref())
+                .is_some_and(|r| r.v);
+            if current != *on {
+                p.writes.push(Write::Discuss(u.clone(), *on));
+                p.affected = 1;
+            }
+        }
+        Command::CreateNode {
+            kind,
+            name,
+            parent,
+            color,
+            description: desc,
+        } => {
+            node_name(name)?;
+            desc.as_deref().map(description).transpose()?;
+            live_group(ctx, parent.as_ref())?;
+            let taken =
+                |id: &NodeId| eff.nodes.contains_key(id) || ctx.mine.codebook.contains_key(id);
+            let id = match kind {
+                NodeKind::Group => {
+                    fresh(&ctx.entropy, |e| NodeId::Group(GroupId::generate(e)), taken)?
+                }
+                NodeKind::Code => {
+                    fresh(&ctx.entropy, |e| NodeId::Code(CodeId::generate(e)), taken)?
+                }
+            };
+            p.writes.push(Write::NodeName(id.clone(), name.clone()));
+            p.writes.push(Write::Parent(id.clone(), parent.clone()));
+            if let Some(c) = color {
+                p.writes.push(Write::Color(id.clone(), Some(c.clone())));
+            }
+            if let Some(d) = desc {
+                p.writes.push(Write::Description(id.clone(), d.clone()));
+            }
+            p.created.push(id.to_string());
+            p.affected = 1;
+        }
+        Command::EditNode {
+            id,
+            name,
+            description: desc,
+            color,
+        } => {
+            live_node(ctx, id)?;
+            let node = eff.node(id).ok_or_else(|| not_live(id))?;
+            if let Some(n) = name {
+                node_name(n)?;
+                if n != &node.name || node.placeholder {
+                    p.writes.push(Write::NodeName(id.clone(), n.clone()));
+                }
+            }
+            if let Some(d) = desc {
+                description(d)?;
+                if d != &node.description {
+                    p.writes.push(Write::Description(id.clone(), d.clone()));
+                }
+            }
+            if let Some(c) = color
+                && c != &node.own_color
+            {
+                p.writes.push(Write::Color(id.clone(), c.clone()));
+            }
+            p.affected = usize::from(!p.writes.is_empty());
+        }
+        Command::MoveNode { id, parent, before } => {
+            live_node(ctx, id)?;
+            live_group(ctx, parent.as_ref())?;
+            if let Some(g) = parent {
+                let g_node = NodeId::Group(g.clone());
+                if &g_node == id || eff.beneath(id).contains(&g_node) {
+                    return Err(CoreError::new(
+                        ErrorCode::WouldCycle,
+                        "a group cannot be moved into itself or anything beneath it",
+                    )
+                    .with("node", id));
+                }
+            }
+            let mut order: Vec<NodeId> = eff
+                .children(parent.as_ref())
+                .iter()
+                .filter(|n| *n != id)
+                .cloned()
+                .collect();
+            let at = match before {
+                None => order.len(),
+                Some(b) => order.iter().position(|n| n == b).ok_or_else(|| {
+                    CoreError::invalid_request(format!("{b} is not displayed in the destination"))
+                        .with("node", b)
+                })?,
+            };
+            order.insert(at, id.clone());
+            let node = eff.node(id).ok_or_else(|| not_live(id))?;
+            let parent_changes = node.parent_value.as_ref() != Some(parent);
+            if parent_changes {
+                p.writes.push(Write::Parent(id.clone(), parent.clone()));
+                // Moving a node out of a cycle would revive the cycle's cancelled link
+                // and move another node; keep that node at top level, where it is shown.
+                let pinned = eff.cancelled_in_cycle_with(id, false);
+                for other in &pinned {
+                    p.writes.push(Write::Parent(other.clone(), None));
+                }
+                if !pinned.is_empty() && parent.is_some() {
+                    p.writes.push(Write::RootChildren(eff.roots.clone()));
+                }
+            }
+            // Unlisted siblings are ordered by the stamp of their `parent` register, which
+            // a new `parent` write changes: list the destination whenever `parent` changes.
+            if parent_changes || order != eff.children(parent.as_ref()) {
+                p.writes.push(match parent {
+                    Some(g) => Write::Children(g.clone(), order),
+                    None => Write::RootChildren(order),
+                });
+            }
+            p.affected = usize::from(!p.writes.is_empty());
+        }
+        Command::DeleteNode { id } => {
+            live_node(ctx, id)?;
+            let mut targets: BTreeSet<NodeId> = eff.beneath(id).into_iter().collect();
+            targets.insert(id.clone());
+            // Codes merged into a deleted code would otherwise come back as themselves.
+            for (code, resolved) in &eff.resolved {
+                let node = NodeId::Code(code.clone());
+                if let Some(r) = resolved
+                    && r != code
+                    && targets.contains(&NodeId::Code(r.clone()))
+                    && !eff.node(&node).is_some_and(|n| n.deleted)
+                {
+                    targets.insert(node);
+                }
+            }
+            p.affected = targets.len();
+            p.writes
+                .extend(targets.into_iter().map(|t| Write::Deleted(t, true)));
+        }
+        Command::RestoreNode { id } => {
+            let deletion = eff
+                .node(id)
+                .and_then(|n| n.deletion.clone())
+                .ok_or_else(|| {
+                    CoreError::invalid_request(format!("{id} is not deleted")).with("node", id)
+                })?;
+            for (other, node) in &eff.nodes {
+                if node.deletion.as_ref() == Some(&deletion) {
+                    p.writes.push(Write::Deleted(other.clone(), false));
+                }
+            }
+            p.affected = p.writes.len();
+        }
+        Command::MergeCode { from, into } => {
+            live_code(ctx, from)?;
+            live_code(ctx, into)?;
+            if from == into {
+                return Err(CoreError::invalid_request(
+                    "a code cannot be merged into itself",
+                ));
+            }
+            p.writes
+                .push(Write::MergedInto(from.clone(), Some(into.clone())));
+            p.affected = 1;
+        }
+        Command::UnmergeCode { id } => {
+            if !eff.merged.contains_key(id) {
+                return Err(
+                    CoreError::invalid_request(format!("{id} is not merged")).with("node", id)
+                );
+            }
+            p.writes.push(Write::MergedInto(id.clone(), None));
+            // Unmerging a code in a merge cycle would revive the cancelled merge.
+            for other in eff.cancelled_in_cycle_with(&NodeId::Code(id.clone()), true) {
+                if let NodeId::Code(c) = other {
+                    p.writes.push(Write::MergedInto(c, None));
+                }
+            }
+            p.affected = 1;
+        }
+        Command::PutView { id, def } => {
+            def.validate(ctx.dataset.fields())?;
+            let id = match id {
+                Some(id) if eff.views.contains_key(id) => id.clone(),
+                Some(id) => {
+                    return Err(CoreError::invalid_request(format!("there is no view {id}")));
+                }
+                None => {
+                    let created = fresh(&ctx.entropy, ViewId::generate, |v| {
+                        eff.views.contains_key(v) || ctx.mine.views.contains_key(v)
+                    })?;
+                    p.created.push(created.to_string());
+                    created
+                }
+            };
+            p.writes.push(Write::View(id, Some(def.clone())));
+            p.affected = 1;
+        }
+        Command::DeleteView { id } => {
+            if !eff.views.contains_key(id) {
+                return Err(CoreError::invalid_request(format!("there is no view {id}")));
+            }
+            p.writes.push(Write::View(id.clone(), None));
+            p.affected = 1;
+        }
+        Command::SetConsensus { units, codes } => {
+            units.iter().try_for_each(|u| unit(ctx, u))?;
+            codes.iter().try_for_each(|c| live_code(ctx, c))?;
+            let set: BTreeSet<CodeId> = codes.iter().cloned().collect();
+            let units: BTreeSet<&UnitId> = units.iter().collect();
+            p.affected = units.len();
+            p.writes.extend(
+                units
+                    .into_iter()
+                    .map(|u| Write::Consensus(u.clone(), CodeSet(set.clone()))),
+            );
+        }
+        Command::SetName { name } => {
+            check_text("A coder name", name, 1, MAX_CODER_NAME, false)?;
+            if name != &ctx.mine.name.v {
+                p.writes.push(Write::Name(name.clone()));
+                p.affected = 1;
+            }
+        }
+    }
+    Ok(p)
+}
+
+/// Applies planned writes to the current coder's document, all with stamp `t`.
+pub fn apply(writes: Vec<Write>, t: u64, doc: &mut CoderDoc) {
+    for write in writes {
+        match write {
+            Write::Codes(u, set) => doc.units.entry(u).or_default().codes = Some(Reg::new(t, set)),
+            Write::Note(u, text) => doc.units.entry(u).or_default().note = Some(Reg::new(t, text)),
+            Write::Discuss(u, on) => {
+                doc.units.entry(u).or_default().discuss = Some(Reg::new(t, on))
+            }
+            Write::NodeName(n, name) => {
+                doc.codebook.entry(n).or_default().name = Some(Reg::new(t, name))
+            }
+            Write::Description(n, d) => {
+                doc.codebook.entry(n).or_default().description = Some(Reg::new(t, d))
+            }
+            Write::Color(n, c) => doc.codebook.entry(n).or_default().color = Some(Reg::new(t, c)),
+            Write::Parent(n, g) => doc.codebook.entry(n).or_default().parent = Some(Reg::new(t, g)),
+            Write::Deleted(n, d) => {
+                doc.codebook.entry(n).or_default().deleted = Some(Reg::new(t, d))
+            }
+            Write::MergedInto(c, into) => {
+                doc.codebook.entry(NodeId::Code(c)).or_default().merged_into =
+                    Some(Reg::new(t, into));
+            }
+            Write::Children(g, order) => {
+                doc.codebook.entry(NodeId::Group(g)).or_default().children =
+                    Some(Reg::new(t, order));
+            }
+            Write::RootChildren(order) => doc.root_children = Some(Reg::new(t, order)),
+            Write::View(v, def) => {
+                doc.views.insert(v, Reg::new(t, def));
+            }
+            Write::Consensus(u, set) => {
+                doc.consensus.insert(u, Reg::new(t, set));
+            }
+            Write::Name(name) => doc.name = Reg::new(t, name),
+        }
+    }
+}

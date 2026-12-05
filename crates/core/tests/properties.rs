@@ -1,0 +1,514 @@
+//! Property tests of coder files, the merge and commands (`crates/core/ARCHITECTURE.md`
+//! §17). Documents are drawn from small pools of ids and stamps so that concurrent links,
+//! cycles, ties and deletions are common.
+//!
+//! The milestone M2 exit check ran these with `PROPTEST_CASES=10000`.
+
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use annotation_station_core::command::{Command, NodeKind};
+use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
+use annotation_station_core::format::json::canonical;
+use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
+use annotation_station_core::merge::{Effective, StateFlag};
+use annotation_station_core::model::{Color, Reg};
+use annotation_station_core::session::{Identity, Session};
+use annotation_station_core::view::ViewDef;
+use common::{UNITS, entropy, project_id};
+use proptest::prelude::*;
+
+const CODERS: [&str; 3] = ["ann-0001", "bob-0002", "cat-0003"];
+const GROUPS: usize = 4;
+const CODES: usize = 6;
+
+fn group(i: usize) -> GroupId {
+    GroupId::parse(&format!("g_{:010}", i + 1)).unwrap()
+}
+
+fn code(i: usize) -> CodeId {
+    CodeId::parse(&format!("c_{:010}", i + 1)).unwrap()
+}
+
+fn node(i: usize) -> NodeId {
+    if i < GROUPS {
+        NodeId::Group(group(i))
+    } else {
+        NodeId::Code(code(i - GROUPS))
+    }
+}
+
+fn all_nodes() -> Vec<NodeId> {
+    (0..GROUPS + CODES).map(node).collect()
+}
+
+fn coder_id(i: usize) -> CoderId {
+    CoderId::parse(CODERS[i]).unwrap()
+}
+
+fn reg<T: std::fmt::Debug + Clone>(
+    value: impl Strategy<Value = T>,
+) -> impl Strategy<Value = Reg<T>> {
+    (1u64..30, value).prop_map(|(t, v)| Reg::new(t, v))
+}
+
+fn text() -> impl Strategy<Value = String> {
+    prop_oneof![
+        Just("A".to_owned()),
+        Just("B".to_owned()),
+        Just("Ünïcode".to_owned())
+    ]
+}
+
+fn codes() -> impl Strategy<Value = CodeSet> {
+    prop::sample::subsequence((0..CODES).map(code).collect::<Vec<_>>(), 0..3)
+        .prop_map(|c| CodeSet(c.into_iter().collect()))
+}
+
+fn node_list() -> impl Strategy<Value = Vec<NodeId>> {
+    prop::sample::subsequence(all_nodes(), 0..5).prop_shuffle()
+}
+
+fn color() -> impl Strategy<Value = Option<Color>> {
+    prop_oneof![
+        Just(None),
+        Just(Some(Color::parse("#e5a50a").unwrap())),
+        Just(Some(Color::parse("#1c71d8").unwrap()))
+    ]
+}
+
+fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
+    let is_group = id.as_group().is_some();
+    (
+        prop::option::of(reg(text())),
+        prop::option::of(reg(text())),
+        prop::option::of(reg(color())),
+        prop::option::of(reg(prop::option::of((0..GROUPS).prop_map(group)))),
+        prop::option::of(reg(any::<bool>())),
+        prop::option::of(reg(prop::option::of((0..CODES).prop_map(code)))),
+        prop::option::of(reg(node_list())),
+    )
+        .prop_map(
+            move |(name, description, color, parent, deleted, merged_into, children)| NodeRegs {
+                name,
+                description,
+                color,
+                parent,
+                deleted,
+                merged_into: if is_group { None } else { merged_into },
+                children: if is_group { children } else { None },
+            },
+        )
+}
+
+fn view() -> impl Strategy<Value = Option<ViewDef>> {
+    prop::option::of(text().prop_map(|name| {
+        serde_json::from_value(
+            serde_json::json!({"name": name, "filters": [], "group_by": null,
+            "order": {"kind": "source"}, "layout": "table", "page_size": 10,
+            "fields": [{"field": "text", "renderer": "text", "options": {}}]}),
+        )
+        .unwrap()
+    }))
+}
+
+fn unit_id() -> impl Strategy<Value = UnitId> {
+    prop::sample::select(UNITS.to_vec()).prop_map(|u| UnitId::parse(u).unwrap())
+}
+
+/// A valid document of coder `c`.
+fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
+    let units = prop::collection::btree_map(
+        unit_id(),
+        (
+            prop::option::of(reg(codes())),
+            prop::option::of(reg(any::<bool>())),
+            prop::option::of(reg(text())),
+        )
+            .prop_map(|(codes, discuss, note)| UnitRegs {
+                codes,
+                discuss,
+                note,
+            }),
+        0..4,
+    );
+    let codebook = prop::collection::vec(
+        (0..GROUPS + CODES).prop_flat_map(|i| (Just(node(i)), node_regs(node(i)))),
+        0..8,
+    )
+    .prop_map(|entries| entries.into_iter().collect::<BTreeMap<_, _>>());
+    let views = prop::collection::btree_map(
+        (1usize..4).prop_map(|i| ViewId::parse(&format!("v_{i:010}")).unwrap()),
+        reg(view()),
+        0..3,
+    );
+    let consensus = prop::collection::btree_map(unit_id(), reg(codes()), 0..3);
+    (
+        reg(text()),
+        units,
+        codebook,
+        prop::option::of(reg(node_list())),
+        views,
+        consensus,
+    )
+        .prop_map(
+            move |(name, units, codebook, root_children, views, consensus)| CoderDoc {
+                project: project_id(),
+                coder: coder_id(c),
+                name,
+                units,
+                codebook,
+                root_children,
+                views,
+                consensus,
+            },
+        )
+}
+
+/// The structural guarantees of the merge (§17): a forest of exactly the live nodes, and a
+/// `resolve` that is idempotent and only ever yields live codes.
+fn check_invariants(eff: &Effective) {
+    let shown = eff.displayed();
+    let shown_set: BTreeSet<&NodeId> = shown.iter().collect();
+    assert_eq!(shown.len(), shown_set.len(), "a node is displayed twice");
+    let live: BTreeSet<&NodeId> = eff
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.live)
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(
+        shown_set, live,
+        "the displayed nodes are exactly the live ones"
+    );
+    for id in &shown {
+        let n = &eff.nodes[id];
+        match &n.displayed_parent {
+            None => assert!(eff.roots.contains(id)),
+            Some(g) => {
+                let p = &eff.nodes[&NodeId::Group(g.clone())];
+                assert!(p.live && p.children.contains(id));
+            }
+        }
+    }
+    for (c, r) in &eff.resolved {
+        if let Some(r) = r {
+            assert_eq!(eff.resolve(r), Some(r), "resolve is idempotent");
+            let n = &eff.nodes[&NodeId::Code(r.clone())];
+            assert!(
+                n.live && !n.deleted && n.merged_into.is_none(),
+                "{c} resolves to a live code"
+            );
+        } else {
+            assert!(eff.nodes[&NodeId::Code(c.clone())].deleted);
+        }
+    }
+    for state in eff.coders.values() {
+        for set in state.codes.values() {
+            assert!(!set.is_empty() && set.iter().all(|c| eff.is_live_code(c)));
+        }
+    }
+}
+
+fn session_with(files: &[(&str, &CoderDoc)]) -> Session {
+    let mut s = common::open();
+    for (name, doc) in files {
+        let report = s.put_file(name, &coder::write(doc), 1);
+        assert_eq!(
+            report.status,
+            annotation_station_core::session::FileStatus::Ok,
+            "{:?}",
+            report.detail
+        );
+    }
+    s
+}
+
+/// Every register of a document by path, with its stamp and canonical value.
+fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
+    let mut out = BTreeMap::new();
+    let value = serde_json::to_value(doc.units.clone()).unwrap();
+    let mut add = |prefix: &str, v: &serde_json::Value| {
+        for (k, regs) in v.as_object().unwrap() {
+            for (field, r) in regs.as_object().unwrap() {
+                out.insert(
+                    format!("{prefix}/{k}/{field}"),
+                    (r["t"].as_u64().unwrap(), canonical(&r["v"])),
+                );
+            }
+        }
+    };
+    add("units", &value);
+    add(
+        "codebook",
+        &serde_json::to_value(doc.codebook.clone()).unwrap(),
+    );
+    out.insert("name".into(), (doc.name.t, canonical(&doc.name.v)));
+    if let Some(r) = &doc.root_children {
+        out.insert("root".into(), (r.t, canonical(&r.v)));
+    }
+    for (k, r) in &doc.views {
+        out.insert(format!("views/{k}"), (r.t, canonical(&r.v)));
+    }
+    for (k, r) in &doc.consensus {
+        out.insert(format!("consensus/{k}"), (r.t, canonical(&r.v)));
+    }
+    out
+}
+
+/// A command chosen by indices into whatever exists when it runs.
+#[derive(Debug, Clone)]
+enum Seed {
+    Codes(u8, Vec<u8>, Vec<u8>),
+    Note(u8, bool),
+    Discuss(u8, bool),
+    Create(bool, Option<u8>),
+    Edit(u8, Option<u8>),
+    Move(u8, Option<u8>, Option<u8>),
+    Delete(u8),
+    Restore(u8),
+    Merge(u8, u8),
+    Unmerge(u8),
+    View(Option<u8>),
+    DeleteView(u8),
+    Consensus(u8, Vec<u8>),
+}
+
+fn seed() -> impl Strategy<Value = Seed> {
+    let i = any::<u8>;
+    let list = || prop::collection::vec(any::<u8>(), 0..3);
+    prop_oneof![
+        (i(), list(), list()).prop_map(|(u, a, r)| Seed::Codes(u, a, r)),
+        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Note(u, b)),
+        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
+        (any::<bool>(), prop::option::of(i())).prop_map(|(g, p)| Seed::Create(g, p)),
+        (i(), prop::option::of(i())).prop_map(|(n, c)| Seed::Edit(n, c)),
+        (i(), prop::option::of(i()), prop::option::of(i()))
+            .prop_map(|(n, p, b)| Seed::Move(n, p, b)),
+        i().prop_map(Seed::Delete),
+        i().prop_map(Seed::Restore),
+        (i(), i()).prop_map(|(a, b)| Seed::Merge(a, b)),
+        i().prop_map(Seed::Unmerge),
+        prop::option::of(i()).prop_map(Seed::View),
+        i().prop_map(Seed::DeleteView),
+        (i(), list()).prop_map(|(u, c)| Seed::Consensus(u, c)),
+    ]
+}
+
+fn pick<T: Clone>(items: &[T], i: u8) -> Option<T> {
+    (!items.is_empty()).then(|| items[i as usize % items.len()].clone())
+}
+
+/// Turns a seed into a command against the current state.
+fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
+    let units: Vec<UnitId> = UNITS.iter().map(|u| UnitId::parse(u).unwrap()).collect();
+    let all: Vec<NodeId> = eff.nodes.keys().cloned().chain(all_nodes()).collect();
+    let live = eff.displayed();
+    let groups: Vec<GroupId> = live.iter().filter_map(|n| n.as_group().cloned()).collect();
+    let codes: Vec<CodeId> = all.iter().filter_map(|n| n.as_code().cloned()).collect();
+    let views: Vec<ViewId> = eff.views.keys().cloned().collect();
+    let def: ViewDef = serde_json::from_value(
+        serde_json::json!({"name": "V", "filters": [], "group_by": null,
+        "order": {"kind": "shuffled", "seed": 7}, "layout": "list", "page_size": 20,
+        "fields": [{"field": "text", "renderer": "text", "options": {}}]}),
+    )
+    .unwrap();
+    let many = |is: &[u8]| {
+        is.iter()
+            .filter_map(|i| pick(&codes, *i))
+            .collect::<Vec<_>>()
+    };
+    Some(match seed {
+        Seed::Codes(u, a, r) => Command::SetCodes {
+            units: vec![pick(&units, *u)?],
+            add: many(a),
+            remove: many(r),
+        },
+        Seed::Note(u, b) => Command::SetNote {
+            unit: pick(&units, *u)?,
+            text: if *b { "n".into() } else { String::new() },
+        },
+        Seed::Discuss(u, b) => Command::SetDiscuss {
+            unit: pick(&units, *u)?,
+            on: *b,
+        },
+        Seed::Create(g, p) => Command::CreateNode {
+            kind: if *g { NodeKind::Group } else { NodeKind::Code },
+            name: "New".into(),
+            parent: p.and_then(|p| pick(&groups, p)),
+            color: None,
+            description: None,
+        },
+        Seed::Edit(n, c) => Command::EditNode {
+            id: pick(&all, *n)?,
+            name: Some("Edited".into()),
+            description: None,
+            color: c.map(|c| (c % 2 == 0).then(|| Color::parse("#2ec27e").unwrap())),
+        },
+        Seed::Move(n, p, b) => {
+            let parent = p.and_then(|p| pick(&groups, p));
+            let before = b.and_then(|b| pick(eff.children(parent.as_ref()), b));
+            Command::MoveNode {
+                id: pick(&live, *n)?,
+                parent,
+                before,
+            }
+        }
+        Seed::Delete(n) => Command::DeleteNode {
+            id: pick(&all, *n)?,
+        },
+        Seed::Restore(n) => Command::RestoreNode {
+            id: pick(&all, *n)?,
+        },
+        Seed::Merge(a, b) => Command::MergeCode {
+            from: pick(&codes, *a)?,
+            into: pick(&codes, *b)?,
+        },
+        Seed::Unmerge(a) => Command::UnmergeCode {
+            id: pick(&codes, *a)?,
+        },
+        Seed::View(v) => Command::PutView {
+            id: v.and_then(|v| pick(&views, v)),
+            def,
+        },
+        Seed::DeleteView(v) => Command::DeleteView {
+            id: pick(&views, *v)?,
+        },
+        Seed::Consensus(u, c) => Command::SetConsensus {
+            units: vec![pick(&units, *u)?],
+            codes: many(c),
+        },
+    })
+}
+
+fn cycle_flags(eff: &Effective) -> BTreeSet<StateFlag> {
+    eff.flags
+        .iter()
+        .filter(|f| {
+            matches!(
+                f,
+                StateFlag::ParentCycle { .. } | StateFlag::MergeCycle { .. }
+            )
+        })
+        .cloned()
+        .collect()
+}
+
+fn own_doc(s: &Session) -> CoderDoc {
+    coder::parse(&s.own_file_bytes(), &s.project().project, s.dataset()).unwrap()
+}
+
+proptest! {
+    #[test]
+    fn join_is_commutative_associative_idempotent(a in doc(0), b in doc(0), c in doc(0)) {
+        let ab = coder::join(&a, &b).unwrap();
+        prop_assert_eq!(&ab, &coder::join(&b, &a).unwrap());
+        prop_assert_eq!(coder::join(&ab, &c).unwrap(), coder::join(&a, &coder::join(&b, &c).unwrap()).unwrap());
+        prop_assert_eq!(coder::join(&a, &a).unwrap(), a);
+    }
+
+    #[test]
+    fn written_documents_parse_back_and_truncations_are_detected(d in doc(1), cut in any::<prop::sample::Index>()) {
+        let bytes = coder::write(&d);
+        let s = common::open();
+        let parsed = coder::parse(&bytes, &project_id(), s.dataset()).unwrap();
+        prop_assert_eq!(&parsed, &d);
+        prop_assert_eq!(coder::write(&parsed), bytes.clone());
+        // Every proper prefix is rejected, except the one lacking only the final newline,
+        // which still holds the complete document.
+        let end = cut.index(bytes.len() - 1);
+        prop_assert!(coder::parse(&bytes[..end], &project_id(), s.dataset()).is_err());
+    }
+
+    #[test]
+    fn the_merge_is_independent_of_order(a in doc(0), b in doc(1), c in doc(2)) {
+        let base = Effective::build(&[&a, &b, &c]);
+        check_invariants(&base);
+        prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b]));
+        prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a]));
+    }
+
+    #[test]
+    fn duplicated_and_joined_files_change_nothing(a1 in doc(0), a2 in doc(0), b in doc(1)) {
+        let split = session_with(&[("a1.json", &a1), ("b.json", &b), ("a2.json", &a2)]);
+        let joined = coder::join(&a1, &a2).unwrap();
+        let one = session_with(&[("b.json", &b), ("a.json", &joined)]);
+        let twice = session_with(&[("a.json", &joined), ("b.json", &b), ("b copy.json", &b), ("a copy.json", &joined)]);
+        prop_assert_eq!(split.effective(), one.effective());
+        prop_assert_eq!(one.effective(), twice.effective());
+    }
+
+    #[test]
+    fn put_file_never_panics(bytes in prop::collection::vec(any::<u8>(), 0..400), d in doc(2), at in any::<prop::sample::Index>(), byte in any::<u8>()) {
+        let mut s = common::open();
+        s.put_file("x.json", &bytes, 1);
+        let mut mutated = coder::write(&d);
+        let i = at.index(mutated.len());
+        mutated[i] = byte;
+        s.put_file("y.json", &mutated, 1);
+        check_invariants(s.effective());
+    }
+
+    #[test]
+    fn commands_stamp_above_everything_seen_and_never_make_cycles(
+        others in (doc(1), doc(2)),
+        seeds in prop::collection::vec(seed(), 1..25),
+    ) {
+        let mut s = session_with(&[("b.json", &others.0), ("c.json", &others.1)]);
+        s.set_identity(Identity::New { name: "Me".into() }, 100, entropy(0)).unwrap();
+        for (i, seed) in seeds.iter().enumerate() {
+            let Some(cmd) = command_for(seed, s.effective()) else { continue };
+            let before = registers(&own_doc(&s));
+            let clock = s.clock();
+            let cycles = cycle_flags(s.effective());
+            let old = s.effective().clone();
+            let now = 100 + (i as u64 % 3); // a clock that barely moves: stamps must still rise
+            let Ok(executed) = s.execute(cmd.clone(), now, entropy(i as u64 + 1)) else { continue };
+            let after = registers(&own_doc(&s));
+            for (path, reg) in &after {
+                if before.get(path) != Some(reg) {
+                    prop_assert!(reg.0 > clock, "{path} stamped {} after seeing {clock}", reg.0);
+                }
+            }
+            prop_assert!(executed.affected == 0 || after != before);
+            // A command never closes a cycle with a link it writes. (Restoring a node can
+            // bring back a cycle that concurrent edits made before it was deleted.)
+            let writes_links = matches!(
+                cmd,
+                Command::MoveNode { .. } | Command::MergeCode { .. } | Command::UnmergeCode { .. } | Command::CreateNode { .. }
+            );
+            if writes_links {
+                prop_assert!(cycle_flags(s.effective()).is_subset(&cycles), "{cmd:?} made a cycle");
+            }
+            check_invariants(s.effective());
+            if let Command::UnmergeCode { id } = &cmd {
+                // Only codes whose merge chain ran through `id` change what they count as.
+                for (c, r) in &s.effective().resolved {
+                    if r.as_ref() != Some(id) {
+                        prop_assert_eq!(old.resolved.get(c), Some(r), "unmerging {} changed {}", id, c);
+                    }
+                }
+            }
+            if let Command::MoveNode { id, parent, before } = &cmd {
+                let eff = s.effective();
+                // No other node moves, except those displayed beneath the moved one.
+                let carried: BTreeSet<NodeId> = old.beneath(id).into_iter().collect();
+                for (other, n) in &eff.nodes {
+                    if other != id && n.live && !carried.contains(other) {
+                        prop_assert_eq!(&n.displayed_parent, &old.nodes[other].displayed_parent, "moving {} moved {}", id, other);
+                    }
+                }
+                prop_assert_eq!(&eff.node(id).unwrap().displayed_parent, parent);
+                let siblings = eff.children(parent.as_ref());
+                let at = siblings.iter().position(|n| n == id).unwrap();
+                match before {
+                    Some(b) => prop_assert_eq!(siblings.get(at + 1), Some(b)),
+                    None => prop_assert_eq!(at + 1, siblings.len()),
+                }
+            }
+        }
+    }
+}
