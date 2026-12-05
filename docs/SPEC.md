@@ -1,7 +1,8 @@
 # Functional specification — version 1
 
-> **Status:** §2 (importing) is implemented in the core (milestone M1); its wizard screen
-> comes with M3. Nothing else described here is implemented yet.
+> **Status:** §2 (importing; the default view of step 6 comes with views in M4) and §3
+> (opening, identity, saving, seeing each other's work, problems) are implemented
+> (milestones M1–M3). Nothing else described here is implemented yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 
@@ -44,7 +45,8 @@ results.
 
 1. **Destination.** Pick an empty folder (folder mode), or nothing (Firefox/Safari mode,
    §11). A folder that already contains `project.json` is refused with an offer to open
-   it instead.
+   it instead; one that already has files in `data/` or `coders/` is refused too. Other
+   files in the folder are left alone.
 2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each version 1 importer
    reads exactly one file.
 3. **Importer.** Choose from the importers that accept that file type. Each shows a

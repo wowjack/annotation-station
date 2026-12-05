@@ -5,10 +5,10 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: milestones M0–M2.** The toolchain, workspace, web scaffold, tests and CI
-> exist. The core imports CSV, TSV and XLSX files, and implements coder files, merging
-> everyone's work, sessions, commands and the first queries. The app itself still only
-> shows the core's version. `just ci` passes locally; the CI
+> **Status: milestones M0–M3.** In Chrome or Edge you can create a project from a CSV,
+> TSV or XLSX file, open it from its folder, choose who you are, and see teammates join
+> and their files change; saving, damaged files and failed writes are handled. Coding
+> itself (the workspace) comes with M4. `just ci` passes locally; the CI
 > run and the first deployment happen when this is pushed. See
 > [`docs/ROADMAP.md`](docs/ROADMAP.md) for outcomes and open problems.
 

@@ -4,9 +4,10 @@
 > project file format except the codebook file, option forms, importers and the import
 > job (§11), the merge (§8), the session (§5.1–§5.2), every command except
 > `AcceptCoder`, `AcceptUnanimous` (M6) and `ImportCodebook` (M8), and the `Project`,
-> `Codebook` and `Views` queries. `crates/wasm` still exposes only the version string;
-> the bindings of §5.3 come with their first user (M3). Views, agreement, summaries,
-> diff and exports are still to be built.
+> `Codebook` and `Views` queries. `crates/wasm` exposes the session, the import job and
+> `importers()` (M3); `export`, `packBundle`, `unpackBundle`, `joinCoderFiles` and
+> `diffLines` come with their milestones. Views, agreement, summaries, diff and exports
+> are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -224,7 +225,13 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `joinCoderFiles(a, b) → Uint8Array` | `format::coder::join` on two valid files of the same project and coder; canonical bytes of the result. Used when importing into a browser-private working copy. |
 | `diffLines(old, new) → string` | `diff::lines` |
 
-`ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`.
+`ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes
+`ownFileName()` and `projectId()`, which the driver and the tab lock need. Times cross
+as JavaScript numbers and must be whole, non-negative and below 2^53; entropy must be
+16 bytes; anything else is an `invalid_request` error, as is a malformed JSON request.
+The panic hook is installed by the module's start function. Debug builds also export
+`panicForTest` (cargo feature `test-hooks`) so the web tests can check the fatal path;
+release builds never do.
 
 Every request and response type derives `serde` traits and, behind the `typegen`
 feature, `ts_rs::TS`; `just gen` writes the TypeScript declarations into
