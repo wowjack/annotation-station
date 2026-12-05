@@ -9,7 +9,7 @@
 	import * as Sheet from "$lib/components/ui/sheet";
 	import type { Filter } from "$lib/core/types/Filter";
 	import type { ViewDef } from "$lib/core/types/ViewDef";
-	import { rendererFor, renderers } from "$lib/renderers/registry";
+	import { rendererFor, renderers, resolveOptions } from "$lib/renderers/registry";
 	import type { WorkspaceState } from "../state.svelte";
 
 	type Mode = { kind: "edit"; id: string | null } | { kind: "new" };
@@ -324,7 +324,12 @@
 							<select
 								class={selectClass}
 								aria-label={`Renderer ${i + 1}`}
-								bind:value={shown.renderer}
+								value={shown.renderer}
+								onchange={(e) => {
+									// A new renderer starts from its own defaults, not the old one's options.
+									shown.renderer = e.currentTarget.value;
+									shown.options = resolveOptions(rendererFor(shown.renderer).def.options, {});
+								}}
 							>
 								{#if !r.known}
 									<option value={shown.renderer}>{shown.renderer} (unknown: shown as text)</option>

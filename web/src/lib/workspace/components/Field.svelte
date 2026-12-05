@@ -2,7 +2,7 @@
 	// One field of one unit, drawn by the renderer the view names.
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { ViewField } from "$lib/core/types/ViewField";
-	import { rendererFor } from "$lib/renderers/registry";
+	import { rendererCore, rendererFor, resolveOptions } from "$lib/renderers/registry";
 
 	let { unit, shown, search }: { unit: PageUnit; shown: ViewField; search: string | null } =
 		$props();
@@ -20,6 +20,7 @@
 	unit={{ id: unit.id, fields: unit.fields }}
 	prev={unit.prev}
 	next={unit.next}
-	options={shown.options}
+	options={resolveOptions(r.def.options, shown.options)}
 	{search}
+	core={rendererCore}
 />
