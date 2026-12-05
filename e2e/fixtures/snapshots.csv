@@ -1,0 +1,26 @@
+student,timestamp,file,code
+S2,2026-03-02 10:05,sum.py,"total = sum(range(10))
+print(total)
+"
+S1,2026-03-02 09:20,area.py,"def area(w, h):
+    """"""Area of a rectangle.""""""
+    if w < 0 or h < 0:
+        raise ValueError(""negative side"")
+    return w * h
+"
+S3,2026-03-02 11:00,hello.py,"print(""hello"")
+"
+S1,2026-03-02 09:00,area.py,"def area(w, h):
+    return w * h
+"
+S2,2026-03-02 10:00,sum.py,"total = 0
+for n in range(10):
+    total += n
+print(total)
+"
+S1,2026-03-02 09:10,area.py,"def area(w, h):
+    """"""Area of a rectangle.""""""
+    return w * h
+
+print(area(2, 3))
+"
