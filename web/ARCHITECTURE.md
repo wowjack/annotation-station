@@ -1,6 +1,8 @@
 # Web app — architecture
 
-> **Status: design.** Nothing described here is implemented yet.
+> **Status: design.** Only the scaffold exists (milestone M0): the build, the UI kit, the
+> core wrapper's `loadCore`/`coreVersion`, and the test harness. Everything else here is
+> still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -388,10 +390,24 @@ the user moves files by hand.
   directory; `ProjectStore` still has no delete operation, so nothing that can reach a
   user's real folder is able to delete.
 
-Requirements: OPFS with `createWritable` (Safari 26+, Firefox 111+). To verify in
-milestone M0: identical write behavior in WebKit and Firefox; directory file inputs
-under Playwright; private-window behavior. Fallback if writes differ: perform OPFS
-writes from a dedicated worker using `createSyncAccessHandle`.
+Requirements: OPFS with `createWritable` (Safari 26+, Firefox 111+).
+
+**Spike S2 (M0), checked under Playwright** (`e2e/test_platform.py` keeps these as
+tests):
+
+| | Chromium | Firefox | WebKit (Playwright's Linux build) |
+|---|---|---|---|
+| OPFS `createWritable`: readers see the old content until `close()`, the new content after it, and the old content after `abort()` | yes | yes | **no OPFS at all** |
+| Directory file input (`webkitdirectory`) delivers every file with its relative path | yes | yes | yes |
+
+Playwright's WebKit on Linux (engine version "Safari 26.4") exposes no Storage API and no
+File System API: `navigator.storage` and `FileSystemDirectoryHandle` are undefined, on
+the main thread and in workers, in ephemeral and persistent contexts. This is a property
+of the test build, not of Safari, which ships OPFS. The worker fallback above does not
+help, since there is no OPFS to reach. Firefox/Safari mode therefore cannot be tested
+end to end on Playwright's WebKit; how M9 covers Safari is an open problem in
+`docs/ROADMAP.md`. Private-window behavior cannot be reproduced under Playwright (its
+contexts are not private-browsing windows) and is left to the M9 manual check.
 
 ## 11. Styling and UI kit
 
@@ -471,8 +487,16 @@ Firefox/Safari mode runs on Playwright's Firefox and WebKit builds with the pick
 absent: open from a directory input and from a bundle, code, download the coder file,
 re-import and check that nothing is lost.
 
-If the init-script approach proves unworkable, the fallback is a build flag that swaps
-the picker for an OPFS directory in end-to-end builds only.
+**Spike S3 (M0): the init-script approach works** in Chromium. The `fake_folder` fixture
+in `e2e/conftest.py` installs it; a file written through `createWritable` by one page is
+listed and read by another page of the same context, and `queryPermission` on the
+returned handle answers `granted`. Each test gets a fresh context, hence an empty
+folder. The build-flag fallback is not needed.
+
+Every end-to-end test also fails automatically if any page of its context logs a
+console error, throws, violates the Content-Security-Policy (recorded through
+`securitypolicyviolation` events) or requests another origin (SECURITY.md §6.2). This
+was confirmed to catch each kind of problem in all three browsers.
 
 ### 14.3 Manual checklist
 

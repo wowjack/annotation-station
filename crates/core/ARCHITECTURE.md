@@ -1,6 +1,7 @@
 # Core — architecture
 
-> **Status: design.** Nothing described here is implemented yet.
+> **Status: design.** Only the workspace exists (milestone M0): the core exports its
+> version string and `crates/wasm` exposes it. Everything else here is still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -211,6 +212,11 @@ Every request and response type derives `serde` traits and, behind the `typegen`
 feature, `ts_rs::TS`; `just gen` writes the TypeScript declarations into
 `web/src/lib/core/types/`. Errors are returned as `Err(JsError)` whose message is the
 JSON of a `CoreError { code, message, detail }`.
+
+Because values cross as JSON, `just gen` sets `TS_RS_LARGE_INT=number`: 64-bit integers
+are declared as `number`, not ts-rs's default `bigint` (which `JSON.parse` never
+produces). Every integer that crosses must therefore stay below 2^53; stamps do
+(FORMATS §1.4).
 
 ## 6. Commands
 
@@ -502,6 +508,9 @@ Formats are FORMATS §7–§9. Notes:
 - CSV writing uses the `csv` crate. XLSX writing uses `rust_xlsxwriter`'s
   `save_to_buffer`, writing every cell with the string or number API (never the formula
   API).
+- The workbook's creation time is set explicitly with
+  `DocProperties::set_creation_datetime` from the export request (never left to the
+  library), so that the same request always yields the same bytes (golden files).
 - `bundle::pack` writes `project.json` and `data/units.json` exactly as loaded and one
   canonical, joined coder file per coder. `bundle::unpack` enforces the path whitelist
   and size limits **before** inflating each entry (declared sizes are checked, and
@@ -543,8 +552,25 @@ No error-handling, logging, random-number, time or CRDT crates. The canonical wr
 coder files is hand-written (about a page of code) because `serde_json`'s pretty printer
 cannot produce the one-entry-per-line layout.
 
-`calamine` and `rust_xlsxwriter` must be confirmed to build for
-`wasm32-unknown-unknown` in milestone M0; the fallbacks are in `docs/ROADMAP.md`.
+**Spike S1 (M0): `calamine` and `rust_xlsxwriter` on `wasm32-unknown-unknown`.** Both
+build and run (calamine 0.39 reading from a `Cursor`, rust_xlsxwriter 0.105
+`save_to_buffer`; checked by writing a workbook and reading it back under Node). Findings
+that bind the implementation:
+
+- `Workbook::new()` reads the system clock to initialize the document properties. On
+  `wasm32-unknown-unknown` that **panics** ("time not implemented on this platform")
+  unless rust_xlsxwriter's `wasm` feature is enabled, which makes it call JavaScript's
+  `Date.now()` instead. When the core takes the dependency (M8) it must enable that
+  feature for the wasm32 target only (`[target.'cfg(target_arch = "wasm32")'.dependencies]`),
+  which adds `js-sys` to the core's wasm32 build, and override the value read (§13), so
+  the clock never affects output. Repeated exports were confirmed byte-identical.
+- Strings beginning with `=` written with `write_string` read back as strings, not
+  formulas (SECURITY.md T11).
+- Size: the two crates and `zip` add about 1.2 MB to the WASM module (about 450 KB
+  gzipped).
+- `zip` (pulled in by both) depends on `getrandom`, which it calls only to encrypt
+  archives and to name temporary extraction directories, neither of which the core
+  uses. The core still has no randomness of its own.
 
 ## 17. Testing
 
