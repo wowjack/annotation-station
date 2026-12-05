@@ -2,8 +2,8 @@
 
 > **Status:** §2 (importing), §3 (opening, identity, saving, seeing each other's work,
 > problems), §4 (workspace), §5 (codebook, except importing a codebook: M8) and §6
-> (views, except the `code` and `diff-prev` renderers: M5) are implemented
-> (milestones M1–M4). Nothing else described here is implemented yet.
+> (views and renderers) are implemented (milestones M1–M5). Nothing else described here
+> is implemented yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 

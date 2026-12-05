@@ -73,9 +73,11 @@ web/
    │  │  ├─ identity.ts            remembered identity per project, Web Lock
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
-   │  │  ├─ registry.ts            RendererDef, list of renderers   ← plugin point
-   │  │  ├─ Text.svelte            (M5 adds Code.svelte, DiffPrev.svelte)
-   │  │  └─ shiki.ts               lazy highlighter (M5)
+   │  │  ├─ registry.ts            RendererDef, list of renderers, option checks ← plugin point
+   │  │  ├─ Text.svelte  Code.svelte  DiffPrev.svelte  CodeLine.svelte
+   │  │  ├─ languages.ts           the languages offered and the highlighting limits
+   │  │  ├─ highlight.svelte.ts    colors that arrive after a value is drawn plain
+   │  │  └─ shiki.ts               lazy highlighter (only ever imported dynamically)
    │  ├─ workspace/
    │  │  ├─ state.svelte.ts        WorkspaceState: view, page, active unit, selection,
    │  │  │                         search; the target of a code click (§6.2)
@@ -339,7 +341,7 @@ export interface RendererProps<O = Record<string, OptionValue>> {
   next: UnitView | null;
   options: O;                    // per-view options, already validated against `options`
   search: string | null;         // active search text
-  core: { diffLines(oldText: string, newText: string): DiffLine[] };   // from M5
+  core: { diffLines(oldText: string, newText: string): DiffLine[] };
 }
 
 export interface RendererDef<O = Record<string, OptionValue>> {
@@ -364,8 +366,13 @@ Rules for a renderer:
 A view that names a renderer id this build does not know (made by a newer build) is
 drawn with `text` and a visible "unknown renderer" marker.
 
-As built in M4, `prev` and `next` are the core's `Neighbor` (id and fields) and `core`
-is not passed yet; it arrives with `diff-prev` in M5. The registry holds `text` only.
+As built, `prev` and `next` are the core's `Neighbor` (id and fields): the adjacent
+units of the same group **in the view as shown**, so filters and an active search
+decide which unit counts as previous. Options come from views in shared files, so they
+are untrusted: `resolveOptions` checks them against the renderer's specs before the
+renderer sees them, replacing a missing, mistyped or unknown value by the default and
+dropping unknown keys. Choosing another renderer in the view editor starts from that
+renderer's defaults.
 
 ### 8.2 Version 1 renderers
 
@@ -383,6 +390,31 @@ dark), and a map from language id to a dynamic import, e.g.
 `python: () => import('@shikijs/langs/python')`. Initial languages: Python, Java, C, C++,
 C#, JavaScript, TypeScript, Go, Rust, R, SQL, HTML, CSS, JSON, Bash, Markdown. Adding a
 language is one line. `codeToTokens` is used; `codeToHtml` is not.
+
+As built (M5):
+
+- Shiki 4.6, one package: languages and themes are imported as
+  `shiki/langs/<id>.mjs` and `shiki/themes/<id>.mjs`. The themes are `github-light` and
+  `github-dark`; each token carries both colors, drawn as `--light`/`--dark` custom
+  properties and chosen by the `dark` variant.
+- `languages.ts` (the list and the limits) is separate from `shiki.ts`, so a form can
+  offer languages without loading Shiki. `shiki.ts` is only reached through
+  `import("./shiki")` in `highlight.svelte.ts`; the build names every chunk holding Shiki
+  `assets/shiki-*` (`vite.config.ts`) so an end-to-end test can check from the network
+  log that a text-only project never downloads one, and that no script it does load
+  contains Shiki. A Python view fetches four chunks: Shiki's core, two themes and the
+  Python grammar. The C++ grammar is the largest chunk (about 800 kB), hence the raised
+  `chunkSizeWarningLimit`.
+- A value is drawn plain at once and colored when its tokens arrive. Values longer than
+  200 000 characters are not colored ("Too long to color."), and lines longer than 1 000
+  characters are left uncolored (`tokenizeMaxLineLength`): Shiki colors about 200 kB of
+  Python in 0.2 s, and its JavaScript regex engine has no time limit (SECURITY.md T14).
+  If Shiki's lines ever failed to line up with the renderer's, the value stays plain
+  with a note rather than coloring the wrong lines.
+- `diff-prev` shows the whole text with changes marked (no folding of unchanged lines),
+  a summary ("2 added, 1 removed since the previous unit"), both line numbers, and a
+  `+`/`−` mark on changed lines. A text over the core's diff limits is shown whole with
+  a note saying why.
 
 ### 8.4 Adding a renderer
 

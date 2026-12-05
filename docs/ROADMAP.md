@@ -315,6 +315,43 @@ requests a Shiki chunk (asserted from the network log in an end-to-end test).
 **Implements**: `SPEC.md` §6.4 · `crates/core/ARCHITECTURE.md` §14 ·
 `web/ARCHITECTURE.md` §8.
 
+**Outcome** (2026-12-04)
+
+Delivered: the line diff in the core (`similar`, Myers; 2 MB and 50 000-line limits per
+side) and its `diffLines` export; Shiki 4.6 behind a dynamic import, with the JavaScript
+regex engine, light and dark GitHub themes and 16 languages each loaded on first use; the
+`code` renderer (line numbers, colors arriving after a plain first draw) and the
+`diff-prev` renderer (unified diff with both line numbers, `+`/`−` marks, a summary, and
+the first unit of a group shown whole); renderer options checked against their specs
+before use. `SECURITY.md` gains T14 (data that makes the page slow) with the limits
+that bound it.
+
+Exit check: in Chromium (`e2e/test_renderers.py`), on the new snapshot fixture
+(`e2e/fixtures/snapshots.csv`, rows out of time order, one snapshot with Windows line
+endings), a view grouped by student and sorted by time shows exactly the expected added,
+removed and kept lines for every snapshot, the first of each student whole, and treats
+the Windows line endings as unchanged lines. A text-only project, worked in (coding,
+search, choosing a code renderer in the editor without saving), requests no Shiki chunk,
+and no script it loads contains Shiki; a Python view fetches only Shiki's core, two
+themes and the Python grammar. Checked against mutations: importing Shiki statically
+fails the text-only test. Also tested: `plain` draws without Shiki, colors arrive for
+Python, and a value over the limits is shown whole with a note. The core's rules are
+unit- and property-tested; the WASM path, including the limit error, is tested in
+Vitest, as are the registry and option checks.
+
+**Open problems**
+
+1. **Which unit is "previous" is the previous one in the view as shown**: filters and
+   an active search can skip units, so a snapshot may be compared with an earlier one
+   than its true predecessor. This follows SPEC §6.4's "previous unit in the same group,
+   in view order", but whether search (or filters) should narrow it is a product
+   decision still to be confirmed.
+2. Unchanged lines are not folded: a long file shows whole with its changes marked.
+3. A crafted dataset can still make a page slow (accepted in SECURITY.md T14): a huge
+   value is drawn whole, and Shiki's regex engine has no time limit.
+4. The dark theme's token colors apply under the `dark` class, which nothing sets until
+   the theme switch is built (M4 open problem 4).
+
 ## M6 — Compare and consensus
 
 **Delivers**: `Compare` query; Compare screen; `SetConsensus`, `AcceptCoder`,
