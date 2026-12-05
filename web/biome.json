@@ -1,0 +1,25 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.4.15/schema.json",
+	"files": {
+		"includes": ["src/**", "tests/**", "*.ts", "*.js", "*.json", "!src/lib/core/pkg"]
+	},
+	"formatter": { "enabled": true, "lineWidth": 100 },
+	"linter": { "enabled": true, "rules": { "recommended": true } },
+	"css": { "parser": { "tailwindDirectives": true } },
+	"html": {
+		"experimentalFullSupportEnabled": true,
+		"formatter": { "enabled": true, "indentScriptAndStyle": true }
+	},
+	"overrides": [
+		{
+			"includes": ["**/*.svelte"],
+			"linter": {
+				"rules": {
+					"correctness": {
+						"noUnusedFunctionParameters": "off"
+					}
+				}
+			}
+		}
+	]
+}
