@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status: design.** Nothing here has been started.
+> **Status:** M0 implemented (outcome and open problems below); M1–M10 not started.
 
 Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
 done (**exit check**), and which parts of the documents it implements. A milestone is
@@ -36,6 +36,42 @@ substantial UI exists.
 
 **Exit check**: `just ci` passes locally and in CI; the deployed page shows the core
 version; all five spike outcomes are written down.
+
+**Outcome** (2026-12-04)
+
+Everything listed under *Delivers* exists. `just ci` passes locally, including in a fresh
+clone of the branch. **Not yet verified:** the CI run on GitHub and the deployed page;
+both happen on the first push (deployment also needs Settings → Pages → Source: GitHub
+Actions).
+
+| # | Answer | Recorded in |
+|---|---|---|
+| S1 | **Yes**, with conditions: rust_xlsxwriter needs its `wasm` feature on wasm32 (otherwise `Workbook::new()` panics reading the clock) and the export must set the creation time explicitly to be deterministic. The two crates add about 1.2 MB to the WASM module. | `crates/core/ARCHITECTURE.md` §13, §16 |
+| S2 | **Firefox: yes**, OPFS writes behave as in Chromium (old content until `close()`, none after `abort()`). **WebKit: no**: Playwright's Linux WebKit has no OPFS at all, so the worker fallback does not apply either. Directory inputs work in all three. | `web/ARCHITECTURE.md` §10 |
+| S3 | **Yes.** Two pages of one context share the replaced picker's directory; `queryPermission` answers `granted`. | `web/ARCHITECTURE.md` §14.2 |
+| S4 | **Yes**, with Biome's experimental full Svelte support and one rule turned off for `.svelte` files. | `ARCHITECTURE.md` §8 |
+| S5 | **Yes, with `'unsafe-inline'` for styles**: zero violations in all three browsers with the full expected component set in a production build, and none in the dev server (Chromium, initial load). Without it, bits-ui's Command (a static `style` attribute) and paneforge (a `<style>` element while dragging) violate `style-src`. A hash-based policy was tested and rejected as brittle across library upgrades. | `SECURITY.md` §6.1 |
+
+**Open problems**
+
+1. **Safari coverage for M9 (decision needed before M9).** M9's exit check asks for
+   `SPEC.md` §11 on Playwright's WebKit, which has no OPFS on Linux (S2). Possible
+   answers: run the WebKit suite on a macOS runner with Playwright's own browser
+   download (outside the Nix toolchain, and whether that build has OPFS is unverified);
+   or automate Firefox only and check Safari by a manual checklist. Until decided,
+   `e2e/test_platform.py` skips the OPFS test on WebKit and pins the absence, so a
+   WebKit update that adds OPFS fails loudly.
+2. **Private-window behavior** (web/ARCHITECTURE.md §10) cannot be reproduced under
+   Playwright; it moves to the M9 manual checklist.
+3. **Panic hook.** `crates/wasm` does not install the `console.error` panic hook of
+   `crates/core/ARCHITECTURE.md` §15 yet: nothing exported in M0 can panic. It is added,
+   with a test, together with the first fallible export.
+4. **Biome's Svelte support is experimental** (S4). If an update regresses it, the
+   fallback is Prettier + ESLint with their Svelte plugins.
+5. `flake.nix` defines the development shell for `x86_64-linux` only (unchanged from
+   before M0).
+6. Requirement 9 of `SECURITY.md` §6 (Trusted Types) was not evaluated in M0; it stays
+   with the M10 security pass.
 
 ## M1 — Import
 
