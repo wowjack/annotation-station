@@ -67,6 +67,12 @@ pub fn importers() -> Result<String, JsError> {
     json(&import::importer_infos())
 }
 
+/// What changed from `old` to `new`, line by line, as JSON `DiffLine[]`.
+#[wasm_bindgen(js_name = diffLines)]
+pub fn diff_lines(old: &str, new: &str) -> Result<String, JsError> {
+    json(&annotation_station_core::diff::lines(old, new).map_err(error)?)
+}
+
 /// Panics, so tests can check how a core panic is handled.
 #[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = panicForTest)]

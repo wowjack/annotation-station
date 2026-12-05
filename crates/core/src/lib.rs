@@ -2,6 +2,7 @@
 //! own. See `crates/core/ARCHITECTURE.md`.
 
 pub mod command;
+pub mod diff;
 pub mod error;
 pub mod format;
 pub mod ids;
