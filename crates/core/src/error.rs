@@ -20,6 +20,12 @@ pub enum ErrorCode {
     LimitExceeded,
     /// A source file cannot be imported as asked.
     ImportFailed,
+    /// A command names a unit that is not in the project.
+    UnknownUnit,
+    /// A command names a node that is not live (deleted, merged away, or unknown).
+    NotLive,
+    /// A move would put a group inside itself.
+    WouldCycle,
 }
 
 /// An error: a stable code, a sentence for people, and structured context.

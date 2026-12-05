@@ -1,12 +1,103 @@
 //! The imported data: units and their fields.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
+use crate::format::json::exactly;
 use crate::ids::{UnitId, truncate};
 
 /// Units in a project (FORMATS §1.6).
 pub const MAX_UNITS: usize = 20_000;
+
+/// The highest stamp, and the highest time in milliseconds a file may hold (FORMATS §1.4).
+pub const MAX_TIME_MS: u64 = 8_640_000_000_000_000;
+
+/// A register: a value and the stamp of the command that wrote it (FORMATS §1.4).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, bound(deserialize = "T: Deserialize<'de>"))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS))]
+pub struct Reg<T> {
+    pub t: u64,
+    /// Required even when `T` is an `Option`: `{"t": 1}` is not a register.
+    #[serde(deserialize_with = "exactly")]
+    pub v: T,
+}
+
+impl<T> Reg<T> {
+    pub fn new(t: u64, v: T) -> Self {
+        Self { t, v }
+    }
+}
+
+/// A color: `#rrggbb` in lowercase hex.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+pub struct Color(String);
+
+impl Color {
+    pub fn parse(s: &str) -> Result<Self> {
+        let hex = s.strip_prefix('#').unwrap_or("");
+        if hex.len() == 6 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            Ok(Self(s.to_owned()))
+        } else {
+            Err(CoreError::invalid_request(format!(
+                "{:?} is not a color: use #rrggbb in lowercase hex",
+                truncate(s)
+            )))
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Color {
+    type Error = CoreError;
+    fn try_from(s: String) -> Result<Self> {
+        Self::parse(&s)
+    }
+}
+
+impl From<Color> for String {
+    fn from(c: Color) -> String {
+        c.0
+    }
+}
+
+impl fmt::Display for Color {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Text limits in characters (FORMATS §1.6).
+pub const MAX_NODE_NAME: usize = 200;
+pub const MAX_TEXT: usize = 10_000;
+pub const MAX_CODER_NAME: usize = 80;
+
+/// Checks a string's length in characters and that it has no control characters other
+/// than line breaks and tabs (which notes and descriptions may contain) when
+/// `multiline`; `what` names it in the error.
+pub fn check_text(what: &str, s: &str, min: usize, max: usize, multiline: bool) -> Result<()> {
+    let chars = s.chars().count();
+    if chars < min || chars > max || (min > 0 && s.trim().is_empty()) {
+        return Err(CoreError::invalid_request(format!(
+            "{what} must be {min}–{max} characters"
+        )));
+    }
+    let allowed = |c: char| multiline && matches!(c, '\n' | '\r' | '\t');
+    if s.chars().any(|c| c.is_control() && !allowed(c)) {
+        return Err(CoreError::invalid_request(format!(
+            "{what} must not contain control characters"
+        )));
+    }
+    Ok(())
+}
 
 /// One codable item. `values` is aligned with [`Dataset::fields`].
 #[derive(Debug, Clone, PartialEq, Eq)]

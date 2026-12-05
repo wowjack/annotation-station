@@ -1,6 +1,6 @@
 //! `project.json` (FORMATS §2): written once at project creation.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::json::{push_string, push_string_list, unique_map};
 use super::{VERSION, parse_strict};
@@ -8,8 +8,8 @@ use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
 use crate::options::{OptionValue, Options};
 
-/// Highest stamp or time in milliseconds (FORMATS §1.4).
-pub const MAX_TIME_MS: u64 = 8_640_000_000_000_000;
+pub use crate::model::MAX_TIME_MS;
+
 /// Project name length in characters (FORMATS §1.6).
 pub const MAX_NAME_CHARS: usize = 200;
 
@@ -40,8 +40,9 @@ struct Raw {
 }
 
 /// Which importer, with which options, read which source files, producing how many units.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct ImportRecipe {
     pub importer: String,
     /// Every option with a value, defaults included.
@@ -51,8 +52,9 @@ pub struct ImportRecipe {
     pub units: u64,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct SourceInfo {
     pub name: String,
     pub size: u64,
