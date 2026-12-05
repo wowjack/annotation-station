@@ -9,3 +9,6 @@ target-version = "py313"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "PT", "SIM"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["helpers"]
