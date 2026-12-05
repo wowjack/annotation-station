@@ -1,1 +1,8 @@
 .direnv
+/target
+/web/node_modules
+/web/dist
+/web/src/lib/core/pkg
+__pycache__
+.pytest_cache
+test-results/
