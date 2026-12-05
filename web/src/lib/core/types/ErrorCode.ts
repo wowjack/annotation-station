@@ -3,4 +3,4 @@
 /**
  * A stable identifier the UI can switch on.
  */
-export type ErrorCode = "invalid_request" | "invalid_file" | "newer_version" | "limit_exceeded" | "import_failed";
+export type ErrorCode = "invalid_request" | "invalid_file" | "newer_version" | "limit_exceeded" | "import_failed" | "unknown_unit" | "not_live" | "would_cycle";

@@ -1,12 +1,16 @@
 //! Annotation Station core: all domain logic, with no I/O, clock or randomness of its
 //! own. See `crates/core/ARCHITECTURE.md`.
 
+pub mod command;
 pub mod error;
 pub mod format;
 pub mod ids;
 pub mod import;
+pub mod merge;
 pub mod model;
 pub mod options;
+pub mod query;
+pub mod session;
 pub mod view;
 
 /// Version of the core, which is also the app version recorded in `project.json`.
