@@ -4,10 +4,22 @@
  * end-to-end test that uses it, and a row in SPEC §6.4.
  */
 import type { Component } from "svelte";
-import type { Options } from "$lib/core";
+import { diffLines, type Options } from "$lib/core";
+import type { DiffLine } from "$lib/core/types/DiffLine";
 import type { Neighbor } from "$lib/core/types/Neighbor";
 import type { OptionSpec } from "$lib/core/types/OptionSpec";
+import type { OptionValue } from "$lib/core/types/OptionValue";
+import Code from "./Code.svelte";
+import DiffPrev from "./DiffPrev.svelte";
+import { LANGUAGES } from "./languages";
 import Text from "./Text.svelte";
+
+/** What a renderer may ask of the core. */
+export interface RendererCore {
+	diffLines(oldText: string, newText: string): DiffLine[];
+}
+
+export const rendererCore: RendererCore = { diffLines };
 
 /** A unit as a renderer sees it: its id and every field's value. */
 export interface UnitView {
@@ -23,9 +35,11 @@ export interface RendererProps {
 	/** The previous and next unit in the same group, in view order. */
 	prev: Neighbor | null;
 	next: Neighbor | null;
+	/** The view's options for this field, checked against the renderer's specs. */
 	options: Options;
 	/** The active search text, if any. */
 	search: string | null;
+	core: RendererCore;
 }
 
 export interface RendererDef {
@@ -45,10 +59,71 @@ const text: RendererDef = {
 	component: Text,
 };
 
-export const renderers: RendererDef[] = [text];
+const language: OptionSpec = {
+	key: "language",
+	label: "Language",
+	help: "For syntax colors.",
+	required: true,
+	kind: "choice",
+	choices: LANGUAGES.map((l) => ({ value: l.id, label: l.label })),
+	default: "plain",
+};
+
+const code: RendererDef = {
+	id: "code",
+	label: "Code",
+	description: "Source code with line numbers and syntax colors.",
+	options: [language],
+	component: Code,
+};
+
+const diffPrev: RendererDef = {
+	id: "diff-prev",
+	label: "Changes since previous",
+	description:
+		"What changed compared with the previous unit in the same group, as a line diff; the first unit of a group is shown whole.",
+	options: [language],
+	component: DiffPrev,
+};
+
+export const renderers: RendererDef[] = [text, code, diffPrev];
 
 /** The renderer a view names, or `text` (with `known: false`) for an id this build lacks. */
 export function rendererFor(id: string): { def: RendererDef; known: boolean } {
 	const def = renderers.find((r) => r.id === id);
 	return def ? { def, known: true } : { def: text, known: false };
+}
+
+/**
+ * A view's options for a renderer, checked against its specs. Views come from shared
+ * files, so a value that is missing, of the wrong kind or not among the choices is
+ * replaced by the default, and keys the renderer does not know are dropped.
+ */
+export function resolveOptions(specs: OptionSpec[], options: Options): Options {
+	const out: Options = {};
+	for (const spec of specs) {
+		const v: OptionValue | undefined = options[spec.key];
+		const allowed = (x: unknown) => "choices" in spec && spec.choices.some((c) => c.value === x);
+		let ok: boolean;
+		switch (spec.kind) {
+			case "choice":
+				ok = allowed(v);
+				break;
+			case "multi_choice":
+				ok = Array.isArray(v) && v.every(allowed);
+				break;
+			case "text":
+				ok = typeof v === "string";
+				break;
+			case "integer":
+				ok = Number.isSafeInteger(v) && (v as number) >= spec.min && (v as number) <= spec.max;
+				break;
+			case "flag":
+				ok = typeof v === "boolean";
+				break;
+		}
+		if (ok && v !== undefined) out[spec.key] = v;
+		else if (spec.default !== null) out[spec.key] = spec.default;
+	}
+	return out;
 }
