@@ -1,0 +1,164 @@
+//! The imported data: units and their fields.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::error::{CoreError, Result};
+use crate::ids::{UnitId, truncate};
+
+/// Units in a project (FORMATS §1.6).
+pub const MAX_UNITS: usize = 20_000;
+
+/// One codable item. `values` is aligned with [`Dataset::fields`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub id: UnitId,
+    pub values: Vec<String>,
+}
+
+/// Every unit of a project, in source order, with the field names in display order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Dataset {
+    fields: Vec<String>,
+    units: Vec<Unit>,
+    index: BTreeMap<UnitId, usize>,
+}
+
+impl Dataset {
+    /// Checks that field names are non-empty and distinct, every unit has a value for
+    /// every field, unit ids are distinct, and there are at most [`MAX_UNITS`] units.
+    pub fn new(fields: Vec<String>, units: Vec<Unit>) -> Result<Self> {
+        check_fields(&fields)?;
+        if units.len() > MAX_UNITS {
+            return Err(CoreError::limit(format!(
+                "a project can have at most {MAX_UNITS} units; this one would have {}",
+                units.len()
+            ))
+            .with("units", units.len()));
+        }
+        let mut index = BTreeMap::new();
+        for (position, unit) in units.iter().enumerate() {
+            if unit.values.len() != fields.len() {
+                return Err(CoreError::invalid_file(format!(
+                    "unit {:?} has {} values for {} fields",
+                    truncate(unit.id.as_str()),
+                    unit.values.len(),
+                    fields.len()
+                ))
+                .with("unit", &unit.id));
+            }
+            if index.insert(unit.id.clone(), position).is_some() {
+                return Err(CoreError::invalid_file(format!(
+                    "the unit id {:?} appears twice",
+                    truncate(unit.id.as_str())
+                ))
+                .with("unit", &unit.id));
+            }
+        }
+        Ok(Self {
+            fields,
+            units,
+            index,
+        })
+    }
+
+    /// Field names in display order.
+    pub fn fields(&self) -> &[String] {
+        &self.fields
+    }
+
+    /// In source order.
+    pub fn units(&self) -> &[Unit] {
+        &self.units
+    }
+
+    pub fn unit(&self, id: &UnitId) -> Option<&Unit> {
+        self.index.get(id).and_then(|&i| self.units.get(i))
+    }
+
+    pub fn len(&self) -> usize {
+        self.units.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.units.is_empty()
+    }
+}
+
+/// Field names must be non-empty and distinct, and there must be at least one.
+pub(crate) fn check_fields(fields: &[String]) -> Result<()> {
+    if fields.is_empty() {
+        return Err(CoreError::invalid_file(
+            "a project needs at least one field",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for field in fields {
+        if field.is_empty() {
+            return Err(CoreError::invalid_file("a field name must not be empty"));
+        }
+        if !seen.insert(field.as_str()) {
+            return Err(CoreError::invalid_file(format!(
+                "the field name {:?} appears twice",
+                truncate(field)
+            ))
+            .with("field", field));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::ErrorCode;
+
+    fn unit(id: &str, values: &[&str]) -> Unit {
+        Unit {
+            id: UnitId::parse(id).unwrap(),
+            values: values.iter().map(|v| (*v).to_owned()).collect(),
+        }
+    }
+
+    fn fields(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| (*n).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_valid_dataset_indexes_its_units() {
+        let d = Dataset::new(
+            fields(&["a", "b"]),
+            vec![unit("u1", &["1", "2"]), unit("u2", &["3", "4"])],
+        )
+        .unwrap();
+        assert_eq!(d.len(), 2);
+        assert_eq!(
+            d.unit(&UnitId::parse("u2").unwrap()).unwrap().values,
+            ["3", "4"]
+        );
+        assert!(d.unit(&UnitId::parse("u3").unwrap()).is_none());
+    }
+
+    #[test]
+    fn invalid_datasets_are_rejected() {
+        let one = || vec![unit("u1", &["1"])];
+        assert!(Dataset::new(vec![], vec![]).is_err());
+        assert!(Dataset::new(fields(&[""]), one()).is_err());
+        assert!(Dataset::new(fields(&["a", "a"]), vec![unit("u1", &["1", "2"])]).is_err());
+        assert!(Dataset::new(fields(&["a", "b"]), one()).is_err());
+        assert!(
+            Dataset::new(fields(&["a"]), vec![unit("u1", &["1"]), unit("u1", &["2"])]).is_err()
+        );
+    }
+
+    #[test]
+    fn the_unit_limit_is_enforced() {
+        let units = |n: usize| {
+            (0..n)
+                .map(|i| unit(&format!("u{i}"), &["x"]))
+                .collect::<Vec<_>>()
+        };
+        assert!(Dataset::new(fields(&["a"]), units(MAX_UNITS)).is_ok());
+        let err = Dataset::new(fields(&["a"]), units(MAX_UNITS + 1)).unwrap_err();
+        assert_eq!(err.code, ErrorCode::LimitExceeded);
+    }
+}
