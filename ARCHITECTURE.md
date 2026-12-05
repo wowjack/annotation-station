@@ -1,7 +1,7 @@
 # Annotation Station — architecture
 
-> **Status: milestone M0.** The toolchain, workspace, web scaffold, tests and CI exist;
-> no domain functionality yet. This document describes the system to be built;
+> **Status: milestones M0–M1.** The toolchain, workspace, web scaffold, tests and CI
+> exist; the core imports source files into a new project's files. This document describes the system to be built;
 > `docs/ROADMAP.md` says in what order and how far it has got.
 
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team

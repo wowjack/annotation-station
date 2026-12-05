@@ -1,6 +1,7 @@
 # Roadmap
 
-> **Status:** M0 implemented (outcome and open problems below); M1–M10 not started.
+> **Status:** M0 and M1 implemented (outcomes and open problems below); M2–M10 not
+> started.
 
 Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
 done (**exit check**), and which parts of the documents it implements. A milestone is
@@ -85,6 +86,42 @@ survey-export style extra header rows, mismatched sheets (rejected), non-UTF-8 C
 (rejected), size and unit limits (rejected).
 
 **Implements**: `SPEC.md` §2 · `FORMATS.md` §1–§3 · `crates/core/ARCHITECTURE.md` §11.
+
+**Outcome** (2026-12-04)
+
+Delivered as listed, in the core. `just ci` passes locally; the CI run waits for a push.
+25 fixture cases (`crates/core/tests/fixtures/import/`) cover every item of the exit
+check: BOM, quoted line breaks (CRLF kept inside values), empty and repeated headers,
+blank and whitespace-only rows, duplicate ids, a Qualtrics-style export with label and
+import-id rows, mismatched sheets, non-UTF-8 CSV, and the cell types of an XLSX (error
+cells, which the fixture builder cannot write, are covered by unit tests). The size and
+unit limits are tested in code rather than fixtures. Each case also pins
+the generated options form and the full `project.json`. Property tests (checked once at
+10 000 cases) feed arbitrary, near-CSV, mutated and truncated input with random options
+through every importer without a panic.
+
+Decisions taken with the project owner and written into `SPEC.md` §2 and
+`FORMATS.md` §1.6–§3: one source file per importer; whitespace-only cells are empty;
+`import.options` records defaults; ISO 8601 dates with `T`. Taken in implementation and
+documented there: header names are trimmed and repeated ones get the first free `_n`;
+CSV rows are numbered as a spreadsheet numbers them; a row whose id cells are all empty
+stops the import; an import with no units stops; project names are 1–200 characters.
+
+**New limits** (`FORMATS.md` §1.6), added because the existing ones did not bound
+memory: tables of at most 1 048 576 × 16 384 cells and 10 000 000 cells per source file,
+and at most 10 000 000 values (units × fields) per project. Without the last, a 40 KB
+file with a 16 384-column header and 20 000 short rows would expand to billions of
+empty values.
+
+**Open problems**
+
+1. A crafted `.xlsx` can still exhaust memory while calamine inflates it
+   (`SECURITY.md` T1, accepted).
+2. The WASM bindings for importing (`crates/core/ARCHITECTURE.md` §5.3) are not written
+   yet; they come with the new-project screen in M3, together with the panic hook
+   (M0 open problem 3).
+3. Every `ImportJob` call re-reads the source file. If the options form feels slow on
+   large workbooks in M3, cache the parsed tables in the job.
 
 ## M2 — State and merge
 

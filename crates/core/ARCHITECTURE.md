@@ -1,7 +1,10 @@
 # Core — architecture
 
-> **Status: design.** Only the workspace exists (milestone M0): the core exports its
-> version string and `crates/wasm` exposes it. Everything else here is still to be built.
+> **Status:** milestones M0–M1 are implemented: errors, ids, the dataset model,
+> `project.json` and `data/units.json`, option forms, the three importers and the import
+> job (§11). `crates/wasm` still exposes only the version string; the import bindings
+> of §5.3 come with their first user, the new-project screen (M3). Everything else here
+> is still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -41,7 +44,10 @@ crates/core/src/
 ├─ error.rs            CoreError, error codes
 ├─ ids.rs              id newtypes, patterns, generation from entropy, coder-id slugs
 ├─ model.rs            Unit, Dataset, Reg<T>, stamps
+├─ options.rs          option forms (OptionSpec, Options) and checking answers (resolve)
 ├─ format/
+│  ├─ mod.rs           format/version check, strict parsing
+│  ├─ json.rs          string escaping, maps that reject repeated keys
 │  ├─ project.rs       project.json        (strict parse, write)
 │  ├─ units.rs         data/units.json     (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
@@ -55,8 +61,9 @@ crates/core/src/
 ├─ summary.rs          code frequencies with group roll-ups
 ├─ diff.rs             line diff
 ├─ import/
-│  ├─ mod.rs           Importer trait, registry, option specs
+│  ├─ mod.rs           Importer trait, registry, ImportJob, Preview
 │  ├─ tabular.rs       CSV / TSV / XLSX → raw tables
+│  ├─ table.rs         what the table importers share: headers, row ids, limits, forms
 │  ├─ long_table.rs
 │  ├─ wide_table.rs
 │  └─ sheet_per_group.rs
@@ -71,7 +78,9 @@ crates/wasm/src/lib.rs  wasm-bindgen surface (§5.3)
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `session` depends on `merge` and `command`; `query`
 depends on `session`, `view`, `agreement`, `summary`. `import` and `export` depend only
-on `model`, `format` and (for export) the effective state.
+on `model`, `format`, `options` and (for export) the effective state. `options` depends
+only on `error`, so `format` (which records import options) and, later, views (renderer
+options) can use it.
 
 ## 4. Core data types
 
@@ -418,7 +427,7 @@ guaranteed stable.
 ### 11.1 The plugin interface
 
 ```rust
-pub trait Importer {
+pub trait Importer: Sync {
     fn id(&self) -> &'static str;                 // "long-table"
     fn label(&self) -> &'static str;              // "Long table"
     fn description(&self) -> &'static str;        // one sentence shown in the picker
@@ -426,46 +435,69 @@ pub trait Importer {
 
     /// The options form for these files, given what has been chosen so far.
     /// Called again after every change, so earlier answers can shape later questions
-    /// (choosing a sheet determines the column choices).
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>, ImportError>;
+    /// (choosing a sheet determines the column choices). Must answer even when the
+    /// answers so far are incomplete or do not fit together.
+    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>, CoreError>;
 
-    /// Produce the dataset. Must validate `chosen` itself.
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported, ImportError>;
+    /// Produce the dataset. Must validate `chosen` itself (with `options::resolve`).
+    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported, CoreError>;
 }
 
-pub struct SourceFile<'a> { pub name: &'a str, pub bytes: &'a [u8], pub modified: Option<u64> }
-pub struct Imported { pub dataset: Dataset, pub skipped: u64, pub warnings: Vec<String> }
+pub struct SourceFile<'a> { pub name: &'a str, pub bytes: &'a [u8], pub modified: u64 }
+pub struct Imported { pub dataset: Dataset, pub options: Options /* resolved, recorded */,
+                      pub skipped: Vec<Skipped /* reason, count */>, pub warnings: Vec<String> }
 
+// options.rs
 pub struct OptionSpec { pub key: String, pub label: String, pub help: String,
-                        pub required: bool, pub kind: OptionKind }
-pub enum OptionKind {
+                        pub required: bool, pub kind: OptionKind }   // kind is flattened in JSON
+pub enum OptionKind {                                                 // JSON tag "kind"
     Choice      { choices: Vec<Choice>, default: Option<String> },
     MultiChoice { choices: Vec<Choice>, default: Vec<String> },
     Text        { default: String },
-    Integer     { min: i64, max: i64, default: i64 },
+    Integer     { min: i64, max: i64, default: Option<i64> },
     Flag        { default: bool },
 }
 pub struct Choice { pub value: String, pub label: String }
-pub type Options = BTreeMap<String, OptionValue>;   // Text | List | Integer | Flag
+pub type Options = BTreeMap<String, OptionValue>;   // Text | List | Integer | Flag (untagged)
+pub fn resolve(specs: &[OptionSpec], chosen: &Options) -> Result<Resolved, CoreError>;
 ```
+
+Importers return `CoreError` like the rest of the core (code `import_failed`,
+`invalid_request` for answers that do not fit, `limit_exceeded`); there is no separate
+import error type. Version 1 importers read exactly one file each.
 
 `OptionSpec` is also the shape renderers use to declare their options, so the UI has one
 generic options form.
+
+`ImportJob` holds the source files (refusing any over 50 MB unread) and answers
+`options`, `preview` (the first 20 units, the total, skipped counts, warnings) and
+`create_project` (the bytes of `project.json` and `data/units.json`, with a project id
+from the caller's entropy). Each call re-reads the file; caching parsed tables is left
+until the new-project screen shows it is needed.
 
 The registry is a function returning `&'static [&'static dyn Importer]`. There is no
 dynamic loading.
 
 ### 11.2 Shared tabular reader
 
-`tabular::read(file) -> Result<Vec<RawTable>, ImportError>` where
-`RawTable { name, rows: Vec<Vec<String>> }`:
+`tabular::read(file) -> Result<Tables, CoreError>`, where `Tables` holds a kind
+(delimited or workbook) and `RawTable { name, label, rows: Vec<Vec<String>>, warnings }`
+with `rows[i]` being spreadsheet row `i + 1` (rows have different lengths; missing cells
+are empty):
 
 - `.csv` (comma) and `.tsv` (tab) via the `csv` crate: one table named after the file;
-  a leading UTF-8 BOM is stripped; input that is not valid UTF-8 is an error telling the
-  user to re-save as UTF-8.
-- `.xlsx` via `calamine`: one table per sheet; every cell becomes a string (numbers in
+  a leading UTF-8 BOM is stripped; input that is not valid UTF-8 is an error naming the
+  line and telling the user to re-save as UTF-8. The `csv` crate skips blank lines, so
+  the reader counts the line breaks between records to keep row numbers equal to a
+  spreadsheet's.
+- `.xlsx` via `calamine`'s streaming cell reader (`worksheet_cells_reader`), not its
+  dense `Range`: a sheet with cells in A1 and XFD1048576 would otherwise allocate the
+  whole bounding box. One table per sheet; every cell becomes a string (numbers in
   their shortest exact form, dates as ISO 8601, booleans as `true`/`false`, formulas as
-  their cached value, errors as empty with a warning).
+  their cached value, errors as empty with a warning). Exact rules: SPEC §2.2.
+- Rows, columns and cells are capped as they are read (FORMATS §1.6), so a hostile
+  file is refused before it can exhaust memory; the per-project value cap (units ×
+  fields) is checked as units are built.
 
 ### 11.3 Common behavior of table importers
 
@@ -483,8 +515,9 @@ The three v1 importers, their options and exact unit construction are specified 
 
 1. Add `import/<name>.rs` implementing `Importer`.
 2. Add it to the registry in `import/mod.rs`.
-3. Add fixture files under `crates/core/tests/fixtures/import/<name>/` with the expected
-   `units.json`, and a test that compares them.
+3. Add cases under `crates/core/tests/fixtures/import/` (one directory per case; the
+   format is described at the top of `crates/core/tests/import.rs`), generate their
+   expected files with `BLESS=1 cargo test --test import`, and review every one.
 4. Document it in `SPEC.md` §2.
 
 Nothing in the web app changes: the importer picker, options form and preview are
@@ -547,6 +580,7 @@ endings are normalized to `\n` for comparison only. Inputs above 2 MB each are r
 | `wasm-bindgen` | `crates/wasm` only | the boundary |
 | `ts-rs` (optional feature `typegen`) | TypeScript type generation | keeps UI and core types from drifting |
 | `proptest` (dev) | property tests | shrinking makes merge bugs diagnosable |
+| `rust_xlsxwriter` (dev, until M8) | builds the XLSX test fixtures from readable descriptions | keeps binary fixtures out of the repository; it is a normal dependency from M8 |
 
 No error-handling, logging, random-number, time or CRDT crates. The canonical writer for
 coder files is hand-written (about a page of code) because `serde_json`'s pretty printer

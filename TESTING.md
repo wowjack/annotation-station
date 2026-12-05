@@ -51,6 +51,20 @@ The core is tested natively; no browser is involved.
 
 Run one test: `cargo test -p annotation-station-core <name>`.
 
+**Golden files.** Importer cases live in `crates/core/tests/fixtures/import/<case>/`: a
+`case.json` (importer and options), the source file (for `.xlsx`, a readable JSON
+description from which the test builds the workbook), and `expected/` with the outputs
+the import must produce byte for byte, or the error it must stop with. After an
+intended change of behavior, regenerate them and read the diff before committing:
+
+```sh
+BLESS=1 cargo test -p annotation-station-core --test import
+git diff crates/core/tests/fixtures
+```
+
+**Property tests** (`proptest`) run 256 cases each by default. Run more when changing a
+parser: `PROPTEST_CASES=10000 cargo test --release -p annotation-station-core`.
+
 ### Web (Vitest, `web/tests/*.test.ts`)
 
 Vitest runs in Node against the real WASM core, which tests load from its bytes with

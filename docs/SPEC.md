@@ -1,6 +1,7 @@
 # Functional specification — version 1
 
-> **Status: design.** Nothing described here is implemented yet.
+> **Status:** §2 (importing) is implemented in the core (milestone M1); its wizard screen
+> comes with M3. Nothing else described here is implemented yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 
@@ -44,8 +45,9 @@ results.
 1. **Destination.** Pick an empty folder (folder mode), or nothing (Firefox/Safari mode,
    §11). A folder that already contains `project.json` is refused with an offer to open
    it instead.
-2. **Source files.** Choose one or more files (`.csv`, `.tsv`, `.xlsx`).
-3. **Importer.** Choose from the importers that accept those file types. Each shows a
+2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each version 1 importer
+   reads exactly one file.
+3. **Importer.** Choose from the importers that accept that file type. Each shows a
    one-sentence description.
 4. **Options.** A form generated from the importer. It updates as choices are made
    (choosing a sheet determines the column choices).
@@ -59,16 +61,34 @@ project (the codebook can be carried over, §10).
 
 ### 2.2 Common rules for table importers
 
-- Accepted: `.csv` (comma), `.tsv` (tab), `.xlsx`. CSV/TSV must be UTF-8.
-- All values become text. Spreadsheet numbers appear as written, dates as `YYYY-MM-DD`
-  (with time if present), booleans as `true`/`false`.
-- The header row supplies field names. An empty header cell becomes `column_<n>`; a
-  repeated header gets a numeric suffix and a warning in the preview.
+- Accepted: `.csv` (comma), `.tsv` (tab), `.xlsx`. CSV/TSV must be UTF-8 (a leading
+  byte-order mark is ignored); values may be quoted as spreadsheet programs write them
+  (`"a, b"`, `""` for a quote, line breaks inside quotes), in TSV as in CSV.
+- **Rows are numbered as a spreadsheet numbers them**: in a CSV file a blank line is a
+  row, and a quoted value spanning several lines is part of one row. Row options, row
+  ids and messages use these numbers.
+- All values become text. Spreadsheet numbers appear in their shortest exact form (`0.1`,
+  `42`, never an exponent); booleans as `true`/`false`; formulas as their last computed
+  value; a cell holding an error (`#DIV/0!`) as empty, with a warning. Dates and times
+  are ISO 8601: `2026-03-01`, `2026-03-01T14:30:00`, a time of day alone as `14:30:00`,
+  a duration as hours `36:15:00`; milliseconds are added only when not zero (`.250`). A
+  date-time at exactly midnight therefore appears as a date.
+- **A cell is empty when it holds nothing or only whitespace.** This applies to empty
+  rows, empty answers (`wide-table`) and empty ids.
+- The header row supplies field names, without surrounding whitespace. An empty header
+  cell becomes `column_<n>` (`n` is the column's position, counting from 1); a repeated
+  header gets the first free suffix `_2`, `_3`, … and a warning in the preview. Every
+  column up to the last one holding anything is a field, even if it is empty.
 - Completely empty rows are skipped and counted.
-- **Unit ids** come from the id columns chosen in the options, joined with `|`. If none
-  are chosen the id is `r<row number>` (the row number in the source). Ids must be
-  unique: duplicates stop the import and the first few are listed.
-- Field values are stored exactly as read and never altered afterwards.
+- **Unit ids** come from the id columns chosen in the options, joined with `|` in the
+  order chosen. If none are chosen the id is `r<row number>`. A row whose id cells are
+  all empty stops the import. Ids must be unique: duplicates stop the import and the
+  first few are listed with their rows. An id is at most 500 bytes, without control
+  characters.
+- An import that produces no units stops with that reason.
+- Field values are stored exactly as read (whitespace included) and never altered
+  afterwards.
+- Text options (such as the sheet field name) lose surrounding whitespace.
 
 ### 2.3 `long-table` — one row per unit
 
@@ -96,11 +116,14 @@ For survey-platform exports.
 | Question columns | multi-choice, required | The columns to turn into units |
 | Skip empty answers | flag, default on | |
 
-Result: one unit per (row, question column). Its fields are every non-question column
-(carried unchanged), plus `question` (the column's header), `question_label` (if a label
-row was given) and `response` (the cell). Its id is the row's id, `|`, the question
-column's header. A source column already named `question`, `question_label` or
-`response` stops the import with a request to rename it.
+Result: one unit per (row, question column), row by row and, within a row, in column
+order. Its fields are every non-question column (carried unchanged, in column order),
+plus `question` (the column's header), `question_label` (if a label row was given) and
+`response` (the cell). Its id is the row's id, `|`, the question column's header. A
+source column already named `question`, `question_label` or `response` stops the import
+with a request to rename it. A column cannot be both an id column and a question
+column; the label row cannot be the header row; the first data row must come after
+both. The preview counts skipped empty rows and skipped empty answers separately.
 
 ### 2.5 `sheet-per-group` — one sheet per participant
 
@@ -113,17 +136,20 @@ For workbooks where each sheet holds one participant's rows.
 | Header row | number, default 1 | |
 | ID columns | multi-choice, optional | |
 
-Result: one unit per data row of every chosen sheet; fields are the sheet name (under
-the chosen field name) plus every column. Ids are the sheet name, `|`, the row's id.
-All chosen sheets must have the same set of column headers; otherwise the import stops
-and names the sheet and the differing columns.
+Result: one unit per data row of every chosen sheet, sheets in workbook order; fields
+are the sheet name (under the chosen field name) plus every column, in the first chosen
+sheet's column order. Ids are the sheet name, `|`, the row's id. All chosen sheets must
+have the same set of column headers, in any order; otherwise the import stops and names
+the sheet and the differing columns. The sheet field name cannot be a column's name.
+Only `.xlsx` files are accepted.
 
 ### 2.6 AC
 
 - Each importer turns its fixture files into exactly the expected units.
 - Every stop condition above produces a message naming the file, sheet, row or column
   involved; nothing is imported partially.
-- A source file over 50 MB or producing over 20 000 units is refused with that reason.
+- A source file over 50 MB or producing over 20 000 units is refused with that reason,
+  as is one exceeding the other import limits of `FORMATS.md` §1.6.
 - The created `project.json` records importer, options and source file names.
 
 ## 3. Opening a project and working together
