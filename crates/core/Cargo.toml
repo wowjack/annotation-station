@@ -11,7 +11,16 @@ publish.workspace = true
 typegen = ["dep:ts-rs"]
 
 [dependencies]
+calamine = "0.39.0"
+csv = "1.4.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
 ts-rs = { version = "12.0.1", optional = true }
+
+[dev-dependencies]
+proptest = "1.12.0"
+# Builds the XLSX fixtures from readable JSON descriptions (tests/import.rs).
+rust_xlsxwriter = "0.105.0"
 
 [lints]
 workspace = true
