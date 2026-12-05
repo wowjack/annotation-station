@@ -7,6 +7,7 @@
 import init, * as wasm from "./pkg/annotation_station_wasm.js";
 import type { Command } from "./types/Command";
 import type { CoreError as CoreErrorData } from "./types/CoreError";
+import type { DiffLine } from "./types/DiffLine";
 import type { ErrorCode } from "./types/ErrorCode";
 import type { Executed } from "./types/Executed";
 import type { FileReport } from "./types/FileReport";
@@ -116,6 +117,11 @@ export function coreVersion(): string {
 
 export function importers(): ImporterInfo[] {
 	return JSON.parse(call(() => wasm.importers()));
+}
+
+/** What changed from `oldText` to `newText`, line by line (crates/core/ARCHITECTURE.md §14). */
+export function diffLines(oldText: string, newText: string): DiffLine[] {
+	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
 }
 
 /** A file of a new project, by path relative to the project folder. */

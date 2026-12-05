@@ -5,6 +5,7 @@ import {
 	CoreFatalError,
 	classify,
 	coreVersion,
+	diffLines,
 	ImportJob,
 	importers,
 	Session,
@@ -102,6 +103,28 @@ describe("the core through WASM", () => {
 		const malformed = refused(() => s.query(JSON.parse('{"query": "nope"}')));
 		expect((malformed as CoreError).code).toBe("invalid_request");
 		expect(s.revision()).toBeGreaterThanOrEqual(0);
+	});
+});
+
+describe("diffLines", () => {
+	it("diffs through WASM without reading a clock", () => {
+		// Instant::now() traps on wasm32; a diff must not need it.
+		expect(diffLines("a\r\nb\nc\n", "a\nc\nd")).toEqual([
+			{ tag: "equal", old_line: 1, new_line: 1, text: "a" },
+			{ tag: "delete", old_line: 2, new_line: null, text: "b" },
+			{ tag: "equal", old_line: 3, new_line: 2, text: "c" },
+			{ tag: "insert", old_line: null, new_line: 3, text: "d" },
+		]);
+	});
+
+	it("refuses texts over its limits with limit_exceeded", () => {
+		try {
+			diffLines("x\n".repeat(50_001), "");
+			throw new Error("expected a refusal");
+		} catch (e) {
+			expect(e).toBeInstanceOf(CoreError);
+			expect((e as CoreError).code).toBe("limit_exceeded");
+		}
 	});
 });
 
