@@ -1,0 +1,593 @@
+# Core — architecture
+
+> **Status: design.** Nothing described here is implemented yet.
+> Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
+> formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
+> user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
+> how the core is organized so that it implements them.
+
+## 1. Purpose and boundary
+
+`annotation-station-core` is a Rust library that owns **all domain logic**: parsing
+source files, the in-memory project, merging coder files, applying user commands,
+computing view pages, agreement statistics, summaries and exports.
+
+It does **no I/O**. Bytes come in, bytes and data structures go out. Whoever embeds the
+core (today the web app through `crates/wasm`; later a Tauri shell or a command-line
+tool) performs the actual reading and writing.
+
+`crates/wasm` is a second, tiny crate that exposes the core through `wasm-bindgen`. It
+contains no logic: it converts JSON strings and byte slices to core types and back.
+
+## 2. Hard constraints
+
+1. **No I/O, no ambient authority.** No file system, network, clock, randomness or
+   environment access. Time (`now_ms`) and entropy (16 bytes) are parameters.
+2. **Deterministic.** Same inputs, same outputs, byte for byte. Maps are `BTreeMap`;
+   nothing depends on hash iteration order.
+3. **External data never panics the core.** Source files, coder files, bundles and JSON
+   requests are untrusted: every failure is a returned error or report. No `unwrap`,
+   `expect`, indexing or unchecked arithmetic on data derived from them. Tree traversals
+   are iterative so a hostile nesting depth cannot overflow the stack.
+4. **A panic is a bug**, and is treated as fatal by the embedder (§15).
+5. `cargo clippy --all-targets -- -D warnings` passes; no `unsafe`.
+
+## 3. Module map
+
+```
+crates/core/src/
+├─ lib.rs
+├─ error.rs            CoreError, error codes
+├─ ids.rs              id newtypes, patterns, generation from entropy, coder-id slugs
+├─ model.rs            Unit, Dataset, Reg<T>, stamps
+├─ format/
+│  ├─ project.rs       project.json        (strict parse, write)
+│  ├─ units.rs         data/units.json     (strict parse, write)
+│  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
+│  └─ codebook_file.rs codebook file       (parse, write)
+├─ merge.rs            effective state from a set of coder documents
+├─ session.rs          Session: loaded files, identity, clock, save plan, revision
+├─ command.rs          Command enum and its application to the current coder's document
+├─ query.rs            Query enum and handlers
+├─ view.rs             view definitions, filters, natural sort, shuffle, paging
+├─ agreement.rs        percent agreement, Cohen, Fleiss, Krippendorff
+├─ summary.rs          code frequencies with group roll-ups
+├─ diff.rs             line diff
+├─ import/
+│  ├─ mod.rs           Importer trait, registry, option specs
+│  ├─ tabular.rs       CSV / TSV / XLSX → raw tables
+│  ├─ long_table.rs
+│  ├─ wide_table.rs
+│  └─ sheet_per_group.rs
+└─ export/
+   ├─ csv.rs           codes.csv, agreement.csv, summary.csv
+   ├─ xlsx.rs          annotations.xlsx
+   └─ bundle.rs        project .zip pack / unpack
+
+crates/wasm/src/lib.rs  wasm-bindgen surface (§5.3)
+```
+
+Dependency direction is one way: `format` and `model` know nothing of `session`;
+`merge` depends on `format`; `session` depends on `merge` and `command`; `query`
+depends on `session`, `view`, `agreement`, `summary`. `import` and `export` depend only
+on `model`, `format` and (for export) the effective state.
+
+## 4. Core data types
+
+```rust
+pub struct Reg<T> { pub t: u64, pub v: T }                    // FORMATS §1.4
+
+pub struct Unit    { pub id: UnitId, pub values: Vec<String> } // aligned with Dataset::fields
+pub struct Dataset { pub fields: Vec<String>, pub units: Vec<Unit> /* + id → index */ }
+
+pub struct CoderDoc {                                          // one coder file, FORMATS §4
+    pub project: ProjectId, pub coder: CoderId, pub name: Reg<String>,
+    pub units: BTreeMap<UnitId, UnitRegs>,
+    pub codebook: BTreeMap<NodeId, NodeRegs>,
+    pub root_children: Option<Reg<Vec<NodeId>>>,
+    pub views: BTreeMap<ViewId, Reg<Option<ViewDef>>>,
+    pub consensus: BTreeMap<UnitId, Reg<BTreeSet<CodeId>>>,
+}
+pub struct UnitRegs { pub codes: Option<Reg<BTreeSet<CodeId>>>, pub note: Option<Reg<String>>,
+                      pub discuss: Option<Reg<bool>> }
+pub struct NodeRegs { pub name: Option<Reg<String>>, pub description: Option<Reg<String>>,
+                      pub color: Option<Reg<Option<Color>>>, pub parent: Option<Reg<Option<GroupId>>>,
+                      pub deleted: Option<Reg<bool>>, pub merged_into: Option<Reg<Option<CodeId>>>,
+                      pub children: Option<Reg<Vec<NodeId>>> }
+
+pub struct Effective {                                         // FORMATS §5, rebuilt on every change
+    pub coders: BTreeMap<CoderId, CoderView>,                  // name, codes per unit (resolved), notes, flags
+    pub tree: Tree,                                            // live nodes, displayed parents, order, colors
+    pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
+    pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
+    pub views: BTreeMap<ViewId, ViewDef>,
+    pub consensus: BTreeMap<UnitId, BTreeSet<CodeId>>,         // resolved
+    pub flags: Vec<StateFlag>,                                 // cycles, unknown codes, clock warnings …
+}
+```
+
+`ViewDef` and its `Filter` type are specified in `SPEC.md` §6.
+
+## 5. Session
+
+### 5.1 Responsibilities
+
+A `Session` holds one opened project **as seen by one coder**: the dataset, the latest
+valid document from every file in `coders/`, the current coder's own document, the
+effective state, the stamp clock and a revision counter. Switching coder means dropping
+the session and opening a new one.
+
+### 5.2 API
+
+```rust
+impl Session {
+    /// Parse project.json and data/units.json. Fails if either is invalid or ids differ.
+    pub fn open(project_json: &[u8], units_json: &[u8]) -> Result<Session, CoreError>;
+
+    /// A file in coders/ was read. Never fails and never panics on bad bytes: the
+    /// outcome is in the report. Replaces what was known for this file name.
+    pub fn put_file(&mut self, name: &str, bytes: &[u8]) -> FileReport;
+    /// A file in coders/ could not be read at all (I/O error).
+    pub fn file_unreadable(&mut self, name: &str, why: &str);
+    /// A file in coders/ no longer exists.
+    pub fn file_gone(&mut self, name: &str);
+
+    /// Choose who "I" am: an existing coder, or a new one (id is generated from the
+    /// name and entropy, and checked against known coder ids). Once per session.
+    pub fn set_identity(&mut self, who: Identity, now_ms: u64, entropy: [u8; 16])
+        -> Result<CoderId, CoreError>;
+
+    /// Apply one user action as the current coder. One stamp per call.
+    pub fn execute(&mut self, command: Command, now_ms: u64, entropy: [u8; 16])
+        -> Result<Executed, CoreError>;
+
+    /// Pure read.
+    pub fn query(&self, query: Query) -> Result<QueryResult, CoreError>;
+
+    /// Should the embedder write the current coder's file now? (FORMATS §6)
+    pub fn save_plan(&self) -> SavePlan;
+    /// Canonical bytes of the current coder's file.
+    pub fn own_file_bytes(&self) -> Vec<u8>;
+
+    /// Increases whenever a call changed anything observable through `query`.
+    pub fn revision(&self) -> u64;
+}
+
+pub struct FileReport { pub name: String, pub status: FileStatus, pub coder: Option<CoderId>,
+                        pub redundant: bool, pub detail: Option<String> }
+pub enum FileStatus { Ok, Invalid, NewerVersion, WrongProject, TooLarge }
+
+pub struct SavePlan { pub write: bool, pub blocked: Option<SaveBlock> }
+pub enum SaveBlock { NoIdentity, OwnFileUnreadable, OwnFileInvalid, NewerVersion }
+```
+
+Rules the implementation must keep:
+
+- **Other coders' files mirror the disk.** `put_file` replaces the stored document for
+  that file name. If the new bytes are invalid, the *previous valid* document for that
+  name stays in use for the rest of the session and the file is flagged.
+- **My own state is a join.** The current coder's document is
+  `join(in-memory edits, every valid on-disk document with my coder id)`, recomputed on
+  every `put_file`. Nothing I did in this session is ever dropped because a file on disk
+  changed.
+- **`save_plan().write`** is true iff an identity is set, no `SaveBlock` applies, and
+  `own_file_bytes()` differs from the bytes last passed to `put_file` for
+  `coders/<me>.json` (or that file has never existed). After a successful write the
+  embedder calls `put_file` with the bytes it wrote, which makes the plan quiet again.
+- **`redundant`** on a report is true when the file's coder id also appears in another
+  file and this file is not `<coder id>.json` and its document adds nothing to that
+  canonical file (`join(canonical, this) == canonical`).
+- The stamp clock is `max` over every stamp in every valid document seen plus every
+  stamp issued (FORMATS §1.4).
+- After every mutating call the effective state is rebuilt from scratch and `revision`
+  increases. A full rebuild is the design; incremental update is a non-goal at this
+  scale (§18).
+
+### 5.3 The WASM surface
+
+`crates/wasm` exports one class and a few free functions. Structured values cross the
+boundary as **JSON strings**; file contents cross as **byte arrays**.
+
+| Export | Maps to |
+|---|---|
+| `Session.open(project: Uint8Array, units: Uint8Array)` | `Session::open` |
+| `session.putFile(name, bytes) → string` | `put_file` → `FileReport` JSON |
+| `session.fileUnreadable(name, why)`, `session.fileGone(name)` | same |
+| `session.setIdentity(json, nowMs, entropy) → string` | `set_identity` |
+| `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
+| `session.query(json) → string` | `query` → `QueryResult` JSON |
+| `session.savePlan() → string`, `session.ownFileBytes() → Uint8Array`, `session.revision() → number` | same |
+| `session.export(json) → ExportedFile` (`name`, `mime`, `bytes`) | `export::*` |
+| `session.packBundle() → Uint8Array` | `export::bundle::pack` |
+| `importers() → string` | importer registry listing |
+| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, nowMs, entropy) → ProjectFiles` | `import::*` |
+| `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
+| `joinCoderFiles(a, b) → Uint8Array` | `format::coder::join` on two valid files of the same project and coder; canonical bytes of the result. Used when importing into a browser-private working copy. |
+| `diffLines(old, new) → string` | `diff::lines` |
+
+`ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`.
+
+Every request and response type derives `serde` traits and, behind the `typegen`
+feature, `ts_rs::TS`; `just gen` writes the TypeScript declarations into
+`web/src/lib/core/types/`. Errors are returned as `Err(JsError)` whose message is the
+JSON of a `CoreError { code, message, detail }`.
+
+## 6. Commands
+
+One command = one user action = one stamp. A command either applies completely or
+returns an error and changes nothing.
+
+| Command | Parameters | Rejected when | Writes (in the current coder's document) |
+|---|---|---|---|
+| `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. |
+| `SetNote` | `unit`, `text` | unknown unit; too long | `note` |
+| `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
+| `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |
+| `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers |
+| `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last |
+| `DeleteNode` | `id` | node not live | `deleted := true` on the node, on every node beneath it in the displayed tree, and on every code merged into any of them |
+| `RestoreNode` | `id` | node not deleted | `deleted := false` on every node whose winning `deleted` register is `true` with the same `(stamp, coder)` as this node's |
+| `MergeCode` | `from`, `into` | either is not a live code; same code | `from.merged_into := into` |
+| `UnmergeCode` | `id` | no accepted merge link | `merged_into := null` |
+| `PutView` | `id?`, `def` | invalid definition; unknown field | the view register (fresh id if none given). Returns the id. |
+| `DeleteView` | `id` | unknown view | the view register := `null` |
+| `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit (`[]` clears) |
+| `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded |
+| `AcceptUnanimous` | `scope` | — | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded with identical sets and whose consensus differs. Returns the count. |
+| `SetName` | `name` | invalid name | `name` |
+| `ImportCodebook` | codebook file bytes | invalid file | new nodes as in FORMATS §7 |
+
+`Executed` = `{ revision, created: [ids] , affected: number }`.
+
+A local command can never create a parent cycle or a merge cycle (the preconditions
+forbid it); cycles arise only from concurrent edits and are resolved by FORMATS §5.4.
+
+## 7. Queries
+
+| Query | Parameters | Result |
+|---|---|---|
+| `Project` | — | name, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags |
+| `Codebook` | — | displayed tree (id, kind, name, description, color, own color, per-coder use counts, duplicate-name flag), trash (deletion events), merged codes per target, unknown-code placeholders |
+| `Views` | — | list of `{ id, def, last edited by }` |
+| `Page` | `view: ViewDef`, `search?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
+| `Locate` | `view`, `search?`, `unit` | page number and position of a unit, for "jump to" |
+| `Compare` | `scope`, `show: all \| disagreements \| unresolved`, `page` | units with every coder's set, the consensus set and who set it, a per-unit disagreement flag |
+| `Agreement` | `scope`, `coders[]` | §9 |
+| `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
+| `Diff` | `old`, `new` | §14 |
+
+`scope` = `All` \| `View { view, search? }` \| `Units { ids }`.
+
+Queries take a full `ViewDef` rather than a view id so that the UI can preview a view
+while it is being edited.
+
+## 8. Effective state (`merge.rs`)
+
+The rules are FORMATS §5. Implementation notes:
+
+- `join(a, b)` over two documents of one coder is a field-wise maximum by
+  `(t, canonical bytes of v)`.
+- Shared winners are a single pass over all coders' documents keeping the maximum by
+  `(t, coder id, canonical bytes of v)`.
+- Parent links and merge links each form a functional graph (≤ 1 outgoing edge per
+  node). Cycles are found with the standard three-color walk, iteratively; in each
+  cycle the edge with the highest `(t, coder id, node id)` is cancelled. Because cycles
+  in a functional graph are disjoint, one pass suffices.
+- `resolve` is memoized per rebuild.
+- `trash` groups deleted nodes by the `(stamp, coder)` of their winning `deleted`
+  register; each group is one restorable deletion event, labeled by its topmost nodes.
+- State flags produced here: `ParentCycle(node)`, `MergeCycle(code)`,
+  `MissingParent(node)`, `UnknownCode(code)`, `DuplicateName(nodes)`,
+  `ClockAhead(coder, by_ms)` (a stamp more than 5 minutes ahead of the `now_ms` of the
+  call that loaded it).
+
+## 9. Agreement statistics (`agreement.rs`)
+
+### 9.1 Data
+
+Inputs: a unit scope *U*, a set of coders *C* (|C| ≥ 2). The codes analyzed are the live
+codes. With `codes(k, u)` as in FORMATS §5.5:
+
+- coder *k* **has coded** unit *u* iff `codes(k, u)` is non-empty;
+- for a code *c*, the value `x(k, u, c)` is **1** if `c ∈ codes(k, u)`, **0** if *k* has
+  coded *u* and `c ∉ codes(k, u)`, and **missing** if *k* has not coded *u*.
+
+So a unit one coder left without any code is *missing* for that coder, not a row of
+zeros. Reported alongside every result: units in scope, units coded by exactly one
+selected coder, units coded by none (both excluded from all statistics).
+
+The four statistics are implemented generically for nominal data with *q* categories and
+used here with *q* = 2; this lets the tests use published multi-category examples.
+
+### 9.2 Percent agreement
+
+For a pair of coders (*j*, *k*) let *U_jk* be the units both have coded. Per code:
+
+```
+PA = Σ_pairs |{u ∈ U_jk : x(j,u,c) = x(k,u,c)}|  /  Σ_pairs |U_jk|
+```
+
+Undefined when the denominator is 0. The denominator is reported as `pa_comparisons`.
+
+### 9.3 Cohen's kappa
+
+Per pair, over *U_jk*, with *N* = |U_jk| and the 2×2 table (a = both 1, b = j only,
+c = k only, d = both 0):
+
+```
+po = (a + d) / N
+pe = ((a + b)(a + c) + (c + d)(b + d)) / N²
+κ  = (po − pe) / (1 − pe)
+```
+
+Undefined when *N* = 0 or `pe = 1` (neither coder varies). Per code, the reported value
+is the mean over pairs where κ is defined, with the number of such pairs. The UI can
+show the per-pair matrix.
+
+### 9.4 Fleiss' kappa
+
+Over *U_all*, the units coded by **all** coders in *C*; *n* = |C|, *N* = |U_all|,
+`n_uj` = number of coders assigning category *j* to unit *u*:
+
+```
+p_j  = Σ_u n_uj / (N n)
+P_u  = (Σ_j n_uj² − n) / (n (n − 1))
+P̄    = Σ_u P_u / N
+P̄e   = Σ_j p_j²
+κ    = (P̄ − P̄e) / (1 − P̄e)
+```
+
+Undefined when *N* = 0 or `P̄e = 1`. *N* is reported as `fleiss_units`.
+
+### 9.5 Krippendorff's alpha (nominal)
+
+Over units with at least two non-missing values; *m_u* = number of values for unit *u*.
+Coincidences, for categories *g*, *h*:
+
+```
+o_gh = Σ_u (number of ordered pairs of values (g, h) from different coders in u) / (m_u − 1)
+n_g  = Σ_h o_gh        n = Σ_g n_g
+Do   = Σ_{g≠h} o_gh / n
+De   = Σ_{g≠h} n_g n_h / (n (n − 1))
+α    = 1 − Do / De
+```
+
+Undefined when *n* ≤ 1 or `De = 0` (only one category observed). The number of
+contributing units is reported as `alpha_units`.
+
+### 9.6 Overall rows
+
+For each statistic: mean, minimum and maximum over the codes for which it is defined,
+with how many codes that is. Plus **exact-set agreement**: over all pairs and their
+*U_jk*, the share of units where `codes(j, u) = codes(k, u)`.
+
+Undefined values are reported as absent (`null`), never as 0 or 1.
+
+### 9.7 Reference values (test fixtures)
+
+| Statistic | Source | Expected |
+|---|---|---|
+| Cohen's κ | 2×2 table a=20, b=5, c=10, d=15 | 0.400 |
+| Fleiss' κ | Fleiss (1971), 10 subjects × 14 raters × 5 categories | 0.210 |
+| Krippendorff's α | Krippendorff (2011), binary example, 2 observers × 10 units | 0.095 |
+| Krippendorff's α | Krippendorff (2011), 4 observers × 12 units with missing data, nominal | 0.743 |
+
+Each fixture file records its citation. Before M7 is closed the same inputs are also run
+through an independent implementation (R `irr` or Python `krippendorff`) and the outputs
+stored beside the fixtures.
+
+## 10. View engine (`view.rs`)
+
+Turning a `ViewDef` (+ optional search text) into pages:
+
+1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2) and, if
+   search text is present, containing it in any field value. Matching is literal,
+   case-insensitive: both sides are lowercased with Rust's `str::to_lowercase`.
+2. **Group.** If `group_by` is set, the group key is that field's value. Groups are
+   ordered by natural sort of the key, the empty key last.
+3. **Order within a group** (or over everything when ungrouped):
+   - `source`: the unit's index in `data/units.json`;
+   - `sorted`: natural sort on each key field in turn (reversed when `descending`), then
+     source index;
+   - `shuffled`: ascending `fnv1a64(seed as 8 little-endian bytes ‖ unit id UTF-8)`,
+     then unit id. The same seed gives everyone the same order, forever.
+4. **Paginate.** Units flow through pages in that sequence. `focus` uses a page size of
+   1; `list` and `table` use `page_size`. A page reports the group key of each unit so
+   the UI can draw group headers.
+5. **Neighbors.** `prev` and `next` of a unit are the adjacent units **within its
+   group**, independent of page breaks; they are `null` at the edges of a group.
+
+**Natural sort.** Split each string into maximal runs of ASCII digits and runs of
+anything else. Compare run by run: two digit runs compare by numeric value (ignoring
+leading zeros; ties by length); two other runs compare by their lowercase forms, then by
+their exact bytes; a digit run sorts before a non-digit run. A string that is a prefix
+of another sorts first.
+
+`fnv1a64` is implemented in the crate (offset basis `0xcbf29ce484222325`, prime
+`0x100000001b3`); the standard library's hasher is not used because its output is not
+guaranteed stable.
+
+## 11. Importers (`import/`)
+
+### 11.1 The plugin interface
+
+```rust
+pub trait Importer {
+    fn id(&self) -> &'static str;                 // "long-table"
+    fn label(&self) -> &'static str;              // "Long table"
+    fn description(&self) -> &'static str;        // one sentence shown in the picker
+    fn accepts(&self) -> &'static [&'static str]; // extensions, e.g. ["csv", "tsv", "xlsx"]
+
+    /// The options form for these files, given what has been chosen so far.
+    /// Called again after every change, so earlier answers can shape later questions
+    /// (choosing a sheet determines the column choices).
+    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>, ImportError>;
+
+    /// Produce the dataset. Must validate `chosen` itself.
+    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported, ImportError>;
+}
+
+pub struct SourceFile<'a> { pub name: &'a str, pub bytes: &'a [u8], pub modified: Option<u64> }
+pub struct Imported { pub dataset: Dataset, pub skipped: u64, pub warnings: Vec<String> }
+
+pub struct OptionSpec { pub key: String, pub label: String, pub help: String,
+                        pub required: bool, pub kind: OptionKind }
+pub enum OptionKind {
+    Choice      { choices: Vec<Choice>, default: Option<String> },
+    MultiChoice { choices: Vec<Choice>, default: Vec<String> },
+    Text        { default: String },
+    Integer     { min: i64, max: i64, default: i64 },
+    Flag        { default: bool },
+}
+pub struct Choice { pub value: String, pub label: String }
+pub type Options = BTreeMap<String, OptionValue>;   // Text | List | Integer | Flag
+```
+
+`OptionSpec` is also the shape renderers use to declare their options, so the UI has one
+generic options form.
+
+The registry is a function returning `&'static [&'static dyn Importer]`. There is no
+dynamic loading.
+
+### 11.2 Shared tabular reader
+
+`tabular::read(file) -> Result<Vec<RawTable>, ImportError>` where
+`RawTable { name, rows: Vec<Vec<String>> }`:
+
+- `.csv` (comma) and `.tsv` (tab) via the `csv` crate: one table named after the file;
+  a leading UTF-8 BOM is stripped; input that is not valid UTF-8 is an error telling the
+  user to re-save as UTF-8.
+- `.xlsx` via `calamine`: one table per sheet; every cell becomes a string (numbers in
+  their shortest exact form, dates as ISO 8601, booleans as `true`/`false`, formulas as
+  their cached value, errors as empty with a warning).
+
+### 11.3 Common behavior of table importers
+
+- The header row gives field names. An empty header becomes `column_<n>`. A repeated
+  header gets a numeric suffix and a warning.
+- Rows whose cells are all empty are skipped and counted.
+- Unit ids: the chosen id columns joined with `|`; if none are chosen, `r<row number>`
+  using the spreadsheet row number. Duplicate ids are an **error** listing the first few.
+- Limits (FORMATS §1.6) are enforced before and after parsing.
+
+The three v1 importers, their options and exact unit construction are specified in
+`SPEC.md` §2.
+
+### 11.4 Adding an importer
+
+1. Add `import/<name>.rs` implementing `Importer`.
+2. Add it to the registry in `import/mod.rs`.
+3. Add fixture files under `crates/core/tests/fixtures/import/<name>/` with the expected
+   `units.json`, and a test that compares them.
+4. Document it in `SPEC.md` §2.
+
+Nothing in the web app changes: the importer picker, options form and preview are
+generic.
+
+## 12. Summaries (`summary.rs`)
+
+Input: scope, a source layer (one coder, or consensus), optionally a field.
+
+For every live node in displayed order: `total` = number of units in scope whose set (in
+the source layer) contains the code; for a group, units whose set contains **any** code
+beneath it (a unit counts once). If a field is given, the same count per distinct value
+of that field (values in natural order; more than 50 distinct values is an error asking
+for a different field). Also returned: the number of units in scope the source has
+coded, to serve as the denominator for percentages.
+
+## 13. Exports and bundles (`export/`)
+
+Formats are FORMATS §7–§9. Notes:
+
+- CSV writing uses the `csv` crate. XLSX writing uses `rust_xlsxwriter`'s
+  `save_to_buffer`, writing every cell with the string or number API (never the formula
+  API).
+- `bundle::pack` writes `project.json` and `data/units.json` exactly as loaded and one
+  canonical, joined coder file per coder. `bundle::unpack` enforces the path whitelist
+  and size limits **before** inflating each entry (declared sizes are checked, and
+  inflation stops at the limit regardless of what the header claims).
+
+## 14. Diff (`diff.rs`)
+
+`diff::lines(old, new)` returns a list of `{ tag: equal | delete | insert, old_line?,
+new_line?, text }` computed with the `similar` crate (Myers, line granularity). Line
+endings are normalized to `\n` for comparison only. Inputs above 2 MB each are refused.
+
+## 15. Errors and panics
+
+- `CoreError { code, message, detail }`. `code` is a stable identifier
+  (`invalid_command`, `unknown_unit`, `not_live`, `would_cycle`, `invalid_file`,
+  `limit_exceeded`, `import_failed`, …) the UI can switch on; `message` is a
+  human-readable sentence; `detail` carries structured context.
+- Bad files are **reports**, not errors (`put_file`); bad requests are errors.
+- A panic means a bug in the core. `crates/wasm` installs a panic hook that logs the
+  message with `console.error`; the trap surfaces in JavaScript as a `RuntimeError`.
+  The embedder must then stop using the instance and must not write anything derived
+  from it (see `web/ARCHITECTURE.md` §5.6).
+
+## 16. Dependencies
+
+| Crate | Used for | Why not avoid it |
+|---|---|---|
+| `serde`, `serde_json` | all JSON | de-facto standard; strict parsing with `deny_unknown_fields` |
+| `csv` | CSV/TSV read and write | correct quoting and edge cases are easy to get wrong by hand |
+| `calamine` | XLSX read | parsing untrusted workbooks belongs in a maintained, pure-Rust parser |
+| `rust_xlsxwriter` | XLSX write | the two-sheet workbook export was requested |
+| `zip` | bundles | already present transitively through the two crates above |
+| `similar` | line diff | small, well-tested |
+| `wasm-bindgen` | `crates/wasm` only | the boundary |
+| `ts-rs` (optional feature `typegen`) | TypeScript type generation | keeps UI and core types from drifting |
+| `proptest` (dev) | property tests | shrinking makes merge bugs diagnosable |
+
+No error-handling, logging, random-number, time or CRDT crates. The canonical writer for
+coder files is hand-written (about a page of code) because `serde_json`'s pretty printer
+cannot produce the one-entry-per-line layout.
+
+`calamine` and `rust_xlsxwriter` must be confirmed to build for
+`wasm32-unknown-unknown` in milestone M0; the fallbacks are in `docs/ROADMAP.md`.
+
+## 17. Testing
+
+Everything here runs with `cargo test` on the native target; no browser is needed.
+
+- **Unit tests** beside each module: id patterns, strict parsing (every validation rule
+  in FORMATS §4.4 has an accepting and a rejecting case), canonical writer round trips
+  byte for byte, natural sort, shuffle stability, each command's preconditions and
+  effects, each filter.
+- **Property tests** (`proptest`):
+  - `join` is commutative, associative and idempotent;
+  - the effective state is unchanged by permuting documents, duplicating documents, or
+    replacing two documents of one coder by their join;
+  - the effective state never panics on any schema-valid input; its tree is a forest;
+    every live node appears exactly once; `resolve` is idempotent and never returns a
+    deleted or merged-away code;
+  - `put_file` never panics on arbitrary bytes or on mutations of valid files;
+  - every proper prefix of a canonical file is rejected (truncation is always detected);
+  - after any accepted command, every register it wrote has a stamp above everything
+    seen, and no parent or merge cycle exists locally;
+  - after `MoveNode`, the node is displayed exactly where requested.
+- **Multi-replica simulation** (seeded, in `tests/simulation.rs`): several real
+  `Session`s run random commands and their own save plans against a fake folder that
+  injects delay, reordering, skipped versions, duplicated ("conflicted") files,
+  truncation, brief disappearance, write failures, restarts and skewed clocks. At
+  quiescence: all replicas agree; the state equals the join of every version ever
+  written; no replica wrote a file other than its own; no replica wrote over an own file
+  it could not read.
+- **Golden files**: importer fixtures → expected `units.json`; every export → expected
+  bytes; agreement fixtures (§9.7).
+- **Type generation check**: `just gen` leaves the working tree unchanged.
+
+## 18. Performance budget
+
+Design target: 5 000 units, 5 coders, a few hundred nodes. Budgets, to be measured in M2
+in a release WASM build:
+
+| Operation | Budget |
+|---|---|
+| Rebuild effective state | < 20 ms |
+| `Page` query | < 5 ms |
+| `own_file_bytes` | < 30 ms |
+| `Agreement` over all units | < 100 ms |
+
+If the rebuild misses its budget, the first response is to move the WASM instance into a
+Web Worker (the API is already message-shaped), not to make the merge incremental.

@@ -1,0 +1,125 @@
+# Security
+
+> **Status: design.** This describes the security model the implementation must meet.
+> It is re-checked line by line against the code in milestone M10.
+
+## 1. Posture in one paragraph
+
+Annotation Station is a static web app with no server. Study data lives only in a folder
+the user chooses (or, in Firefox and Safari, in that browser's private storage) and is
+never sent anywhere. **The app does not provide access control.** Whoever can read the
+project folder can read the study data, and whoever can write to it can change anything,
+including other people's work. Protecting the folder is the job of the file system or
+sync service it lives on. This was a deliberate decision by the project owner; app-level
+encryption is listed as future work.
+
+## 2. What is being protected
+
+| Asset | Why it matters |
+|---|---|
+| Study data (participants' responses, code submissions) | May be personal or sensitive; usually covered by a research-ethics protocol |
+| Coders' work (codings, notes, codebook, consensus) | Hours of irreplaceable human effort; research results depend on its integrity |
+| The user's machine and browser | The app handles files from elsewhere and must not become a way in |
+
+## 3. Trust boundaries
+
+| Thing | Trust |
+|---|---|
+| The app's own code as served | Trusted. Its integrity depends on the repository, CI and hosting (§5). |
+| Source files to import (`.csv`, `.tsv`, `.xlsx`) | **Untrusted input.** |
+| Every file in a project folder, including coder files written by teammates | **Untrusted input** as bytes (may be malformed, truncated or crafted), even though teammates themselves are trusted collaborators. |
+| Project bundles (`.zip`) | **Untrusted input.** |
+| Coder identity | **Unverified.** Self-declared. |
+| The browser and its sandbox | Trusted. |
+
+## 4. Threats and controls
+
+| # | Threat | Controls | What remains |
+|---|---|---|---|
+| T1 | A crafted or broken source file crashes or exploits the parser | All parsing is in Rust (memory-safe), using maintained parsers; size and unit limits checked before and after parsing; every failure is a returned error; no `unsafe` | A file within limits that is slow to parse delays one import |
+| T2 | A crafted coder file or bundle corrupts state or the app | Strict schema with unknown members rejected; whole file rejected on any violation; id, stamp, length and count limits; bundle unpacking whitelists paths and bounds inflated size; the core never panics on external bytes (property-tested) | A valid file with nonsense content is accepted as that coder's work (see T7) |
+| T3 | Script injection through data (unit text, code names, notes, view names) | Data is rendered only as text nodes; `{@html}`/`innerHTML` are banned with data; syntax highlighting produces tokens, not HTML; CSP allows scripts only from the app's origin, no inline script, no `eval` | — |
+| T4 | The app leaks study data over the network | CSP `connect-src 'self'` and no other allowed hosts, so the browser refuses requests elsewhere; no analytics, telemetry, external fonts, icons or CDNs; the only fetches are the app's own files | A compromised build could still navigate the tab to another site with data in the URL (see T5) |
+| T5 | The served app is tampered with (dependency, CI or hosting compromise) | Few dependencies, each justified; lockfiles committed and installed exactly; `cargo audit` and `npm audit` in CI; GitHub Actions pinned by commit; deployment only from `main` | Users trust whatever the site serves on each visit. A lab that needs more can host a pinned build itself |
+| T6 | Someone without permission reads the project folder | None in the app. Files are plain JSON by design | **Accepted.** Protect the folder with the drive's permissions and disk encryption |
+| T7 | Someone with folder access alters or forges work, or acts as another coder | Each person's work is in their own file, so accidents are contained; nothing prevents deliberate edits | **Accepted.** Rely on the storage's version history and on trust within the team |
+| T8 | Work is lost through a bug or a storage glitch | The app writes only the current coder's file, as a whole-file atomic replace; it never deletes files; it refuses to overwrite its own file when that file cannot be read or is from a newer version; on a core fault it stops writing; failures are persistent banners | The last ~2 s before a crash or forced close can be lost |
+| T9 | Study data is left behind in a browser on a shared computer | Folder mode stores no study data in the browser (only preferences and folder handles). Firefox/Safari mode stores the working copy in browser-private storage, says so in a permanent banner, and offers "Remove from this browser" | In Firefox/Safari mode, anyone using the same browser profile can open the working copy |
+| T10 | Browser deletes the Firefox/Safari working copy | `navigator.storage.persist()` is requested; an "undownloaded changes" indicator and a close-tab prompt | **Safari can delete a site's data after seven days without use.** Stated in the app; users must download their coder file each session |
+| T11 | A cell in an export is executed as a formula by a spreadsheet program | The workbook export writes every cell as a typed string or number, never a formula | CSV exports are written verbatim, so a code named `=…` would be a formula if the CSV is opened in a spreadsheet. **Accepted**; use the workbook export for spreadsheet programs |
+| T12 | The app obtains broader file access than needed | It asks only for the one folder the user picks, when they pick it; source files are read through ordinary file inputs; the background sync code holds an interface that can write exactly one file | — |
+| T13 | The page is embedded in another site to trick clicks | `frame-ancestors` cannot be set from a `<meta>` policy and GitHub Pages does not allow custom headers | Low impact: an embedding page cannot read the app or its files. Revisit if hosting changes |
+
+## 5. Supply chain
+
+- Dependencies are listed with their purpose in `ARCHITECTURE.md` §7 and
+  `crates/core/ARCHITECTURE.md` §16. Adding one requires a written justification there.
+- `Cargo.lock` and `package-lock.json` are committed; CI installs with `--locked` /
+  `npm ci`.
+- shadcn-svelte components are copied into the repository and reviewed like any other
+  source.
+- The toolchain comes from the pinned Nix flake.
+- Recommended repository settings: protect `main`, require CI to pass, restrict who can
+  change workflows and Pages settings.
+
+## 6. Requirements for implementers (checked in M10)
+
+1. Content-Security-Policy, delivered as a `<meta http-equiv>` in `index.html`:
+
+   ```
+   default-src 'none';
+   script-src 'self' 'wasm-unsafe-eval';
+   style-src 'self' 'unsafe-inline';
+   img-src 'self' data: blob:;
+   font-src 'self';
+   connect-src 'self';
+   worker-src 'self';
+   form-action 'none';
+   base-uri 'none'
+   ```
+
+   `'wasm-unsafe-eval'` is required to compile the WASM module. `'unsafe-inline'` for
+   styles is permitted because the UI kit positions elements with inline styles; remove
+   it if M0 spike S5 shows it is unnecessary.
+2. No run-time request to any origin other than the app's own. An end-to-end test fails
+   on any such request.
+3. No `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, `new Function`
+   or `document.write` with any value derived from project files, source files or user
+   input. Enforced by a lint rule and review.
+4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data; limits from
+   `docs/FORMATS.md` §1.6 enforced; fuzz-style property tests for every parser entry
+   point.
+5. The sync driver receives a `SessionStore`, never a `ProjectStore`.
+6. The app never deletes a file in a user's project folder.
+7. No study data in `localStorage` or IndexedDB. OPFS is used only in Firefox/Safari
+   mode.
+8. Exports go through the core; the workbook writer never uses a formula API.
+9. Evaluate enforcing Trusted Types (`require-trusted-types-for 'script'`); adopt it if
+   Svelte's own template creation can be allow-listed with a single named policy.
+
+## 7. What users should do
+
+- Keep project folders on storage whose access you control, with disk encryption on
+  laptops. Treat exports and downloaded bundles with the same care as the folder.
+- Use storage with version history if you can; it is the recovery path for mistakes and
+  for tampering.
+- Do not delete files in `coders/`: a coder file also carries the names of codes that
+  coder created.
+- On a shared computer, check the coder name in the top bar before coding.
+- In Firefox or Safari, download your coder file at the end of every session, and use
+  "Remove from this browser" on computers that are not yours.
+
+## 8. Future work
+
+- **Project encryption.** A random key per project, pasted by each coder, with files
+  wrapped in an authenticated-encryption envelope using the browser's Web Crypto. It
+  would address T6 and, partly, T7 (only key holders could write valid files). The
+  costs are real: files stop being human-readable, a lost key means a lost project, and
+  removing a person means issuing a new key.
+- **Desktop build.** A signed desktop app removes the dependence on what the site serves
+  on each visit (T5).
+
+## 9. Reporting a problem
+
+Open an issue in the repository. If the report includes anything sensitive, contact the
+repository owner privately first.

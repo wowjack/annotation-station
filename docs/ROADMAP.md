@@ -1,0 +1,178 @@
+# Roadmap
+
+> **Status: design.** Nothing here has been started.
+
+Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
+done (**exit check**), and which parts of the documents it implements. A milestone is
+not done until its exit check passes in CI (`just ci`) and nothing it left unfinished is
+hidden: open problems are written into this file.
+
+Order matters: M0–M3 prove the risky parts (toolchain, merge, real files) before any
+substantial UI exists.
+
+## M0 — Foundations and spikes
+
+**Delivers**
+
+- `flake.nix`: pinned Rust with the `wasm32-unknown-unknown` target, clippy, rustfmt;
+  `wasm-bindgen-cli` matching `Cargo.lock`; Node + npm; `just`; Python with
+  `pytest-playwright` and nixpkgs' browsers; `ruff`.
+- Cargo workspace: `crates/core` (exports a version string) and `crates/wasm`.
+- `web/`: Vite + Svelte 5 + TypeScript + Tailwind v4 + shadcn-svelte, showing the core's
+  version string obtained through WASM.
+- `justfile` with `dev build test e2e lint gen ci clean`.
+- `TESTING.md`: how to start the environment, run each kind of test, add a test.
+- GitHub Actions: CI, and deployment of `web/dist` to GitHub Pages from `main`.
+
+**Spikes** (each outcome is recorded in the architecture section it affects)
+
+| # | Question | Fallback if the answer is no |
+|---|---|---|
+| S1 | Do `calamine` (reading from memory) and `rust_xlsxwriter` (`save_to_buffer`) build and run for `wasm32-unknown-unknown`? | A minimal XLSX reader and/or writer inside the core over `zip` and `quick-xml` (shared strings, inline strings, numbers, dates) |
+| S2 | Do OPFS `createWritable` writes and directory file inputs work identically in Playwright's Firefox and WebKit? | OPFS writes from a worker with `createSyncAccessHandle`; open-from-bundle only where directory inputs fail |
+| S3 | Can a Playwright init script replace `showDirectoryPicker` with an OPFS directory shared by two pages? | A build flag that swaps the picker in end-to-end builds only |
+| S4 | Does Biome format and lint Svelte 5 `.svelte` files acceptably? | Prettier + ESLint with their Svelte plugins |
+| S5 | Does the Content-Security-Policy in `SECURITY.md` hold with Tailwind and shadcn-svelte (no violations in the console)? | Record the single relaxation needed and why |
+
+**Exit check**: `just ci` passes locally and in CI; the deployed page shows the core
+version; all five spike outcomes are written down.
+
+## M1 — Import
+
+**Delivers**: ids and model; `project.json` and `data/units.json` formats; the tabular
+reader; `long-table`, `wide-table`, `sheet-per-group`; the import job (options, preview,
+create project).
+
+**Exit check**: every fixture imports to its golden `units.json`, including: BOM, quoted
+line breaks, empty and repeated headers, empty rows, duplicate ids (rejected),
+survey-export style extra header rows, mismatched sheets (rejected), non-UTF-8 CSV
+(rejected), size and unit limits (rejected).
+
+**Implements**: `SPEC.md` §2 · `FORMATS.md` §1–§3 · `crates/core/ARCHITECTURE.md` §11.
+
+## M2 — State and merge
+
+**Delivers**: coder file (strict parser, canonical writer, join); effective state;
+`Session` with identity, all commands, save plan; `Project`, `Codebook`, `Views`
+queries; property tests; multi-replica simulation; benchmark.
+
+**Exit check**: property tests and the simulation pass under at least 10 000 generated
+cases each; every row of `FORMATS.md` §5.8 has a test; the performance budgets in
+`crates/core/ARCHITECTURE.md` §18 are met in a release WASM build, or the decision to
+move the core into a worker is recorded.
+
+**Implements**: `FORMATS.md` §1, §4–§6 · `crates/core/ARCHITECTURE.md` §4–§8.
+
+## M3 — Files and sessions in the browser
+
+**Delivers**: `ProjectStore`, `DirectoryHandleStore`, `narrow`; recent projects; the
+sync driver; identity picker and per-coder tab lock; save status and banners; fatal
+handling; Home, NewProject, IdentityPicker and ProjectInfo screens; the manual
+real-disk checklist in `TESTING.md`.
+
+**Exit check** (end-to-end): create a project from a fixture; two coders on one folder
+see each other's edits within 10 s; a duplicated own file is folded in; a truncated
+teammate file raises a banner and recovers; a truncated own file and a newer-version
+file block saving with bytes untouched; a second tab as the same coder is refused;
+injected write failures raise and clear "Not saved". The manual checklist has been run
+once on a local disk and its findings recorded.
+
+**Implements**: `web/ARCHITECTURE.md` §4–§6 · `SPEC.md` §2.1, §3.
+
+## M4 — Workspace
+
+**Delivers**: view engine and `Page` / `Locate`; `focus`, `list`, `table`; the `text`
+renderer with search highlighting; unit display; applying codes; code picker; bulk
+apply; notes and discuss flags; the codebook panel (tree, add, rename, describe, color,
+drag to move and reorder, delete, restore, merge, unmerge, duplicates, counts); view
+editor; default view; keyboard map.
+
+**Exit check**: the acceptance criteria of `SPEC.md` §4, §5 and §6 (except those about
+code renderers).
+
+**Implements**: `SPEC.md` §4–§6 · `crates/core/ARCHITECTURE.md` §10 ·
+`web/ARCHITECTURE.md` §7–§9, §11.
+
+## M5 — Code renderers
+
+**Delivers**: line diff in the core; Shiki integration; `code` and `diff-prev`.
+
+**Exit check**: the snapshot fixture shows the expected diffs; a text-only project never
+requests a Shiki chunk (asserted from the network log in an end-to-end test).
+
+**Implements**: `SPEC.md` §6.4 · `crates/core/ARCHITECTURE.md` §14 ·
+`web/ARCHITECTURE.md` §8.
+
+## M6 — Compare and consensus
+
+**Delivers**: `Compare` query; Compare screen; `SetConsensus`, `AcceptCoder`,
+`AcceptUnanimous`; consensus in filters and unit display.
+
+**Exit check**: `SPEC.md` §7 acceptance criteria.
+
+**Implements**: `SPEC.md` §7 · `crates/core/ARCHITECTURE.md` §6–§7 (consensus commands,
+`Compare`) · `web/ARCHITECTURE.md` §7.
+
+## M7 — Agreement and summaries
+
+**Delivers**: the four statistics, overall rows and exclusion counts; Agreement screen;
+summaries with group roll-ups and field breakdown; Summary screen.
+
+**Exit check**: published reference values reproduced; the same inputs run through an
+independent implementation (R `irr` or Python `krippendorff`) with outputs stored beside
+the fixtures; `SPEC.md` §8 and §9 acceptance criteria.
+
+**Implements**: `SPEC.md` §8–§9 · `crates/core/ARCHITECTURE.md` §9, §12.
+
+## M8 — Exports, codebook import, bundles
+
+**Delivers**: `codes.csv`, `annotations.xlsx`, codebook file export and import,
+agreement and summary CSV, project bundle pack and unpack; Export dialog.
+
+**Exit check**: every export equals its golden file; codebook round trip; bundle unpack
+rejects path traversal, unexpected entries and oversize entries; `SPEC.md` §10
+acceptance criteria.
+
+**Implements**: `FORMATS.md` §7–§9 · `crates/core/ARCHITECTURE.md` §13.
+
+## M9 — Firefox/Safari mode
+
+**Delivers**: capability detection; private working copy; open from folder input and
+from bundle (join on import); download coder file and bundle; undownloaded-changes
+indicator; Safari notice; "Remove from this browser".
+
+**Exit check**: `SPEC.md` §11 acceptance criteria on Playwright's Firefox and WebKit.
+
+**Implements**: `SPEC.md` §11 · `web/ARCHITECTURE.md` §10.
+
+## M10 — Hardening and release
+
+**Delivers**: final Content-Security-Policy; `cargo audit` and `npm audit` in CI;
+accessibility pass (everything keyboard-reachable, labels, contrast); `SECURITY.md`
+checked line by line against the implementation; a user guide; final `TESTING.md` and
+`README.md`; version 1.0.
+
+**Exit check**: every acceptance criterion in `SPEC.md` passes; the checklist in
+`SECURITY.md` §6 is complete; no known limitation is undocumented.
+
+---
+
+## Later
+
+Consciously not in version 1. Each has a note on what the current design already does
+to keep it possible.
+
+| Item | Enabled by |
+|---|---|
+| Desktop app (Tauri) | `ProjectStore` is the only platform-specific interface; the web build is reused as is |
+| Span coding | Reserved `spans` member and the three guarantees in `FORMATS.md` §10 |
+| Undo / redo | Commands are explicit values; an inverse can be computed from the state before a command |
+| Per-code keyboard shortcuts | A personal preference; needs no format change |
+| Agreement at group level; pooled κ; set-based α | Statistics are generic over categories; roll-up already exists for summaries |
+| Project encryption (a key pasted per project) | Would wrap the existing documents in a new `format`; the store interface is byte-oriented |
+| Re-import / data updates | Unit ids are stable and chosen from id columns |
+| Folder-of-files importer; other encodings; other layouts | The importer interface |
+| Offline installation (PWA) | The app is already static and makes no network requests at run time |
+| Validation against a specific sync client; instant change detection | The driver only needs list/read/write; polling can be supplemented by `FileSystemObserver` |
+| Command-line tool (agreement, export from a folder) | The core is a plain Rust library with no browser dependency |
+| Consolidating the codebook so old coder files can be archived | A command that re-writes every winning shared register into the current coder's file |
