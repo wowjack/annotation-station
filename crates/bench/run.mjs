@@ -1,0 +1,34 @@
+// Times the core's operations in a release WASM build against the budgets of
+// crates/core/ARCHITECTURE.md §18. Run with `just bench`.
+import { readFileSync } from "node:fs";
+import { Bench, initSync } from "../../target/bench-pkg/annotation_station_bench.js";
+
+initSync({ module: readFileSync(new URL("../../target/bench-pkg/annotation_station_bench_bg.wasm", import.meta.url)) });
+
+const [units, coders, nodes] = [5000, 5, 300];
+let t = performance.now();
+const bench = new Bench(units, coders, nodes);
+console.log(`setup: ${units} units × ${coders} coders, ${nodes} nodes (${(performance.now() - t).toFixed(0)} ms; a coder file is ${(bench.other_file_size() / 1024).toFixed(0)} KB)`);
+
+function time(label, budget, fn, runs = 30) {
+  for (let i = 0; i < 3; i++) fn();
+  const samples = [];
+  for (let i = 0; i < runs; i++) {
+    const start = performance.now();
+    fn();
+    samples.push(performance.now() - start);
+  }
+  samples.sort((a, b) => a - b);
+  const median = samples[Math.floor(runs / 2)];
+  const worst = samples[runs - 1];
+  const verdict = budget === null ? "" : median <= budget ? `within ${budget} ms` : `OVER ${budget} ms`;
+  console.log(`${label.padEnd(46)} median ${median.toFixed(1).padStart(6)} ms   max ${worst.toFixed(1).padStart(6)} ms   ${verdict}`);
+  return budget === null || median <= budget;
+}
+
+const ok = [
+  time("command (plan + apply + rebuild effective state)", 20, () => bench.command()),
+  time("own_file_bytes", 30, () => bench.own_file_bytes()),
+  time("put_file of another coder (parse + rebuild)", null, () => bench.put_other_file()),
+].every(Boolean);
+process.exit(ok ? 0 : 1);
