@@ -1,0 +1,11 @@
+# Tool configuration for the end-to-end tests. Python and its packages come from flake.nix.
+
+[tool.pytest.ini_options]
+addopts = "--browser chromium --browser firefox --browser webkit"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "PT", "SIM"]
