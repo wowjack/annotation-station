@@ -1,0 +1,4 @@
+{
+  "code": "import_failed",
+  "message": "row 3 of gaps.csv has no id: its id columns (id) are empty"
+}

@@ -1,0 +1,14 @@
+{
+  "importer": "sheet-per-group",
+  "source": "groups.xlsx",
+  "options": {
+    "sheets": [
+      "G2",
+      "G1"
+    ],
+    "sheet_field": " group ",
+    "id_columns": [
+      "n"
+    ]
+  }
+}

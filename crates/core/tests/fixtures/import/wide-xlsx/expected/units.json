@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["pid", "age", "question", "response"],
+  "units": [
+    {"id": "101|before", "fields": {"pid": "101", "age": "19", "question": "before", "response": "nervous"}},
+    {"id": "101|after", "fields": {"pid": "101", "age": "19", "question": "after", "response": "fine"}},
+    {"id": "102|after", "fields": {"pid": "102", "age": "20", "question": "after", "response": "great"}}
+  ]
+}

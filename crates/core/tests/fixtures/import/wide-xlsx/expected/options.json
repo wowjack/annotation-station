@@ -1,0 +1,106 @@
+[
+  {
+    "choices": [
+      {
+        "label": "Sheet1",
+        "value": "Sheet1"
+      }
+    ],
+    "default": "Sheet1",
+    "help": "The sheet to import.",
+    "key": "sheet",
+    "kind": "choice",
+    "label": "Sheet",
+    "required": true
+  },
+  {
+    "default": 1,
+    "help": "The row holding the column names.",
+    "key": "header_row",
+    "kind": "integer",
+    "label": "Header row",
+    "max": 3,
+    "min": 1,
+    "required": false
+  },
+  {
+    "default": null,
+    "help": "A row holding each question's full text, if there is one.",
+    "key": "label_row",
+    "kind": "integer",
+    "label": "Label row",
+    "max": 3,
+    "min": 1,
+    "required": false
+  },
+  {
+    "default": 2,
+    "help": "The first row of answers; rows between the header and this one are skipped.",
+    "key": "first_data_row",
+    "kind": "integer",
+    "label": "First data row",
+    "max": 3,
+    "min": 1,
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "pid",
+        "value": "pid"
+      },
+      {
+        "label": "age",
+        "value": "age"
+      },
+      {
+        "label": "before",
+        "value": "before"
+      },
+      {
+        "label": "after",
+        "value": "after"
+      }
+    ],
+    "default": [],
+    "help": "Columns that together identify a row, joined with | to form unit ids. Without any, rows are identified by their row number.",
+    "key": "id_columns",
+    "kind": "multi_choice",
+    "label": "ID columns",
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "pid",
+        "value": "pid"
+      },
+      {
+        "label": "age",
+        "value": "age"
+      },
+      {
+        "label": "before",
+        "value": "before"
+      },
+      {
+        "label": "after",
+        "value": "after"
+      }
+    ],
+    "default": [],
+    "help": "The columns whose cells become units. Every other column is copied into each unit.",
+    "key": "question_columns",
+    "kind": "multi_choice",
+    "label": "Question columns",
+    "required": true
+  },
+  {
+    "default": true,
+    "help": "Leave out answers that are empty or only whitespace.",
+    "key": "skip_empty",
+    "kind": "flag",
+    "label": "Skip empty answers",
+    "required": false
+  }
+]

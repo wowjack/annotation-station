@@ -1,0 +1,4 @@
+{
+  "code": "import_failed",
+  "message": "unit ids must be unique, but some repeat: \"a\" (row 2 of dupes.csv, row 4 of dupes.csv); \"b\" (row 3 of dupes.csv, row 6 of dupes.csv). Choose id columns that identify each unit."
+}

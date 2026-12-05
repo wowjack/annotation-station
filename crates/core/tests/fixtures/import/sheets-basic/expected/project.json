@@ -1,0 +1,19 @@
+{
+  "format": "annotation-station/project",
+  "version": 1,
+  "project": "p_0000000000",
+  "name": "Fixture",
+  "created": 1796400000000,
+  "app": "0.1.0",
+  "import": {
+    "importer": "sheet-per-group",
+    "options": {
+      "header_row": 1,
+      "id_columns": [],
+      "sheet_field": "participant",
+      "sheets": ["P1", "P2", "P10"]
+    },
+    "sources": [{"name": "participants.xlsx", "size": 6576, "modified": 1796300000000}],
+    "units": 4
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "code": "import_failed",
+  "message": "column B of reserved.csv is named \"response\", a name the wide-table importer gives to the fields it creates. Rename that column in the source file and choose the file again."
+}

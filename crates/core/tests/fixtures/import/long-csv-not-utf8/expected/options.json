@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "import_failed",
+    "message": "latin1.csv is not UTF-8 text (line 2). Save it again as \"CSV UTF-8\" and choose it again."
+  }
+}

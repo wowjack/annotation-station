@@ -1,0 +1,16 @@
+{
+  "importer": "wide-table",
+  "source": "survey.csv",
+  "options": {
+    "label_row": 2,
+    "first_data_row": 4,
+    "id_columns": [
+      "ResponseId"
+    ],
+    "question_columns": [
+      "Q1",
+      "Q2",
+      "Q3"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "skipped": [
+    {
+      "count": 3,
+      "reason": "empty rows"
+    }
+  ],
+  "total": 3,
+  "warnings": [
+    "column C of messy.csv repeats the header \"Q1\"; it is named \"Q1_3\""
+  ]
+}

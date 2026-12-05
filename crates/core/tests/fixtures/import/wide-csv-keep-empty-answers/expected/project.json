@@ -1,0 +1,20 @@
+{
+  "format": "annotation-station/project",
+  "version": 1,
+  "project": "p_0000000000",
+  "name": "Fixture",
+  "created": 1796400000000,
+  "app": "0.1.0",
+  "import": {
+    "importer": "wide-table",
+    "options": {
+      "first_data_row": 2,
+      "header_row": 1,
+      "id_columns": [],
+      "question_columns": ["Q2", "Q1"],
+      "skip_empty": false
+    },
+    "sources": [{"name": "plain.csv", "size": 27, "modified": 1796300000000}],
+    "units": 4
+  }
+}

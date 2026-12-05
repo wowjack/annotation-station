@@ -1,0 +1,84 @@
+[
+  {
+    "default": 1,
+    "help": "The row holding the column names.",
+    "key": "header_row",
+    "kind": "integer",
+    "label": "Header row",
+    "max": 2,
+    "min": 1,
+    "required": false
+  },
+  {
+    "default": null,
+    "help": "A row holding each question's full text, if there is one.",
+    "key": "label_row",
+    "kind": "integer",
+    "label": "Label row",
+    "max": 2,
+    "min": 1,
+    "required": false
+  },
+  {
+    "default": 2,
+    "help": "The first row of answers; rows between the header and this one are skipped.",
+    "key": "first_data_row",
+    "kind": "integer",
+    "label": "First data row",
+    "max": 2,
+    "min": 1,
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "id",
+        "value": "id"
+      },
+      {
+        "label": "response",
+        "value": "response"
+      },
+      {
+        "label": "Q1",
+        "value": "Q1"
+      }
+    ],
+    "default": [],
+    "help": "Columns that together identify a row, joined with | to form unit ids. Without any, rows are identified by their row number.",
+    "key": "id_columns",
+    "kind": "multi_choice",
+    "label": "ID columns",
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "id",
+        "value": "id"
+      },
+      {
+        "label": "response",
+        "value": "response"
+      },
+      {
+        "label": "Q1",
+        "value": "Q1"
+      }
+    ],
+    "default": [],
+    "help": "The columns whose cells become units. Every other column is copied into each unit.",
+    "key": "question_columns",
+    "kind": "multi_choice",
+    "label": "Question columns",
+    "required": true
+  },
+  {
+    "default": true,
+    "help": "Leave out answers that are empty or only whitespace.",
+    "key": "skip_empty",
+    "kind": "flag",
+    "label": "Skip empty answers",
+    "required": false
+  }
+]

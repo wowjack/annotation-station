@@ -1,0 +1,11 @@
+{
+  "importer": "wide-table",
+  "source": "plain.csv",
+  "options": {
+    "label_row": 2,
+    "first_data_row": 2,
+    "question_columns": [
+      "Q1"
+    ]
+  }
+}

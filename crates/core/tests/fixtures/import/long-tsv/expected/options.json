@@ -1,0 +1,30 @@
+[
+  {
+    "default": 1,
+    "help": "The row holding the column names.",
+    "key": "header_row",
+    "kind": "integer",
+    "label": "Header row",
+    "max": 4,
+    "min": 1,
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "pid",
+        "value": "pid"
+      },
+      {
+        "label": "answer",
+        "value": "answer"
+      }
+    ],
+    "default": [],
+    "help": "Columns that together identify a row, joined with | to form unit ids. Without any, rows are identified by their row number.",
+    "key": "id_columns",
+    "kind": "multi_choice",
+    "label": "ID columns",
+    "required": false
+  }
+]

@@ -1,0 +1,10 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["student", "time", "code"],
+  "units": [
+    {"id": "r2", "fields": {"student": "ana", "time": "09:00", "code": "def f(x):\r\n    return x"}},
+    {"id": "r3", "fields": {"student": "bo", "time": "09:05", "code": "print(\"hi\")"}}
+  ]
+}

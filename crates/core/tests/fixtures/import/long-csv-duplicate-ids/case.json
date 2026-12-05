@@ -1,0 +1,9 @@
+{
+  "importer": "long-table",
+  "source": "dupes.csv",
+  "options": {
+    "id_columns": [
+      "id"
+    ]
+  }
+}

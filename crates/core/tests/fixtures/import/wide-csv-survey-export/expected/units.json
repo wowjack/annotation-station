@@ -1,0 +1,15 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["ResponseId", "StartDate", "condition", "question", "question_label", "response"],
+  "units": [
+    {"id": "R_1a2b|Q1", "fields": {"ResponseId": "R_1a2b", "StartDate": "2026-09-01 10:00:00", "condition": "A", "question": "Q1", "question_label": "What was hard, if anything?", "response": "I was confused by the loop."}},
+    {"id": "R_1a2b|Q2", "fields": {"ResponseId": "R_1a2b", "StartDate": "2026-09-01 10:00:00", "condition": "A", "question": "Q2", "question_label": "What would help?", "response": "More worked examples."}},
+    {"id": "R_3c4d|Q2", "fields": {"ResponseId": "R_3c4d", "StartDate": "2026-09-01 10:05:00", "condition": "B", "question": "Q2", "question_label": "What would help?", "response": "Office hours,\nplease"}},
+    {"id": "R_3c4d|Q3", "fields": {"ResponseId": "R_3c4d", "StartDate": "2026-09-01 10:05:00", "condition": "B", "question": "Q3", "question_label": "Anything else?", "response": "no"}},
+    {"id": "R_5e6f|Q1", "fields": {"ResponseId": "R_5e6f", "StartDate": "2026-09-02 08:00:00", "condition": "A", "question": "Q1", "question_label": "What was hard, if anything?", "response": "Nothing"}},
+    {"id": "R_5e6f|Q2", "fields": {"ResponseId": "R_5e6f", "StartDate": "2026-09-02 08:00:00", "condition": "A", "question": "Q2", "question_label": "What would help?", "response": "Nothing"}},
+    {"id": "R_5e6f|Q3", "fields": {"ResponseId": "R_5e6f", "StartDate": "2026-09-02 08:00:00", "condition": "A", "question": "Q3", "question_label": "Anything else?", "response": "Nothing"}}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["group", "n", "text"],
+  "units": [
+    {"id": "G1|1", "fields": {"group": "G1", "n": "1", "text": "a"}},
+    {"id": "G1|2", "fields": {"group": "G1", "n": "2", "text": "b"}},
+    {"id": "G2|1", "fields": {"group": "G2", "n": "1", "text": "c"}}
+  ]
+}

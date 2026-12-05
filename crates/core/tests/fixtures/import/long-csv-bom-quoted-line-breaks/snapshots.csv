@@ -1,0 +1,4 @@
+﻿student,time,code
+ana,09:00,"def f(x):
+    return x"
+bo,09:05,"print(""hi"")"

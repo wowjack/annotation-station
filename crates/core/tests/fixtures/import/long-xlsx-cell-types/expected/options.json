@@ -1,0 +1,80 @@
+[
+  {
+    "choices": [
+      {
+        "label": "Notes",
+        "value": "Notes"
+      },
+      {
+        "label": "Data",
+        "value": "Data"
+      }
+    ],
+    "default": "Notes",
+    "help": "The sheet to import.",
+    "key": "sheet",
+    "kind": "choice",
+    "label": "Sheet",
+    "required": true
+  },
+  {
+    "default": 1,
+    "help": "The row holding the column names.",
+    "key": "header_row",
+    "kind": "integer",
+    "label": "Header row",
+    "max": 5,
+    "min": 1,
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "column_1",
+        "value": "column_1"
+      },
+      {
+        "label": "id",
+        "value": "id"
+      },
+      {
+        "label": "number",
+        "value": "number"
+      },
+      {
+        "label": "integer",
+        "value": "integer"
+      },
+      {
+        "label": "flag",
+        "value": "flag"
+      },
+      {
+        "label": "date",
+        "value": "date"
+      },
+      {
+        "label": "datetime",
+        "value": "datetime"
+      },
+      {
+        "label": "time",
+        "value": "time"
+      },
+      {
+        "label": "formula",
+        "value": "formula"
+      },
+      {
+        "label": "text",
+        "value": "text"
+      }
+    ],
+    "default": [],
+    "help": "Columns that together identify a row, joined with | to form unit ids. Without any, rows are identified by their row number.",
+    "key": "id_columns",
+    "kind": "multi_choice",
+    "label": "ID columns",
+    "required": false
+  }
+]
