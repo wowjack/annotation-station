@@ -70,10 +70,11 @@ clean:
     rm -rf web/dist {{ wasm_pkg }} web/node_modules test-results
     find . -name __pycache__ -o -name .pytest_cache | xargs rm -rf
 
-# Compile crates/wasm and generate its JavaScript bindings
+# Compile crates/wasm and generate its JavaScript bindings. Debug builds include the
+# test-only `panicForTest` export; release builds never do.
 [private]
 wasm profile:
-    cargo build -p annotation-station-wasm --target wasm32-unknown-unknown {{ if profile == "release" { "--release" } else { "" } }}
+    cargo build -p annotation-station-wasm --target wasm32-unknown-unknown {{ if profile == "release" { "--release" } else { "--features test-hooks" } }}
     wasm-bindgen --target web --out-dir {{ wasm_pkg }} target/wasm32-unknown-unknown/{{ profile }}/annotation_station_wasm.wasm
 
 # Install web dependencies from the lockfile when it changed
