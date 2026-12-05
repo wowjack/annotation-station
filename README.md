@@ -5,10 +5,11 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: milestone M0 (foundations).** The toolchain, workspace, web scaffold, tests
-> and CI exist; the app shows the core's version and nothing else yet. `just ci` passes
-> locally; the CI run and the first deployment happen when this is pushed. See
-> [`docs/ROADMAP.md`](docs/ROADMAP.md) for spike outcomes and open problems.
+> **Status: milestones M0–M1.** The toolchain, workspace, web scaffold, tests and CI
+> exist, and the core can import CSV, TSV and XLSX files into a new project's files.
+> The app itself still only shows the core's version. `just ci` passes locally; the CI
+> run and the first deployment happen when this is pushed. See
+> [`docs/ROADMAP.md`](docs/ROADMAP.md) for outcomes and open problems.
 
 ## Quick start
 

@@ -1,6 +1,6 @@
 # On-disk formats
 
-> **Status: design.** Nothing described here is implemented yet.
+> **Status:** §1–§3 are implemented (milestone M1); the rest is not implemented yet.
 > This document is **normative**: where another document disagrees with it about bytes on
 > disk or about how coder files combine, this one wins.
 
@@ -124,8 +124,12 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 
 | Limit | Value |
 |---|---|
-| Source file accepted by an importer | 50 MB |
+| Source file accepted by an importer | 50 MB (50 × 2^20 bytes) |
+| Table in a source file | 1 048 576 rows, 16 384 columns (a spreadsheet's limits) |
+| Cells read from a source file | 10 000 000, counting empty cells left of filled ones |
 | Units in a project | 20 000 (design target: 5 000) |
+| Values in a project (units × fields) | 10 000 000 |
+| Project name | 1–200 characters, no control characters |
 | Coder file size | 20 MB |
 | Nodes in a codebook | 10 000 |
 | Views | 1 000 |
@@ -150,10 +154,11 @@ Written once at project creation; never modified.
   "import": {
     "importer": "wide-table",
     "options": {
-      "sheet": "Sheet1",
+      "first_data_row": 2,
       "header_row": 1,
       "id_columns": ["ResponseId"],
       "question_columns": ["Q1", "Q2"],
+      "sheet": "Sheet1",
       "skip_empty": true
     },
     "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
@@ -169,6 +174,13 @@ Written once at project creation; never modified.
 | `created` | Creation time, ms since the Unix epoch. |
 | `app` | App version that created the project. |
 | `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
+| `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
+| `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
+
+Layout, as written by the app: two-space indentation; objects one member per line;
+lists, and the entries of `sources`, on one line with `", "` and `": "` separators;
+`options` keys in byte order. Readers accept any JSON layout; the header check of §1.2
+also requires the file to be a JSON object.
 
 ---
 
@@ -189,9 +201,12 @@ Written once at project creation; never modified.
 }
 ```
 
-- `fields`: every field name, in display order. Every unit has exactly these fields.
+- `fields`: every field name, in display order; at least one, each non-empty, no
+  repeats. Every unit has exactly these fields.
 - `units`: one per line, in **source order** (the order the importer produced them).
-  Source order is itself a sort option in views.
+  Source order is itself a sort option in views. Each unit's values are written in the
+  order of `fields`, with `", "` and `": "` separators, exactly as in the example; readers
+  accept them in any order but reject a missing, extra or repeated one.
 - All field values are strings. They are stored exactly as imported and are **never
   transformed afterwards** (this is what will keep character offsets valid when span
   coding is added).
