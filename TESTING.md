@@ -26,11 +26,13 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just dev` | Build the WASM module (debug) and start the Vite dev server |
 | `just build` | Release WASM module and production web build into `web/dist` |
 | `just test` | Rust tests (`cargo test`) and Vitest |
+| `just test-deep` | The core's property tests and simulation with 10 000 cases each (release build) |
+| `just bench` | The core's performance budgets, timed in a release WASM build |
 | `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit |
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
-| `just ci` | Everything CI runs: `lint`, `test`, the generated-types check, `e2e` |
+| `just ci` | Everything CI runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
 | `just clean` | Remove build outputs and `web/node_modules` |
 
 CI (`.github/workflows/ci.yml`) runs `nix develop --command just ci` on every push and
@@ -62,8 +64,27 @@ BLESS=1 cargo test -p annotation-station-core --test import
 git diff crates/core/tests/fixtures
 ```
 
-**Property tests** (`proptest`) run 256 cases each by default. Run more when changing a
-parser: `PROPTEST_CASES=10000 cargo test --release -p annotation-station-core`.
+**Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
+10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
+with `PROPTEST_MAX_SHRINK_ITERS=100000`.
+
+The session tests (`crates/core/tests/`):
+
+| File | Checks |
+|---|---|
+| `worked_cases.rs` | Every row of FORMATS §5.8 and the writing rules of §6, with real sessions sharing a folder |
+| `commands.rs` | Each command's preconditions and effects |
+| `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
+| `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
+
+`tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
+that does one driver cycle, `coder(…)` to join as a new coder, and `run(…)` to execute
+a command written as JSON.
+
+**Benchmark.** `just bench` builds `crates/bench` for WASM in release mode and times it
+under Node against `crates/core/ARCHITECTURE.md` §18; it exits non-zero if a budget is
+missed. It is not part of `just ci` (shared CI machines time too noisily); run it after
+changing the merge, the session or the coder file writer, and record the results there.
 
 ### Web (Vitest, `web/tests/*.test.ts`)
 

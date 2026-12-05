@@ -1,6 +1,6 @@
 # Roadmap
 
-> **Status:** M0 and M1 implemented (outcomes and open problems below); M2–M10 not
+> **Status:** M0–M2 implemented (outcomes and open problems below); M3–M10 not
 > started.
 
 Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
@@ -135,6 +135,57 @@ cases each; every row of `FORMATS.md` §5.8 has a test; the performance budgets 
 move the core into a worker is recorded.
 
 **Implements**: `FORMATS.md` §1, §4–§6 · `crates/core/ARCHITECTURE.md` §4–§8.
+
+**Outcome** (2026-12-04)
+
+Delivered in the core: coder files (strict parser with every rule of FORMATS §4.4,
+canonical writer reproducing the §4.1 example byte for byte, join), the effective state,
+`Session` (files, identity, stamp clock, save plan, revision), the commands and the
+`Project`, `Codebook` and `Views` queries. `just ci` passes locally; the CI run waits for
+a push. Exit check:
+
+- **10 000 cases each**: every property test and the multi-replica simulation pass
+  with `PROPTEST_CASES=10000`; `just test-deep` runs this in `just ci` from now on. The
+  simulation injects every fault the design names, and a test checks that each one
+  (including conflicted copies) actually occurs.
+- **Every row of FORMATS §5.8 has a test** (`crates/core/tests/worked_cases.rs`), as do
+  the writing rules of §6.
+- **Performance budgets met** in a release WASM build: a command with its full rebuild
+  takes 11.9 ms (budget 20 ms), `own_file_bytes` 2.7 ms (budget 30 ms), at 5 coders ×
+  5 000 units. The core stays on the main thread. Recorded in
+  `crates/core/ARCHITECTURE.md` §18.
+
+**What the tests found** (both fixed, both now tested by name):
+
+1. *A move could move another node.* After crossed moves leave a flagged group at top
+   level, moving the other group of the cycle broke the cycle and the cancelled link
+   came back, putting the flagged group inside it. Unmerging one side of a crossed merge
+   likewise merged the other way. `MoveNode` and `UnmergeCode` now pin the flagged node
+   where it is shown (`crates/core/ARCHITECTURE.md` §6, "only what you move moves").
+2. *A move could land in the wrong position.* Siblings missing from a `children` list
+   are ordered by the stamp of their `parent` register, which a move rewrites; a move
+   now always writes the destination's order when it writes `parent`.
+
+**Scope moved, as the roadmap already places it:** `AcceptCoder` and `AcceptUnanimous`
+come with M6 (they need scopes), `ImportCodebook` with M8 (the codebook file).
+`SetConsensus` is implemented now, so that the simulation covers consensus merging.
+
+**Changes to documented interfaces:** `put_file` takes `now_ms` (for the clock-ahead
+warning); `FileStatus` gained `Unreadable`; command and query JSON are tagged by
+`"command"` / `"query"`; FORMATS §1.5 now spells out the canonical whitespace exactly
+as the §4.1 example has it.
+
+**Open problems**
+
+1. The `Page` and `Agreement` budgets can only be measured once those queries exist
+   (M4, M7).
+2. The rebuild has less than 2× headroom on the machine measured. Re-run `just bench` on
+   the lab's slowest laptop during M3; if it misses, move the core into a worker.
+3. The WASM bindings of `crates/core/ARCHITECTURE.md` §5.3 are still unwritten (M3).
+4. Conflict-free convergence assumes a sync client that keeps conflicted copies when one
+   person writes from two devices at once; a network share that silently overwrites can
+   lose that person's unsynced edits on a device that restarts before saving again
+   (`crates/core/ARCHITECTURE.md` §17).
 
 ## M3 — Files and sessions in the browser
 
