@@ -1,7 +1,8 @@
 # Annotation Station — architecture
 
-> **Status: design.** No application code exists yet. This document describes the system
-> to be built; `docs/ROADMAP.md` says in what order.
+> **Status: milestone M0.** The toolchain, workspace, web scaffold, tests and CI exist;
+> no domain functionality yet. This document describes the system to be built;
+> `docs/ROADMAP.md` says in what order and how far it has got.
 
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team
 reads units of data — survey answers, code snapshots — and applies codes from a shared
@@ -123,16 +124,16 @@ back into it. See `web/ARCHITECTURE.md` §10.
 
 ```
 ARCHITECTURE.md  SECURITY.md  README.md  CLAUDE.md
-TESTING.md                 added in milestone M0, when the commands exist
+TESTING.md
 flake.nix  flake.lock  .envrc
-justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock        (M0)
+justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock  clippy.toml
 crates/
   core/     ARCHITECTURE.md  src/  tests/ (fixtures, golden files, simulation)
   wasm/     src/lib.rs
 web/        ARCHITECTURE.md  package.json  index.html  src/  tests/
-e2e/        pytest-playwright tests and fixtures
+e2e/        pytest-playwright tests, fixtures, tool configuration (pyproject.toml)
 docs/       SPEC.md  FORMATS.md  ROADMAP.md
-.github/workflows/         ci.yml  deploy.yml                (M0)
+.github/workflows/         ci.yml  deploy.yml
 ```
 
 ## 6. Technology choices
@@ -158,9 +159,19 @@ TypeScript UI and the component kit. Everything else follows it.
 Core crates and their justification are listed in `crates/core/ARCHITECTURE.md` §16.
 
 Web runtime packages: `svelte`, `bits-ui` and the small helpers shadcn-svelte components
-import (`clsx`, `tailwind-merge`, `tailwind-variants`, an icon package), `paneforge`,
-`svelte-sonner`, `shiki`. Build-time: `vite`, `@sveltejs/vite-plugin-svelte`,
-`typescript`, `svelte-check`, `tailwindcss`, `@tailwindcss/vite`, `vitest`.
+import (`cn`, shadcn's replacement for `clsx` + `tailwind-merge`; `tailwind-variants`; the
+icon package `@lucide/svelte`), `paneforge`, `svelte-sonner`, `shiki`. Build-time:
+`vite`, `@sveltejs/vite-plugin-svelte`, `typescript`, `svelte-check`, `tailwindcss`,
+`@tailwindcss/vite`, `vitest`, `@tsconfig/svelte`, `@types/node` (Vitest and the Vite
+config run in Node), `shadcn-svelte` (its `tailwind.css` defines the variants and
+animations the components use; it also provides the CLI that adds components) and
+`tw-animate-css` (the components' enter/exit animations). shadcn-svelte's default font
+package is deliberately not used: the system font stack needs no download.
+
+TypeScript is pinned to 6.0: `svelte-check` 4.7 does not support TypeScript 7.
+
+Biome (formatter and linter for the web code) comes from `flake.nix`, not npm, so it is
+pinned with the rest of the toolchain and npm downloads no platform-specific binary for it.
 
 Policy: lockfiles are committed; installs use the lockfile exactly; a new dependency
 needs a sentence of justification in the relevant architecture document.
@@ -172,8 +183,8 @@ needs a sentence of justification in the relevant architecture document.
 - Rust (stable, pinned by `rust-toolchain.toml`) with the `wasm32-unknown-unknown`
   target, clippy and rustfmt, through `rust-overlay`;
 - `wasm-bindgen-cli` at exactly the version of the `wasm-bindgen` crate in `Cargo.lock`
-  (the two must match);
-- Node.js and npm; `just`;
+  (the two must match; `crates/wasm/Cargo.toml` pins the crate with `=`);
+- Node.js and npm; `just`; Biome;
 - Python with `pytest`, `playwright` and `pytest-playwright`, using nixpkgs' browser
   builds; `ruff`.
 
@@ -183,13 +194,31 @@ needs a sentence of justification in the relevant architecture document.
 | `just build` | release WASM + production web build into `web/dist` |
 | `just test` | `cargo test` and Vitest |
 | `just e2e` | build, serve, run the end-to-end tests |
-| `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings`, `svelte-check`, web linter, `ruff` |
+| `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
+| `just fmt` | apply rustfmt, Biome and ruff |
 | `just gen` | regenerate TypeScript types from Rust |
 | `just ci` | everything CI runs |
-| `just clean` | remove build outputs |
+| `just clean` | remove build outputs and `web/node_modules` |
 
-The web formatter/linter is chosen in M0: Biome if it handles `.svelte` files well
-enough, otherwise Prettier with ESLint.
+`TESTING.md` explains each kind of test and how to add one.
+
+**Spike S4 (M0): Biome is the web formatter and linter.** Biome 2.4 with
+`html.experimentalFullSupportEnabled` formats and lints Svelte 5 components including
+their templates (runes, snippets, `{#each}` with keys, `{@const}`, `{#await}`, `bind:`,
+`style:`, `class:`). Its output was checked to compile under `svelte-check` and to be
+stable under a second format. Configuration (`web/biome.json`):
+
+- full Svelte support is marked experimental by Biome; without it, Biome sees only the
+  `<script>` block and reports every import used only in the template as unused;
+- `noUnusedFunctionParameters` is off for `.svelte` files: Biome wrongly reports
+  snippet parameters as unused (`svelte-check` covers unused parameters correctly);
+- the CSS parser has Tailwind directives enabled for `app.css`;
+- script and style blocks are indented and the default style (tabs, double quotes)
+  matches what the shadcn-svelte CLI generates, so `just fmt` changes added components
+  very little (it merges and sorts their exports).
+
+Biome has no rule against `{@html}`; `just lint` enforces SECURITY.md §6.3 with a plain
+search instead.
 
 ## 9. Testing strategy
 
@@ -258,9 +287,9 @@ Decisions that are easy to forget the reason for.
 
 | Risk | Check | When |
 |---|---|---|
-| `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike | M0 |
+| `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike S1: both work; rust_xlsxwriter needs its `wasm` feature (`crates/core/ARCHITECTURE.md` §16) | M0, done |
 | Real-disk behavior of `createWritable` (swap files, crash leftovers, error names, permission persistence) differs from the documentation | Manual checklist on a local disk | M3 |
-| OPFS writes behave differently in WebKit or Firefox | Spike under Playwright | M0 |
+| OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10) | M0, done; open for M9 |
 | Safari deletes browser-private storage after seven days without use | Documented; banner; download prompt | M9 |
 | Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
 | A sync client mishandles swap files or replacements | Manual checklist for that client | when the lab picks one |
