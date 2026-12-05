@@ -1,0 +1,534 @@
+# On-disk formats
+
+> **Status: design.** Nothing described here is implemented yet.
+> This document is **normative**: where another document disagrees with it about bytes on
+> disk or about how coder files combine, this one wins.
+
+A project is a folder. Everything Annotation Station knows about a study is in that folder
+as plain, human-readable JSON. There is no database, no server, and no browser-side state
+that matters for correctness.
+
+```
+my-study/
+├─ project.json            written once, when the project is created
+├─ data/
+│  └─ units.json           written once, when the project is created
+└─ coders/
+   ├─ alex-7f3a.json       written only by Alex's app
+   └─ bo-91be.json         written only by Bo's app
+```
+
+Two rules shape everything below:
+
+1. **One writer per file.** After creation, the only file an app instance ever writes is
+   the coder file of the person using it. Sync clients and hand-copying therefore never
+   have to resolve a conflict between two people.
+2. **State is a function of the files.** The effective project state (codebook, views,
+   consensus, everyone's codings) is computed from the set of valid coder files currently
+   in `coders/`. There is no operation log and no history to replay.
+
+---
+
+## 1. Conventions
+
+### 1.1 Encoding
+
+JSON, UTF-8 without BOM, `\n` line endings, exactly one trailing newline.
+
+### 1.2 Format tag and version
+
+Every file begins with two members:
+
+```json
+"format": "annotation-station/<kind>", "version": 1
+```
+
+A reader checks these **before anything else**:
+
+- unknown `format` → reject: "not an Annotation Station file";
+- `version` higher than the reader supports → reject: "written by a newer version of the
+  app; reload the app";
+- otherwise parse strictly. **Unknown members are errors**, never silently ignored.
+
+Every change to a format, including a purely additive one, increases `version`. A reader
+for version *n* reads all versions ≤ *n*.
+
+### 1.3 Identifiers
+
+| Kind | Form | Example | Notes |
+|---|---|---|---|
+| project | `p_` + 10 chars | `p_4f8k2m9x1q` | |
+| group | `g_` + 10 chars | `g_2b7d9k3mzz` | The prefix *is* the kind |
+| code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
+| view | `v_` + 10 chars | `v_9m2x4k7pqq` | |
+| span (reserved) | `s_` + 10 chars | | Not used in version 1 |
+| coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
+| unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
+
+The 10 characters are lowercase Crockford base32 (`0123456789abcdefghjkmnpqrstvwxyz`),
+generated from caller-supplied entropy.
+
+Because a node's kind is its id prefix, a code can never become a group or the reverse,
+and two coders can never disagree about what kind a node is.
+
+`consensus` is a reserved word in exports; it can never collide with a coder id because
+coder ids always end in `-` + 4 hex digits.
+
+### 1.4 Registers and stamps
+
+Every mutable value is a **register**:
+
+```json
+{"t": 1796400845123, "v": <value>}
+```
+
+- `v` is the value.
+- `t` is the **stamp**: an integer from 1 to 8 640 000 000 000 000.
+
+Stamps are assigned by the app, one per command (one user action):
+
+```
+t = max( now_ms,
+         highest stamp in any coder file loaded so far + 1,
+         highest stamp this session has issued + 1 )
+```
+
+All registers written by one command carry the same stamp. Consequences:
+
+- an edit made after *seeing* another edit always has a higher stamp, regardless of how
+  wrong either machine's clock is;
+- edits made without seeing each other are ordered by wall clock when clocks are sane,
+  and arbitrarily but deterministically otherwise.
+
+The author of a register is not stored in it: it is the `coder` of the file it is in.
+
+### 1.5 Canonical form
+
+Coder files are always written in canonical form, so that the same state always yields
+the same bytes (which makes "does my file need saving?" a byte comparison and keeps
+diffs and sync traffic small):
+
+- top-level members in the order shown in §4.1;
+- every map sorted by key (byte order);
+- one entry of `units`, `codebook`, `views` and `consensus` per line;
+- inside a register, `t` then `v`; other object members in alphabetical order;
+- sets (`codes`, consensus values) sorted ascending; ordered lists (`children`,
+  `root_children`) kept in their order;
+- no insignificant whitespace other than the line breaks above.
+
+"Canonical bytes of a value" below means that value serialized this way.
+
+### 1.6 Limits
+
+Exceeding a limit is an error that names the limit; nothing is truncated silently.
+
+| Limit | Value |
+|---|---|
+| Source file accepted by an importer | 50 MB |
+| Units in a project | 20 000 (design target: 5 000) |
+| Coder file size | 20 MB |
+| Nodes in a codebook | 10 000 |
+| Views | 1 000 |
+| Node name | 1–200 characters |
+| Description, note | 10 000 characters |
+| Coder display name | 1–80 characters |
+
+---
+
+## 2. `project.json`
+
+Written once at project creation; never modified.
+
+```json
+{
+  "format": "annotation-station/project",
+  "version": 1,
+  "project": "p_4f8k2m9x1q",
+  "name": "Intro CS reflections, Fall 2026",
+  "created": 1796400000000,
+  "app": "0.1.0",
+  "import": {
+    "importer": "wide-table",
+    "options": {
+      "sheet": "Sheet1",
+      "header_row": 1,
+      "id_columns": ["ResponseId"],
+      "question_columns": ["Q1", "Q2"],
+      "skip_empty": true
+    },
+    "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
+    "units": 412
+  }
+}
+```
+
+| Member | Meaning |
+|---|---|
+| `project` | Project id. Every other file in the folder must carry the same id. |
+| `name` | Display name. |
+| `created` | Creation time, ms since the Unix epoch. |
+| `app` | App version that created the project. |
+| `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
+
+---
+
+## 3. `data/units.json`
+
+Written once at project creation; never modified.
+
+```json
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_4f8k2m9x1q",
+  "fields": ["ResponseId", "condition", "question", "response"],
+  "units": [
+    {"id": "R_1a2b|Q1", "fields": {"ResponseId": "R_1a2b", "condition": "A", "question": "Q1", "response": "I was confused by the loop."}},
+    {"id": "R_1a2b|Q2", "fields": {"ResponseId": "R_1a2b", "condition": "A", "question": "Q2", "response": "More worked examples."}}
+  ]
+}
+```
+
+- `fields`: every field name, in display order. Every unit has exactly these fields.
+- `units`: one per line, in **source order** (the order the importer produced them).
+  Source order is itself a sort option in views.
+- All field values are strings. They are stored exactly as imported and are **never
+  transformed afterwards** (this is what will keep character offsets valid when span
+  coding is added).
+- Unit ids are unique within the file.
+
+---
+
+## 4. `coders/<coder-id>.json`
+
+### 4.1 Example
+
+```json
+{
+"format": "annotation-station/coder",
+"version": 1,
+"project": "p_4f8k2m9x1q",
+"coder": "alex-7f3a",
+"name": {"t":1796400000000,"v":"Alex"},
+"units": {
+"R_1a2b|Q1": {"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
+"R_1a2b|Q2": {"codes":{"t":1796400900001,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
+},
+"codebook": {
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+},
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"views": {
+"v_1a2b3c4d5e": {"t":1796400300000,"v":null},
+"v_9m2x4k7pqq": {"t":1796400200000,"v":{"fields":[{"field":"response","options":{},"renderer":"text"}],"filters":[],"group_by":"question","layout":"focus","name":"By question","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50}}
+},
+"consensus": {
+"R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
+}
+}
+```
+
+### 4.2 Members
+
+| Member | Type | Meaning |
+|---|---|---|
+| `project` | project id | Must equal `project.json`'s. |
+| `coder` | coder id | Whose document this is. **Identity comes from this member, not from the file name.** |
+| `name` | register of string | Display name. |
+| `units` | map unit id → unit registers | This coder's **personal** layer. |
+| `units[u].codes` | register of set of code ids | The whole set of codes this coder applies to unit `u`. `[]` means "none". |
+| `units[u].note` | register of string | Free-text note; `""` means no note. |
+| `units[u].discuss` | register of boolean | The "discuss" flag. |
+| `codebook` | map node id → node registers | **Shared.** Codebook edits this coder made. |
+| `root_children` | register of list of node ids | **Shared.** Order of the top-level nodes. Optional. |
+| `views` | map view id → register of view definition or `null` | **Shared.** `null` means deleted. The view definition is specified in `SPEC.md` §6. |
+| `consensus` | map unit id → register of set of code ids | **Shared.** The team-agreed set for a unit; `[]` means cleared. |
+
+All members from `name` down are optional except `name`; absent maps are equivalent to
+empty maps.
+
+### 4.3 Node registers
+
+| Register | On | Value | Default if nobody wrote it |
+|---|---|---|---|
+| `name` | groups, codes | string | `"(unnamed)"` |
+| `description` | groups, codes | string | `""` |
+| `color` | groups, codes | `"#rrggbb"` (lowercase hex) or `null` = inherit from parent | `null` |
+| `parent` | groups, codes | group id, or `null` = top level | `null` |
+| `deleted` | groups, codes | boolean | `false` |
+| `merged_into` | codes only | code id, or `null` | `null` |
+| `children` | groups only | ordered list of node ids | `[]` |
+
+### 4.4 Validation
+
+A coder file is accepted only if **all** of the following hold; otherwise the whole file
+is rejected and reported (it is never partially used):
+
+- size within the limit; valid UTF-8; valid JSON; `format` and `version` as in §1.2;
+- no unknown members anywhere;
+- `project` equals the project's id;
+- every id matches its pattern (§1.3); every key of `codebook` starts with `g_` or `c_`;
+- every unit id used as a key exists in `data/units.json`;
+- every stamp is an integer in range;
+- `codes` and consensus values contain only `c_` ids, without duplicates;
+- `parent` is `null` or a `g_` id; `merged_into` appears only on `c_` nodes and is `null`
+  or a `c_` id; `children` appears only on `g_` nodes and has no duplicates;
+- `color` is `null` or matches `^#[0-9a-f]{6}$`;
+- strings respect the limits in §1.6;
+- every non-null view definition is structurally valid and names only fields that exist
+  in `data/units.json`.
+
+Referencing a node id that no file defines is **not** a validation error (the defining
+file may simply not have arrived yet); §5.4 says how such references are shown.
+
+### 4.5 What a coder file contains
+
+A coder file holds **this coder's latest write to each register they have ever written,
+and nothing else**. It does not contain other people's edits, and superseded entries are
+never pruned. In particular:
+
+- a code's definition lives only in the files of the coders who created or edited it;
+- **deleting a coder file removes that coder's contributions**, including the names of
+  codes only they ever touched (§5.4 rule 1 shows what readers then display).
+
+---
+
+## 5. Reading a project: the effective state
+
+### 5.1 Which files are read
+
+Every regular file directly inside `coders/` whose name ends in `.json` and does not
+start with `.` or `~`. File names are otherwise irrelevant. Each file is validated
+independently (§4.4). Other files (for example browser swap files or `desktop.ini`) are
+ignored.
+
+### 5.2 Several files for one coder
+
+Several valid files may carry the same `coder` id: the same person on two devices, a
+sync client's "conflicted copy", a hand-made duplicate. They are **joined**: for every
+register, the entry with the highest `(t, canonical bytes of v)` is kept.
+
+Join is commutative, associative and idempotent.
+
+### 5.3 Shared registers
+
+For every codebook node register, `root_children`, every view and every consensus entry,
+the **winner** across coders is the entry with the highest
+`(t, coder id, canonical bytes of v)`.
+
+### 5.4 Codebook
+
+1. **Nodes.** Every id that has at least one codebook register in any document is a node.
+   Additionally, a code id that appears in some `codes` or consensus set but has no
+   register anywhere becomes a placeholder node named "(unknown code)", flagged, at top
+   level; it still counts as a code.
+2. **Defaults.** Registers nobody wrote take the defaults of §4.3.
+3. **Parent links.** The parent of node *n* is the winning `parent` value if that is an
+   existing group other than *n*; otherwise the top level.
+4. **Parent cycles.** Each node has at most one parent link, so cycles are disjoint. In
+   every cycle the **newest** link, by `(t, coder id, node id)`, is cancelled: that node
+   is placed at top level and flagged. (A single app never creates a cycle, so the
+   newest link in a cycle is always one of two concurrent moves; cancelling it leaves
+   every older placement untouched.)
+5. **Deletion.** A node is deleted iff its own winning `deleted` value is `true`.
+   Deleting a group in the app writes `deleted` on the group and on everything beneath
+   it that the user could see, with one stamp, so a subtree is deleted and restored as a
+   unit, while a code somebody else added concurrently is *not* swept away.
+6. **Merge links.** Code *a* is merged into code *b* iff the winning `merged_into` of *a*
+   is an existing code *b* ≠ *a* and neither *a* nor *b* is deleted. Cycles are broken
+   as in rule 4 (newest link cancelled).
+   `resolve(a)` = nothing if *a* is deleted; otherwise the end of the chain of merge
+   links starting at *a*.
+7. **Live nodes.** A node is live iff it is not deleted and (it is a group, or it has no
+   merge link).
+8. **Displayed parent.** The displayed parent of a live node is its nearest ancestor
+   (following parent links) that is not deleted, or the top level.
+9. **Sibling order.** The children of a group (or of the top level) are its live nodes
+   by rule 8, ordered: first those named in the winning `children` list (`root_children`
+   for the top level), in list order, ignoring ids that are not live children; then the
+   remaining ones by `(stamp of their winning parent register, or 0; node id)`.
+   New nodes are not added to the list when created, so they appear at the end and two
+   people adding codes to one group never overwrite each other.
+10. **Color.** A node's color is its own winning `color` if non-null, otherwise the color
+    of its displayed parent, recursively; top-level nodes without one have no color.
+
+### 5.5 Codings, consensus, notes
+
+- `codes(coder, unit)` = `{ resolve(x) : x in the coder's codes register for the unit }`
+  minus nothing-results. This is the set shown, counted and exported.
+- **A coder has coded a unit iff `codes(coder, unit)` is non-empty.** A unit whose only
+  code is deleted is therefore not coded.
+- `consensus(unit)` is computed the same way from the winning consensus register.
+- Notes and discuss flags are the coder's own registers.
+
+### 5.6 Views
+
+The effective views are the winning view registers whose value is not `null`.
+
+### 5.7 Properties every reader must satisfy
+
+The effective state
+
+- does not depend on the order in which files are read;
+- does not change if a file is read twice or duplicated;
+- does not change if two documents of one coder are replaced by their join.
+
+### 5.8 Worked cases
+
+| Situation | Result |
+|---|---|
+| Alex renames a code while Bo deletes it | Both stand: the code is in the trash under the new name and can be restored. |
+| Alex applies a code while Bo deletes it | The coding is stored but hidden; it returns if the code is restored. |
+| Bo adds a code under a group while Alex deletes that group | Bo's code stays live and shows under the nearest live ancestor; it returns to the group if the group is restored. |
+| Alex moves G1 into G2 while Bo moves G2 into G1 | The later of the two moves is cancelled; that group shows at top level, flagged, with the other inside it. Any later move clears the flag. |
+| Alex merges A into B while Bo merges B into A | The later merge is cancelled; the earlier one stands. |
+| Alex merges A into B while Bo deletes B | The merge link is ignored while B is deleted, so A stays live as itself. |
+| Two edits carry the same stamp | Decided by coder id, then by value bytes. |
+| Alex reorders a group while Bo adds a code to it | Alex's order applies; Bo's code appears at the end. |
+| A coder file is missing | That coder's codings are absent. Shared registers fall back to the next-newest entry from someone else, or to defaults. Codes used but defined nowhere show as "(unknown code)". |
+| A sync client leaves `alex-7f3a (conflicted copy).json` | It is joined with `alex-7f3a.json`. Alex's app folds it into its next save. The app never deletes it; it reports it as redundant once its content is contained in the main file. |
+| A file is truncated or half-written | It fails validation and is reported. Readers keep the last valid content they saw for that file during the session. |
+| One machine's clock is behind | No effect: stamps continue from the highest stamp seen. |
+| One machine's clock is far ahead | Everyone's later stamps continue from that value, so edits made after seeing it still win. Readers warn, naming the file. Nothing is "healed". |
+
+---
+
+## 6. Writing a coder file
+
+An app instance acting as coder *X*:
+
+1. writes only `coders/X.json`. It never creates, changes or deletes any other file in an
+   existing project. (It also never deletes redundant copies; it only reports them.)
+2. writes the canonical form of: *X*'s in-memory registers joined with every valid
+   on-disk document whose `coder` is *X*.
+3. replaces the whole file, atomically where the platform allows.
+4. **must not write** when any of these holds:
+   - no identity has been chosen;
+   - `coders/X.json` exists but its most recent read failed or failed validation
+     (overwriting it could destroy recoverable work);
+   - any document for *X* has a newer `version`.
+5. writes only when the bytes would differ from the last content read from
+   `coders/X.json` (or when that file does not exist).
+
+Rule 5 covers three cases with one test: unsaved edits, a redundant copy that needs
+folding in, and a file that some tool rolled back to an older version.
+
+---
+
+## 7. Codebook file
+
+For carrying a codebook into another project. Produced by export, consumed by import.
+
+```json
+{
+  "format": "annotation-station/codebook",
+  "version": 1,
+  "nodes": [
+    {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
+      {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},
+      {"kind": "code", "name": "Joy", "description": "", "color": null}
+    ]},
+    {"kind": "code", "name": "None", "description": "Nothing applies.", "color": "#9a9996"}
+  ]
+}
+```
+
+- Contains live nodes only, in displayed order. No ids, no stamps, no authorship.
+- Only groups have `children`.
+- Importing creates **new** nodes with fresh ids, appended at top level in file order.
+  Nothing is matched by name; importing twice creates duplicates.
+
+---
+
+## 8. Exports
+
+All CSV exports are UTF-8 **with** BOM (so Excel detects the encoding), RFC 4180 quoting,
+`\r\n` line endings, header row first. Undefined numbers are empty cells.
+
+### 8.1 `codes.csv` (long format)
+
+One row per applied code, for every coder and for the consensus layer.
+
+| Column | Content |
+|---|---|
+| `unit_id` | Unit id |
+| `coder` | Coder id, or `consensus` |
+| `code` | Code name (after merges are resolved) |
+| `group_path` | Names of the code's groups from the top, joined with ` / `; empty for a top-level code |
+
+Rows are ordered by unit source order, then coder id (`consensus` last), then codebook
+order.
+
+### 8.2 `annotations.xlsx`
+
+A workbook with two sheets. Every cell is written as a string or number, never as a
+formula.
+
+| Sheet | Columns |
+|---|---|
+| `codes` | Exactly the columns and rows of `codes.csv` |
+| `codebook` | `kind`, `name`, `group_path`, `description`, `color`; one row per live node in displayed order |
+
+### 8.3 `agreement.csv`
+
+| Column | Content |
+|---|---|
+| `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows |
+| `code`, `group_path` | For `code` rows |
+| `scope` | Human-readable description of the unit scope |
+| `coders` | Coder ids compared, joined with `;` |
+| `units_in_scope`, `units_excluded_one_coder`, `units_excluded_no_coder` | Counts |
+| `percent_agreement`, `pa_comparisons` | Value and number of pairwise comparisons |
+| `cohen_kappa`, `cohen_pairs` | Mean over coder pairs, and number of pairs where it was defined |
+| `fleiss_kappa`, `fleiss_units` | Value and number of units coded by all compared coders |
+| `krippendorff_alpha`, `alpha_units` | Value and number of units with at least two codings |
+
+The statistics are defined in `crates/core/ARCHITECTURE.md` §9.
+
+### 8.4 `summary.csv`
+
+| Column | Content |
+|---|---|
+| `kind`, `name`, `group_path` | The node |
+| `source` | Coder id, or `consensus` |
+| `scope` | Description of the unit scope |
+| `total` | Units in scope carrying the code (for a group: any code beneath it) |
+| one column per value of the chosen field | The same count restricted to units with that value |
+
+---
+
+## 9. Project bundle (`.zip`)
+
+A bundle is a zip of a project folder, used for hand-to-hand exchange, backup, and for
+browsers that cannot open a folder in place.
+
+```
+project.json
+data/units.json
+coders/<coder-id>.json        one per coder, canonical, already joined
+```
+
+Reading a bundle accepts **only** these paths (anything else is an error), applies the
+size limits of §1.6 to the uncompressed sizes, accepts at most 100 coder files, and
+validates every file exactly as if it had been read from a folder.
+
+---
+
+## 10. Versioning and reserved extensions
+
+- Version 1 is everything above.
+- **Span coding** is reserved as version 2 of the coder format: one additional top-level
+  member
+
+  ```json
+  "spans": { "s_…": {"t": 0, "v": {"unit": "…", "field": "…", "start": 0, "end": 0, "code": "c_…"} } }
+  ```
+
+  with `null` values meaning deleted. Version 1 files simply lack the member, so no
+  migration is needed. Three version 1 guarantees make this possible and must not be
+  broken: unit ids and field names are stable; unit text is never transformed after
+  import; the shape of whole-unit `codes` never changes.
+- **Encryption** of project files is not part of any version yet. If added it will be a
+  new `format` tag wrapping these documents, not a change to them.
