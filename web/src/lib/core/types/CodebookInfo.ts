@@ -18,4 +18,8 @@ trash: Array<TrashEntry>,
 /**
  * Codes merged into others.
  */
-merged: Array<MergedEntry>, };
+merged: Array<MergedEntry>, 
+/**
+ * The colors offered for nodes, in the order new top-level nodes get them.
+ */
+palette: Array<string>, };

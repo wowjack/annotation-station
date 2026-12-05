@@ -193,6 +193,8 @@ pub struct CodebookInfo {
     pub trash: Vec<TrashEntry>,
     /// Codes merged into others.
     pub merged: Vec<MergedEntry>,
+    /// The colors offered for nodes, in the order new top-level nodes get them.
+    pub palette: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -614,6 +616,10 @@ fn codebook(session: &Session) -> CodebookInfo {
         tree,
         trash,
         merged,
+        palette: crate::model::PALETTE
+            .iter()
+            .map(|c| (*c).to_owned())
+            .collect(),
     }
 }
 
