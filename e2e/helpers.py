@@ -11,6 +11,16 @@ FOLDER = "e2e-project"  # the OPFS directory the fake picker returns (conftest.p
 
 # Runs in the page; the folder is the one `showDirectoryPicker` returns.
 _FILE_JS = """async ([folder, path, mode, content]) => {
+  // The app may be writing the file right now; reading then fails briefly.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await once();
+    } catch (e) {
+      if (e.name !== "NotReadableError" || attempt === 20) throw e;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+  async function once() {
   let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
   const parts = path.split("/");
   const name = parts.pop();
@@ -28,6 +38,7 @@ _FILE_JS = """async ([folder, path, mode, content]) => {
   await w.write(content);
   await w.close();
   return null;
+  }
 }"""
 
 
@@ -48,20 +59,33 @@ def sync_now(page: Page) -> None:
     page.evaluate("window.dispatchEvent(new Event('focus'))")
 
 
-def create_project(page: Page, app_url: str, your_name: str = "Alex") -> str:
-    """Creates a project from the fixture through the wizard; returns the coder id."""
+def create_project(
+    page: Page,
+    app_url: str,
+    your_name: str = "Alex",
+    fixture: str = "reflections.csv",
+    units: int = 3,
+) -> str:
+    """Creates a project from a fixture through the wizard; returns the coder id."""
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
     page.get_by_role("button", name="Choose an empty folder").click()
     expect(page.get_by_test_id("destination")).to_have_text(FOLDER)
-    page.set_input_files("#source-file", FIXTURES / "reflections.csv")
-    expect(page.get_by_test_id("preview-total")).to_contain_text("3 units")
+    page.set_input_files("#source-file", FIXTURES / fixture)
+    expect(page.get_by_test_id("preview-total")).to_contain_text(f"{units} units")
     page.get_by_label("Your name").fill(your_name)
     page.get_by_role("button", name="Create project").click()
     expect(page.get_by_test_id("save-status")).to_have_text("Saved")
-    coders = list_dir(page, "coders")
+    coders = coder_files(page)
     assert len(coders) == 1, coders
     return coders[0].removesuffix(".json")
+
+
+def coder_files(page: Page) -> list[str]:
+    """The files in coders/ that count (not the browser's swap files)."""
+    return [
+        n for n in list_dir(page, "coders") if n.endswith(".json") and not n.startswith((".", "~"))
+    ]
 
 
 def open_project(page: Page, app_url: str) -> None:
@@ -96,3 +120,73 @@ def max_stamp(doc: dict) -> int:
 
     walk(doc)
     return max(stamps)
+
+
+def add_node(page: Page, kind: str, name: str, inside: str | None = None) -> None:
+    """Adds a code or group: at top level with the panel's buttons (mouse), or inside a
+    group with the group's "+" (keyboard)."""
+    if inside is None:
+        page.get_by_role("button", name=f"+ {kind.capitalize()}").click()
+    else:
+        menu(page, f"Add inside {inside}", f"{kind.capitalize()}…")
+    page.get_by_label("Name", exact=True).fill(name)
+    page.get_by_role("button", name="Create").click()
+    expect(page.locator("[role=dialog]")).to_have_count(0)
+    expect(node(page, name).last).to_be_visible()
+
+
+def node(page: Page, name: str):
+    """A row of the codebook panel."""
+    return page.get_by_test_id("node").filter(has=page.get_by_text(name, exact=True))
+
+
+def menu(page: Page, trigger: str, item: str, mouse: bool = False) -> None:
+    """Opens the menu behind the button labeled `trigger` and chooses `item`."""
+    button = page.get_by_role("button", name=trigger, exact=True)
+    opened = page.locator("[role=menu][data-state=open]")
+    if mouse:
+        button.click()
+        opened.get_by_role("menuitem", name=item, exact=True).click()
+    else:
+        button.focus()
+        page.keyboard.press("Enter")
+        opened.get_by_role("menuitem", name=item, exact=True).focus()
+        page.keyboard.press("Enter")
+
+
+def node_action(page: Page, name: str, action: str, mouse: bool = False) -> None:
+    """Chooses an action from a node's menu (by keyboard unless `mouse`)."""
+    menu(page, f"Actions for {name}", action, mouse)
+
+
+def code(page: Page, name: str):
+    """The panel button that applies a code."""
+    return node(page, name).get_by_test_id("apply-code")
+
+
+def open_picker(page: Page) -> None:
+    """Opens the code picker with `c` and waits until typing reaches its search box."""
+    page.keyboard.press("c")
+    expect(page.get_by_label("Find a code")).to_be_focused()
+
+
+def reopen_as(page: Page, project: str, coder: str) -> None:
+    """Closes the project and opens it again from the home screen as `coder`."""
+    page.get_by_role("button", name="Close project").click()
+    page.get_by_role("button", name=project, exact=True).click()
+    page.get_by_label(coder).check()
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+
+
+def choose_view(page: Page, name: str) -> None:
+    """Chooses a view once it is listed (it may still be arriving from a teammate)."""
+    option = page.locator("select[aria-label=View] option", has_text=name)
+    expect(option).to_have_count(1, timeout=10_000)
+    page.get_by_label("View", exact=True).select_option(label=name)
+
+
+def my_codings(page: Page, coder: str) -> dict[str, dict]:
+    """The `codes` registers in a coder's file, by unit."""
+    units = coder_file(page, coder).get("units", {})
+    return {u: r["codes"] for u, r in units.items() if "codes" in r}

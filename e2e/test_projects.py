@@ -39,6 +39,9 @@ if (typeof FileSystemFileHandle !== "undefined") {  // absent on the initial abo
 
 
 def coders_table(page: Page):
+    """The coder list in Project info (opened if it is not shown)."""
+    if page.get_by_test_id("coders").count() == 0:
+        page.get_by_role("button", name="Project info").click()
     return page.get_by_test_id("coders")
 
 
@@ -50,8 +53,9 @@ def test_create_a_project_from_a_fixture(page: Page, app_url: str) -> None:
     assert project["import"]["sources"][0]["name"] == "reflections.csv"
     assert coder_file(page, me)["name"]["v"] == "Alex"
     expect(page.get_by_test_id("project-name")).to_have_text("reflections")
-    expect(page.get_by_text("3 units")).to_be_visible()
+    expect(page.get_by_test_id("unit")).to_have_count(3)
     page.get_by_role("button", name="Project info").click()
+    expect(page.get_by_text("3 units")).to_be_visible()
     expect(page.get_by_test_id("files")).to_contain_text(f"{me}.json")
 
 
