@@ -105,6 +105,8 @@ struct FileEntry {
 pub struct Session {
     project: ProjectJson,
     dataset: Dataset,
+    /// Lowercased field values per unit, for search (`view::engine::search_text`).
+    search_text: Vec<String>,
     files: BTreeMap<String, FileEntry>,
     me: Option<CoderId>,
     /// The current coder's document: the join of everything they wrote in this session
@@ -141,6 +143,7 @@ impl Session {
         }
         Ok(Self {
             project,
+            search_text: crate::view::engine::search_text(&units.dataset),
             dataset: units.dataset,
             files: BTreeMap::new(),
             me: None,
@@ -405,6 +408,16 @@ impl Session {
 
     pub fn dataset(&self) -> &Dataset {
         &self.dataset
+    }
+
+    /// What a view is evaluated against, with `me` as the current coder.
+    pub fn view_context(&self) -> crate::view::engine::Context<'_> {
+        crate::view::engine::Context {
+            dataset: &self.dataset,
+            effective: &self.effective,
+            me: self.me.as_ref(),
+            search_text: &self.search_text,
+        }
     }
 
     pub fn project(&self) -> &ProjectJson {

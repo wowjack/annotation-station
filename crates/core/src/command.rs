@@ -13,7 +13,9 @@ use crate::format::coder::{CodeSet, CoderDoc};
 use crate::format::json::double_option;
 use crate::ids::{CodeId, GroupId, NodeId, UnitId, ViewId, truncate};
 use crate::merge::Effective;
-use crate::model::{Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, Reg, check_text};
+use crate::model::{
+    Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, PALETTE, Reg, check_text,
+};
 use crate::view::ViewDef;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,6 +228,25 @@ fn fresh<T>(
     .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
 }
 
+/// The first palette color that no displayed top-level node has as its own color; when
+/// all are taken, they are reused in turn.
+fn next_palette_color(eff: &Effective) -> Option<Color> {
+    let used: BTreeSet<&str> = eff
+        .roots
+        .iter()
+        .filter_map(|id| {
+            eff.node(id)
+                .and_then(|n| n.own_color.as_ref())
+                .map(Color::as_str)
+        })
+        .collect();
+    let pick = PALETTE
+        .iter()
+        .find(|c| !used.contains(**c))
+        .or_else(|| PALETTE.get(eff.roots.len() % PALETTE.len()))?;
+    Color::parse(pick).ok()
+}
+
 /// The writes `command` makes, or why it is rejected.
 pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
     let eff = ctx.effective;
@@ -303,8 +324,14 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             };
             p.writes.push(Write::NodeName(id.clone(), name.clone()));
             p.writes.push(Write::Parent(id.clone(), parent.clone()));
+            let color = match (color, parent) {
+                (Some(c), _) => Some(c.clone()),
+                // A new top-level node gets the next palette color no top-level node uses.
+                (None, None) => next_palette_color(eff),
+                (None, Some(_)) => None,
+            };
             if let Some(c) = color {
-                p.writes.push(Write::Color(id.clone(), Some(c.clone())));
+                p.writes.push(Write::Color(id.clone(), Some(c)));
             }
             if let Some(d) = desc {
                 p.writes.push(Write::Description(id.clone(), d.clone()));

@@ -9,6 +9,7 @@ use annotation_station_core::format::project::{self, ImportRecipe, ProjectJson, 
 use annotation_station_core::format::units;
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
 use annotation_station_core::model::{Dataset, Reg, Unit};
+use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::ViewDef;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
@@ -223,6 +224,44 @@ impl Bench {
         self.other.name = Reg::new(self.step, format!("Renamed {}", self.step));
         let bytes = coder::write(&self.other);
         self.session.put_file(&self.other_name, &bytes, self.step);
+    }
+
+    /// A page of a view over every unit: `kind` 0 = grouped by question and sorted by
+    /// participant, 1 = "uncoded by me" filter, 2 = a search. Returns the units in view.
+    pub fn page(&self, kind: u8) -> Result<usize, JsError> {
+        let (filters, group, order, search) = match kind {
+            0 => (
+                serde_json::json!([]),
+                serde_json::json!("question"),
+                serde_json::json!({"kind": "sorted", "keys": [{"field": "participant", "descending": false}]}),
+                None,
+            ),
+            1 => (
+                serde_json::json!([{"kind": "coded", "by": "me", "coded": false}]),
+                serde_json::json!(null),
+                serde_json::json!({"kind": "shuffled", "seed": 3}),
+                None,
+            ),
+            _ => (
+                serde_json::json!([]),
+                serde_json::json!(null),
+                serde_json::json!({"kind": "source"}),
+                Some("hundred".to_owned()),
+            ),
+        };
+        let view: ViewDef = serde_json::from_value(serde_json::json!({"name": "Bench", "filters": filters, "group_by": group, "order": order, "layout": "table", "page_size": 50, "fields": [{"field": "response", "renderer": "text", "options": {}}]})).map_err(err)?;
+        match self
+            .session
+            .query(&Query::Page {
+                view,
+                search,
+                page: 3,
+            })
+            .map_err(err)?
+        {
+            annotation_station_core::query::QueryResult::Page(p) => Ok(p.total),
+            _ => Err(JsError::new("not a page")),
+        }
     }
 
     /// The size in bytes of another coder's file.

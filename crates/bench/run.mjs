@@ -30,5 +30,8 @@ const ok = [
   time("command (plan + apply + rebuild effective state)", 20, () => bench.command()),
   time("own_file_bytes", 30, () => bench.own_file_bytes()),
   time("put_file of another coder (parse + rebuild)", null, () => bench.put_other_file()),
+  time("Page: grouped by question, sorted", 5, () => bench.page(0)),
+  time("Page: filtered (uncoded by me), shuffled", 5, () => bench.page(1)),
+  time("Page: search over every field", 5, () => bench.page(2)),
 ].every(Boolean);
 process.exit(ok ? 0 : 1);
