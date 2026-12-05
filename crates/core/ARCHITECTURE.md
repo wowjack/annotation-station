@@ -5,9 +5,9 @@
 > job (§11), the merge (§8), the session (§5.1–§5.2), every command except
 > `AcceptCoder`, `AcceptUnanimous` (M6) and `ImportCodebook` (M8), and the `Project`,
 > `Codebook` and `Views` queries. `crates/wasm` exposes the session, the import job and
-> `importers()` (M3); `export`, `packBundle`, `unpackBundle`, `joinCoderFiles` and
-> `diffLines` come with their milestones. Views, agreement, summaries, diff and exports
-> are still to be built.
+> `importers()` (M3) and `diffLines` (M5); `export`, `packBundle`, `unpackBundle` and
+> `joinCoderFiles` come with their milestones. Views (M4) and the line diff (M5) are
+> built; agreement, summaries and exports are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -596,6 +596,24 @@ Formats are FORMATS §7–§9. Notes:
 `diff::lines(old, new)` returns a list of `{ tag: equal | delete | insert, old_line?,
 new_line?, text }` computed with the `similar` crate (Myers, line granularity). Line
 endings are normalized to `\n` for comparison only. Inputs above 2 MB each are refused.
+
+As built (M5):
+
+- A line ends at `\n` or `\r\n` and the ending is not part of it; a lone `\r` is
+  content. There is no empty line after a final newline, so texts that differ only in
+  line endings or a final newline compare equal. An empty text has no lines.
+- Line numbers are 1-based; `old_line` is set on `equal` and `delete` lines, `new_line`
+  on `equal` and `insert` lines. Within a changed block, deletions come before
+  insertions.
+- Inputs with more than 50 000 lines are refused too (`limit_exceeded`, with `side` and
+  `lines` in `detail`). Myers takes time proportional to the input size times the number
+  of differences; its slowest case is a long text made of a few repeated lines (blank
+  lines, braces), measured at 3 s natively for 400 000 such lines. The core reads no
+  clock, so it cannot use `similar`'s deadline; the line limit bounds that case at about
+  0.2 s natively instead, far above any real snapshot (SECURITY.md T14).
+- Tests: unit tests for each rule above, and a property test that the kept and deleted
+  lines rebuild the old text, the kept and inserted lines the new one, numbered
+  consecutively.
 
 ## 15. Errors and panics
 

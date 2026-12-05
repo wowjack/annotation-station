@@ -137,6 +137,14 @@ two coders, the view editor, shared and shuffled views). It uses
 `e2e/fixtures/responses.csv`: 240 answers, 40 participants × 6 questions, with
 timestamps that are out of order for some participants.
 
+`e2e/test_renderers.py` covers the `code` and `diff-prev` renderers on
+`e2e/fixtures/snapshots.csv` (three students' Python snapshots, rows out of time order,
+one saved with Windows line endings): the exact added and removed lines of every diff,
+syntax colors only when a language is chosen, values over the diff and highlighting
+limits, and, from the network log, that a project without code renderers never downloads
+Shiki. The expected diffs are written out by hand in the test; when changing the fixture,
+change them too.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.

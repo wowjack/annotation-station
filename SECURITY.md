@@ -49,6 +49,7 @@ encryption is listed as future work.
 | T11 | A cell in an export is executed as a formula by a spreadsheet program | The workbook export writes every cell as a typed string or number, never a formula | CSV exports are written verbatim, so a code named `=…` would be a formula if the CSV is opened in a spreadsheet. **Accepted**; use the workbook export for spreadsheet programs |
 | T12 | The app obtains broader file access than needed | It asks only for the one folder the user picks, when they pick it; source files are read through ordinary file inputs; the background sync code holds an interface that can write exactly one file | — |
 | T13 | The page is embedded in another site to trick clicks | `frame-ancestors` cannot be set from a `<meta>` policy and GitHub Pages does not allow custom headers | Low impact: an embedding page cannot read the app or its files. Revisit if hosting changes |
+| T14 | Data or a view makes the page slow or unresponsive (a huge value, a pathological diff or grammar input) | Import limits (FORMATS §1.6); the line diff refuses inputs over 2 MB or 50 000 lines, which bounds its slowest case at about 0.2 s natively; syntax colors are skipped for values over 200 000 characters and lines over 1 000 characters; all of it runs only for the units on the current page | A crafted dataset can still make a page slow (Shiki's regex engine has no time limit, and a huge value is drawn whole). Only the person viewing it is affected, and no data is lost |
 
 ## 5. Supply chain
 
