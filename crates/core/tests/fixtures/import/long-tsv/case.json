@@ -1,0 +1,9 @@
+{
+  "importer": "long-table",
+  "source": "answers.tsv",
+  "options": {
+    "id_columns": [
+      "pid"
+    ]
+  }
+}

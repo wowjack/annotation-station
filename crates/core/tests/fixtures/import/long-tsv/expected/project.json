@@ -1,0 +1,17 @@
+{
+  "format": "annotation-station/project",
+  "version": 1,
+  "project": "p_0000000000",
+  "name": "Fixture",
+  "created": 1796400000000,
+  "app": "0.1.0",
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["pid"]
+    },
+    "sources": [{"name": "answers.tsv", "size": 51, "modified": 1796300000000}],
+    "units": 3
+  }
+}

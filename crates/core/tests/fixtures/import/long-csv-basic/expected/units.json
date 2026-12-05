@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["id", "week", "text"],
+  "units": [
+    {"id": "s01", "fields": {"id": "s01", "week": "1", "text": "I liked the loops."}},
+    {"id": "s02", "fields": {"id": "s02", "week": "1", "text": "Recursion, again?"}},
+    {"id": "s03", "fields": {"id": "s03", "week": "2", "text": ""}}
+  ]
+}

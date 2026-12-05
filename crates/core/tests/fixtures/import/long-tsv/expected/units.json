@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["pid", "answer"],
+  "units": [
+    {"id": "p1", "fields": {"pid": "p1", "answer": "comma, inside"}},
+    {"id": "p2", "fields": {"pid": "p2", "answer": "quoted"}},
+    {"id": "p3", "fields": {"pid": "p3", "answer": "ümlaut"}}
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["participant", "time", "answer"],
+  "units": [
+    {"id": "P1|r2", "fields": {"participant": "P1", "time": "09:00:00", "answer": "hello"}},
+    {"id": "P1|r4", "fields": {"participant": "P1", "time": "09:05:00", "answer": "again"}},
+    {"id": "P2|r2", "fields": {"participant": "P2", "time": "10:00:00", "answer": "hi"}},
+    {"id": "P10|r2", "fields": {"participant": "P10", "time": "11:00:00", "answer": "late"}}
+  ]
+}

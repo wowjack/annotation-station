@@ -1,0 +1,10 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["column_1", "id", "number", "integer", "flag", "date", "datetime", "time", "formula", "text"],
+  "units": [
+    {"id": "u1", "fields": {"column_1": "", "id": "u1", "number": "0.1", "integer": "42", "flag": "true", "date": "2026-03-01", "datetime": "2026-03-01T14:30:00", "time": "09:15:30", "formula": "3", "text": "=SUM(A1)"}},
+    {"id": "u2", "fields": {"column_1": "", "id": "u2", "number": "-2.5", "integer": "1000000000000000000000", "flag": "false", "date": "1999-12-31", "datetime": "2026-03-01T00:00:01", "time": "00:00:00", "formula": "", "text": "  padded  "}}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "importer": "long-table",
+  "source": "weekly.csv",
+  "options": {
+    "id_columns": [
+      "student",
+      "week"
+    ]
+  }
+}

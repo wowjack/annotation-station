@@ -1,0 +1,8 @@
+ResponseId,StartDate,condition,Q1,Q2,Q3
+Response ID,Start Date,Condition,"What was hard, if anything?",What would help?,Anything else?
+"{""ImportId"":""_recordId""}","{""ImportId"":""startDate""}","{""ImportId"":""condition""}","{""ImportId"":""QID1""}","{""ImportId"":""QID2""}","{""ImportId"":""QID3""}"
+R_1a2b,2026-09-01 10:00:00,A,I was confused by the loop.,More worked examples.,
+R_3c4d,2026-09-01 10:05:00,B,   ,"Office hours,
+please",no
+,,,,,
+R_5e6f,2026-09-02 08:00:00,A,Nothing,Nothing,Nothing

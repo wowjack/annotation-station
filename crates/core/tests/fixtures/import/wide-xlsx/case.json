@@ -1,0 +1,13 @@
+{
+  "importer": "wide-table",
+  "source": "survey.xlsx",
+  "options": {
+    "id_columns": [
+      "pid"
+    ],
+    "question_columns": [
+      "before",
+      "after"
+    ]
+  }
+}

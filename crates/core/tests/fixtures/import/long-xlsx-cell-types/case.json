@@ -1,0 +1,11 @@
+{
+  "importer": "long-table",
+  "source": "types.xlsx",
+  "options": {
+    "sheet": "Data",
+    "header_row": 2,
+    "id_columns": [
+      "id"
+    ]
+  }
+}

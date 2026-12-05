@@ -1,0 +1,70 @@
+{
+  "sheets": [
+    {
+      "name": "Notes",
+      "rows": [
+        [
+          "not this sheet"
+        ]
+      ]
+    },
+    {
+      "name": "Data",
+      "rows": [
+        [],
+        [
+          null,
+          "id",
+          "number",
+          "integer",
+          "flag",
+          "date",
+          "datetime",
+          "time",
+          "formula",
+          "text"
+        ],
+        [
+          null,
+          "u1",
+          0.1,
+          42,
+          true,
+          {
+            "date": "2026-03-01"
+          },
+          {
+            "datetime": "2026-03-01T14:30:00"
+          },
+          {
+            "time": "09:15:30"
+          },
+          {
+            "formula": "=1+2",
+            "result": "3"
+          },
+          "=SUM(A1)"
+        ],
+        [],
+        [
+          null,
+          "u2",
+          -2.5,
+          1e+21,
+          false,
+          {
+            "date": "1999-12-31"
+          },
+          {
+            "datetime": "2026-03-01T00:00:01"
+          },
+          {
+            "time": "00:00:00"
+          },
+          null,
+          "  padded  "
+        ]
+      ]
+    }
+  ]
+}

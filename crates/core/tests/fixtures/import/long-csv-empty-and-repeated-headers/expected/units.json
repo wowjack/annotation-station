@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["Q1", "column_2", "Q1_3", "Q1_2", "column_5", "column_6"],
+  "units": [
+    {"id": "r3", "fields": {"Q1": "a", "column_2": "b", "Q1_3": "c", "Q1_2": "d", "column_5": "e", "column_6": ""}},
+    {"id": "r6", "fields": {"Q1": "f", "column_2": "g", "Q1_3": "", "Q1_2": "", "column_5": "", "column_6": ""}},
+    {"id": "r7", "fields": {"Q1": "h", "column_2": "i", "Q1_3": "j", "Q1_2": "k", "column_5": "l", "column_6": "m"}}
+  ]
+}

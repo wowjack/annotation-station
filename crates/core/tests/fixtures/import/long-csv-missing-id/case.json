@@ -1,0 +1,9 @@
+{
+  "importer": "long-table",
+  "source": "gaps.csv",
+  "options": {
+    "id_columns": [
+      "id"
+    ]
+  }
+}

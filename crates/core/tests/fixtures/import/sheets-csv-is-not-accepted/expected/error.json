@@ -1,0 +1,4 @@
+{
+  "code": "import_failed",
+  "message": "Sheet per group cannot read one.csv: it reads .xlsx files"
+}

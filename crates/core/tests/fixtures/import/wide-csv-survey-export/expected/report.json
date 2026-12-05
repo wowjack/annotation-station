@@ -1,0 +1,14 @@
+{
+  "skipped": [
+    {
+      "count": 1,
+      "reason": "empty rows"
+    },
+    {
+      "count": 2,
+      "reason": "empty answers"
+    }
+  ],
+  "total": 7,
+  "warnings": []
+}

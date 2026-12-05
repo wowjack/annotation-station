@@ -1,0 +1,11 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000000",
+  "fields": ["student", "week", "reflection"],
+  "units": [
+    {"id": "ana|1", "fields": {"student": "ana", "week": "1", "reflection": "ok"}},
+    {"id": "ana|2", "fields": {"student": "ana", "week": "2", "reflection": "better"}},
+    {"id": "bo|1", "fields": {"student": "bo", "week": "1", "reflection": "hmm"}}
+  ]
+}

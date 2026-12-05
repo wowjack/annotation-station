@@ -4,6 +4,7 @@
 pub mod error;
 pub mod format;
 pub mod ids;
+pub mod import;
 pub mod model;
 pub mod options;
 

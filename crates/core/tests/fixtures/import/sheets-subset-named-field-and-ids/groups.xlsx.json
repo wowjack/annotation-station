@@ -1,0 +1,43 @@
+{
+  "sheets": [
+    {
+      "name": "G1",
+      "rows": [
+        [
+          "n",
+          "text"
+        ],
+        [
+          1,
+          "a"
+        ],
+        [
+          2,
+          "b"
+        ]
+      ]
+    },
+    {
+      "name": "Template",
+      "rows": [
+        [
+          "something",
+          "else"
+        ]
+      ]
+    },
+    {
+      "name": "G2",
+      "rows": [
+        [
+          "n",
+          "text"
+        ],
+        [
+          1,
+          "c"
+        ]
+      ]
+    }
+  ]
+}

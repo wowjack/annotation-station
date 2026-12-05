@@ -1,0 +1,17 @@
+{
+  "sheets": [
+    {
+      "name": "S",
+      "rows": [
+        [
+          "participant",
+          "answer"
+        ],
+        [
+          "x",
+          "a"
+        ]
+      ]
+    }
+  ]
+}

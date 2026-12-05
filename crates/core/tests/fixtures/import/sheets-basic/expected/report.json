@@ -1,0 +1,10 @@
+{
+  "skipped": [
+    {
+      "count": 1,
+      "reason": "empty rows"
+    }
+  ],
+  "total": 4,
+  "warnings": []
+}

@@ -1,0 +1,4 @@
+{
+  "code": "import_failed",
+  "message": "sheet \"P2\" of bad.xlsx does not have the same columns as sheet \"P1\" of bad.xlsx: missing \"answer\"; extra \"mood\", \"reply\""
+}

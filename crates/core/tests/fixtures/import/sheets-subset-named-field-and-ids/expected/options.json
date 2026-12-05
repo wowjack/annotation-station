@@ -1,0 +1,64 @@
+[
+  {
+    "choices": [
+      {
+        "label": "G1",
+        "value": "G1"
+      },
+      {
+        "label": "Template",
+        "value": "Template"
+      },
+      {
+        "label": "G2",
+        "value": "G2"
+      }
+    ],
+    "default": [
+      "G1",
+      "Template",
+      "G2"
+    ],
+    "help": "The sheets to import. They must all have the same columns.",
+    "key": "sheets",
+    "kind": "multi_choice",
+    "label": "Sheets",
+    "required": true
+  },
+  {
+    "default": "participant",
+    "help": "The field that holds each unit's sheet name.",
+    "key": "sheet_field",
+    "kind": "text",
+    "label": "Name of the sheet field",
+    "required": true
+  },
+  {
+    "default": 1,
+    "help": "The row holding the column names.",
+    "key": "header_row",
+    "kind": "integer",
+    "label": "Header row",
+    "max": 3,
+    "min": 1,
+    "required": false
+  },
+  {
+    "choices": [
+      {
+        "label": "n",
+        "value": "n"
+      },
+      {
+        "label": "text",
+        "value": "text"
+      }
+    ],
+    "default": [],
+    "help": "Columns that together identify a row, joined with | to form unit ids. Without any, rows are identified by their row number.",
+    "key": "id_columns",
+    "kind": "multi_choice",
+    "label": "ID columns",
+    "required": false
+  }
+]

@@ -1,0 +1,7 @@
+{
+  "importer": "long-table",
+  "source": "short.csv",
+  "options": {
+    "header_row": 5
+  }
+}

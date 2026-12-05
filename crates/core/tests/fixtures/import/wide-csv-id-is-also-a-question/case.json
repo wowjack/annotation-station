@@ -1,0 +1,13 @@
+{
+  "importer": "wide-table",
+  "source": "overlap.csv",
+  "options": {
+    "id_columns": [
+      "id"
+    ],
+    "question_columns": [
+      "id",
+      "Q1"
+    ]
+  }
+}
