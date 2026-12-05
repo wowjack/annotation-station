@@ -27,6 +27,16 @@ test: (wasm "debug") web-deps
 e2e *args: build
     pytest e2e {{ args }}
 
+# Property tests and the multi-replica simulation with 10 000 cases each (release)
+test-deep:
+    PROPTEST_CASES=10000 cargo test --release -p annotation-station-core
+
+# Time the core against its performance budgets in a release WASM build
+bench:
+    cargo build -p annotation-station-bench --target wasm32-unknown-unknown --release
+    wasm-bindgen --target web --out-dir target/bench-pkg target/wasm32-unknown-unknown/release/annotation_station_bench.wasm
+    node crates/bench/run.mjs
+
 # Formatters in check mode, linters and type checkers
 lint: (wasm "debug") web-deps
     cargo fmt --all --check
@@ -52,7 +62,7 @@ gen:
     TS_RS_EXPORT_DIR="$PWD/{{ ts_types }}" TS_RS_LARGE_INT=number cargo test -p annotation-station-core --features typegen --lib export_bindings
 
 # Everything CI runs
-ci: lint test check-gen e2e
+ci: lint test test-deep check-gen e2e
 
 # Remove build outputs and installed web dependencies
 clean:

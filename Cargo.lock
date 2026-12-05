@@ -3,6 +3,15 @@
 version = 4
 
 [[package]]
+name = "annotation-station-bench"
+version = "0.1.0"
+dependencies = [
+ "annotation-station-core",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "annotation-station-core"
 version = "0.1.0"
 dependencies = [
