@@ -13,6 +13,28 @@
 <div class="flex flex-col gap-6">
 	<Card.Root>
 		<Card.Header>
+			<Card.Title><h2>{info.name}</h2></Card.Title>
+			<Card.Description>{info.units} units · fields: {info.fields.join(", ")}</Card.Description>
+		</Card.Header>
+		<Card.Content>
+			<Table.Root data-testid="coders">
+				<Table.Header>
+					<Table.Row><Table.Head>Coder</Table.Head><Table.Head>Units coded</Table.Head></Table.Row>
+				</Table.Header>
+				<Table.Body>
+					{#each info.coders as coder (coder.id)}
+						<Table.Row>
+							<Table.Cell>{coder.name}{coder.id === app.coderId ? " (you)" : ""}</Table.Cell>
+							<Table.Cell>{coder.units_coded}</Table.Cell>
+						</Table.Row>
+					{/each}
+				</Table.Body>
+			</Table.Root>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
 			<Card.Title><h2>Files in coders/</h2></Card.Title>
 			<Card.Description
 				>Copies marked redundant hold nothing the main file lacks: they are safe to delete by hand.</Card.Description
