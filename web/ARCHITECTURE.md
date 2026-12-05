@@ -1,8 +1,10 @@
 # Web app — architecture
 
-> **Status: design.** Only the scaffold exists (milestone M0): the build, the UI kit, the
-> core wrapper's `loadCore`/`coreVersion`, and the test harness. Everything else here is
-> still to be built.
+> **Status:** milestones M0 and M3 are implemented: the build, the core wrapper (§3),
+> storage (§4), the sync driver and identity (§5), reactive state (§6), and the Home,
+> NewProject, IdentityPicker, Workspace frame and ProjectInfo screens (§7). Until M4 the
+> workspace shows a project overview instead of units. Renderers, the other screens and
+> Firefox/Safari mode (§10) are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -58,13 +60,16 @@ web/
    │  │  ├─ types/                 TypeScript types generated from Rust (committed)
    │  │  └─ index.ts               typed wrapper: init, Session, import job, errors
    │  ├─ storage/
-   │  │  ├─ store.ts               ProjectStore, SessionStore, Entry
+   │  │  ├─ store.ts               ProjectStore, SessionStore, Entry, narrow
    │  │  ├─ directory-handle-store.ts
    │  │  ├─ capabilities.ts        can this browser open folders in place?
-   │  │  └─ recent.ts              recent projects (IndexedDB)
+   │  │  ├─ recent.ts              recent projects (IndexedDB)
+   │  │  └─ file-system-access.d.ts the Chromium-only API parts TypeScript lacks
    │  ├─ session/
    │  │  ├─ driver.ts              the sync cycle
    │  │  ├─ app-session.svelte.ts  reactive state: revision, status, warnings, queries
+   │  │  ├─ project.ts             open a project folder; check and fill a new one
+   │  │  ├─ begin.ts               choose an identity under the tab lock, start syncing
    │  │  ├─ identity.ts            remembered identity per project, Web Lock
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
@@ -73,15 +78,19 @@ web/
    │  │  └─ shiki.ts               lazy highlighter
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, CodeChip, CodePicker, CodebookTree, UnitCard, …
+   │     └─ …                      OptionsForm, Banners, save-status.ts; later CodeChip,
+   │                               CodePicker, CodebookTree, UnitCard, …
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  ViewEditor
-      Compare  Agreement  Summary  ExportDialog  ProjectInfo
+      Compare  Agreement  Summary  ExportDialog  ProjectInfo  Fatal
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
 parses responses into the generated types, converts thrown core errors into a typed
-`CoreError`, and treats any other exception from the WASM module as fatal (§5.6).
+`CoreError`, and treats any other exception from the WASM module as fatal (§5.6): every
+call goes through `call()`, which after a trap refuses all further calls and notifies
+`onFatal` listeners once. (Tests import the test-only `panicForTest` from `pkg/`
+directly; it exists only in debug builds.)
 
 ## 4. Storage
 
@@ -178,6 +187,11 @@ cycle():                                   // never overlaps with itself
 - The 60-second re-read covers file systems whose modification times are too coarse to
   notice a quick rewrite.
 - The two-listing rule tolerates tools that replace a file by delete-then-create.
+- "One of mine" is `coders/<me>.json`; copies under other names are read whenever they
+  change, like any file, and the core joins them into my document.
+- If listing `coders/` fails, the cycle reads and writes nothing; a permission error
+  marks the folder as needing **Reconnect**.
+- A file that fails to read is reported (`fileUnreadable`) and read again next cycle.
 
 ### 5.2 When it runs
 
@@ -225,6 +239,11 @@ transient toasts.
 | A coder's clock is far ahead | Warning naming the coder. |
 | Tab closed with unsaved changes | `beforeunload` prompt. At most the last ~2 s of edits can be lost. |
 | Core returns an error for a command | Shown next to the control that caused it; nothing changed. |
+
+`driver.ts` computes the status (`saved`, `saving`, `unsaved`, `not_saved`, `blocked`;
+`save-status.ts` has the words). **Switch coder** and **Close project** run a cycle, ask
+before dropping changes that could not be saved, then close the session, which
+releases the tab lock.
 
 ### 5.6 Core panics
 

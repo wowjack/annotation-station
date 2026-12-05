@@ -1,7 +1,7 @@
 # Roadmap
 
-> **Status:** M0–M2 implemented (outcomes and open problems below); M3–M10 not
-> started.
+> **Status:** M0–M3 implemented (outcomes and open problems below; M3 waits for one
+> manual check); M4–M10 not started.
 
 Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
 done (**exit check**), and which parts of the documents it implements. A milestone is
@@ -202,6 +202,37 @@ injected write failures raise and clear "Not saved". The manual checklist has be
 once on a local disk and its findings recorded.
 
 **Implements**: `web/ARCHITECTURE.md` §4–§6 · `SPEC.md` §2.1, §3.
+
+**Outcome** (2026-12-04)
+
+Delivered: the WASM bindings and typed wrapper (with fatal handling), the storage layer
+(`ProjectStore`, `DirectoryHandleStore`, `narrow`, recent projects), the sync driver,
+identity with the per-coder Web Lock, save status, banners and the blocking dialog,
+fatal handling, and the Home, NewProject, IdentityPicker, Workspace frame and
+ProjectInfo screens. `just ci` passes locally; the CI run waits for a push.
+
+Exit check, end to end in Chromium (`e2e/test_projects.py`): a project is created from a
+fixture through the wizard; a second coder joining, and a teammate's file changing in the
+folder, both appear for the other coder within 10 s; a duplicated own file is folded in
+and listed as redundant, never deleted; a truncated teammate file raises a banner,
+keeps its last content, and recovers; a truncated own file and a newer-version own file
+block saving with their bytes untouched, and saving resumes when the file is restored;
+a second tab as the same coder is refused; injected write failures raise "Not saved"
+and it clears when writes succeed. Vitest covers the wrapper (including a real core
+panic), storage and `narrow`, and the driver with fake timers.
+
+**Open problems**
+
+1. **The manual real-disk checklist has not been run** (`TESTING.md`, "Manual checks").
+   It needs a person at a desktop with Chrome or Edge: the native folder picker cannot
+   be driven by automation. M3 is complete once it has been run once on a local disk
+   and its findings are recorded there.
+2. The workspace shows a project overview until M4 brings units and coding. Because
+   nothing in M3 edits through the UI, the end-to-end "edits" are a coder joining and
+   coder files changed in the folder, as a teammate's app or a sync client would.
+3. The default "All units" view of `SPEC.md` §2.1 step 6 is created with the view
+   engine in M4.
+4. Firefox and Safari show a notice instead of folder actions until M9.
 
 ## M4 — Workspace
 

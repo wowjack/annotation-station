@@ -88,9 +88,18 @@ changing the merge, the session or the coder file writer, and record the results
 
 ### Web (Vitest, `web/tests/*.test.ts`)
 
-Vitest runs in Node against the real WASM core, which tests load from its bytes with
-`loadCoreSync` (see `web/tests/core.test.ts`). The WASM module must have been built:
-`just test` does that; when running Vitest by hand, run `just test` once first.
+Vitest runs in Node against the real WASM core, which tests load with `loadCore()` from
+`web/tests/wasm.ts`. The WASM module must have been built: `just test` does that; when
+running Vitest by hand, run `just test` once first. Debug builds of the module include
+`panicForTest` (cargo feature `test-hooks`), which `core-fatal.test.ts` uses to check how a
+core panic is handled; release builds never include it.
+
+| File | Checks |
+|---|---|
+| `core.test.ts` | The wrapper: a full import → create → open → command round trip, error conversion |
+| `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
+| `storage.test.ts` | `DirectoryHandleStore` and `narrow` against `fake-fs.ts`, an in-memory directory handle |
+| `driver.test.ts` | The sync driver with fake timers: change detection, re-reads, the two-listing rule, save timing, folding in copies, blocked saving, failed writes, permission loss |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
 
@@ -117,6 +126,11 @@ reason=...)`, always with a reason when skipping.
 - Run one test: `pytest e2e -k test_shows_core_version`.
 - Watch it: add `--headed --slowmo 500`; step through it with `PWDEBUG=1`.
 
+`e2e/test_projects.py` covers files and sessions (creating, opening, two coders, damaged
+files, a second tab, failing writes); `e2e/helpers.py` has the steps they share, including
+reading and writing files in the fake folder as another program would, and `sync_now`,
+which triggers a sync cycle the way regaining focus does.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.
@@ -135,5 +149,44 @@ Rust type exported to TypeScript, run `just gen` and commit the result.
 
 ## Manual checks
 
-Real disks and sync clients cannot be automated. A manual checklist for them is written in
-milestone M3 (`web/ARCHITECTURE.md` §14.3) and kept in this file.
+Real disks and sync clients cannot be automated: the end-to-end tests replace the folder
+picker with a folder inside the browser (`e2e/conftest.py`). These checks need a person,
+Chrome or Edge on a desktop, and `just build && cd web && npx vite preview`.
+
+### Real-disk checklist (`web/ARCHITECTURE.md` §4.2, §14.3)
+
+Run it on a local disk, and again on each kind of drive the lab uses. Record what you
+see in the findings table below, with the date, operating system and browser version.
+
+1. **Create.** New project → choose an empty folder on the disk → import
+   `e2e/fixtures/reflections.csv` → create. Check in the file manager: `project.json`,
+   `data/units.json`, `coders/<you>.json`, all readable JSON.
+2. **Swap file.** While the app is open, watch `coders/` in a terminal
+   (`ls -la coders` repeatedly, or `watch -n 0.2 ls -la coders`) and make the app save
+   (Switch coder, or join as a second coder in another window). Note the name of any
+   temporary file that appears (expected: `<you>.json.crswap`) and that it disappears.
+3. **Crash during a save.** Make the app save and kill the browser process at once
+   (`kill -9`). Restart. Note whether a swap file is left behind; reopen the project and
+   check that it opens, that the leftover is not listed as a coder file, and that the
+   next save succeeds.
+4. **Locked file** (Windows) or **read-only file** (macOS/Linux: `chmod a-w coders/<you>.json`).
+   Make the app save. Note the error name in the "Not saved" banner. Undo the lock; the
+   banner clears within a few seconds.
+5. **Full disk.** On a small removable drive or disk image, fill it up, then make the app
+   save. Note the error name. Free space; the banner clears.
+6. **Revoked permission.** In the site settings, remove the folder permission while the
+   project is open, then make the app save. Expected: "Not saved" with **Reconnect**;
+   pressing it asks for permission and the banner clears.
+7. **Permission across restarts.** Close the browser, reopen the app, click the project
+   under "Recent projects". Note whether the browser asks again, and that it opens.
+8. **Removable drive.** With the project on a USB stick, unplug it while the project is
+   open. Note what the app shows. Plug it back in; note whether **Reconnect** or a
+   restart is needed.
+9. **Two windows on one disk.** Open the project in two windows as two coders. A new
+   coder in one appears in the other within 10 seconds.
+
+### Findings
+
+| Date | OS / browser | Step | Observation |
+|---|---|---|---|
+| — | — | — | Not run yet (see `docs/ROADMAP.md`, M3 open problems). |
