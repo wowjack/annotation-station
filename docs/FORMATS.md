@@ -1,6 +1,6 @@
 # On-disk formats
 
-> **Status:** §1–§3 are implemented (milestone M1); the rest is not implemented yet.
+> **Status:** §1–§6 are implemented (milestones M1–M2); §7–§9 are not implemented yet.
 > This document is **normative**: where another document disagrees with it about bytes on
 > disk or about how coder files combine, this one wins.
 
@@ -108,13 +108,17 @@ Coder files are always written in canonical form, so that the same state always 
 the same bytes (which makes "does my file need saving?" a byte comparison and keeps
 diffs and sync traffic small):
 
-- top-level members in the order shown in §4.1;
+- top-level members in the order shown in §4.1, one per line, not indented;
 - every map sorted by key (byte order);
-- one entry of `units`, `codebook`, `views` and `consensus` per line;
-- inside a register, `t` then `v`; other object members in alphabetical order;
+- one entry of `units`, `codebook`, `views` and `consensus` per line, not indented; an
+  empty map is written `{}` on the member's line; an absent `root_children` is left out;
+- inside a register, `t` then `v`; other object members in byte order of their names;
 - sets (`codes`, consensus values) sorted ascending; ordered lists (`children`,
   `root_children`) kept in their order;
-- no insignificant whitespace other than the line breaks above.
+- one space after the colon of each top-level member and of each map entry, exactly as
+  in §4.1; no other insignificant whitespace;
+- strings escaped as JSON requires and nothing more (non-ASCII characters are written
+  as themselves).
 
 "Canonical bytes of a value" below means that value serialized this way.
 
@@ -291,7 +295,10 @@ is rejected and reported (it is never partially used):
 - `parent` is `null` or a `g_` id; `merged_into` appears only on `c_` nodes and is `null`
   or a `c_` id; `children` appears only on `g_` nodes and has no duplicates;
 - `color` is `null` or matches `^#[0-9a-f]{6}$`;
-- strings respect the limits in §1.6;
+- strings respect the limits in §1.6; names (of coders and nodes) contain no control
+  characters; notes and descriptions may contain line breaks and tabs but no other
+  control characters;
+- `root_children` has no duplicates;
 - every non-null view definition is structurally valid and names only fields that exist
   in `data/units.json`.
 
@@ -336,9 +343,10 @@ the **winner** across coders is the entry with the highest
 ### 5.4 Codebook
 
 1. **Nodes.** Every id that has at least one codebook register in any document is a node.
-   Additionally, a code id that appears in some `codes` or consensus set but has no
-   register anywhere becomes a placeholder node named "(unknown code)", flagged, at top
-   level; it still counts as a code.
+   Additionally, a code id that appears in some `codes` set or winning consensus set but
+   has no register anywhere becomes a placeholder node named "(unknown code)", flagged,
+   at top level; it still counts as a code. (Once anyone writes a register for it, it is
+   an ordinary node, named "(unnamed)" until someone names it.)
 2. **Defaults.** Registers nobody wrote take the defaults of §4.3.
 3. **Parent links.** The parent of node *n* is the winning `parent` value if that is an
    existing group other than *n*; otherwise the top level.

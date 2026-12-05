@@ -5,9 +5,10 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: milestones M0–M1.** The toolchain, workspace, web scaffold, tests and CI
-> exist, and the core can import CSV, TSV and XLSX files into a new project's files.
-> The app itself still only shows the core's version. `just ci` passes locally; the CI
+> **Status: milestones M0–M2.** The toolchain, workspace, web scaffold, tests and CI
+> exist. The core imports CSV, TSV and XLSX files, and implements coder files, merging
+> everyone's work, sessions, commands and the first queries. The app itself still only
+> shows the core's version. `just ci` passes locally; the CI
 > run and the first deployment happen when this is pushed. See
 > [`docs/ROADMAP.md`](docs/ROADMAP.md) for outcomes and open problems.
 
@@ -25,6 +26,8 @@ just dev        # http://localhost:5173/annotation-station/
 | `just dev` | Build the WASM core (debug) and start the dev server |
 | `just build` | Production build into `web/dist` |
 | `just test` | Rust tests and Vitest |
+| `just test-deep` | The core's property tests and simulation at 10 000 cases |
+| `just bench` | Time the core against its performance budgets |
 | `just e2e` | Build, then browser tests in Chromium, Firefox and WebKit |
 | `just lint` | All formatters (check mode), linters and type checkers |
 | `just fmt` | Apply formatters |

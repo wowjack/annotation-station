@@ -1,10 +1,12 @@
 # Core — architecture
 
-> **Status:** milestones M0–M1 are implemented: errors, ids, the dataset model,
-> `project.json` and `data/units.json`, option forms, the three importers and the import
-> job (§11). `crates/wasm` still exposes only the version string; the import bindings
-> of §5.3 come with their first user, the new-project screen (M3). Everything else here
-> is still to be built.
+> **Status:** milestones M0–M2 are implemented: errors, ids, the dataset model, every
+> project file format except the codebook file, option forms, importers and the import
+> job (§11), the merge (§8), the session (§5.1–§5.2), every command except
+> `AcceptCoder`, `AcceptUnanimous` (M6) and `ImportCodebook` (M8), and the `Project`,
+> `Codebook` and `Views` queries. `crates/wasm` still exposes only the version string;
+> the bindings of §5.3 come with their first user (M3). Views, agreement, summaries,
+> diff and exports are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -73,6 +75,7 @@ crates/core/src/
    └─ bundle.rs        project .zip pack / unpack
 
 crates/wasm/src/lib.rs  wasm-bindgen surface (§5.3)
+crates/bench/           a synthetic project at the design target, timed in WASM (§18)
 ```
 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
@@ -134,9 +137,10 @@ impl Session {
     /// Parse project.json and data/units.json. Fails if either is invalid or ids differ.
     pub fn open(project_json: &[u8], units_json: &[u8]) -> Result<Session, CoreError>;
 
-    /// A file in coders/ was read. Never fails and never panics on bad bytes: the
-    /// outcome is in the report. Replaces what was known for this file name.
-    pub fn put_file(&mut self, name: &str, bytes: &[u8]) -> FileReport;
+    /// A file in coders/ was read at `now_ms` (for the clock-ahead warning). Never fails
+    /// and never panics on bad bytes: the outcome is in the report. Replaces what was
+    /// known for this file name; re-reading identical bytes changes nothing.
+    pub fn put_file(&mut self, name: &str, bytes: &[u8], now_ms: u64) -> FileReport;
     /// A file in coders/ could not be read at all (I/O error).
     pub fn file_unreadable(&mut self, name: &str, why: &str);
     /// A file in coders/ no longer exists.
@@ -152,7 +156,7 @@ impl Session {
         -> Result<Executed, CoreError>;
 
     /// Pure read.
-    pub fn query(&self, query: Query) -> Result<QueryResult, CoreError>;
+    pub fn query(&self, query: &Query) -> Result<QueryResult, CoreError>;
 
     /// Should the embedder write the current coder's file now? (FORMATS §6)
     pub fn save_plan(&self) -> SavePlan;
@@ -165,7 +169,7 @@ impl Session {
 
 pub struct FileReport { pub name: String, pub status: FileStatus, pub coder: Option<CoderId>,
                         pub redundant: bool, pub detail: Option<String> }
-pub enum FileStatus { Ok, Invalid, NewerVersion, WrongProject, TooLarge }
+pub enum FileStatus { Ok, Invalid, NewerVersion, WrongProject, TooLarge, Unreadable }
 
 pub struct SavePlan { pub write: bool, pub blocked: Option<SaveBlock> }
 pub enum SaveBlock { NoIdentity, OwnFileUnreadable, OwnFileInvalid, NewerVersion }
@@ -176,10 +180,15 @@ Rules the implementation must keep:
 - **Other coders' files mirror the disk.** `put_file` replaces the stored document for
   that file name. If the new bytes are invalid, the *previous valid* document for that
   name stays in use for the rest of the session and the file is flagged.
-- **My own state is a join.** The current coder's document is
-  `join(in-memory edits, every valid on-disk document with my coder id)`, recomputed on
-  every `put_file`. Nothing I did in this session is ever dropped because a file on disk
-  changed.
+- **My own state is a join that only grows.** The current coder's document is the join
+  of everything they did in this session and every valid document with their coder id
+  read during it, including documents of files that later became invalid or vanished.
+  Nothing I did, and nothing of mine I saw, is ever dropped because a file on disk
+  changed; a rolled-back or half-deleted own file is therefore rewritten in full.
+- A newer-version file is attributed to a coder by peeking at its `coder` member, so
+  that it blocks that coder's saving (FORMATS §6 rule 4).
+- `coders/<me>.json` that holds another coder's document blocks saving
+  (`OwnFileInvalid`) rather than being overwritten.
 - **`save_plan().write`** is true iff an identity is set, no `SaveBlock` applies, and
   `own_file_bytes()` differs from the bytes last passed to `put_file` for
   `coders/<me>.json` (or that file has never existed). After a successful write the
@@ -201,7 +210,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | Export | Maps to |
 |---|---|
 | `Session.open(project: Uint8Array, units: Uint8Array)` | `Session::open` |
-| `session.putFile(name, bytes) → string` | `put_file` → `FileReport` JSON |
+| `session.putFile(name, bytes, nowMs) → string` | `put_file` → `FileReport` JSON |
 | `session.fileUnreadable(name, why)`, `session.fileGone(name)` | same |
 | `session.setIdentity(json, nowMs, entropy) → string` | `set_identity` |
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
@@ -239,31 +248,50 @@ returns an error and changes nothing.
 | `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
 | `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |
 | `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers |
-| `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last |
+| `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last, whenever that differs from the displayed order **or `parent` is written** (unlisted siblings are ordered by their `parent` stamp, which the write changes). If the node's old link was part of a cycle whose newest link was cancelled, that cancelled node is pinned with `parent := null` (and the top-level order) so it does not move (see below). |
 | `DeleteNode` | `id` | node not live | `deleted := true` on the node, on every node beneath it in the displayed tree, and on every code merged into any of them |
 | `RestoreNode` | `id` | node not deleted | `deleted := false` on every node whose winning `deleted` register is `true` with the same `(stamp, coder)` as this node's |
 | `MergeCode` | `from`, `into` | either is not a live code; same code | `from.merged_into := into` |
-| `UnmergeCode` | `id` | no accepted merge link | `merged_into := null` |
+| `UnmergeCode` | `id` | no accepted merge link | `merged_into := null`; a code whose merge in the same cycle was cancelled gets `merged_into := null` too (see below) |
 | `PutView` | `id?`, `def` | invalid definition; unknown field | the view register (fresh id if none given). Returns the id. |
 | `DeleteView` | `id` | unknown view | the view register := `null` |
 | `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit (`[]` clears) |
-| `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded |
-| `AcceptUnanimous` | `scope` | — | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded with identical sets and whose consensus differs. Returns the count. |
+| `AcceptCoder` (M6) | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded |
+| `AcceptUnanimous` (M6) | `scope` | — | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded with identical sets and whose consensus differs. Returns the count. |
 | `SetName` | `name` | invalid name | `name` |
-| `ImportCodebook` | codebook file bytes | invalid file | new nodes as in FORMATS §7 |
+| `ImportCodebook` (M8) | codebook file bytes | invalid file | new nodes as in FORMATS §7 |
 
-`Executed` = `{ revision, created: [ids] , affected: number }`.
+`Executed` = `{ revision, created: [ids] , affected: number }`. Commands cross the
+boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
+are rejected. A command that would change nothing (setting a note to its current text,
+adding a code a unit already has) writes no register, uses no stamp and leaves the
+revision unchanged. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
+`would_cycle`, `invalid_request`).
 
-A local command can never create a parent cycle or a merge cycle (the preconditions
-forbid it); cycles arise only from concurrent edits and are resolved by FORMATS §5.4.
+`command.rs` turns a command into a *plan* of register writes by a pure function of the
+current state, then applies the plan with one stamp. Validation therefore cannot leave
+a command half applied.
+
+A local command can never create a parent cycle or a merge cycle through a link it
+writes (the preconditions forbid it); cycles arise only from concurrent edits and are
+resolved by FORMATS §5.4. (Restoring a node can bring back a cycle that existed before
+it was deleted, together with its flag.)
+
+**Only what you move moves.** When concurrent edits form a cycle, rule 4 (or 6) cancels
+its newest link and flags that node. Changing *another* link of the same cycle breaks
+the cycle, and the cancelled link would come back into effect: moving the inner group
+out of a crossed pair of moves would put the flagged group inside it, and unmerging one
+side of a crossed merge would merge the other way. `MoveNode` and `UnmergeCode`
+therefore also write the flagged node's link where it is shown (top level, or not
+merged), found with `Effective::cancelled_in_cycle_with`.
 
 ## 7. Queries
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` | — | name, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags |
-| `Codebook` | — | displayed tree (id, kind, name, description, color, own color, per-coder use counts, duplicate-name flag), trash (deletion events), merged codes per target, unknown-code placeholders |
-| `Views` | — | list of `{ id, def, last edited by }` |
+| `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags, save plan |
+| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
+| `Views` (M2) | — | list of `{ id, def, by, t }` sorted by name |
 | `Page` | `view: ViewDef`, `search?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
 | `Locate` | `view`, `search?`, `unit` | page number and position of a unit, for "jump to" |
 | `Compare` | `scope`, `show: all \| disagreements \| unresolved`, `page` | units with every coder's set, the consensus set and who set it, a per-unit disagreement flag |
@@ -283,7 +311,8 @@ The rules are FORMATS §5. Implementation notes:
 - `join(a, b)` over two documents of one coder is a field-wise maximum by
   `(t, canonical bytes of v)`.
 - Shared winners are a single pass over all coders' documents keeping the maximum by
-  `(t, coder id, canonical bytes of v)`.
+  `(t, coder id)`: the session joins every coder's documents first, so the coder id is
+  unique and values never have to break a tie across coders.
 - Parent links and merge links each form a functional graph (≤ 1 outgoing edge per
   node). Cycles are found with the standard three-color walk, iteratively; in each
   cycle the edge with the highest `(t, coder id, node id)` is cancelled. Because cycles
@@ -294,7 +323,11 @@ The rules are FORMATS §5. Implementation notes:
 - State flags produced here: `ParentCycle(node)`, `MergeCycle(code)`,
   `MissingParent(node)`, `UnknownCode(code)`, `DuplicateName(nodes)`,
   `ClockAhead(coder, by_ms)` (a stamp more than 5 minutes ahead of the `now_ms` of the
-  call that loaded it).
+  `put_file` call that loaded it; produced by the session, which knows the time).
+- Placeholders (rule 1) come from every coder's `codes` sets and from the *winning*
+  consensus sets; a losing consensus register is invisible and creates nothing.
+- Each node also records its raw winning `parent` and `merged_into` values, which
+  `MoveNode` and `UnmergeCode` need (§6).
 
 ## 9. Agreement statistics (`agreement.rs`)
 
@@ -557,10 +590,11 @@ endings are normalized to `\n` for comparison only. Inputs above 2 MB each are r
 
 ## 15. Errors and panics
 
-- `CoreError { code, message, detail }`. `code` is a stable identifier
-  (`invalid_command`, `unknown_unit`, `not_live`, `would_cycle`, `invalid_file`,
-  `limit_exceeded`, `import_failed`, …) the UI can switch on; `message` is a
-  human-readable sentence; `detail` carries structured context.
+- `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
+  switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
+  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`; `message` is a
+  human-readable sentence; `detail` is a string map of structured context (`file`,
+  `row`, `option`, `node`, and for coder files `problem`).
 - Bad files are **reports**, not errors (`put_file`); bad requests are errors.
 - A panic means a bug in the core. `crates/wasm` installs a panic hook that logs the
   message with `console.error`; the trap surfaces in JavaScript as a `RuntimeError`.
@@ -622,25 +656,34 @@ Everything here runs with `cargo test` on the native target; no browser is neede
     every live node appears exactly once; `resolve` is idempotent and never returns a
     deleted or merged-away code;
   - `put_file` never panics on arbitrary bytes or on mutations of valid files;
-  - every proper prefix of a canonical file is rejected (truncation is always detected);
+  - every proper prefix of a canonical file is rejected (truncation is always detected),
+    except the one lacking only the final newline, which holds the complete document;
   - after any accepted command, every register it wrote has a stamp above everything
-    seen, and no parent or merge cycle exists locally;
-  - after `MoveNode`, the node is displayed exactly where requested.
+    seen, and no command closes a parent or merge cycle with a link it writes;
+  - after `MoveNode`, the node is displayed exactly where requested and no other node
+    moves except those beneath it; after `UnmergeCode`, only codes whose merge chain ran
+    through the unmerged code change what they count as.
 - **Multi-replica simulation** (seeded, in `tests/simulation.rs`): several real
   `Session`s run random commands and their own save plans against a fake folder that
   injects delay, reordering, skipped versions, duplicated ("conflicted") files,
   truncation, brief disappearance, write failures, restarts and skewed clocks. At
   quiescence: all replicas agree; the state equals the join of every version ever
   written; no replica wrote a file other than its own; no replica wrote over an own file
-  it could not read.
+  it could not read. A write over a version the writing device had not seen becomes a
+  conflicted copy, as a sync client does; a raw network share that silently overwrites
+  is outside the guarantee when one person works on two devices at once.
+- **Worked cases**: every row of FORMATS §5.8 and the rules of §6 (`tests/worked_cases.rs`).
+
+Property tests and the simulation run 256 cases in `just test` and 10 000 in
+`just test-deep`, which `just ci` includes.
 - **Golden files**: importer fixtures → expected `units.json`; every export → expected
   bytes; agreement fixtures (§9.7).
 - **Type generation check**: `just gen` leaves the working tree unchanged.
 
 ## 18. Performance budget
 
-Design target: 5 000 units, 5 coders, a few hundred nodes. Budgets, to be measured in M2
-in a release WASM build:
+Design target: 5 000 units, 5 coders, a few hundred nodes. Budgets, measured in a
+release WASM build under Node by `just bench` (`crates/bench`):
 
 | Operation | Budget |
 |---|---|
@@ -651,3 +694,18 @@ in a release WASM build:
 
 If the rebuild misses its budget, the first response is to move the WASM instance into a
 Web Worker (the API is already message-shaped), not to make the merge incremental.
+
+**Measured in M2** (2026-12-04; 5 000 units, 5 coders each coding about 90% of them,
+300 nodes, 10 views; coder files of about 390 KB; a desktop x86-64 machine):
+
+| Operation | Median | Budget |
+|---|---|---|
+| A command, including the full rebuild of the effective state | 11.9 ms | 20 ms |
+| `own_file_bytes` | 2.7 ms | 30 ms |
+| `put_file` of another coder's file (parse and rebuild) | 18.4 ms | — |
+
+Both budgeted operations are within budget, so the core stays on the main thread. The
+margin for the rebuild is less than 2×: on a slow laptop it may approach the budget,
+which is why `just bench` exists to re-measure. `Page` and `Agreement` are measured when
+they exist (M4, M7). `just bench` is not part of `just ci`, because timing on shared CI
+machines is too noisy for a pass/fail gate.

@@ -1,7 +1,8 @@
 # Annotation Station — architecture
 
-> **Status: milestones M0–M1.** The toolchain, workspace, web scaffold, tests and CI
-> exist; the core imports source files into a new project's files. This document describes the system to be built;
+> **Status: milestones M0–M2.** The toolchain, workspace, web scaffold, tests and CI
+> exist; the core imports source files and implements coder files, the merge, sessions,
+> commands and the first queries. This document describes the system to be built;
 > `docs/ROADMAP.md` says in what order and how far it has got.
 
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team
@@ -130,6 +131,7 @@ justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock  clippy.toml
 crates/
   core/     ARCHITECTURE.md  src/  tests/ (fixtures, golden files, simulation)
   wasm/     src/lib.rs
+  bench/    src/lib.rs  run.mjs     performance budgets in a release WASM build
 web/        ARCHITECTURE.md  package.json  index.html  src/  tests/
 e2e/        pytest-playwright tests, fixtures, tool configuration (pyproject.toml)
 docs/       SPEC.md  FORMATS.md  ROADMAP.md
@@ -193,6 +195,8 @@ needs a sentence of justification in the relevant architecture document.
 | `just dev` | build the WASM module (debug) and start the Vite dev server |
 | `just build` | release WASM + production web build into `web/dist` |
 | `just test` | `cargo test` and Vitest |
+| `just test-deep` | the core's property tests and simulation at 10 000 cases (release) |
+| `just bench` | time the core against its budgets in a release WASM build (not in `ci`) |
 | `just e2e` | build, serve, run the end-to-end tests |
 | `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
 | `just fmt` | apply rustfmt, Biome and ruff |

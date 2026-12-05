@@ -160,7 +160,7 @@ cycle():                                   // never overlaps with itself
     if (size, modified) changed
        or (the file is one of mine and the save plan says write)
        or it was last read more than 60 s ago:
-          try    session.putFile(e.name, await store.readCoderFile(e.name))
+          try    session.putFile(e.name, await store.readCoderFile(e.name), now())
           catch  session.fileUnreadable(e.name, error.name)
   for each known file missing from two consecutive listings:
           session.fileGone(name)
@@ -168,7 +168,7 @@ cycle():                                   // never overlaps with itself
   if plan.write:
           bytes = session.ownFileBytes()
           try    await store.writeOwn(bytes)
-                 session.putFile(ownFileName, bytes)      // plan is now quiet
+                 session.putFile(ownFileName, bytes, now())  // plan is now quiet
           catch  note the failure; stay dirty
   publish revision, status and warnings to the UI
 ```
