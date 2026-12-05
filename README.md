@@ -5,8 +5,33 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: design phase.** There is no application code yet. This repository currently
-> contains the architecture and specification. Nothing below can be run.
+> **Status: milestone M0 (foundations).** The toolchain, workspace, web scaffold, tests
+> and CI exist; the app shows the core's version and nothing else yet. `just ci` passes
+> locally; the CI run and the first deployment happen when this is pushed. See
+> [`docs/ROADMAP.md`](docs/ROADMAP.md) for spike outcomes and open problems.
+
+## Quick start
+
+Requires Nix with flakes (`x86_64-linux`). Everything else comes from `flake.nix`.
+
+```sh
+nix develop     # or `direnv allow` once
+just dev        # http://localhost:5173/annotation-station/
+```
+
+| Command | Does |
+|---|---|
+| `just dev` | Build the WASM core (debug) and start the dev server |
+| `just build` | Production build into `web/dist` |
+| `just test` | Rust tests and Vitest |
+| `just e2e` | Build, then browser tests in Chromium, Firefox and WebKit |
+| `just lint` | All formatters (check mode), linters and type checkers |
+| `just fmt` | Apply formatters |
+| `just gen` | Regenerate TypeScript types from Rust |
+| `just ci` | Everything CI runs |
+| `just clean` | Remove build outputs and installed web dependencies |
+
+How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 
 ## Documents
 
@@ -18,17 +43,12 @@ server; a project is a folder of plain JSON files that the team shares however i
 | [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | The Rust core: modules, API, importer plugin interface, statistics |
 | [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md) | The web app: storage, sync driver, renderer plugin interface, screens |
 | [`SECURITY.md`](SECURITY.md) | Trust boundaries, threats, accepted risks |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestones and what is deliberately left for later |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestones, spike outcomes, open problems, what is deliberately left for later |
+| [`TESTING.md`](TESTING.md) | Development environment and tests |
 | [`CLAUDE.md`](CLAUDE.md) | Development conventions for this repository |
 
-## Where to start implementing
+## Deployment
 
-Milestone M0 in [`docs/ROADMAP.md`](docs/ROADMAP.md): the Nix flake, the Cargo
-workspace, the web scaffold, CI, and five short spikes that confirm the assumptions the
-design rests on. `TESTING.md` and the `just` commands described in `ARCHITECTURE.md` §8
-are created in that milestone; they do not exist yet.
-
-## Development environment
-
-`flake.nix` currently defines an empty dev shell (entered automatically with direnv, or
-with `nix develop`). M0 fills it in.
+Every push to `main` publishes `web/dist` to GitHub Pages
+(`.github/workflows/deploy.yml`). One-time repository setting: **Settings → Pages →
+Source: GitHub Actions**.
