@@ -7,6 +7,7 @@ pub mod ids;
 pub mod import;
 pub mod model;
 pub mod options;
+pub mod view;
 
 /// Version of the core, which is also the app version recorded in `project.json`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

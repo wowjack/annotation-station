@@ -32,6 +32,7 @@ macro_rules! prefixed_id {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         #[serde(try_from = "String", into = "String")]
+        #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
         pub struct $name(String);
 
         impl $name {
@@ -103,10 +104,202 @@ prefixed_id!(
     "view"
 );
 
+/// A codebook node: a code or a group. The kind is the id's prefix, so it can never
+/// change and two coders can never disagree about it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+pub enum NodeId {
+    Code(CodeId),
+    Group(GroupId),
+}
+
+impl NodeId {
+    pub fn parse(s: &str) -> Result<Self> {
+        if s.starts_with(GroupId::PREFIX) {
+            GroupId::parse(s).map(Self::Group)
+        } else {
+            CodeId::parse(s).map(Self::Code)
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Code(c) => c.as_str(),
+            Self::Group(g) => g.as_str(),
+        }
+    }
+
+    pub fn as_group(&self) -> Option<&GroupId> {
+        match self {
+            Self::Group(g) => Some(g),
+            Self::Code(_) => None,
+        }
+    }
+
+    pub fn as_code(&self) -> Option<&CodeId> {
+        match self {
+            Self::Code(c) => Some(c),
+            Self::Group(_) => None,
+        }
+    }
+}
+
+/// Byte order of the id, as in files (FORMATS §1.5).
+impl Ord for NodeId {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.as_str().cmp(other.as_str())
+    }
+}
+
+impl PartialOrd for NodeId {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl TryFrom<String> for NodeId {
+    type Error = CoreError;
+    fn try_from(s: String) -> Result<Self> {
+        Self::parse(&s)
+    }
+}
+
+impl From<NodeId> for String {
+    fn from(id: NodeId) -> String {
+        id.as_str().to_owned()
+    }
+}
+
+impl From<CodeId> for NodeId {
+    fn from(c: CodeId) -> Self {
+        Self::Code(c)
+    }
+}
+
+impl From<GroupId> for NodeId {
+    fn from(g: GroupId) -> Self {
+        Self::Group(g)
+    }
+}
+
+impl fmt::Display for NodeId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// A coder: a slug of their name, `-`, and four hex digits (`alex-7f3a`). Identity comes
+/// from the `coder` member of a file, never from its name.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+pub struct CoderId(String);
+
+impl CoderId {
+    pub const MAX_SLUG: usize = 24;
+
+    pub fn parse(s: &str) -> Result<Self> {
+        let valid = s.rsplit_once('-').is_some_and(|(slug, hex)| {
+            hex.len() == 4
+                && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                && slug.len() <= Self::MAX_SLUG
+                && !slug.is_empty()
+                && slug.split('-').all(|part| {
+                    !part.is_empty()
+                        && part
+                            .bytes()
+                            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+                })
+        });
+        if valid {
+            Ok(Self(s.to_owned()))
+        } else {
+            Err(CoreError::invalid_file(format!(
+                "{:?} is not a valid coder id (a lowercase slug, \"-\" and four hex digits)",
+                truncate(s)
+            )))
+        }
+    }
+
+    /// A new id for a coder called `name`: the first of up to eight candidates (one per two
+    /// bytes of entropy) that `taken` rejects not; `None` if all eight are taken.
+    pub fn generate(
+        name: &str,
+        entropy: &[u8; 16],
+        taken: impl Fn(&CoderId) -> bool,
+    ) -> Option<Self> {
+        let slug = slug(name);
+        entropy
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| {
+                let hex: String = pair.iter().map(|b| format!("{b:02x}")).collect();
+                Self(format!("{slug}-{hex}"))
+            })
+            .find(|id| !taken(id))
+    }
+
+    /// The name of this coder's own file in `coders/`.
+    pub fn file_name(&self) -> String {
+        format!("{}.json", self.0)
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Lowercase ASCII letters and digits of `name`, other runs of characters as one `-`, at
+/// most 24 characters; `coder` if nothing is left.
+fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_alphanumeric() {
+            if out.len() == CoderId::MAX_SLUG {
+                break;
+            }
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            if out.len() + 1 >= CoderId::MAX_SLUG {
+                break;
+            }
+            out.push('-');
+        }
+    }
+    let trimmed = out.trim_end_matches('-');
+    if trimmed.is_empty() {
+        "coder".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+impl TryFrom<String> for CoderId {
+    type Error = CoreError;
+    fn try_from(s: String) -> Result<Self> {
+        Self::parse(&s)
+    }
+}
+
+impl From<CoderId> for String {
+    fn from(id: CoderId) -> String {
+        id.0
+    }
+}
+
+impl fmt::Display for CoderId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// A unit: an opaque string of 1–500 bytes without control characters, chosen by the
 /// importer.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
 pub struct UnitId(String);
 
 impl UnitId {
@@ -214,6 +407,89 @@ mod tests {
         let id: CodeId = serde_json::from_str("\"c_5k2m9x1qab\"").unwrap();
         assert_eq!(serde_json::to_string(&id).unwrap(), "\"c_5k2m9x1qab\"");
         assert!(serde_json::from_str::<CodeId>("\"g_5k2m9x1qab\"").is_err());
+    }
+
+    #[test]
+    fn node_ids_take_their_kind_from_the_prefix() {
+        assert!(matches!(
+            NodeId::parse("c_5k2m9x1qab").unwrap(),
+            NodeId::Code(_)
+        ));
+        assert!(matches!(
+            NodeId::parse("g_5k2m9x1qab").unwrap(),
+            NodeId::Group(_)
+        ));
+        assert!(NodeId::parse("v_5k2m9x1qab").is_err());
+        let mut ids = [
+            NodeId::parse("g_0000000000").unwrap(),
+            NodeId::parse("c_zzzzzzzzzz").unwrap(),
+        ];
+        ids.sort();
+        assert_eq!(ids[0].as_str(), "c_zzzzzzzzzz"); // byte order: "c_" before "g_"
+    }
+
+    #[test]
+    fn coder_ids_follow_the_rules() {
+        for ok in [
+            "alex-7f3a",
+            "a-0000",
+            "mary-ann-beef",
+            &format!("{}-abcd", "x".repeat(24)),
+        ] {
+            assert!(CoderId::parse(ok).is_ok(), "{ok}");
+        }
+        for bad in [
+            "alex",
+            "alex-7F3A",
+            "alex-7f3",
+            "-7f3a",
+            "al--ex-7f3a",
+            "Alex-7f3a",
+            "alex_b-7f3a",
+            &format!("{}-abcd", "x".repeat(25)),
+        ] {
+            assert!(CoderId::parse(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn coder_ids_are_generated_from_the_name() {
+        let entropy = [0x7f, 0x3a, 0x91, 0xbe, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let none_taken = |_: &CoderId| false;
+        assert_eq!(
+            CoderId::generate("Alex", &entropy, none_taken)
+                .unwrap()
+                .as_str(),
+            "alex-7f3a"
+        );
+        assert_eq!(
+            CoderId::generate("  Mary Ann O'Brien ", &entropy, none_taken)
+                .unwrap()
+                .as_str(),
+            "mary-ann-o-brien-7f3a"
+        );
+        assert_eq!(
+            CoderId::generate("José", &entropy, none_taken)
+                .unwrap()
+                .as_str(),
+            "jos-7f3a"
+        );
+        assert_eq!(
+            CoderId::generate("李明", &entropy, none_taken)
+                .unwrap()
+                .as_str(),
+            "coder-7f3a"
+        );
+        let long = CoderId::generate(&"ab ".repeat(30), &entropy, none_taken).unwrap();
+        assert!(CoderId::parse(long.as_str()).is_ok(), "{long}");
+        let first_taken = |id: &CoderId| id.as_str() == "alex-7f3a";
+        assert_eq!(
+            CoderId::generate("Alex", &entropy, first_taken)
+                .unwrap()
+                .as_str(),
+            "alex-91be"
+        );
+        assert!(CoderId::generate("Alex", &entropy, |_| true).is_none());
     }
 
     #[test]

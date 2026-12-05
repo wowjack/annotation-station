@@ -1,9 +1,10 @@
 //! Project files: strict parsers and writers (FORMATS §1–§4).
 
+pub mod coder;
 pub mod project;
 pub mod units;
 
-pub(crate) mod json;
+pub mod json;
 
 use serde::Deserialize;
 
