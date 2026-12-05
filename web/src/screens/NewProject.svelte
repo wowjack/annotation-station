@@ -155,6 +155,9 @@
 			});
 			const app = await begin(project, { kind: "new", name: yourName.trim() });
 			if (app === null) throw new Error("Could not take the coder lock for the new project.");
+			// A new project gets one view, "All units" (SPEC §6.6).
+			const views = app.query({ query: "views" });
+			if (views.views.length === 0) app.execute({ command: "put_view", def: views.default_view });
 			job.free();
 			onCreated(app);
 		} catch (e) {

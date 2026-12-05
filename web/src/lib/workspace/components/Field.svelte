@@ -1,0 +1,25 @@
+<script lang="ts">
+	// One field of one unit, drawn by the renderer the view names.
+	import type { PageUnit } from "$lib/core/types/PageUnit";
+	import type { ViewField } from "$lib/core/types/ViewField";
+	import { rendererFor } from "$lib/renderers/registry";
+
+	let { unit, shown, search }: { unit: PageUnit; shown: ViewField; search: string | null } =
+		$props();
+	const r = $derived(rendererFor(shown.renderer));
+</script>
+
+{#if !r.known}
+	<div class="text-xs text-amber-700" data-testid="unknown-renderer">
+		Unknown renderer "{shown.renderer}" (from a newer version?): shown as text.
+	</div>
+{/if}
+<r.def.component
+	value={unit.fields[shown.field] ?? ""}
+	field={shown.field}
+	unit={{ id: unit.id, fields: unit.fields }}
+	prev={unit.prev}
+	next={unit.next}
+	options={shown.options}
+	{search}
+/>

@@ -1,18 +1,31 @@
 <script lang="ts">
-	// The workspace frame (SPEC §4): top bar, banners, and — until coding arrives in
-	// milestone M4 — an overview of the project, or the project info.
+	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
+	// and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
 	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
+	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
-	import * as Card from "$lib/components/ui/card";
-	import * as Table from "$lib/components/ui/table";
+	import { Input } from "$lib/components/ui/input";
+	import * as Resizable from "$lib/components/ui/resizable";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
+	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
+	import Units from "$lib/workspace/components/Units.svelte";
+	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
+	import { WorkspaceState } from "$lib/workspace/state.svelte";
 	import ProjectInfo from "./ProjectInfo.svelte";
 
 	let { app, onSwitch, onClose }: { app: AppSession; onSwitch: () => void; onClose: () => void } =
 		$props();
 
+	// The workspace state lives as long as this screen, which is created per session.
+	const ws = $derived(new WorkspaceState(app));
 	let showInfo = $state(false);
+	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
+	let searchBox = $state<HTMLInputElement | null>(null);
+	let searchText = $state("");
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
 	const info = $derived(app.query({ query: "project" }));
 	const me = $derived(info.coders.find((c) => c.id === app.coderId));
 	const statusClass: Record<string, string> = {
@@ -22,11 +35,134 @@
 		not_saved: "text-destructive font-medium",
 		blocked: "text-destructive font-medium",
 	};
+
+	$effect(() => {
+		// Remember the view and position for the next time this project opens here.
+		void [ws.viewId, ws.activeUnit, ws.page];
+		ws.remember();
+	});
+
+	function search(text: string) {
+		searchText = text;
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => ws.setSearch(text), 200);
+	}
+
+	/** The single unit `n` and `d` act on: the shown unit in focus, else the active one. */
+	function current(): string | null {
+		return ws.view.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
+	}
+
+	function editNote() {
+		const unit = current();
+		if (!unit) return;
+		if (ws.view.layout === "table") ws.noteUnit = unit;
+		else document.getElementById(`note-${unit}`)?.focus();
+	}
+
+	function toggleDiscuss() {
+		const unit = current();
+		const page = ws.result.page?.units.find((u) => u.id === unit);
+		if (!unit || !page) return;
+		ws.run(() =>
+			app.execute({ command: "set_discuss", unit, on: !page.discuss.includes(app.coderId) }),
+		);
+	}
+
+	function keydown(e: KeyboardEvent) {
+		if (e.ctrlKey || e.metaKey || e.altKey || showInfo) return;
+		const target = e.target instanceof HTMLElement ? e.target : null;
+		const typing = target?.closest("input, textarea, select, [contenteditable='true']") != null;
+		// Dialogs stay in the page while they animate closed; only open ones count.
+		const dialogOpen =
+			document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
+		if (e.key === "Escape") {
+			if (!dialogOpen && (target === searchBox || ws.search)) {
+				search("");
+				ws.setSearch("");
+				searchBox?.blur();
+			}
+			return;
+		}
+		if (typing || dialogOpen) return;
+		const focus = ws.view.layout === "focus";
+		switch (e.key) {
+			case "ArrowRight":
+			case "j":
+				ws.turn(1);
+				break;
+			case "ArrowLeft":
+			case "k":
+				ws.turn(-1);
+				break;
+			case "ArrowDown":
+				if (focus) return;
+				ws.moveActive(1);
+				break;
+			case "ArrowUp":
+				if (focus) return;
+				ws.moveActive(-1);
+				break;
+			case "x":
+				if (focus || !ws.activeUnit) return;
+				ws.toggleSelected(ws.activeUnit, false);
+				break;
+			case "c":
+				ws.pickerOpen = true;
+				break;
+			case "n":
+				editNote();
+				break;
+			case "d":
+				toggleDiscuss();
+				break;
+			case "/":
+				searchBox?.focus();
+				break;
+			default:
+				return;
+		}
+		e.preventDefault();
+	}
 </script>
 
-<div class="flex min-h-screen flex-col">
-	<header class="flex flex-wrap items-center gap-3 border-b px-4 py-2">
+<svelte:window onkeydown={keydown} />
+
+<div class="flex h-screen flex-col">
+	<header class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
 		<span class="font-semibold" data-testid="project-name">{info.name}</span>
+		<select
+			class="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+			aria-label="View"
+			value={ws.viewId ?? ""}
+			onchange={(e) => ws.selectView(e.currentTarget.value || null)}
+		>
+			{#each ws.views.views as v (v.id)}
+				<option value={v.id}>{v.def.name}</option>
+			{/each}
+			{#if ws.views.views.length === 0}
+				<option value="">{ws.views.default_view.name} (not saved)</option>
+			{/if}
+		</select>
+		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "edit", id: ws.viewId })}
+			>Edit view</Button
+		>
+		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "new" })}>New view</Button>
+		<Input
+			bind:ref={searchBox}
+			type="search"
+			class="h-8 w-48"
+			placeholder="Search (/)"
+			aria-label="Search"
+			value={searchText}
+			oninput={(e) => search(e.currentTarget.value)}
+		/>
+		{#if ws.search}
+			<span class="text-xs text-muted-foreground" data-testid="match-count"
+				>{ws.result.page?.total ?? 0}
+				matches</span
+			>
+		{/if}
 		<span
 			class="ml-auto text-sm {statusClass[app.save.status]}"
 			role="status"
@@ -42,36 +178,42 @@
 		<Button variant="ghost" size="sm" onclick={onClose}>Close project</Button>
 	</header>
 
-	<main class="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4">
+	<div class="flex flex-col gap-2 px-3 pt-2 empty:hidden">
 		<Banners {app} />
-		{#if showInfo}
-			<ProjectInfo {app} />
-		{:else}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title><h1>{info.name}</h1></Card.Title>
-					<Card.Description>{info.units} units · fields: {info.fields.join(", ")}</Card.Description>
-				</Card.Header>
-				<Card.Content>
-					<Table.Root data-testid="coders">
-						<Table.Header>
-							<Table.Row
-								><Table.Head>Coder</Table.Head><Table.Head>Units coded</Table.Head></Table.Row
-							>
-						</Table.Header>
-						<Table.Body>
-							{#each info.coders as coder (coder.id)}
-								<Table.Row>
-									<Table.Cell>{coder.name}{coder.id === app.coderId ? " (you)" : ""}</Table.Cell>
-									<Table.Cell>{coder.units_coded}</Table.Cell>
-								</Table.Row>
-							{/each}
-						</Table.Body>
-					</Table.Root>
-				</Card.Content>
-			</Card.Root>
+		{#if ws.error}
+			<Alert.Root variant="destructive" role="alert" data-testid="command-error">
+				<Alert.Description class="flex items-center gap-2">
+					{ws.error}
+					<Button variant="ghost" size="xs" onclick={() => (ws.error = null)}>Dismiss</Button>
+				</Alert.Description>
+			</Alert.Root>
 		{/if}
-	</main>
+	</div>
+
+	{#if showInfo}
+		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} /></main>
+	{:else}
+		<Resizable.PaneGroup
+			direction="horizontal"
+			class="min-h-0 flex-1"
+			autoSaveId="annotation-station-workspace"
+		>
+			<Resizable.Pane defaultSize={70} minSize={30}>
+				<main class="flex h-full flex-col gap-3 overflow-y-auto p-3" aria-label="Units">
+					<Units {ws} />
+				</main>
+			</Resizable.Pane>
+			<Resizable.Handle withHandle />
+			<Resizable.Pane defaultSize={30} minSize={15}>
+				<CodebookPanel {ws} />
+			</Resizable.Pane>
+		</Resizable.PaneGroup>
+	{/if}
+
+	<CodePicker {ws} />
+	{#if editor}
+		<ViewEditor {ws} mode={editor} onClose={() => (editor = null)} />
+	{/if}
 
 	{#if app.save.status === "blocked" && !app.blockAcknowledged && app.save.blocked}
 		<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
