@@ -1,0 +1,241 @@
+participant,question,timestamp,response
+P1,Q1,2026-03-11 10:00,I struggled with recursion in week 1.
+P1,Q2,2026-03-14 11:00,I liked examples in week 2.
+P1,Q3,2026-03-17 12:00,I needed more debugging in week 3.
+P1,Q4,2026-03-20 13:00,I finally understood tests in week 4.
+P1,Q5,2026-03-23 14:00,I confused by variables in week 5.
+P1,Q6,2026-03-26 15:00,I enjoyed functions in week 6.
+P2,Q1,2026-03-18 11:00,I liked examples in week 1.
+P2,Q2,2026-03-21 12:00,I needed more tests in week 2.
+P2,Q3,2026-03-24 13:00,I finally understood functions in week 3.
+P2,Q4,2026-03-27 14:00,I confused by loops in week 4.
+P2,Q5,2026-03-02 15:00,I enjoyed examples in week 5.
+P2,Q6,2026-03-05 16:00,I struggled with tests in week 6.
+P3,Q1,2026-03-25 12:00,I needed more debugging in week 1.
+P3,Q2,2026-03-28 13:00,I finally understood functions in week 2.
+P3,Q3,2026-03-03 14:00,I confused by recursion in week 3.
+P3,Q4,2026-03-06 15:00,I enjoyed tests in week 4.
+P3,Q5,2026-03-09 16:00,I struggled with lists in week 5.
+P3,Q6,2026-03-12 17:00,I liked examples in week 6.
+P4,Q1,2026-03-04 13:00,I finally understood tests in week 1.
+P4,Q2,2026-03-07 14:00,I confused by loops in week 2.
+P4,Q3,2026-03-10 15:00,I enjoyed tests in week 3.
+P4,Q4,2026-03-13 16:00,I struggled with loops in week 4.
+P4,Q5,2026-03-16 17:00,I liked tests in week 5.
+P4,Q6,2026-03-19 08:00,I needed more loops in week 6.
+P5,Q1,2026-03-11 14:00,I confused by variables in week 1.
+P5,Q2,2026-03-14 15:00,I enjoyed examples in week 2.
+P5,Q3,2026-03-17 16:00,I struggled with lists in week 3.
+P5,Q4,2026-03-20 17:00,I liked tests in week 4.
+P5,Q5,2026-03-23 08:00,I needed more recursion in week 5.
+P5,Q6,2026-03-26 09:00,I finally understood functions in week 6.
+P6,Q1,2026-03-18 15:00,I enjoyed functions in week 1.
+P6,Q2,2026-03-21 16:00,I struggled with tests in week 2.
+P6,Q3,2026-03-24 17:00,I liked examples in week 3.
+P6,Q4,2026-03-27 08:00,I needed more loops in week 4.
+P6,Q5,2026-03-02 09:00,I finally understood functions in week 5.
+P6,Q6,2026-03-05 10:00,I confused by tests in week 6.
+P7,Q1,2026-03-25 16:00,I struggled with lists in week 1.
+P7,Q2,2026-03-28 17:00,I liked functions in week 2.
+P7,Q3,2026-03-03 08:00,I needed more variables in week 3.
+P7,Q4,2026-03-06 09:00,I finally understood tests in week 4.
+P7,Q5,2026-03-09 10:00,I confused by debugging in week 5.
+P7,Q6,2026-03-12 11:00,I enjoyed examples in week 6.
+P8,Q1,2026-03-04 17:00,I liked loops in week 1.
+P8,Q2,2026-03-07 08:00,I needed more loops in week 2.
+P8,Q3,2026-03-10 09:00,I finally understood loops in week 3.
+P8,Q4,2026-03-13 10:00,I confused by loops in week 4.
+P8,Q5,2026-03-16 11:00,I enjoyed loops in week 5.
+P8,Q6,2026-03-19 12:00,I struggled with loops in week 6.
+P9,Q1,2026-03-11 08:00,I needed more recursion in week 1.
+P9,Q2,2026-03-14 09:00,I finally understood examples in week 2.
+P9,Q3,2026-03-17 10:00,I confused by debugging in week 3.
+P9,Q4,2026-03-20 11:00,I enjoyed tests in week 4.
+P9,Q5,2026-03-23 12:00,I struggled with variables in week 5.
+P9,Q6,2026-03-26 13:00,I liked functions in week 6.
+P10,Q1,2026-03-18 09:00,I finally understood examples in week 1.
+P10,Q2,2026-03-21 10:00,I confused by tests in week 2.
+P10,Q3,2026-03-24 11:00,I enjoyed functions in week 3.
+P10,Q4,2026-03-27 12:00,I struggled with loops in week 4.
+P10,Q5,2026-03-02 13:00,I liked examples in week 5.
+P10,Q6,2026-03-05 14:00,I needed more tests in week 6.
+P11,Q1,2026-03-25 10:00,I confused by debugging in week 1.
+P11,Q2,2026-03-28 11:00,I enjoyed functions in week 2.
+P11,Q3,2026-03-03 12:00,I struggled with recursion in week 3.
+P11,Q4,2026-03-06 13:00,I liked tests in week 4.
+P11,Q5,2026-03-09 14:00,I needed more lists in week 5.
+P11,Q6,2026-03-12 15:00,I finally understood examples in week 6.
+P12,Q1,2026-03-04 11:00,I enjoyed tests in week 1.
+P12,Q2,2026-03-07 12:00,I struggled with loops in week 2.
+P12,Q3,2026-03-10 13:00,I liked tests in week 3.
+P12,Q4,2026-03-13 14:00,I needed more loops in week 4.
+P12,Q5,2026-03-16 15:00,I finally understood tests in week 5.
+P12,Q6,2026-03-19 16:00,I confused by loops in week 6.
+P13,Q1,2026-03-11 12:00,I struggled with variables in week 1.
+P13,Q2,2026-03-14 13:00,I liked examples in week 2.
+P13,Q3,2026-03-17 14:00,I needed more lists in week 3.
+P13,Q4,2026-03-20 15:00,I finally understood tests in week 4.
+P13,Q5,2026-03-23 16:00,I confused by recursion in week 5.
+P13,Q6,2026-03-26 17:00,I enjoyed functions in week 6.
+P14,Q1,2026-03-18 13:00,I liked functions in week 1.
+P14,Q2,2026-03-21 14:00,I needed more tests in week 2.
+P14,Q3,2026-03-24 15:00,I finally understood examples in week 3.
+P14,Q4,2026-03-27 16:00,I confused by loops in week 4.
+P14,Q5,2026-03-02 17:00,I enjoyed functions in week 5.
+P14,Q6,2026-03-05 08:00,I struggled with tests in week 6.
+P15,Q1,2026-03-25 14:00,I needed more lists in week 1.
+P15,Q2,2026-03-28 15:00,I finally understood functions in week 2.
+P15,Q3,2026-03-03 16:00,I confused by variables in week 3.
+P15,Q4,2026-03-06 17:00,I enjoyed tests in week 4.
+P15,Q5,2026-03-09 08:00,I struggled with debugging in week 5.
+P15,Q6,2026-03-12 09:00,I liked examples in week 6.
+P16,Q1,2026-03-04 15:00,I finally understood loops in week 1.
+P16,Q2,2026-03-07 16:00,I confused by loops in week 2.
+P16,Q3,2026-03-10 17:00,I enjoyed loops in week 3.
+P16,Q4,2026-03-13 08:00,I struggled with loops in week 4.
+P16,Q5,2026-03-16 09:00,I liked loops in week 5.
+P16,Q6,2026-03-19 10:00,I needed more loops in week 6.
+P17,Q1,2026-03-11 16:00,I confused by recursion in week 1.
+P17,Q2,2026-03-14 17:00,I enjoyed examples in week 2.
+P17,Q3,2026-03-17 08:00,I struggled with debugging in week 3.
+P17,Q4,2026-03-20 09:00,I liked tests in week 4.
+P17,Q5,2026-03-23 10:00,I needed more variables in week 5.
+P17,Q6,2026-03-26 11:00,I finally understood functions in week 6.
+P18,Q1,2026-03-18 17:00,I enjoyed examples in week 1.
+P18,Q2,2026-03-21 08:00,I struggled with tests in week 2.
+P18,Q3,2026-03-24 09:00,I liked functions in week 3.
+P18,Q4,2026-03-27 10:00,I needed more loops in week 4.
+P18,Q5,2026-03-02 11:00,I finally understood examples in week 5.
+P18,Q6,2026-03-05 12:00,I confused by tests in week 6.
+P19,Q1,2026-03-25 08:00,I struggled with debugging in week 1.
+P19,Q2,2026-03-28 09:00,I liked functions in week 2.
+P19,Q3,2026-03-03 10:00,I needed more recursion in week 3.
+P19,Q4,2026-03-06 11:00,I finally understood tests in week 4.
+P19,Q5,2026-03-09 12:00,I confused by lists in week 5.
+P19,Q6,2026-03-12 13:00,I enjoyed examples in week 6.
+P20,Q1,2026-03-04 09:00,I liked tests in week 1.
+P20,Q2,2026-03-07 10:00,I needed more loops in week 2.
+P20,Q3,2026-03-10 11:00,I finally understood tests in week 3.
+P20,Q4,2026-03-13 12:00,I confused by loops in week 4.
+P20,Q5,2026-03-16 13:00,I enjoyed tests in week 5.
+P20,Q6,2026-03-19 14:00,I struggled with loops in week 6.
+P21,Q1,2026-03-11 10:00,I needed more variables in week 1.
+P21,Q2,2026-03-14 11:00,I finally understood examples in week 2.
+P21,Q3,2026-03-17 12:00,I confused by lists in week 3.
+P21,Q4,2026-03-20 13:00,I enjoyed tests in week 4.
+P21,Q5,2026-03-23 14:00,I struggled with recursion in week 5.
+P21,Q6,2026-03-26 15:00,I liked functions in week 6.
+P22,Q1,2026-03-18 11:00,I finally understood functions in week 1.
+P22,Q2,2026-03-21 12:00,I confused by tests in week 2.
+P22,Q3,2026-03-24 13:00,I enjoyed examples in week 3.
+P22,Q4,2026-03-27 14:00,I struggled with loops in week 4.
+P22,Q5,2026-03-02 15:00,I liked functions in week 5.
+P22,Q6,2026-03-05 16:00,I needed more tests in week 6.
+P23,Q1,2026-03-25 12:00,I confused by lists in week 1.
+P23,Q2,2026-03-28 13:00,I enjoyed functions in week 2.
+P23,Q3,2026-03-03 14:00,I struggled with variables in week 3.
+P23,Q4,2026-03-06 15:00,I liked tests in week 4.
+P23,Q5,2026-03-09 16:00,I needed more debugging in week 5.
+P23,Q6,2026-03-12 17:00,I finally understood examples in week 6.
+P24,Q1,2026-03-04 13:00,I enjoyed loops in week 1.
+P24,Q2,2026-03-07 14:00,I struggled with loops in week 2.
+P24,Q3,2026-03-10 15:00,I liked loops in week 3.
+P24,Q4,2026-03-13 16:00,I needed more loops in week 4.
+P24,Q5,2026-03-16 17:00,I finally understood loops in week 5.
+P24,Q6,2026-03-19 08:00,I confused by loops in week 6.
+P25,Q1,2026-03-11 14:00,I struggled with recursion in week 1.
+P25,Q2,2026-03-14 15:00,I liked examples in week 2.
+P25,Q3,2026-03-17 16:00,I needed more debugging in week 3.
+P25,Q4,2026-03-20 17:00,I finally understood tests in week 4.
+P25,Q5,2026-03-23 08:00,I confused by variables in week 5.
+P25,Q6,2026-03-26 09:00,I enjoyed functions in week 6.
+P26,Q1,2026-03-18 15:00,I liked examples in week 1.
+P26,Q2,2026-03-21 16:00,I needed more tests in week 2.
+P26,Q3,2026-03-24 17:00,I finally understood functions in week 3.
+P26,Q4,2026-03-27 08:00,I confused by loops in week 4.
+P26,Q5,2026-03-02 09:00,I enjoyed examples in week 5.
+P26,Q6,2026-03-05 10:00,I struggled with tests in week 6.
+P27,Q1,2026-03-25 16:00,I needed more debugging in week 1.
+P27,Q2,2026-03-28 17:00,I finally understood functions in week 2.
+P27,Q3,2026-03-03 08:00,I confused by recursion in week 3.
+P27,Q4,2026-03-06 09:00,I enjoyed tests in week 4.
+P27,Q5,2026-03-09 10:00,I struggled with lists in week 5.
+P27,Q6,2026-03-12 11:00,I liked examples in week 6.
+P28,Q1,2026-03-04 17:00,I finally understood tests in week 1.
+P28,Q2,2026-03-07 08:00,I confused by loops in week 2.
+P28,Q3,2026-03-10 09:00,I enjoyed tests in week 3.
+P28,Q4,2026-03-13 10:00,I struggled with loops in week 4.
+P28,Q5,2026-03-16 11:00,I liked tests in week 5.
+P28,Q6,2026-03-19 12:00,I needed more loops in week 6.
+P29,Q1,2026-03-11 08:00,I confused by variables in week 1.
+P29,Q2,2026-03-14 09:00,I enjoyed examples in week 2.
+P29,Q3,2026-03-17 10:00,I struggled with lists in week 3.
+P29,Q4,2026-03-20 11:00,I liked tests in week 4.
+P29,Q5,2026-03-23 12:00,I needed more recursion in week 5.
+P29,Q6,2026-03-26 13:00,I finally understood functions in week 6.
+P30,Q1,2026-03-18 09:00,I enjoyed functions in week 1.
+P30,Q2,2026-03-21 10:00,I struggled with tests in week 2.
+P30,Q3,2026-03-24 11:00,I liked examples in week 3.
+P30,Q4,2026-03-27 12:00,I needed more loops in week 4.
+P30,Q5,2026-03-02 13:00,I finally understood functions in week 5.
+P30,Q6,2026-03-05 14:00,I confused by tests in week 6.
+P31,Q1,2026-03-25 10:00,I struggled with lists in week 1.
+P31,Q2,2026-03-28 11:00,I liked functions in week 2.
+P31,Q3,2026-03-03 12:00,I needed more variables in week 3.
+P31,Q4,2026-03-06 13:00,I finally understood tests in week 4.
+P31,Q5,2026-03-09 14:00,I confused by debugging in week 5.
+P31,Q6,2026-03-12 15:00,I enjoyed examples in week 6.
+P32,Q1,2026-03-04 11:00,I liked loops in week 1.
+P32,Q2,2026-03-07 12:00,I needed more loops in week 2.
+P32,Q3,2026-03-10 13:00,I finally understood loops in week 3.
+P32,Q4,2026-03-13 14:00,I confused by loops in week 4.
+P32,Q5,2026-03-16 15:00,I enjoyed loops in week 5.
+P32,Q6,2026-03-19 16:00,I struggled with loops in week 6.
+P33,Q1,2026-03-11 12:00,I needed more recursion in week 1.
+P33,Q2,2026-03-14 13:00,I finally understood examples in week 2.
+P33,Q3,2026-03-17 14:00,I confused by debugging in week 3.
+P33,Q4,2026-03-20 15:00,I enjoyed tests in week 4.
+P33,Q5,2026-03-23 16:00,I struggled with variables in week 5.
+P33,Q6,2026-03-26 17:00,I liked functions in week 6.
+P34,Q1,2026-03-18 13:00,I finally understood examples in week 1.
+P34,Q2,2026-03-21 14:00,I confused by tests in week 2.
+P34,Q3,2026-03-24 15:00,I enjoyed functions in week 3.
+P34,Q4,2026-03-27 16:00,I struggled with loops in week 4.
+P34,Q5,2026-03-02 17:00,I liked examples in week 5.
+P34,Q6,2026-03-05 08:00,I needed more tests in week 6.
+P35,Q1,2026-03-25 14:00,I confused by debugging in week 1.
+P35,Q2,2026-03-28 15:00,I enjoyed functions in week 2.
+P35,Q3,2026-03-03 16:00,I struggled with recursion in week 3.
+P35,Q4,2026-03-06 17:00,I liked tests in week 4.
+P35,Q5,2026-03-09 08:00,I needed more lists in week 5.
+P35,Q6,2026-03-12 09:00,I finally understood examples in week 6.
+P36,Q1,2026-03-04 15:00,I enjoyed tests in week 1.
+P36,Q2,2026-03-07 16:00,I struggled with loops in week 2.
+P36,Q3,2026-03-10 17:00,I liked tests in week 3.
+P36,Q4,2026-03-13 08:00,I needed more loops in week 4.
+P36,Q5,2026-03-16 09:00,I finally understood tests in week 5.
+P36,Q6,2026-03-19 10:00,I confused by loops in week 6.
+P37,Q1,2026-03-11 16:00,I struggled with variables in week 1.
+P37,Q2,2026-03-14 17:00,I liked examples in week 2.
+P37,Q3,2026-03-17 08:00,I needed more lists in week 3.
+P37,Q4,2026-03-20 09:00,I finally understood tests in week 4.
+P37,Q5,2026-03-23 10:00,I confused by recursion in week 5.
+P37,Q6,2026-03-26 11:00,I enjoyed functions in week 6.
+P38,Q1,2026-03-18 17:00,I liked functions in week 1.
+P38,Q2,2026-03-21 08:00,I needed more tests in week 2.
+P38,Q3,2026-03-24 09:00,I finally understood examples in week 3.
+P38,Q4,2026-03-27 10:00,I confused by loops in week 4.
+P38,Q5,2026-03-02 11:00,I enjoyed functions in week 5.
+P38,Q6,2026-03-05 12:00,I struggled with tests in week 6.
+P39,Q1,2026-03-25 08:00,I needed more lists in week 1.
+P39,Q2,2026-03-28 09:00,I finally understood functions in week 2.
+P39,Q3,2026-03-03 10:00,I confused by variables in week 3.
+P39,Q4,2026-03-06 11:00,I enjoyed tests in week 4.
+P39,Q5,2026-03-09 12:00,I struggled with debugging in week 5.
+P39,Q6,2026-03-12 13:00,I liked examples in week 6.
+P40,Q1,2026-03-04 09:00,I finally understood loops in week 1.
+P40,Q2,2026-03-07 10:00,I confused by loops in week 2.
+P40,Q3,2026-03-10 11:00,I enjoyed loops in week 3.
+P40,Q4,2026-03-13 12:00,I struggled with loops in week 4.
+P40,Q5,2026-03-16 13:00,I liked loops in week 5.
+P40,Q6,2026-03-19 14:00,I needed more loops in week 6.
