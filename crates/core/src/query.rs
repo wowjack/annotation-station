@@ -1,19 +1,19 @@
-//! Queries: pure reads of a session (`crates/core/ARCHITECTURE.md` §7). Milestone M2
-//! provides `Project`, `Codebook` and `Views`; the others come with the screens that
-//! need them.
+//! Queries: pure reads of a session (`crates/core/ARCHITECTURE.md` §7). `Compare`,
+//! `Agreement`, `Summary` and `Diff` come with the screens that need them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::NodeKind;
-use crate::error::Result;
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::project::ImportRecipe;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, ViewId};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
 use crate::merge::StateFlag;
 use crate::model::Color;
 use crate::session::{FileReport, SavePlan, Session};
 use crate::view::ViewDef;
+use crate::view::engine::{Placed, page_size, walk};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "query", rename_all = "snake_case", deny_unknown_fields)]
@@ -22,6 +22,38 @@ pub enum Query {
     Project {},
     Codebook {},
     Views {},
+    /// One page of a view (0-based). Takes a full definition, so a view can be previewed
+    /// while it is edited.
+    Page {
+        view: ViewDef,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        search: Option<String>,
+        page: usize,
+    },
+    /// Where a unit is in a view.
+    Locate {
+        view: ViewDef,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        search: Option<String>,
+        unit: UnitId,
+    },
+    /// Every unit of a view, in order ("Select all N in this view").
+    Select {
+        view: ViewDef,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        search: Option<String>,
+    },
+    /// How many of these units carry each code in my coding (for bulk apply).
+    Selection {
+        units: Vec<UnitId>,
+    },
+    /// What deleting or merging a node touches.
+    Impact {
+        id: NodeId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,6 +63,97 @@ pub enum QueryResult {
     Project(Box<ProjectInfo>),
     Codebook(CodebookInfo),
     Views(ViewsInfo),
+    Page(PageInfo),
+    Locate(LocateInfo),
+    Select(SelectInfo),
+    Selection(SelectionInfo),
+    Impact(ImpactInfo),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct PageInfo {
+    /// Units in the view.
+    pub total: usize,
+    pub pages: usize,
+    /// The page shown (0-based).
+    pub page: usize,
+    pub page_size: usize,
+    pub units: Vec<PageUnit>,
+}
+
+/// One unit as the workspace shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct PageUnit {
+    pub id: UnitId,
+    /// Position in the view (0-based).
+    pub position: usize,
+    /// The group key, when the view is grouped.
+    pub group: Option<String>,
+    /// Every field's value.
+    pub fields: BTreeMap<String, String>,
+    /// Every coder's resolved codes, for coders who coded it.
+    pub codes: BTreeMap<CoderId, Vec<CodeId>>,
+    pub consensus: Option<ConsensusInfo>,
+    /// Non-empty notes, by coder.
+    pub notes: BTreeMap<CoderId, String>,
+    /// Coders who flagged it for discussion.
+    pub discuss: Vec<CoderId>,
+    /// The adjacent units in its group, in view order (for renderers such as `diff-prev`).
+    pub prev: Option<Neighbor>,
+    pub next: Option<Neighbor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct Neighbor {
+    pub id: UnitId,
+    pub fields: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct ConsensusInfo {
+    pub codes: Vec<CodeId>,
+    pub by: CoderId,
+    pub t: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct LocateInfo {
+    /// `null` when the view does not show the unit.
+    pub page: Option<usize>,
+    pub position: Option<usize>,
+    pub total: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct SelectInfo {
+    pub units: Vec<UnitId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct SelectionInfo {
+    /// Distinct known units among those asked about.
+    pub units: usize,
+    /// For each live code, how many of them carry it in my coding.
+    pub codes: BTreeMap<CodeId, usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct ImpactInfo {
+    /// Codes that would go: the node itself if a code, every code beneath it, and the
+    /// codes merged into them.
+    pub codes: usize,
+    /// Codings of those codes, counted per coder and unit, across all coders.
+    pub codings: usize,
+    /// Consensus sets that contain one of them.
+    pub consensus: usize,
 }
 
 /// The project, its coders, its files and anything that needs attention.
@@ -129,6 +252,8 @@ pub struct MergedEntry {
 pub struct ViewsInfo {
     /// By name, then id.
     pub views: Vec<ViewInfo>,
+    /// The definition a new project gets (SPEC §6.6), for this project's fields.
+    pub default_view: ViewDef,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -146,6 +271,193 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::Project {} => QueryResult::Project(Box::new(project(session))),
         Query::Codebook {} => QueryResult::Codebook(codebook(session)),
         Query::Views {} => QueryResult::Views(views(session)),
+        Query::Page { view, search, page } => {
+            QueryResult::Page(page_of(session, view, search.as_deref(), *page)?)
+        }
+        Query::Locate { view, search, unit } => {
+            QueryResult::Locate(locate(session, view, search.as_deref(), unit)?)
+        }
+        Query::Select { view, search } => QueryResult::Select(SelectInfo {
+            units: placed(session, view, search.as_deref())?
+                .into_iter()
+                .filter_map(|p| session.dataset().units().get(p.index).map(|u| u.id.clone()))
+                .collect(),
+        }),
+        Query::Selection { units } => QueryResult::Selection(selection(session, units)),
+        Query::Impact { id } => QueryResult::Impact(impact(session, id)?),
+    })
+}
+
+/// The units a view shows, after checking the definition.
+fn placed<'s>(
+    session: &'s Session,
+    view: &ViewDef,
+    search: Option<&str>,
+) -> Result<Vec<Placed<'s>>> {
+    view.validate(session.dataset().fields())?;
+    Ok(walk(view, search, &session.view_context()))
+}
+
+fn fields_of(session: &Session, index: usize) -> BTreeMap<String, String> {
+    let fields = session.dataset().fields();
+    session
+        .dataset()
+        .units()
+        .get(index)
+        .map(|u| {
+            fields
+                .iter()
+                .cloned()
+                .zip(u.values.iter().cloned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn page_of(
+    session: &Session,
+    view: &ViewDef,
+    search: Option<&str>,
+    page: usize,
+) -> Result<PageInfo> {
+    let all = placed(session, view, search)?;
+    let size = page_size(view);
+    let eff = session.effective();
+    let neighbor = |at: Option<usize>, group: Option<&str>| {
+        at.and_then(|i| all.get(i))
+            .filter(|p| p.group == group)
+            .and_then(|p| {
+                let id = session.dataset().units().get(p.index)?.id.clone();
+                Some(Neighbor {
+                    id,
+                    fields: fields_of(session, p.index),
+                })
+            })
+    };
+    let units = all
+        .iter()
+        .enumerate()
+        .skip(page.saturating_mul(size))
+        .take(size)
+        .filter_map(|(position, p)| {
+            let unit = session.dataset().units().get(p.index)?;
+            let id = &unit.id;
+            Some(PageUnit {
+                id: id.clone(),
+                position,
+                group: p.group.map(str::to_owned),
+                fields: fields_of(session, p.index),
+                codes: eff
+                    .coders
+                    .iter()
+                    .filter_map(|(c, s)| {
+                        s.codes
+                            .get(id)
+                            .map(|set| (c.clone(), set.iter().cloned().collect()))
+                    })
+                    .collect(),
+                consensus: eff.consensus.get(id).map(|c| ConsensusInfo {
+                    codes: c.codes.iter().cloned().collect(),
+                    by: c.by.clone(),
+                    t: c.t,
+                }),
+                notes: eff
+                    .coders
+                    .iter()
+                    .filter_map(|(c, s)| s.notes.get(id).map(|n| (c.clone(), n.clone())))
+                    .collect(),
+                discuss: eff
+                    .coders
+                    .iter()
+                    .filter(|(_, s)| s.discuss.contains(id))
+                    .map(|(c, _)| c.clone())
+                    .collect(),
+                prev: neighbor(position.checked_sub(1), p.group),
+                next: neighbor(position.checked_add(1), p.group),
+            })
+        })
+        .collect();
+    Ok(PageInfo {
+        total: all.len(),
+        pages: all.len().div_ceil(size.max(1)),
+        page,
+        page_size: size,
+        units,
+    })
+}
+
+fn locate(
+    session: &Session,
+    view: &ViewDef,
+    search: Option<&str>,
+    unit: &UnitId,
+) -> Result<LocateInfo> {
+    let all = placed(session, view, search)?;
+    let position = all.iter().position(|p| {
+        session
+            .dataset()
+            .units()
+            .get(p.index)
+            .is_some_and(|u| &u.id == unit)
+    });
+    Ok(LocateInfo {
+        page: position.map(|p| p / page_size(view).max(1)),
+        position,
+        total: all.len(),
+    })
+}
+
+fn selection(session: &Session, units: &[UnitId]) -> SelectionInfo {
+    let eff = session.effective();
+    let mine = session.identity().and_then(|me| eff.coders.get(me));
+    let known: BTreeSet<&UnitId> = units
+        .iter()
+        .filter(|u| session.dataset().unit(u).is_some())
+        .collect();
+    let mut codes: BTreeMap<CodeId, usize> = BTreeMap::new();
+    for unit in &known {
+        for code in mine.and_then(|m| m.codes.get(*unit)).into_iter().flatten() {
+            *codes.entry(code.clone()).or_default() += 1;
+        }
+    }
+    SelectionInfo {
+        units: known.len(),
+        codes,
+    }
+}
+
+fn impact(session: &Session, id: &NodeId) -> Result<ImpactInfo> {
+    let eff = session.effective();
+    if !eff.is_live(id) {
+        return Err(
+            CoreError::new(ErrorCode::NotLive, format!("{id} is not in the codebook"))
+                .with("node", id),
+        );
+    }
+    let mut nodes: Vec<NodeId> = eff.beneath(id);
+    nodes.push(id.clone());
+    let targets: BTreeSet<CodeId> = nodes.iter().filter_map(|n| n.as_code().cloned()).collect();
+    // Codes merged into a target resolve to it, so they count as it.
+    let merged = eff
+        .resolved
+        .iter()
+        .filter(|(c, r)| !targets.contains(*c) && r.as_ref().is_some_and(|r| targets.contains(r)))
+        .count();
+    let codings = eff
+        .coders
+        .values()
+        .flat_map(|s| s.codes.values())
+        .map(|set| set.iter().filter(|c| targets.contains(*c)).count())
+        .sum();
+    let consensus = eff
+        .consensus
+        .values()
+        .filter(|c| c.codes.iter().any(|x| targets.contains(x)))
+        .count();
+    Ok(ImpactInfo {
+        codes: targets.len() + merged,
+        codings,
+        consensus,
     })
 }
 
@@ -318,5 +630,8 @@ fn views(session: &Session) -> ViewsInfo {
         })
         .collect();
     views.sort_by(|a, b| (&a.def.name, &a.id).cmp(&(&b.def.name, &b.id)));
-    ViewsInfo { views }
+    ViewsInfo {
+        views,
+        default_view: ViewDef::default_for(session.dataset().fields()),
+    }
 }

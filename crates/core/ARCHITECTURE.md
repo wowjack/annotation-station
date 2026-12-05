@@ -454,9 +454,11 @@ Turning a `ViewDef` (+ optional search text) into pages:
 
 **Natural sort.** Split each string into maximal runs of ASCII digits and runs of
 anything else. Compare run by run: two digit runs compare by numeric value (ignoring
-leading zeros; ties by length); two other runs compare by their lowercase forms, then by
-their exact bytes; a digit run sorts before a non-digit run. A string that is a prefix
-of another sorts first.
+leading zeros), two other runs by their lowercase forms, and a digit run sorts before a
+non-digit run; a string whose runs are a prefix of the other's sorts first. Only if all
+of that is equal, compare run by run again: digit runs by length ("7" before "07"),
+other runs by their exact bytes ("A" before "a"). So "p3" sorts before "P10", and only
+strings that are identical compare equal.
 
 `fnv1a64` is implemented in the crate (offset basis `0xcbf29ce484222325`, prime
 `0x100000001b3`); the standard library's hasher is not used because its output is not

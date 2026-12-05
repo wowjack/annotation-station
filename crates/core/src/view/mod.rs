@@ -1,5 +1,8 @@
-//! View definitions (SPEC §6.1–§6.2) and their validation. The engine that turns a view
-//! into pages of units comes with milestone M4.
+//! View definitions (SPEC §6.1–§6.2), their validation, and the engine that turns a view
+//! into the units it shows (`engine`).
+
+pub mod engine;
+pub mod natural;
 
 use std::fmt;
 
@@ -137,6 +140,27 @@ impl fmt::Display for Who {
 }
 
 impl ViewDef {
+    /// The view a new project gets (SPEC §6.6): every unit in source order, as a table of
+    /// every field drawn as text, 50 per page.
+    pub fn default_for(fields: &[String]) -> Self {
+        Self {
+            name: "All units".into(),
+            filters: Vec::new(),
+            group_by: None,
+            order: Order::Source {},
+            layout: Layout::Table,
+            page_size: 50,
+            fields: fields
+                .iter()
+                .map(|f| ViewField {
+                    field: f.clone(),
+                    renderer: "text".into(),
+                    options: Options::new(),
+                })
+                .collect(),
+        }
+    }
+
     /// The rules of SPEC §6.1 beyond the shape of the JSON. Filters naming unknown codes
     /// or coders are valid: they match nothing and are marked in the editor.
     pub fn validate(&self, fields: &[String]) -> Result<()> {

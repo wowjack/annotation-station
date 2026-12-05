@@ -75,6 +75,13 @@ impl fmt::Display for Color {
     }
 }
 
+/// Colors given in turn to new top-level nodes (SPEC §5.1): readable as chip backgrounds,
+/// with dark or light text, and distinct from one another.
+pub const PALETTE: [&str; 12] = [
+    "#1c71d8", "#2ec27e", "#e5a50a", "#c64600", "#c01c28", "#813d9c", "#865e3c", "#0e7c86",
+    "#d6336c", "#5e5c64", "#3a944a", "#9a6d00",
+];
+
 /// Text limits in characters (FORMATS §1.6).
 pub const MAX_NODE_NAME: usize = 200;
 pub const MAX_TEXT: usize = 10_000;
@@ -239,6 +246,13 @@ mod tests {
         assert!(
             Dataset::new(fields(&["a"]), vec![unit("u1", &["1"]), unit("u1", &["2"])]).is_err()
         );
+    }
+
+    #[test]
+    fn palette_colors_are_valid_and_distinct() {
+        let set: BTreeSet<&str> = PALETTE.iter().copied().collect();
+        assert_eq!(set.len(), 12);
+        assert!(PALETTE.iter().all(|c| Color::parse(c).is_ok()));
     }
 
     #[test]
