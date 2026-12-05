@@ -416,7 +416,13 @@ contexts are not private-browsing windows) and is left to the M9 manual check.
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
   set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
   dropdown-menu, context-menu, command, tabs, badge, table, separator, scroll-area,
-  resizable, sonner.
+  resizable, sonner. The CLI writes caret ranges into `package.json` (and rewrites
+  existing exact versions); pin them exactly again after adding a component. Adding the
+  whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
+  `@internationalized/date` (M0 spike S5); all were checked against the
+  Content-Security-Policy (SECURITY.md §6.1).
+- The theme switch must not use mode-watcher's `<ModeWatcher>` component, which emits an
+  inline `<script>` that the Content-Security-Policy blocks.
 - The codebook tree (nesting, drag to reorder and re-parent, inline rename) is written
   for this app; no kit provides one.
 - A code's color is applied through a CSS custom property on its chip; chip text color
