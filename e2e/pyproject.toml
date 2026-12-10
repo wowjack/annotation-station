@@ -1,7 +1,8 @@
 # Tool configuration for the end-to-end tests. Python and its packages come from flake.nix.
 
 [tool.pytest.ini_options]
-addopts = "--browser chromium --browser firefox --browser webkit"
+addopts = "--browser chromium --browser firefox --browser webkit --strict-markers"
+markers = ["expects_violations: the test breaks the security policy on purpose"]
 
 [tool.ruff]
 line-length = 100
