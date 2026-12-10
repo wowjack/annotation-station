@@ -290,6 +290,14 @@ impl Bench {
         }
     }
 
+    /// The codebook panel's tree with its counts, which runs after every change.
+    pub fn codebook(&self) -> Result<usize, JsError> {
+        match self.session.query(&Query::Codebook {}).map_err(err)? {
+            annotation_station_core::query::QueryResult::Codebook(c) => Ok(c.tree.len()),
+            _ => Err(JsError::new("not a codebook")),
+        }
+    }
+
     /// A summary of my codings over all units. Returns the rows.
     pub fn summary(&self) -> Result<usize, JsError> {
         let query: Query = serde_json::from_value(

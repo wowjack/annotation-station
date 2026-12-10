@@ -33,6 +33,7 @@ const ok = [
   time("Page: grouped by question, sorted", 5, () => bench.page(0)),
   time("Page: filtered (uncoded by me), shuffled", 5, () => bench.page(1)),
   time("Page: search over every field", 5, () => bench.page(2)),
+  time("Codebook: tree with counts", null, () => bench.codebook()),
   time("Compare: disagreements among all units", null, () => bench.compare()),
   time("Agreement: all units, all coders", 100, () => bench.agreement()),
   time("Summary: all units, by question", null, () => bench.summary()),

@@ -17,7 +17,7 @@ use annotation_station_core::format::json::canonical;
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
-use annotation_station_core::query::QueryResult;
+use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::{Scope, ViewDef};
 use common::{UNITS, entropy, project_id};
@@ -501,6 +501,13 @@ proptest! {
             for row in &summary.rows {
                 prop_assert!(row.total <= summary.coded, "{row:?} of {}", summary.coded);
             }
+            // The codebook panel counts the same, its own way.
+            let Ok(QueryResult::Codebook(codebook)) = s.query(&Query::Codebook {}) else {
+                panic!("no codebook");
+            };
+            let panel: Vec<usize> = codebook.tree.iter().map(|n| n.counts.get(coder).copied().unwrap_or(0)).collect();
+            let totals: Vec<usize> = summary.rows.iter().map(|r| r.total).collect();
+            prop_assert_eq!(panel, totals);
         }
     }
 

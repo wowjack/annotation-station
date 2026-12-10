@@ -640,6 +640,49 @@ impl Effective {
         out
     }
 
+    /// For how many of these codings each node counts, as `carried` has it. The nodes above
+    /// a code are looked up once per code, not once per coding.
+    pub fn tally<'a>(
+        &self,
+        codings: impl Iterator<Item = &'a BTreeSet<CodeId>>,
+    ) -> BTreeMap<NodeId, usize> {
+        struct Tally {
+            count: usize,
+            /// The last coding counted, so that each counts once.
+            last: usize,
+        }
+        let mut index: BTreeMap<NodeId, usize> = BTreeMap::new();
+        let mut tallies: Vec<Tally> = Vec::new();
+        let mut paths: BTreeMap<&CodeId, Vec<usize>> = BTreeMap::new();
+        for (i, codes) in (1..).zip(codings) {
+            for code in codes {
+                let path = paths.entry(code).or_insert_with(|| {
+                    self.carried(&BTreeSet::from([code.clone()]))
+                        .into_iter()
+                        .map(|node| {
+                            *index.entry(node).or_insert_with(|| {
+                                tallies.push(Tally { count: 0, last: 0 });
+                                tallies.len() - 1
+                            })
+                        })
+                        .collect()
+                });
+                for &at in path.iter() {
+                    if let Some(tally) = tallies.get_mut(at)
+                        && tally.last != i
+                    {
+                        tally.last = i;
+                        tally.count += 1;
+                    }
+                }
+            }
+        }
+        index
+            .into_iter()
+            .filter_map(|(node, at)| tallies.get(at).map(|t| (node, t.count)))
+            .collect()
+    }
+
     /// At least two coders coded the unit and their codings are not all identical.
     pub fn disagreement(&self, unit: &UnitId) -> bool {
         let mut sets = self.codings(unit);

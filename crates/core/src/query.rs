@@ -727,14 +727,8 @@ fn codebook(session: &Session) -> CodebookInfo {
     // Units per code and per group (any code beneath, each unit once), per coder.
     let mut counts: BTreeMap<NodeId, BTreeMap<CoderId, usize>> = BTreeMap::new();
     for (coder, state) in &eff.coders {
-        for codes in state.codes.values() {
-            for node in eff.carried(codes) {
-                *counts
-                    .entry(node)
-                    .or_default()
-                    .entry(coder.clone())
-                    .or_default() += 1;
-            }
+        for (node, units) in eff.tally(state.codes.values()) {
+            counts.entry(node).or_default().insert(coder.clone(), units);
         }
     }
 
