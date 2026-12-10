@@ -462,6 +462,47 @@ acceptance criteria.
 
 **Implements**: `FORMATS.md` §7–§9 · `crates/core/ARCHITECTURE.md` §13.
 
+**Outcome** (2026-12-10)
+
+Delivered: everything listed. The four project exports are in an Export dialog; the
+agreement and summary CSVs are downloaded from their screens; "Import codebook…" is in the
+codebook panel's menu.
+
+Exit check:
+
+- **Golden files**: one fixture project is exported by the core's tests and, through the
+  app in Chromium, by `e2e/test_export.py`; both compare with the same files. The workbook
+  is compared cell by cell as read back, and its sheets contain no formula.
+- **Codebook round trip**: importing the exported file into an empty project and exporting
+  again gives the same bytes, for the fixture and for random codebooks.
+- **Hostile bundles**: path traversal, absolute and renamed paths, unexpected files,
+  folder entries, links, repeated names, oversize files, sizes that lie, too many coder
+  files, invalid or foreign coder files, truncation and single changed bytes are all
+  refused or harmless.
+- **SPEC §8 and §9**: the agreement and summary CSVs hold the figures on screen, in full
+  precision.
+
+Decided while building, beyond what the design said:
+
+- New limits (`FORMATS.md` §1.6): codebook files 5 MB and 50 groups deep; a bundle's files
+  500 MB together.
+- A command that would take the coder's own file over a limit is refused. Before, a file
+  that the app could no longer read back could have been written.
+- `summary.csv` also has `units_in_scope` and `units_coded`, because the percentages on
+  screen cannot be derived without the latter. Columns of field values are named
+  `<field>=<value>`, so a value can never look like another column.
+
+**Open problems**
+
+1. **Bundles can be made but not yet opened in the app**: reading one is built and tested in
+   the core, and its user interface belongs to M9. Until then, unpack the `.zip` and open the
+   folder.
+2. Notes and discussion flags are in no export but the bundle, as designed (SPEC §10).
+3. Importing a codebook cannot be undone in one step: each new top-level node has to be
+   deleted.
+4. CSV files can still be read as formulas by spreadsheet programs (SECURITY T11,
+   accepted). Agreement and summary exist only as CSV.
+
 ## M9 — Firefox/Safari mode
 
 **Delivers**: capability detection; private working copy; open from folder input and
