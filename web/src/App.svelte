@@ -13,7 +13,7 @@
 		| { name: "home" }
 		| { name: "new" }
 		| { name: "identity"; project: OpenedProject }
-		| { name: "workspace"; app: AppSession };
+		| { name: "workspace"; app: AppSession; created?: boolean };
 
 	let current = $state.raw<Screen>({ name: "home" });
 	let fatal = $state<string | null>(null);
@@ -52,7 +52,7 @@
 	/>
 {:else if current.name === "new"}
 	<NewProject
-		onCreated={(app) => (current = { name: "workspace", app })}
+		onCreated={(app) => (current = { name: "workspace", app, created: true })}
 		onOpen={(project) => (current = { name: "identity", project })}
 		onCancel={() => (current = { name: "home" })}
 	/>
@@ -68,5 +68,10 @@
 	/>
 {:else}
 	{@const app = current.app}
-	<Workspace {app} onSwitch={() => switchCoder(app)} onClose={() => close(app)} />
+	<Workspace
+		{app}
+		created={current.created}
+		onSwitch={() => switchCoder(app)}
+		onClose={() => close(app)}
+	/>
 {/if}

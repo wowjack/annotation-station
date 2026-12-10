@@ -1,10 +1,12 @@
 <script lang="ts">
+	import { untrack } from "svelte";
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
 	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
+	import * as Dialog from "$lib/components/ui/dialog";
 	import { Input } from "$lib/components/ui/input";
 	import * as Resizable from "$lib/components/ui/resizable";
 	import type { AppSession } from "$lib/session/app-session.svelte";
@@ -19,8 +21,18 @@
 	import ProjectInfo from "./ProjectInfo.svelte";
 	import Summary from "./Summary.svelte";
 
-	let { app, onSwitch, onClose }: { app: AppSession; onSwitch: () => void; onClose: () => void } =
-		$props();
+	let {
+		app,
+		created = false,
+		onSwitch,
+		onClose,
+	}: {
+		app: AppSession;
+		/** The project was just made. */
+		created?: boolean;
+		onSwitch: () => void;
+		onClose: () => void;
+	} = $props();
 
 	// The workspace state lives as long as this screen, which is created per session.
 	const ws = $derived(new WorkspaceState(app));
@@ -37,6 +49,8 @@
 	};
 	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
 	let exporting = $state(false);
+	/** A new project that is only in this browser has to be downloaded to be shared. */
+	let offering = $state(untrack(() => created && app.private));
 	let searchBox = $state<HTMLInputElement | null>(null);
 	let searchText = $state("");
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -256,6 +270,35 @@
 	/>
 	{#if editor}
 		<ViewEditor {ws} mode={editor} onClose={() => (editor = null)} />
+	{/if}
+	{#if offering}
+		<Dialog.Root
+			open={true}
+			onOpenChange={(shown) => {
+				if (!shown) offering = false;
+			}}
+		>
+			<Dialog.Content>
+				<Dialog.Header>
+					<Dialog.Title>Share the new project</Dialog.Title>
+					<Dialog.Description>
+						The project is only in this browser now. Download it as a bundle (.zip) and unpack it
+						into a folder your team shares. In Firefox and Safari the bundle can also be opened as
+						it is.
+					</Dialog.Description>
+				</Dialog.Header>
+				<div class="flex gap-2">
+					<Button
+						onclick={() => {
+							app.download({ export: "bundle" });
+							offering = false;
+						}}
+						>Download the bundle</Button
+					>
+					<Button variant="ghost" onclick={() => (offering = false)}>Later</Button>
+				</div>
+			</Dialog.Content>
+		</Dialog.Root>
 	{/if}
 	{#if exporting}
 		<ExportDialog {ws} onClose={() => (exporting = false)} />

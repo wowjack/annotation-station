@@ -5,6 +5,7 @@
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
 	import { blockMessage } from "./save-status";
+	import WorkingCopyBanner from "./WorkingCopyBanner.svelte";
 
 	let { app }: { app: AppSession } = $props();
 
@@ -28,6 +29,9 @@
 </script>
 
 <div class="flex flex-col gap-2">
+	{#if app.private}
+		<WorkingCopyBanner {app} />
+	{/if}
 	{#if app.save.status === "not_saved"}
 		<Alert.Root variant="destructive" role="alert" data-testid="banner-not-saved">
 			<Alert.Title>Not saved</Alert.Title>

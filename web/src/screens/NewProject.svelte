@@ -8,7 +8,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import * as Table from "$lib/components/ui/table";
-	import { CoreError, ImportJob, importers, type Options } from "$lib/core";
+	import { CoreError, ImportJob, importers, type Options, type ProjectFile } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { begin } from "$lib/session/begin";
 	import { entropy, now } from "$lib/session/entropy";
@@ -19,6 +19,8 @@
 		openProject,
 		writeNewProject,
 	} from "$lib/session/project";
+	import { importProject } from "$lib/session/working-copy";
+	import { canOpenFolders } from "$lib/storage/capabilities";
 	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
 	import { rememberRecent } from "$lib/storage/recent";
 
@@ -32,6 +34,8 @@
 		onCancel: () => void;
 	} = $props();
 
+	/** Without folder access the project goes into a private working copy (SPEC §11). */
+	const folders = canOpenFolders();
 	const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const extension = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 
@@ -70,7 +74,7 @@
 	});
 
 	const ready = $derived(
-		destination !== null &&
+		(destination !== null || !folders) &&
 			preview.result !== null &&
 			projectName.trim() !== "" &&
 			yourName.trim() !== "" &&
@@ -133,8 +137,23 @@
 		chosen = {};
 	}
 
+	/** Puts the new project's files where the project lives, and opens it. */
+	async function store(files: ProjectFile[]): Promise<OpenedProject> {
+		if (!folders) return importProject(files);
+		if (!destination) throw new FolderError("Choose a folder first.");
+		await writeNewProject(destination, files);
+		const project = await openProject(destination);
+		await rememberRecent({
+			projectId: project.projectId,
+			name: project.name,
+			handle: destination.handle,
+			lastOpened: Date.now(),
+		});
+		return project;
+	}
+
 	async function create() {
-		if (!destination || !job) return;
+		if (!job) return;
 		createError = null;
 		creating = true;
 		try {
@@ -145,14 +164,7 @@
 				now(),
 				entropy(),
 			);
-			await writeNewProject(destination, files);
-			const project = await openProject(destination);
-			await rememberRecent({
-				projectId: project.projectId,
-				name: project.name,
-				handle: destination.handle,
-				lastOpened: Date.now(),
-			});
+			const project = await store(files);
 			const app = await begin(project, { kind: "new", name: yourName.trim() });
 			if (app === null) throw new Error("Could not take the coder lock for the new project.");
 			// A new project gets one view, "All units" (SPEC §6.6).
@@ -177,28 +189,35 @@
 	<Card.Root>
 		<Card.Header>
 			<Card.Title>1. Destination</Card.Title>
-			<Card.Description
-				>An empty folder for the project. It is shared with your team however you like.</Card.Description
-			>
-		</Card.Header>
-		<Card.Content class="flex flex-col gap-3">
-			<div class="flex items-center gap-3">
-				<Button variant="outline" onclick={chooseDestination}>Choose an empty folder</Button>
-				{#if destination}
-					<span data-testid="destination">{destination.handle.name}</span>
+			<Card.Description>
+				{#if folders}
+					An empty folder for the project. It is shared with your team however you like.
+				{:else}
+					The project is kept in this browser. When it is created, you can download it as one file
+					to share with your team.
 				{/if}
-			</div>
-			{#if destinationError}
-				<Alert.Root variant="destructive" role="alert">
-					<Alert.Description>{destinationError.message}</Alert.Description>
-					{#if destinationError.isProject}
-						<Button variant="outline" size="sm" class="mt-2 w-fit" onclick={openInstead}
-							>Open it instead</Button
-						>
+			</Card.Description>
+		</Card.Header>
+		{#if folders}
+			<Card.Content class="flex flex-col gap-3">
+				<div class="flex items-center gap-3">
+					<Button variant="outline" onclick={chooseDestination}>Choose an empty folder</Button>
+					{#if destination}
+						<span data-testid="destination">{destination.handle.name}</span>
 					{/if}
-				</Alert.Root>
-			{/if}
-		</Card.Content>
+				</div>
+				{#if destinationError}
+					<Alert.Root variant="destructive" role="alert">
+						<Alert.Description>{destinationError.message}</Alert.Description>
+						{#if destinationError.isProject}
+							<Button variant="outline" size="sm" class="mt-2 w-fit" onclick={openInstead}
+								>Open it instead</Button
+							>
+						{/if}
+					</Alert.Root>
+				{/if}
+			</Card.Content>
+		{/if}
 	</Card.Root>
 
 	<Card.Root>
