@@ -1,0 +1,16 @@
+﻿unit_id,coder,code,group_path
+r1,ana-0001,Frustration,Affect
+r1,bo-0002,Frustration,Affect
+r1,consensus,Frustration,Affect
+r2,ana-0001,Joy,Affect
+r2,ana-0001,Frustration,Affect
+r2,bo-0002,Joy,Affect
+r2,consensus,Joy,Affect
+r2,consensus,Frustration,Affect
+"r,3",ana-0001,Joy,Affect
+"r,3",bo-0002,Joy,Affect
+"r,3",consensus,Joy,Affect
+r4,ana-0001,=1+1,
+r4,bo-0002,=1+1,
+r4,bo-0002,(unknown code),
+r5,ana-0001,Ambivalent,"Affect / Mixed, both"

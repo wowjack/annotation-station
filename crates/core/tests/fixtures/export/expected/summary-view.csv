@@ -1,0 +1,10 @@
+﻿kind,name,group_path,source,scope,units_in_scope,units_coded,total
+group,Affect,,consensus,"view ""Treatment"" matching ""n""",3,1,1
+code,Joy,Affect,consensus,"view ""Treatment"" matching ""n""",3,1,1
+code,Frustration,Affect,consensus,"view ""Treatment"" matching ""n""",3,1,0
+group,"Mixed, both",Affect,consensus,"view ""Treatment"" matching ""n""",3,1,0
+code,Ambivalent,"Affect / Mixed, both",consensus,"view ""Treatment"" matching ""n""",3,1,0
+code,=1+1,,consensus,"view ""Treatment"" matching ""n""",3,1,0
+code,Rien du tout — ∅,,consensus,"view ""Treatment"" matching ""n""",3,1,0
+group,Process,,consensus,"view ""Treatment"" matching ""n""",3,1,0
+code,(unknown code),,consensus,"view ""Treatment"" matching ""n""",3,1,0

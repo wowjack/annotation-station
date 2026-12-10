@@ -1,0 +1,11 @@
+﻿row,code,group_path,scope,coders,units_in_scope,units_excluded_one_coder,units_excluded_no_coder,percent_agreement,pa_comparisons,cohen_kappa,cohen_pairs,fleiss_kappa,fleiss_units,krippendorff_alpha,alpha_units
+code,Joy,Affect,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+code,Frustration,Affect,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+code,Ambivalent,"Affect / Mixed, both",2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+code,=1+1,,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+code,Rien du tout — ∅,,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+code,(unknown code),,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,0,,1,,1
+mean,,,2 selected units,ana-0001;bo-0002,2,1,0,1,,,,,,,
+min,,,2 selected units,ana-0001;bo-0002,2,1,0,1,,,,,,,
+max,,,2 selected units,ana-0001;bo-0002,2,1,0,1,,,,,,,
+exact_set,,,2 selected units,ana-0001;bo-0002,2,1,0,1,1,,,,,,

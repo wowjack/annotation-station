@@ -1,5 +1,6 @@
 //! Project files: strict parsers and writers (FORMATS §1–§4).
 
+pub mod codebook_file;
 pub mod coder;
 pub mod project;
 pub mod units;
@@ -12,6 +13,13 @@ use crate::error::{CoreError, ErrorCode, Result};
 
 /// The format version this build reads and writes.
 pub const VERSION: u64 = 1;
+
+/// A file of a project and where it goes: a path relative to the project folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProjectFile {
+    pub path: String,
+    pub bytes: Vec<u8>,
+}
 
 /// Checks `format` and `version` before anything else (FORMATS §1.2).
 pub(crate) fn check_header(bytes: &[u8], kind: &str) -> Result<()> {

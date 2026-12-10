@@ -3,6 +3,8 @@
 //! contents as byte arrays, and every error as the JSON of a `CoreError`.
 
 use annotation_station_core::error::CoreError;
+use annotation_station_core::export;
+use annotation_station_core::format::ProjectFile;
 use annotation_station_core::import;
 use annotation_station_core::session;
 use serde::Serialize;
@@ -148,9 +150,9 @@ impl ImportJob {
     }
 }
 
-/// Files of a new project: paths relative to the project folder, and their bytes.
+/// Files of a new or unpacked project: paths relative to the project folder, and their bytes.
 #[wasm_bindgen]
-pub struct ProjectFiles(Vec<import::ProjectFile>);
+pub struct ProjectFiles(Vec<ProjectFile>);
 
 #[wasm_bindgen]
 impl ProjectFiles {
@@ -166,7 +168,7 @@ impl ProjectFiles {
     pub fn path(&self, i: usize) -> Result<String, JsError> {
         self.0
             .get(i)
-            .map(|f| f.path.to_owned())
+            .map(|f| f.path.clone())
             .ok_or_else(|| error(CoreError::invalid_request("no such file")))
     }
 
@@ -175,6 +177,33 @@ impl ProjectFiles {
             .get(i)
             .map(|f| f.bytes.clone())
             .ok_or_else(|| error(CoreError::invalid_request("no such file")))
+    }
+}
+
+/// The files in a project bundle, after checking all of them. `project.json` comes first.
+#[wasm_bindgen(js_name = unpackBundle)]
+pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
+    export::bundle::unpack(bytes)
+        .map(ProjectFiles)
+        .map_err(error)
+}
+
+/// A file to download.
+#[wasm_bindgen]
+pub struct ExportedFile(export::Exported);
+
+#[wasm_bindgen]
+impl ExportedFile {
+    pub fn name(&self) -> String {
+        self.0.name.clone()
+    }
+
+    pub fn mime(&self) -> String {
+        self.0.mime.to_owned()
+    }
+
+    pub fn bytes(&self) -> Vec<u8> {
+        self.0.bytes.clone()
     }
 }
 
@@ -247,6 +276,14 @@ impl Session {
     /// `query_json` is a `Query`; returns JSON `QueryResult`.
     pub fn query(&self, query_json: &str) -> Result<String, JsError> {
         json(&self.0.query(&request(query_json)?).map_err(error)?)
+    }
+
+    /// `request_json` is an `ExportRequest`.
+    pub fn export(&self, request_json: &str) -> Result<ExportedFile, JsError> {
+        self.0
+            .export(&request(request_json)?)
+            .map(ExportedFile)
+            .map_err(error)
     }
 
     /// JSON `SavePlan`.

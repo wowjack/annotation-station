@@ -10,6 +10,9 @@ use crate::options::{OptionValue, Options};
 
 pub use crate::model::MAX_TIME_MS;
 
+/// Where it is in the project folder.
+pub const PATH: &str = "project.json";
+
 /// Project name length in characters (FORMATS §1.6).
 pub const MAX_NAME_CHARS: usize = 200;
 

@@ -201,6 +201,31 @@ fn for_each_stamp(n: &NodeRegs, see: &mut impl FnMut(u64)) {
     n.parent.iter().for_each(|r| see(r.t));
 }
 
+fn check_counts(doc: &CoderDoc) -> Result<()> {
+    if doc.codebook.len() > MAX_NODES {
+        return Err(CoreError::limit(format!(
+            "the codebook has more than {MAX_NODES} nodes"
+        )));
+    }
+    if doc.views.len() > MAX_VIEWS {
+        return Err(CoreError::limit(format!(
+            "there are more than {MAX_VIEWS} views"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether the file of `doc` would be within the limits [`parse`] enforces.
+pub fn check_limits(doc: &CoderDoc) -> Result<()> {
+    check_counts(doc)?;
+    if write(doc).len() > MAX_FILE_BYTES {
+        return Err(CoreError::limit(
+            "your coder file would become larger than 20 MB",
+        ));
+    }
+    Ok(())
+}
+
 /// Strict parse: every rule of FORMATS §4.4. Errors carry `detail.problem` =
 /// `too_large`, `newer_version`, `wrong_project` or `invalid`.
 pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<CoderDoc> {
@@ -295,9 +320,7 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
             text(format!("the note on {what}"), &note.v, 0, MAX_TEXT, true)?;
         }
     }
-    if doc.codebook.len() > MAX_NODES {
-        return bad(format!("the codebook has more than {MAX_NODES} nodes"));
-    }
+    check_counts(doc).or_else(|e| bad(e.message))?;
     for (id, regs) in &doc.codebook {
         let what = format!("node {id}");
         let mut result = Ok(());
@@ -341,9 +364,6 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
     if let Some(root) = &doc.root_children {
         stamp("\"root_children\"", root.t)?;
         distinct("\"root_children\"", &root.v)?;
-    }
-    if doc.views.len() > MAX_VIEWS {
-        return bad(format!("there are more than {MAX_VIEWS} views"));
     }
     for (id, view) in &doc.views {
         stamp(&format!("view {id}"), view.t)?;

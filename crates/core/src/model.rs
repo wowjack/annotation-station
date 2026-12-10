@@ -75,6 +75,14 @@ impl fmt::Display for Color {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum NodeKind {
+    Group,
+    Code,
+}
+
 /// Colors given in turn to new top-level nodes (SPEC §5.1): readable as chip backgrounds,
 /// with dark or light text, and distinct from one another.
 pub const PALETTE: [&str; 12] = [

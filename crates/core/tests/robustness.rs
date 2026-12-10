@@ -1,8 +1,9 @@
-//! The import entry points never panic, whatever the bytes and options
+//! The import and bundle entry points never panic, whatever the bytes and options
 //! (SECURITY.md §6.4; `crates/core/ARCHITECTURE.md` §2.3).
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
+use annotation_station_core::export::bundle;
 use annotation_station_core::import::ImportJob;
 use annotation_station_core::options::{OptionValue, Options};
 use proptest::prelude::*;
@@ -94,6 +95,21 @@ proptest! {
             bytes[i] = byte;
         }
         exercise("x.xlsx", bytes, &options);
+    }
+
+    /// A workbook is a zip archive of other files: never a bundle.
+    #[test]
+    fn mutated_and_arbitrary_archives_are_refused_without_panicking(
+        mutations in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 0..4),
+        bytes in prop::collection::vec(any::<u8>(), 0..400),
+    ) {
+        let mut archive = workbook();
+        for (at, byte) in mutations {
+            let i = at.index(archive.len());
+            archive[i] = byte;
+        }
+        prop_assert!(bundle::unpack(&archive).is_err());
+        prop_assert!(bundle::unpack(&bytes).is_err());
     }
 
     #[test]
