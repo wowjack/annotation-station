@@ -1,6 +1,6 @@
 # On-disk formats
 
-> **Status:** §1–§6 are implemented (milestones M1–M2); §7–§9 are not implemented yet.
+> **Status:** §1–§9 are implemented (version 1.0.0); §10 reserves room for later versions.
 > This document is **normative**: where another document disagrees with it about bytes on
 > disk or about how coder files combine, this one wins.
 
@@ -158,7 +158,7 @@ Written once at project creation; never modified.
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
-  "app": "0.1.0",
+  "app": "1.0.0",
   "import": {
     "importer": "wide-table",
     "options": {

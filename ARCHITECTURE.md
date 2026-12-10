@@ -1,8 +1,7 @@
 # Annotation Station — architecture
 
-> **Status: milestones M0–M9.** Everything described here is built except the hardening and
-> release work of M10 and the web app's theme switch;
-> `docs/ROADMAP.md` says in what order and how far it has got.
+> **Status: version 1.0.0.** Everything described here is built. `docs/ROADMAP.md` says in
+> what order, and lists the open problems.
 
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team
 reads units of data — survey answers, code snapshots — and applies codes from a shared
@@ -14,6 +13,7 @@ Related documents:
 
 | Document | Answers |
 |---|---|
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | How do I use it? |
 | [`docs/SPEC.md`](docs/SPEC.md) | What does the product do, feature by feature? |
 | [`docs/FORMATS.md`](docs/FORMATS.md) | What exactly is on disk, and how do coder files combine? (normative) |
 | [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | How is the Rust core organized? |
@@ -166,7 +166,8 @@ icon package `@lucide/svelte`), `paneforge`, `svelte-sonner`, `shiki`. Build-tim
 `@tailwindcss/vite`, `vitest`, `@tsconfig/svelte`, `@types/node` (Vitest and the Vite
 config run in Node), `shadcn-svelte` (its `tailwind.css` defines the variants and
 animations the components use; it also provides the CLI that adds components) and
-`tw-animate-css` (the components' enter/exit animations). shadcn-svelte's default font
+`tw-animate-css` (the components' enter/exit animations). Tests only: `axe-core` (the
+accessibility rules the end-to-end tests run; MPL-2.0, no dependencies, not in the build). shadcn-svelte's default font
 package is deliberately not used: the system font stack needs no download.
 
 TypeScript is pinned to 6.0: `svelte-check` 4.7 does not support TypeScript 7.
@@ -177,7 +178,7 @@ pinned with the rest of the toolchain and npm downloads no platform-specific bin
 Policy: lockfiles are committed; installs use the lockfile exactly; a new dependency
 needs a sentence of justification in the relevant architecture document.
 
-## 8. Toolchain and commands (from milestone M0)
+## 8. Toolchain and commands
 
 `flake.nix` provides the whole environment:
 
@@ -185,7 +186,7 @@ needs a sentence of justification in the relevant architecture document.
   target, clippy and rustfmt, through `rust-overlay`;
 - `wasm-bindgen-cli` at exactly the version of the `wasm-bindgen` crate in `Cargo.lock`
   (the two must match; `crates/wasm/Cargo.toml` pins the crate with `=`);
-- Node.js and npm; `just`; Biome;
+- Node.js and npm; `just`; Biome; `cargo-audit`;
 - Python with `pytest`, `playwright` and `pytest-playwright`, using nixpkgs' browser
   builds; `ruff`.
 
@@ -200,7 +201,8 @@ needs a sentence of justification in the relevant architecture document.
 | `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
 | `just fmt` | apply rustfmt, Biome and ruff |
 | `just gen` | regenerate TypeScript types from Rust |
-| `just ci` | everything CI runs |
+| `just audit` | known vulnerabilities in the locked dependencies (needs the network; not in `ci`) |
+| `just ci` | what `ci.yml` runs |
 | `just clean` | remove build outputs and `web/node_modules` |
 
 `TESTING.md` explains each kind of test and how to add one.
@@ -233,19 +235,22 @@ search instead.
 | Core: agreement | Published reference values, cross-checked against an independent implementation | `crates/core/tests/fixtures/agreement` |
 | Rust ↔ TypeScript types | `just gen` must leave the tree unchanged | CI |
 | Web: storage, driver, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
+| Accessibility | axe-core on every screen in both themes; by hand with a screen reader (`TESTING.md`) | `e2e/test_accessibility.py` |
+| Content-Security-Policy, Trusted Types | Attempts to break the policy in all three browsers | `e2e/test_security.py` |
 | Whole app | pytest-playwright; the folder picker is replaced by a browser-private directory, so no native dialog appears; two pages act as two coders | `e2e/` |
 | Firefox/Safari mode | `test_browser_mode.py` on Playwright's Firefox and, with a stand-in for OPFS, WebKit; Safari itself by hand (`TESTING.md`) | `e2e/` |
 | Real disks and sync clients | Manual checklist | `TESTING.md` |
 
-Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md` will
-document how to run tests, add new ones and start the development environment once the
-commands exist (M0).
+Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md`
+says how to run tests, add new ones and start the development environment, and which tests
+cover each acceptance criterion.
 
 ## 10. Deployment
 
 GitHub Actions, using the flake for the environment:
 
 - `ci.yml` on every push and pull request: `nix develop -c just ci`.
+- `audit.yml` on every push and pull request, and every Monday: `nix develop -c just audit`.
 - `deploy.yml` on push to `main`: `just build`, then publish `web/dist` to GitHub Pages.
 
 Vite's `base` is the repository path. Assets are content-hashed; `index.html` is not, so

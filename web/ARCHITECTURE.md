@@ -1,6 +1,6 @@
 # Web app — architecture
 
-> **Status:** milestones M0–M9 are implemented: everything here except the theme switch.
+> **Status:** everything here is implemented (version 1.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -303,7 +303,7 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); theme (not yet) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -409,8 +409,9 @@ language is one line. `codeToTokens` is used; `codeToHtml` is not.
 As built (M5):
 
 - Shiki 4.6, one package: languages and themes are imported as
-  `shiki/langs/<id>.mjs` and `shiki/themes/<id>.mjs`. The themes are `github-light` and
-  `github-dark`; each token carries both colors, drawn as `--light`/`--dark` custom
+  `shiki/langs/<id>.mjs` and `shiki/themes/<id>.mjs`. The themes are
+  `github-light-high-contrast` and `github-dark-high-contrast` (the plain ones miss WCAG AA
+  contrast on changed lines); each token carries both colors, drawn as `--light`/`--dark` custom
   properties and chosen by the `dark` variant.
 - `languages.ts` (the list and the limits) is separate from `shiki.ts`, so a form can
   offer languages without loading Shiki. `shiki.ts` is only reached through
@@ -519,8 +520,13 @@ are the manual Safari checklist in `TESTING.md`.
   whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
   `@internationalized/date` (M0 spike S5); all were checked against the
   Content-Security-Policy (SECURITY.md §6.1).
-- The theme switch must not use mode-watcher's `<ModeWatcher>` component, which emits an
-  inline `<script>` that the Content-Security-Policy blocks.
+- The theme (`lib/theme.ts`) is the `dark` class on the root element, set before the app is
+  mounted; the switch is on the home screen and in Project info. It does not use mode-watcher's
+  `<ModeWatcher>` component, which emits an inline `<script>` that the
+  Content-Security-Policy blocks.
+- Text meets WCAG AA contrast in both themes, also on tinted rows: `--muted-foreground` and
+  `--destructive` are darker than shadcn's defaults in the light theme. axe-core (a
+  development dependency without dependencies of its own) checks every screen end to end.
 - The codebook tree (nesting, drag to reorder and re-parent) is written for this app; no
   kit provides one. It is an ARIA `tree` of rows; each row's actions are in a dropdown
   menu (and a group's "+"), so everything dragging does is also reachable by keyboard
@@ -545,7 +551,8 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 
 - `index.html` carries the Content-Security-Policy; do not add inline scripts, external
   hosts, analytics, fonts or icons from a CDN.
-- No `{@html}`, `innerHTML`, `eval` or `new Function` with data.
+- No `{@html}`, `innerHTML`, `eval` or `new Function` with data. Trusted Types make the
+  browser refuse them (`lib/trusted-types.ts`); a new library may need this checked.
 - Files chosen by the user are handed to the core as bytes; the UI does not parse them.
 - Folder access is requested for the one folder the user picks, when they pick it.
 - Downloads are created from bytes the core produced, with a fixed MIME type and a file
@@ -573,6 +580,7 @@ Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 - `narrow`: writes go only to `coders/<me>.json`.
 - The core wrapper: error conversion, fatal handling.
 - Renderer registry: unique ids, valid option specs.
+- The default Trusted Types policy: passes paneforge's cursor rules and nothing else.
 
 ### 14.2 End-to-end (`/e2e`, pytest-playwright)
 
@@ -609,7 +617,11 @@ folder. The build-flag fallback is not needed.
 Every end-to-end test also fails automatically if any page of its context logs a
 console error, throws, violates the Content-Security-Policy (recorded through
 `securitypolicyviolation` events) or requests another origin (SECURITY.md §6.2). This
-was confirmed to catch each kind of problem in all three browsers.
+was confirmed to catch each kind of problem in all three browsers. Tests that provoke a
+violation on purpose carry the `expects_violations` marker.
+
+`test_accessibility.py` runs axe-core on every screen and dialog in both themes
+(Chromium); `test_security.py` tries to get past the policy in all three browsers.
 
 ### 14.3 Manual checklist
 

@@ -1,7 +1,7 @@
 # Security
 
-> **Status: design.** This describes the security model the implementation must meet.
-> It is re-checked line by line against the code in milestone M10.
+> **Status: version 1.0.0.** Checked line by line against the code on 2026-12-10
+> (milestone M10). §6 says how each requirement is enforced.
 
 ## 1. Posture in one paragraph
 
@@ -38,7 +38,7 @@ encryption is listed as future work.
 |---|---|---|---|
 | T1 | A crafted or broken source file crashes or exploits the parser | All parsing is in Rust (memory-safe), using maintained parsers; the file size is checked before parsing, and rows, columns and cells while reading (XLSX through calamine's streaming cell reader, never a dense range); unit and value counts while building units; every failure is a returned error; no `unsafe`; property tests feed arbitrary, mutated and truncated files through every importer | A file within limits that is slow to parse delays one import. An `.xlsx` is a zip archive, and calamine inflates its shared strings and sheet XML without a size cap, so a small crafted workbook can still exhaust the tab's memory: the import fails as a crash, before any project file exists. **Accepted**; revisit if imports of untrusted workbooks become common |
 | T2 | A crafted coder file or bundle corrupts state or the app | Strict schema with unknown members rejected; whole file rejected on any violation; id, stamp, length and count limits; bundle unpacking accepts only the exact paths of a project folder, refuses the whole bundle if any file is invalid, and bounds sizes before and while inflating; a folder read in Firefox/Safari mode contributes only those paths, each checked by the core before anything is stored; a codebook file is limited to 5 MB, 10 000 nodes and 50 levels, and an import that would make the coder's own file unreadable is refused; the core never panics on external bytes (property-tested) | A valid file with nonsense content is accepted as that coder's work (see T7) |
-| T3 | Script injection through data (unit text, code names, notes, view names) | Data is rendered only as text nodes; `{@html}`/`innerHTML` are banned with data; syntax highlighting produces tokens, not HTML; CSP allows scripts only from the app's origin, no inline script, no `eval` | — |
+| T3 | Script injection through data (unit text, code names, notes, view names) | Data is rendered only as text nodes; `{@html}`/`innerHTML` are banned with data; syntax highlighting produces tokens, not HTML; CSP allows scripts only from the app's origin, no inline script, no `eval`, and (Trusted Types) no HTML from strings | — |
 | T4 | The app leaks study data over the network | CSP `connect-src 'self'` and no other allowed hosts, so the browser refuses requests elsewhere; no analytics, telemetry, external fonts, icons or CDNs; the only fetches are the app's own files | A compromised build could still navigate the tab to another site with data in the URL (see T5) |
 | T5 | The served app is tampered with (dependency, CI or hosting compromise) | Few dependencies, each justified; lockfiles committed and installed exactly; `cargo audit` and `npm audit` in CI; GitHub Actions pinned by commit; deployment only from `main` | Users trust whatever the site serves on each visit. A lab that needs more can host a pinned build itself |
 | T6 | Someone without permission reads the project folder | None in the app. Files are plain JSON by design | **Accepted.** Protect the folder with the drive's permissions and disk encryption |
@@ -55,15 +55,17 @@ encryption is listed as future work.
 
 - Dependencies are listed with their purpose in `ARCHITECTURE.md` §7 and
   `crates/core/ARCHITECTURE.md` §16. Adding one requires a written justification there.
-- `Cargo.lock` and `package-lock.json` are committed; CI installs with `--locked` /
-  `npm ci`.
+- `Cargo.lock` and `package-lock.json` are committed. CI fails if `Cargo.lock` does not fit
+  the manifests (`just lint`) and installs npm packages with `npm ci`.
+- `just audit` (`cargo audit`, `npm audit`) runs on every push and every Monday. Known
+  vulnerabilities and withdrawn crates fail it.
 - shadcn-svelte components are copied into the repository and reviewed like any other
   source.
 - The toolchain comes from the pinned Nix flake.
 - Recommended repository settings: protect `main`, require CI to pass, restrict who can
   change workflows and Pages settings.
 
-## 6. Requirements for implementers (checked in M10)
+## 6. Requirements for implementers
 
 1. Content-Security-Policy, delivered as a `<meta http-equiv>` in `index.html`:
 
@@ -76,8 +78,13 @@ encryption is listed as future work.
    connect-src 'self';
    worker-src 'self';
    form-action 'none';
-   base-uri 'none'
+   base-uri 'none';
+   require-trusted-types-for 'script';
+   trusted-types svelte-trusted-html default
    ```
+
+   `e2e/test_security.py` checks in all three browsers that it is applied, and every other
+   end-to-end test fails if it is violated.
 
    `'wasm-unsafe-eval'` is required to compile the WASM module. `'unsafe-inline'` for
    styles is the one relaxation, kept after M0 spike S5:
@@ -103,22 +110,29 @@ encryption is listed as future work.
      which the text-only rendering rule (item 3) already prevents.
    - **Do not use** mode-watcher's `<ModeWatcher>` component (it emits an inline
      `<script>`, which `script-src` blocks) or any other component that injects script.
-2. No run-time request to any origin other than the app's own. An end-to-end test fails
+2. No run-time request to any origin other than the app's own. Every end-to-end test fails
    on any such request.
 3. No `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, `new Function`
    or `document.write` with any value derived from project files, source files or user
-   input. Enforced by a lint rule and review.
-4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data; limits from
-   `docs/FORMATS.md` §1.6 enforced; fuzz-style property tests for every parser entry
-   point.
-5. The sync driver receives a `SessionStore`, never a `ProjectStore`.
+   input. Enforced by `just lint` (`check-no-html-sinks`), review, and Trusted Types (item 9).
+4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data (both denied by
+   the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
+   fuzz-style property tests for every parser entry point (`crates/core/tests/robustness.rs`).
+5. The sync driver receives a `SessionStore`, never a `ProjectStore` (enforced by its type).
+   An end-to-end test records every file the app writes or deletes over a session: only the
+   current coder's.
 6. The app never deletes a file in a user's project folder. The only code that deletes,
    `web/src/lib/storage/working-copies.ts`, reaches nothing but OPFS `projects/`.
 7. No study data in `localStorage` or IndexedDB. OPFS is used only in Firefox/Safari
    mode.
 8. Exports go through the core; the workbook writer never uses a formula API.
-9. Evaluate enforcing Trusted Types (`require-trusted-types-for 'script'`); adopt it if
-   Svelte's own template creation can be allow-listed with a single named policy.
+9. Trusted Types are enforced: the browser refuses any string given to an HTML or script
+   sink unless a policy passes it. There are two policies. `svelte-trusted-html` is Svelte's
+   own, for its compiled templates, which hold no data. `default`
+   (`web/src/lib/trusted-types.ts`) passes exactly the cursor rules paneforge writes into a
+   `<style>` while a panel is dragged, and refuses everything else. A dependency that starts
+   using `innerHTML` therefore fails visibly. Browsers without Trusted Types ignore this; the
+   other rules do not depend on it.
 
 ## 7. What users should do
 
