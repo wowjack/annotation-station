@@ -150,7 +150,7 @@ impl ImportJob {
     }
 }
 
-/// Files of a new or unpacked project: paths relative to the project folder, and their bytes.
+/// Files of a project: paths relative to the project folder, and their bytes.
 #[wasm_bindgen]
 pub struct ProjectFiles(Vec<ProjectFile>);
 
@@ -276,6 +276,12 @@ impl Session {
     /// `query_json` is a `Query`; returns JSON `QueryResult`.
     pub fn query(&self, query_json: &str) -> Result<String, JsError> {
         json(&self.0.query(&request(query_json)?).map_err(error)?)
+    }
+
+    /// `project.json`, `data/units.json` and one joined file per coder, as in a bundle.
+    #[wasm_bindgen(js_name = projectFiles)]
+    pub fn project_files(&self) -> ProjectFiles {
+        ProjectFiles(self.0.project_files())
     }
 
     /// `request_json` is an `ExportRequest`.

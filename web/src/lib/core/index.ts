@@ -125,15 +125,15 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
 	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
 }
 
-/** A file of a new or unpacked project, by path relative to the project folder. */
-export interface NewFile {
+/** A file of a project, by path relative to the project folder. */
+export interface ProjectFile {
 	path: string;
 	bytes: Uint8Array;
 }
 
 /** Copies the files out of WASM memory and frees them there. */
-function takeFiles(files: wasm.ProjectFiles): NewFile[] {
-	const out: NewFile[] = [];
+function takeFiles(files: wasm.ProjectFiles): ProjectFile[] {
+	const out: ProjectFile[] = [];
 	for (let i = 0; i < files.len(); i++) {
 		out.push({ path: files.path(i), bytes: files.bytes(i) });
 	}
@@ -142,7 +142,7 @@ function takeFiles(files: wasm.ProjectFiles): NewFile[] {
 }
 
 /** The files in a project bundle, all checked; `project.json` comes first. */
-export function unpackBundle(bytes: Uint8Array): NewFile[] {
+export function unpackBundle(bytes: Uint8Array): ProjectFile[] {
 	return call(() => takeFiles(wasm.unpackBundle(bytes)));
 }
 
@@ -174,7 +174,7 @@ export class ImportJob {
 		name: string,
 		nowMs: number,
 		entropy: Uint8Array,
-	): NewFile[] {
+	): ProjectFile[] {
 		return call(() =>
 			takeFiles(this.inner.createProject(importer, JSON.stringify(chosen), name, nowMs, entropy)),
 		);
@@ -217,6 +217,11 @@ export class Session {
 
 	query<Q extends Query>(query: Q): ResultOf<Q> {
 		return JSON.parse(call(() => this.inner.query(JSON.stringify(query))));
+	}
+
+	/** The project folder's files, with everything known of each coder's work in one file. */
+	projectFiles(): ProjectFile[] {
+		return call(() => takeFiles(this.inner.projectFiles()));
 	}
 
 	export(request: ExportRequest): ExportedFile {

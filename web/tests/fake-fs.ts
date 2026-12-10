@@ -81,6 +81,14 @@ export class FakeDir {
 		return file;
 	}
 
+	async removeEntry(name: string, options?: { recursive?: boolean }): Promise<void> {
+		const found = this.children.get(name);
+		if (!found) throw new DOMException(name, "NotFoundError");
+		if (found instanceof FakeDir && found.children.size > 0 && !options?.recursive)
+			throw new DOMException(name, "InvalidModificationError");
+		this.children.delete(name);
+	}
+
 	async *entries(): AsyncIterable<[string, FakeDir | FakeFile]> {
 		for (const entry of this.children) yield entry;
 	}
