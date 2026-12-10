@@ -20,6 +20,7 @@ from playwright.sync_api import BrowserContext
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+FAKE_OPFS = Path(__file__).parent / "fake_opfs.js"
 BASE_PATH = "/annotation-station/"  # Vite's `base` (web/vite.config.ts)
 
 # Playwright injects init scripts itself, so the page's policy does not block this one.
@@ -87,6 +88,13 @@ def core_version() -> str:
 def fake_folder(context: BrowserContext) -> None:
     """Make `showDirectoryPicker` return a shared OPFS directory in this context."""
     context.add_init_script(FAKE_FOLDER_PICKER)
+
+
+@pytest.fixture
+def working_copies(context: BrowserContext, browser_name: str) -> None:
+    """Lets Firefox/Safari mode run: Playwright's WebKit needs a stand-in for OPFS."""
+    if browser_name == "webkit":
+        context.add_init_script(path=FAKE_OPFS)
 
 
 @pytest.fixture(autouse=True)
