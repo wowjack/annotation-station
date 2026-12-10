@@ -147,8 +147,8 @@ change them too.
 
 `e2e/test_compare.py` covers Compare and the consensus (SPEC §7) with two coders on
 `responses.csv`: scopes, disagreements, setting, editing and clearing a consensus,
-"Accept unanimous", and that none of it changes a byte of anyone's codings in their
-files.
+"Accept unanimous", and that none of it changes the codings in anyone's coder
+file.
 
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
