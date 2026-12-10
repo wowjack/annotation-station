@@ -42,6 +42,7 @@
             pkgs.biome
             python
             pkgs.ruff
+            pkgs.cargo-audit
           ];
 
           # Playwright uses nixpkgs' browser builds, which match its driver version.
