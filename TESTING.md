@@ -64,6 +64,9 @@ BLESS=1 cargo test -p annotation-station-core --test import
 git diff crates/core/tests/fixtures
 ```
 
+Exports work the same way with `--test export`: `crates/core/tests/fixtures/export` has a
+project folder and what it exports to, described in its `README.md`.
+
 **Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
 with `PROPTEST_MAX_SHRINK_ITERS=100000`.
@@ -75,6 +78,8 @@ The session tests (`crates/core/tests/`):
 | `worked_cases.rs` | Every row of FORMATS §5.8 and the writing rules of §6, with real sessions sharing a folder |
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
+| `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
+| `robustness.rs` | Importers and bundle reading on arbitrary and damaged files |
 | `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
@@ -156,6 +161,11 @@ every figure on screen with R's `irr`, and every summary count with a count of t
 fixture. When the fixture changes, run `just agreement-reference`: it recomputes
 `reference.csv` with R (a separate development shell, not needed for anything else).
 `crates/core/tests/fixtures/agreement/README.md` describes the cases and their sources.
+
+`e2e/test_export.py` covers exports and codebook import (SPEC §10). It opens the core's
+export fixture as a project folder, downloads every export through the app and compares it
+with the same golden files, compares the agreement and summary CSVs with the figures on
+screen, and imports a codebook into a new project.
 
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an

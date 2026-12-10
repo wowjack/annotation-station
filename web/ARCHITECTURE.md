@@ -1,9 +1,7 @@
 # Web app — architecture
 
-> **Status:** milestones M0–M7 are implemented: the build, the core wrapper (§3),
-> storage (§4), the sync driver and identity (§5), reactive state (§6), renderers (§8),
-> and every screen in §7 except ExportDialog. That and Firefox/Safari mode (§10) are
-> still to be built.
+> **Status:** milestones M0–M8 are implemented: everything here except Firefox/Safari
+> mode (§10) and the theme switch.
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -83,14 +81,15 @@ web/
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
    │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
-   │  │                            NodeDialog, ConfirmDialog, ViewEditor, ScopePicker
+   │  │                            NodeDialog, ConfirmDialog, ViewEditor, ScopePicker,
+   │  │                            ExportDialog
+   │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, save-status.ts
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
       ProjectInfo  Fatal
-      (later: ExportDialog)
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -315,18 +314,21 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 | Home | Open a folder, start a new project, reopen a recent one | — |
 | NewProject | Wizard: destination → source files → importer → options → preview → name | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands |
+| Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
 | ViewEditor (side sheet in the workspace) | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |
 | Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
-| Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, export (M8) |
-| Summary | Code frequencies | `Summary`, export (M8) |
-| ExportDialog | Download exports and bundles | `export`, `packBundle` |
+| Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
+| Summary | Code frequencies | `Summary`, `export` |
+| ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
 | ProjectInfo | Import recipe, coders, files, warnings | `Project` |
 
 **Compare**, **Agreement**, **Summary** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
 (its `shown` state), under the same top bar, so the view, page, search and selection are
 still there on return. Compare's own choices (scope, what to show, page) last until it is
-closed. The workspace's keyboard map is off while any of them is shown. The first three choose
+closed. Agreement and Summary send the same request to `query` and to `export`, so a
+downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
+URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
+keyboard map is off while any of these screens is shown. The first three choose
 their units with the same `ScopePicker`, which `WorkspaceState.scope()` turns into a
 core scope. Agreement and Summary only format what their queries return; Agreement asks
 for the pairs behind a mean κ when they are opened. Every row of Compare

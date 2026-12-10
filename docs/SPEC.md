@@ -1,11 +1,9 @@
 # Functional specification — version 1
 
-> **Status:** §2 (importing), §3 (opening, identity, saving, seeing each other's work,
-> problems), §4 (workspace), §5 (codebook, except importing a codebook: M8), §6
-> (views and renderers), §7 (compare and consensus), §8 (agreement) and §9 (summaries)
-> are implemented (milestones M1–M7), except the CSV exports of §8 and §9, which come
-> with the other exports in M8. Nothing else described here
-> is implemented yet.
+> **Status:** §2–§10 are implemented (milestones M1–M8): importing, opening and saving,
+> the workspace, the codebook, views and renderers, compare and consensus, agreement,
+> summaries, exports and codebook import. §11 (Firefox/Safari mode) is not implemented
+> yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 
@@ -549,6 +547,9 @@ the number of coded units; the CSV equals the table.
 | Agreement, Summary (CSV) | From their own screens |
 
 - Exports contain what is currently effective: merges applied, deleted codes left out.
+  The bundle instead holds the coders' files themselves, with everything in them.
+- A file in `coders/` that cannot be read is missing from every export, except for the
+  last version that could be read; the Export dialog names such files.
 - Exports are ordinary files the user chooses to create; the app does not track them.
 - Importing a codebook file adds its nodes as new top-level nodes; nothing is matched by
   name, so importing into a non-empty codebook can create duplicates (which are marked).

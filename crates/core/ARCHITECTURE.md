@@ -1,12 +1,7 @@
 # Core — architecture
 
-> **Status:** milestones M0–M7 are implemented: errors, ids, the dataset model, every
-> project file format except the codebook file, option forms, importers and the import
-> job (§11), the merge (§8), the session (§5.1–§5.2), views (§10), the line diff (§14),
-> agreement (§9), summaries (§12), every query, and every command except
-> `ImportCodebook` (M8). `crates/wasm` exposes the session, the import job, `importers()` and
-> `diffLines`; `export`, `packBundle`, `unpackBundle` and `joinCoderFiles` come with
-> their milestones. Exports are still to be built.
+> **Status:** everything here is implemented (milestones M0–M8) except `joinCoderFiles`,
+> which comes with Firefox/Safari mode (M9).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -48,7 +43,7 @@ crates/core/src/
 ├─ model.rs            Unit, Dataset, Reg<T>, stamps
 ├─ options.rs          option forms (OptionSpec, Options) and checking answers (resolve)
 ├─ format/
-│  ├─ mod.rs           format/version check, strict parsing
+│  ├─ mod.rs           format/version check, strict parsing, ProjectFile
 │  ├─ json.rs          string escaping, maps that reject repeated keys
 │  ├─ project.rs       project.json        (strict parse, write)
 │  ├─ units.rs         data/units.json     (strict parse, write)
@@ -70,8 +65,9 @@ crates/core/src/
 │  ├─ wide_table.rs
 │  └─ sheet_per_group.rs
 └─ export/
-   ├─ csv.rs           codes.csv, agreement.csv, summary.csv
-   ├─ xlsx.rs          annotations.xlsx
+   ├─ mod.rs           ExportRequest; the rows of every export
+   ├─ csv.rs           rows → CSV
+   ├─ xlsx.rs          rows → workbook
    └─ bundle.rs        project .zip pack / unpack
 
 crates/wasm/src/lib.rs  wasm-bindgen surface (§5.3)
@@ -80,8 +76,9 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `session` depends on `merge` and `command`; `query`
-depends on `session`, `view`, `agreement`, `summary`. `import` and `export` depend only
-on `model`, `format`, `options` and (for export) the effective state. `options` depends
+depends on `session`, `view`, `agreement`, `summary`; `export` is like `query` and uses it,
+so that a file holds the figures the screen shows. `import` depends only on `model`,
+`format` and `options`. `options` depends
 only on `error`, so `format` (which records import options) and, later, views (renderer
 options) can use it.
 
@@ -216,12 +213,11 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
 | `session.savePlan() → string`, `session.ownFileBytes() → Uint8Array`, `session.revision() → number` | same |
-| `session.export(json) → ExportedFile` (`name`, `mime`, `bytes`) | `export::*` |
-| `session.packBundle() → Uint8Array` | `export::bundle::pack` |
+| `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
-| `joinCoderFiles(a, b) → Uint8Array` | `format::coder::join` on two valid files of the same project and coder; canonical bytes of the result. Used when importing into a browser-private working copy. |
+| `joinCoderFiles(a, b) → Uint8Array` (M9) | `format::coder::join` on two valid files of the same project and coder; canonical bytes of the result. Used when importing into a browser-private working copy. |
 | `diffLines(old, new) → string` | `diff::lines` |
 
 `ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes
@@ -265,7 +261,7 @@ returns an error and changes nothing.
 | `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
 | `AcceptUnanimous` | `scope` | invalid view or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
-| `ImportCodebook` (M8) | codebook file bytes | invalid file | new nodes as in FORMATS §7 |
+| `ImportCodebook` | `file`: the codebook file's text | invalid file | For every node `name`, `parent` (and `color`, `description` if it has them) on a fresh id; `children` of every group that has some; `root_children` := the displayed top level plus the new nodes. Returns the ids. |
 
 `Executed` = `{ revision, created: [ids] , affected: number }`. Commands cross the
 boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
@@ -274,6 +270,12 @@ adding a code a unit already has) writes no register, uses no stamp and leaves t
 revision unchanged. So accepting a consensus that already stands keeps the name of whoever
 set it. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
 `would_cycle`, `invalid_request`).
+
+All nodes of one import carry the same stamp, so unlike `CreateNode` it must write the
+order lists. Their ids count up from the one the entropy gives (`ids::nth`).
+
+A command that creates something is refused (`limit_exceeded`) if my coder file would then
+break a limit of FORMATS §1.6: such a file could be written but never read back.
 
 `command.rs` turns a command into a *plan* of register writes by a pure function of the
 current state, then applies the plan with one stamp. Validation therefore cannot leave
@@ -617,6 +619,23 @@ Formats are FORMATS §7–§9. Notes:
   and size limits **before** inflating each entry (declared sizes are checked, and
   inflation stops at the limit regardless of what the header claims).
 
+As built (M8):
+
+- One entry point, `session.export(ExportRequest)`, gives every file including the bundle:
+  `{ name, mime, bytes }`. `agreement.csv` and `summary.csv` are made from the answer to
+  the same query the screen runs. Numbers are written in full (the shortest decimal that
+  reads back as the same value); the screen rounds them.
+- Every cell of the workbook is a string: neither sheet has a numeric column.
+- The bundle's entries carry the fixed date 1980-01-01, so equal projects give equal
+  bytes. `pack` refuses what `unpack` would refuse. `unpack` takes the raw entry names,
+  which no other encoding or extra field can rename, and returns `project.json` and
+  `data/units.json` first, then the coder files by id.
+- Codebook files are parsed into a flat, depth-first list (`FileNode { depth, … }`). The
+  only recursion is in `serde_json`, which limits its own depth; the format's limit of 50
+  groups is below that.
+- Everything is built in memory. At the design size a release WASM build takes 10 ms for
+  `codes.csv`, 124 ms for the workbook and 29 ms for the bundle.
+
 ## 14. Diff (`diff.rs`)
 
 `diff::lines(old, new)` returns a list of `{ tag: equal | delete | insert, old_line?,
@@ -661,13 +680,12 @@ As built (M5):
 | `serde`, `serde_json` | all JSON | de-facto standard; strict parsing with `deny_unknown_fields` |
 | `csv` | CSV/TSV read and write | correct quoting and edge cases are easy to get wrong by hand |
 | `calamine` | XLSX read | parsing untrusted workbooks belongs in a maintained, pure-Rust parser |
-| `rust_xlsxwriter` | XLSX write | the two-sheet workbook export was requested |
+| `rust_xlsxwriter` | XLSX write; the XLSX test fixtures, from readable descriptions | the two-sheet workbook export was requested |
 | `zip` | bundles | already present transitively through the two crates above |
 | `similar` | line diff | small, well-tested |
 | `wasm-bindgen` | `crates/wasm` only | the boundary |
 | `ts-rs` (optional feature `typegen`) | TypeScript type generation | keeps UI and core types from drifting |
 | `proptest` (dev) | property tests | shrinking makes merge bugs diagnosable |
-| `rust_xlsxwriter` (dev, until M8) | builds the XLSX test fixtures from readable descriptions | keeps binary fixtures out of the repository; it is a normal dependency from M8 |
 
 No error-handling, logging, random-number, time or CRDT crates. The canonical writer for
 coder files is hand-written (about a page of code) because `serde_json`'s pretty printer
@@ -681,14 +699,15 @@ that bind the implementation:
 - `Workbook::new()` reads the system clock to initialize the document properties. On
   `wasm32-unknown-unknown` that **panics** ("time not implemented on this platform")
   unless rust_xlsxwriter's `wasm` feature is enabled, which makes it call JavaScript's
-  `Date.now()` instead. When the core takes the dependency (M8) it must enable that
+  `Date.now()` instead. The core enables that
   feature for the wasm32 target only (`[target.'cfg(target_arch = "wasm32")'.dependencies]`),
-  which adds `js-sys` to the core's wasm32 build, and override the value read (§13), so
+  which adds `js-sys` to the core's wasm32 build, and overrides the value read (§13), so
   the clock never affects output. Repeated exports were confirmed byte-identical.
 - Strings beginning with `=` written with `write_string` read back as strings, not
   formulas (SECURITY.md T11).
 - Size: the two crates and `zip` add about 1.2 MB to the WASM module (about 450 KB
-  gzipped).
+  gzipped). With the exports (M8) the whole release module is 2.9 MB, 0.86 MB gzipped
+  (1.9 MB before).
 - `zip` (pulled in by both) depends on `getrandom`, which it calls only to encrypt
   archives and to name temporary extraction directories, neither of which the core
   uses. The core still has no randomness of its own.
@@ -716,6 +735,9 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - after `MoveNode`, the node is displayed exactly where requested and no other node
     moves except those beneath it; after `UnmergeCode`, only codes whose merge chain ran
     through the unmerged code change what they count as.
+  - for any state, the exported codebook imported into an empty project exports to the same
+    bytes, and the unpacked bundle has the same effective state;
+  - `bundle::unpack` refuses arbitrary and mutated archives without panicking.
 - **Multi-replica simulation** (seeded, in `tests/simulation.rs`): several real
   `Session`s run random commands and their own save plans against a fake folder that
   injects delay, reordering, skipped versions, duplicated ("conflicted") files,
@@ -730,7 +752,8 @@ Everything here runs with `cargo test` on the native target; no browser is neede
 Property tests and the simulation run 256 cases in `just test` and 10 000 in
 `just test-deep`, which `just ci` includes.
 - **Golden files**: importer fixtures → expected `units.json`; every export → expected
-  bytes; agreement fixtures (§9.7).
+  bytes (for the workbook, the cells read back; `tests/export.rs`); agreement fixtures
+  (§9.7).
 - **Type generation check**: `just gen` leaves the working tree unchanged.
 
 ## 18. Performance budget

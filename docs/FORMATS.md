@@ -135,6 +135,10 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 | Values in a project (units × fields) | 10 000 000 |
 | Project name | 1–200 characters, no control characters |
 | Coder file size | 20 MB |
+| Codebook file size | 5 MB |
+| Depth of a node in a codebook file | 50 groups above it |
+| Coder files in a bundle | 100 |
+| All files of a bundle together, uncompressed | 500 MB |
 | Nodes in a codebook | 10 000 |
 | Views | 1 000 |
 | Node name | 1–200 characters |
@@ -458,10 +462,15 @@ For carrying a codebook into another project. Produced by export, consumed by im
 }
 ```
 
-- Contains live nodes only, in displayed order. No ids, no stamps, no authorship.
-- Only groups have `children`.
+- Contains live nodes only, in displayed order. No ids, no stamps, no authorship. Codes
+  that are used but defined in no available coder file (§5.4 rule 1) are left out: there
+  is nothing to carry.
+- `color` is the node's own color; `null` means it inherits one or has none.
+- All five members are required on groups; `children`, possibly empty, is on groups only.
 - Importing creates **new** nodes with fresh ids, appended at top level in file order.
-  Nothing is matched by name; importing twice creates duplicates.
+  Nothing is matched by name; importing twice creates duplicates. A node without a color
+  stays without one (it does not get the next palette color).
+- An import that would take the importing coder's file over a limit of §1.6 is refused.
 
 ---
 
@@ -486,8 +495,8 @@ order.
 
 ### 8.2 `annotations.xlsx`
 
-A workbook with two sheets. Every cell is written as a string or number, never as a
-formula.
+A workbook with two sheets. Every cell is written as a string, never as a formula.
+`color` is the node's own color, empty if it has none.
 
 | Sheet | Columns |
 |---|---|
@@ -498,9 +507,9 @@ formula.
 
 | Column | Content |
 |---|---|
-| `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows |
+| `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows. In the first three the count columns are empty; `exact_set` uses the two percent agreement columns |
 | `code`, `group_path` | For `code` rows |
-| `scope` | Human-readable description of the unit scope |
+| `scope` | `all units`, `view "<name>"` (with ` matching "<search>"`) or `<n> selected units` |
 | `coders` | Coder ids compared, joined with `;` |
 | `units_in_scope`, `units_excluded_one_coder`, `units_excluded_no_coder` | Counts |
 | `percent_agreement`, `pa_comparisons` | Value and number of pairwise comparisons |
@@ -516,9 +525,10 @@ The statistics are defined in `crates/core/ARCHITECTURE.md` §9.
 |---|---|
 | `kind`, `name`, `group_path` | The node |
 | `source` | Coder id, or `consensus` |
-| `scope` | Description of the unit scope |
+| `scope` | As in `agreement.csv` |
+| `units_in_scope`, `units_coded` | Units in scope, and how many of them the source coded (what the percentages on screen are of) |
 | `total` | Units in scope carrying the code (for a group: any code beneath it) |
-| one column per value of the chosen field | The same count restricted to units with that value |
+| `<field>=<value>`, one column per value of the chosen field | The same count restricted to units with that value; the column of units without a value is `<field>=` |
 
 ---
 
@@ -534,8 +544,14 @@ coders/<coder-id>.json        one per coder, canonical, already joined
 ```
 
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
-size limits of §1.6 to the uncompressed sizes, accepts at most 100 coder files, and
-validates every file exactly as if it had been read from a folder.
+limits of §1.6 to the uncompressed sizes, and validates every file exactly as if it had
+been read from a folder. Folder entries, links, encrypted entries and repeated names are
+errors too. One invalid file refuses the whole bundle.
+
+Writing a bundle takes `project.json` and `data/units.json` exactly as they are and each
+coder's work as currently known, including changes not yet saved. A file in `coders/` that
+cannot be read is left out, except for the last valid version read in the session; the app
+says which files those are.
 
 ---
 

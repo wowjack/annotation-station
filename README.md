@@ -5,7 +5,7 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: milestones M0–M7.** In Chrome or Edge you can create a project from a CSV,
+> **Status: milestones M0–M8.** In Chrome or Edge you can create a project from a CSV,
 > TSV or XLSX file, open it from its folder, choose who you are, and code it together:
 > walk the units in shared views (filters, grouping, order, focus/list/table layouts),
 > apply codes one at a time or in bulk, write notes, flag units for discussion, search,
@@ -14,7 +14,9 @@ server; a project is a folder of plain JSON files that the team shares however i
 > snapshot. Teammates' work appears within seconds. Everyone's codes can be compared side by
 > side and a consensus recorded. Agreement statistics (percent agreement, Cohen's and
 > Fleiss' κ, Krippendorff's α) and code frequencies are computed for any set of units.
-> Exports come next. `just ci` passes locally; the CI run and the first
+> Codes, a workbook, the codebook, agreement figures, frequencies and the whole project can
+> be exported, and a codebook imported into another project. Firefox and Safari come next.
+> `just ci` passes locally; the CI run and the first
 > deployment happen when this is pushed. See
 > [`docs/ROADMAP.md`](docs/ROADMAP.md) for outcomes and open problems.
 
