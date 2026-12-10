@@ -1,9 +1,8 @@
 # Functional specification — version 1
 
-> **Status:** §2–§11 are implemented (milestones M1–M9): importing, opening and saving,
-> the workspace, the codebook, views and renderers, compare and consensus, agreement,
-> summaries, exports, codebook import and Firefox/Safari mode. §11 has not been checked in
-> Safari itself yet (`ROADMAP.md`, M9).
+> **Status:** everything here is implemented (version 1.0.0). `TESTING.md` lists the tests
+> behind each acceptance criterion. Two things only a person can check are still open: §11 in
+> Safari itself, and the app on real disks (`TESTING.md`, "Manual checks").
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 

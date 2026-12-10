@@ -1,6 +1,6 @@
 # Core — architecture
 
-> **Status:** everything here is implemented (milestones M0–M9).
+> **Status:** everything here is implemented (version 1.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -785,6 +785,8 @@ which is why `just bench` exists to re-measure. `Page` and `Agreement` are measu
 they exist (M4, M7). **Measured in M6** (same setup): `Compare` listing the
 disagreements among all units, median 3.8 ms; it has no budget of its own. **Measured in
 M7**: `Agreement` over all units and all five coders, 16 ms against its budget of 100 ms;
-`Summary` with a breakdown by field, 4.1 ms. The `Codebook` query, whose counts now share
-the roll-up code of summaries, takes 21 ms, as before the change. `just bench` is not part of `just ci`, because timing on shared CI
-machines is too noisy for a pass/fail gate.
+`Summary` with a breakdown by field, 4.1 ms. **Measured in M10**:
+the `Codebook` query, which reruns after every change, went from 19 ms to 4 ms by looking up
+the groups above a code once per code instead of once per coding (`Effective::tally`); a
+property test holds its counts equal to those of `Summary`. `just bench` is not part of
+`just ci`, because timing on shared CI machines is too noisy for a pass/fail gate.

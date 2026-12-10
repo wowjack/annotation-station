@@ -1,7 +1,8 @@
 # Roadmap
 
-> **Status:** M0–M3 implemented (outcomes and open problems below; M3 waits for one
-> manual check); M4–M10 not started.
+> **Status:** version 1.0.0: M0–M10 are implemented. What is still open is listed once, under
+> [M10](#m10--hardening-and-release); the open problems of earlier milestones are kept as
+> written then, with a note where they were resolved.
 
 Version 1 is built in eleven milestones. Each lists what it delivers, how we know it is
 done (**exit check**), and which parts of the documents it implements. A milestone is
@@ -60,13 +61,13 @@ Actions).
    Safari checklist in `TESTING.md`.
 3. **Panic hook.** `crates/wasm` does not install the `console.error` panic hook of
    `crates/core/ARCHITECTURE.md` §15 yet: nothing exported in M0 can panic. It is added,
-   with a test, together with the first fallible export.
+   with a test, together with the first fallible export. *(Done in M3.)*
 4. **Biome's Svelte support is experimental** (S4). If an update regresses it, the
    fallback is Prettier + ESLint with their Svelte plugins.
 5. `flake.nix` defines the development shell for `x86_64-linux` only (unchanged from
    before M0).
 6. Requirement 9 of `SECURITY.md` §6 (Trusted Types) was not evaluated in M0; it stays
-   with the M10 security pass.
+   with the M10 security pass. *(Enforced since M10.)*
 
 ## M1 — Import
 
@@ -113,7 +114,7 @@ empty values.
    (`SECURITY.md` T1, accepted).
 2. The WASM bindings for importing (`crates/core/ARCHITECTURE.md` §5.3) are not written
    yet; they come with the new-project screen in M3, together with the panic hook
-   (M0 open problem 3).
+   (M0 open problem 3). *(Done in M3.)*
 3. Every `ImportJob` call re-reads the source file. If the options form feels slow on
    large workbooks in M3, cache the parsed tables in the job.
 
@@ -172,10 +173,10 @@ as the §4.1 example has it.
 **Open problems**
 
 1. The `Page` and `Agreement` budgets can only be measured once those queries exist
-   (M4, M7).
+   (M4, M7). *(Measured; both within budget.)*
 2. The rebuild has less than 2× headroom on the machine measured. Re-run `just bench` on
    the lab's slowest laptop during M3; if it misses, move the core into a worker.
-3. The WASM bindings of `crates/core/ARCHITECTURE.md` §5.3 are still unwritten (M3).
+3. The WASM bindings of `crates/core/ARCHITECTURE.md` §5.3 are still unwritten (M3). *(Done.)*
 4. Conflict-free convergence assumes a sync client that keeps conflicted copies when one
    person writes from two devices at once; a network share that silently overwrites can
    lose that person's unsynced edits on a device that restarts before saving again
@@ -295,7 +296,7 @@ within its 5 ms budget.
 3. "One save" for a bulk apply is checked as one command (one stamp on all 200 codings,
    all in the file), not by counting file writes.
 4. Importing a codebook (SPEC §5.2, last row) is M8; the light/dark theme switch is not
-   built yet.
+   built yet. *(Both done, the switch in M10.)*
 5. M3's open problems 2 and 3 are resolved (editing through the UI; the default view).
    The manual real-disk checklist (M3 open problem 1) is still waiting for a person.
 
@@ -344,7 +345,7 @@ Vitest, as are the registry and option checks.
 3. A crafted dataset can still make a page slow (accepted in SECURITY.md T14): a huge
    value is drawn whole, and Shiki's regex engine has no time limit.
 4. The dark theme's token colors apply under the `dark` class, which nothing sets until
-   the theme switch is built (M4 open problem 4).
+   the theme switch is built (M4 open problem 4). *(Built in M10.)*
 
 ## M6 — Compare and consensus
 
@@ -443,7 +444,7 @@ Exit check:
    §9 asks. How many units of each value are coded is not shown.
 3. The `Codebook` query takes 21 ms at the design size and reruns after every change. It
    has no budget and the refactoring here did not slow it, but it costs more than a
-   rebuild of the state and is worth a look in M10.
+   rebuild of the state and is worth a look in M10. *(4 ms since M10.)*
 
 ## M8 — Exports, codebook import, bundles
 
@@ -547,6 +548,42 @@ checked line by line against the implementation; a user guide; final `TESTING.md
 
 **Exit check**: every acceptance criterion in `SPEC.md` passes; the checklist in
 `SECURITY.md` §6 is complete; no known limitation is undocumented.
+
+**Outcome** (2026-12-10)
+
+Delivered: everything listed, and the light/dark switch left over from M4.
+
+Exit check:
+
+- **Acceptance criteria**: `TESTING.md` lists the tests behind each one. Looking for them
+  found three gaps, now closed: the "no units" message did not name the file; nothing tested
+  directly that the app touches no file but the current coder's; nothing tested group totals
+  on arbitrary projects. **Not shown to pass: SPEC §11 in Safari itself** (open problem 2).
+- **`SECURITY.md` §6**: each item says how it is enforced. Trusted Types are now on, so the
+  browser itself refuses HTML made from strings.
+- **Audits**: the first run found three advisories in `serde_json` 1.0.154, published four
+  days earlier, and a withdrawn `serde` release. Both were updated. The app was not exposed:
+  the affected feature is off, and the published payload was refused by the old version too
+  (`robustness.rs`, `deeply_nested_json_is_refused`).
+- **Accessibility**: axe-core found contrast below WCAG AA, a missing heading, and wrong
+  roles; the "Saving is blocked" dialog never took the keyboard focus. All fixed, and checked
+  on every screen in both themes from now on.
+
+**Open problems**
+
+For a person to do:
+
+1. The real-disk checklist (M3 open problem 1) has never been run.
+2. The Safari checklist (M9 open problem 1) has never been run. Who runs it before a release,
+   or whether a macOS machine does part of it, is undecided.
+3. Nobody has used the app with a screen reader or at 200% zoom.
+4. The GitHub workflows (CI, audit, deployment) have not run: nothing has been pushed.
+
+Product decisions to confirm; the app does what is described until then:
+
+5. "Accept unanimous" replaces a different consensus chosen on purpose (M6 open problem 1).
+6. Filters and the search decide which unit is "previous" in `diff-prev` (M5 open problem 1).
+7. Codes nobody used count as 100% in the mean percent agreement (M7 open problem 1).
 
 ---
 

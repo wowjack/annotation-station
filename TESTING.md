@@ -32,11 +32,16 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
-| `just ci` | Everything CI runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
+| `just audit` | Known vulnerabilities in the locked Rust and npm dependencies (needs the network) |
+| `just ci` | What the CI workflow runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
 | `just clean` | Remove build outputs and `web/node_modules` |
 
 CI (`.github/workflows/ci.yml`) runs `nix develop --command just ci` on every push and
 pull request, so a green `just ci` locally means a green CI run.
+
+A separate workflow (`audit.yml`) runs `just audit`, also every Monday. When it fails,
+update the dependency it names (`cargo update -p <crate>`, or the exact version in
+`web/package.json` and `npm install`). It fails on withdrawn (yanked) crates too.
 
 ## Kinds of tests
 
@@ -79,7 +84,7 @@ The session tests (`crates/core/tests/`):
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
 | `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
-| `robustness.rs` | Importers and bundle reading on arbitrary and damaged files |
+| `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
@@ -102,6 +107,7 @@ core panic is handled; release builds never include it.
 | File | Checks |
 |---|---|
 | `core.test.ts` | The wrapper: a full import → create → open → command round trip, error conversion |
+| `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `DirectoryHandleStore` and `narrow` against `fake-fs.ts`, an in-memory directory handle |
 | `working-copy.test.ts` | Firefox/Safari mode: importing joins and never loses, refuses changed project files, completes an interrupted import, locks; the download digests; removal |
@@ -177,6 +183,15 @@ system** (`e2e/fake_opfs.js`, installed by the `working_copies` fixture), becaus
 Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
 files; the Safari checklist below does.
 
+`e2e/test_accessibility.py` runs axe-core (WCAG 2.1 A and AA and its best practices) on
+every screen and dialog in the light and the dark theme, checks that the "Saving is blocked"
+message keeps the keyboard focus, and covers the theme switch. When you add a screen, add a
+`check` for it.
+
+`e2e/test_security.py` tries to break the Content-Security-Policy in all three browsers: a
+request elsewhere, inline scripts and handlers, HTML from strings. Tests marked
+`expects_violations` are exempt from `pages_stay_clean`.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.
@@ -192,6 +207,37 @@ Rust type exported to TypeScript, run `just gen` and commit the result.
    anything a user does in the browser → end to end.
 2. Put it where the section above says, named after the behavior it checks.
 3. Run it alone, watch it fail without the change it covers, then run `just ci`.
+
+## Acceptance criteria and their tests
+
+Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are in
+`crates/core/tests/`, the others in `e2e/`.
+
+| SPEC | Criterion | Tests |
+|---|---|---|
+| §2.6 | Importers give exactly the expected units | `import.rs` (golden files) |
+| | Every stop names the file, sheet, row or column | `import.rs` (`expected/error.json` of each refused case), unit tests in `src/import/` |
+| | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
+| | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
+| §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `test_projects.py::test_two_coders_see_each_other_within_10_seconds`, `test_workspace.py::test_two_coders_adding_codes_to_one_group_both_keep_them` |
+| | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
+| | Truncated teammate's file; truncated own file | `test_projects.py::test_a_truncated_teammate_file_…`, `test_a_damaged_own_file_…` |
+| | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
+| §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
+| | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
+| | Others' chips update; last view and position | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_view_…` |
+| §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
+| | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
+| | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
+| | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
+| §6.7 | The three walks; shared, shuffled and unknown-renderer views | `test_workspace.py` (the view tests) |
+| | `diff-prev` shows exactly the expected lines | `test_renderers.py::test_diff_prev_…` |
+| §7.3 | Consensus never changes codings; "Accept unanimous" is exact; it appears everywhere | `test_compare.py`, `views.rs`, `test_agreement.py`, `export.rs` |
+| §8.4 | Published values; scope and coders; merged and deleted codes | `agreement.rs`, `test_agreement.py` |
+| | The CSV has the numbers shown | `test_export.py::test_agreement_csv_…` |
+| §9 | Manual count; group totals; the CSV | `summary.rs`, `test_agreement.py::test_summary_counts_…`, `properties.rs::no_summary_total_…`, `test_export.py::test_summary_csv_…` |
+| §10 | Golden files; codebook round trip; no formula | `export.rs`, `test_export.py` |
+| §11 | Folder, bundle, download, older folder | `test_browser_mode.py` in Firefox; in WebKit with stand-in storage. **Safari itself: not checked** |
 
 ## Manual checks
 
@@ -236,6 +282,12 @@ see in the findings table below, with the date, operating system and browser ver
 | Date | OS / browser | Step | Observation |
 |---|---|---|---|
 | — | — | — | Not run yet (see `docs/ROADMAP.md`, M3 open problems). |
+
+### Accessibility by hand
+
+The automated rules find only some problems. Before a release that changes the interface,
+code a few units with a screen reader (NVDA with Firefox or Chrome, or VoiceOver with Safari)
+and at 200% zoom. **Not done yet.**
 
 ### Safari checklist (`web/ARCHITECTURE.md` §10)
 
