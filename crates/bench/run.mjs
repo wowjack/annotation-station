@@ -33,5 +33,6 @@ const ok = [
   time("Page: grouped by question, sorted", 5, () => bench.page(0)),
   time("Page: filtered (uncoded by me), shuffled", 5, () => bench.page(1)),
   time("Page: search over every field", 5, () => bench.page(2)),
+  time("Compare: disagreements among all units", null, () => bench.compare()),
 ].every(Boolean);
 process.exit(ok ? 0 : 1);
