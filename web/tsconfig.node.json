@@ -13,5 +13,5 @@
 		"skipLibCheck": true,
 		"paths": { "$lib": ["./src/lib"], "$lib/*": ["./src/lib/*"] }
 	},
-	"include": ["vite.config.ts", "tests/**/*.ts"]
+	"include": ["vite.config.ts", "tests/**/*.ts", "src/lib/storage/file-system-access.d.ts"]
 }

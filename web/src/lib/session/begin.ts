@@ -2,7 +2,7 @@
 import type { Identity } from "$lib/core/types/Identity";
 import { AppSession } from "./app-session.svelte";
 import { entropy, now } from "./entropy";
-import { lockCoder, rememberIdentity } from "./identity";
+import { joinProject, lockCoder, rememberIdentity } from "./identity";
 import type { OpenedProject } from "./project";
 
 /**
@@ -22,7 +22,12 @@ export async function begin(project: OpenedProject, who: Identity): Promise<AppS
 		if (release === null) return null;
 	}
 	rememberIdentity(project.projectId, coderId);
-	const app = new AppSession(project, coderId, release);
+	// Nobody may import into or delete a working copy while it is open.
+	const leave = project.store.kind === "opfs" ? await joinProject(project.projectId) : null;
+	const app = new AppSession(project, coderId, () => {
+		release();
+		leave?.();
+	});
 	app.start();
 	return app;
 }

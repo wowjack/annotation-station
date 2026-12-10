@@ -1,5 +1,5 @@
 /** Opening and creating project folders (ARCHITECTURE.md §4.1–§4.2). */
-import { type NewFile, Session } from "$lib/core";
+import { type ProjectFile, Session } from "$lib/core";
 import { isCoderFile, PROJECT_FILE, type ProjectStore, UNITS_FILE } from "$lib/storage/store";
 import { now } from "./entropy";
 
@@ -9,7 +9,12 @@ export interface OpenedProject {
 	session: Session;
 	projectId: string;
 	name: string;
+	/** Coder files that could not be brought into the working copy (Firefox/Safari mode). */
+	skipped?: { name: string; why: string }[];
 }
+
+export const NOT_A_PROJECT =
+	"This folder is not an Annotation Station project: it has no project.json and data/units.json.";
 
 /** A problem with a folder that the user can act on. */
 export class FolderError extends Error {
@@ -38,9 +43,7 @@ export async function openProject(store: ProjectStore): Promise<OpenedProject> {
 		]);
 	} catch (e) {
 		if (notFound(e)) {
-			throw new FolderError(
-				"This folder is not an Annotation Station project: it has no project.json and data/units.json.",
-			);
+			throw new FolderError(NOT_A_PROJECT);
 		}
 		throw e;
 	}
@@ -78,7 +81,7 @@ export async function checkDestination(store: ProjectStore): Promise<void> {
 }
 
 /** Writes a new project's files: `data/units.json` first, so that an interrupted creation never leaves an openable half. */
-export async function writeNewProject(store: ProjectStore, files: NewFile[]): Promise<void> {
+export async function writeNewProject(store: ProjectStore, files: ProjectFile[]): Promise<void> {
 	await checkDestination(store);
 	const ordered = [...files].sort(
 		(a, b) => Number(a.path === PROJECT_FILE) - Number(b.path === PROJECT_FILE),

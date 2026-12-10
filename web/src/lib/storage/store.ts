@@ -44,6 +44,12 @@ export function isCoderFile(name: string): boolean {
 	);
 }
 
+/** The coder whose file `coders/<coder id>.json` is, or `null` for any other path. */
+export function coderOfPath(path: string): string | null {
+	const name = path.startsWith("coders/") ? path.slice("coders/".length) : "";
+	return isCoderFile(name) ? name.slice(0, -".json".length) : null;
+}
+
 /** A `SessionStore` that can write `coders/<coderId>.json` and nothing else. */
 export function narrow(store: ProjectStore, coderId: string): SessionStore {
 	const own = `${coderId}.json`;
