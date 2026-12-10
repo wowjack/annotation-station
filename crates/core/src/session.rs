@@ -319,6 +319,7 @@ impl Session {
             dataset: &self.dataset,
             effective: &self.effective,
             mine,
+            search_text: &self.search_text,
             entropy,
         };
         let plan = command::plan(&command, &ctx)?;

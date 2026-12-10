@@ -1,5 +1,5 @@
-//! Queries: pure reads of a session (`crates/core/ARCHITECTURE.md` §7). `Compare`,
-//! `Agreement`, `Summary` and `Diff` come with the screens that need them.
+//! Queries: pure reads of a session (`crates/core/ARCHITECTURE.md` §7).
+//! `Agreement` and `Summary` come with the screens that need them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,8 +12,8 @@ use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
 use crate::merge::StateFlag;
 use crate::model::Color;
 use crate::session::{FileReport, SavePlan, Session};
-use crate::view::ViewDef;
-use crate::view::engine::{Placed, page_size, walk};
+use crate::view::engine::{Placed, page_size, scope_units, walk};
+use crate::view::{Scope, ViewDef};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "query", rename_all = "snake_case", deny_unknown_fields)]
@@ -46,6 +46,16 @@ pub enum Query {
         #[cfg_attr(feature = "typegen", ts(optional))]
         search: Option<String>,
     },
+    /// One page (0-based) of the units in scope with everyone's coding and the consensus.
+    /// A page past the end gives the last one: rows leave the list as they are resolved.
+    Compare {
+        /// Order, groups and page size for a scope that is not itself a view. Its filters
+        /// are ignored.
+        view: ViewDef,
+        scope: Scope,
+        show: Show,
+        page: usize,
+    },
     /// How many of these units carry each code in my coding (for bulk apply).
     Selection {
         units: Vec<UnitId>,
@@ -54,6 +64,18 @@ pub enum Query {
     Impact {
         id: NodeId,
     },
+}
+
+/// Which units of its scope a comparison lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum Show {
+    All,
+    /// As the `disagreement` filter.
+    Disagreements,
+    /// Units without a consensus.
+    Unresolved,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -66,6 +88,7 @@ pub enum QueryResult {
     Page(PageInfo),
     Locate(LocateInfo),
     Select(SelectInfo),
+    Compare(CompareInfo),
     Selection(SelectionInfo),
     Impact(ImpactInfo),
 }
@@ -118,6 +141,31 @@ pub struct ConsensusInfo {
     pub codes: Vec<CodeId>,
     pub by: CoderId,
     pub t: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct CompareInfo {
+    /// Units in scope.
+    pub in_scope: usize,
+    /// Units listed, over all pages.
+    pub total: usize,
+    pub pages: usize,
+    /// The page shown (0-based).
+    pub page: usize,
+    pub units: Vec<CompareUnit>,
+    /// Units whose consensus `accept_unanimous` would set in this scope.
+    pub unanimous: usize,
+    /// Those of them that have a different consensus now.
+    pub unanimous_replacing: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct CompareUnit {
+    /// Its position and neighbors are those in the scope's view, or in `view` unfiltered.
+    pub unit: PageUnit,
+    pub disagreement: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -285,6 +333,12 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
                 .filter_map(|p| session.dataset().units().get(p.index).map(|u| u.id.clone()))
                 .collect(),
         }),
+        Query::Compare {
+            view,
+            scope,
+            show,
+            page,
+        } => QueryResult::Compare(compare(session, view, scope, *show, *page)?),
         Query::Selection { units } => QueryResult::Selection(selection(session, units)),
         Query::Impact { id } => QueryResult::Impact(impact(session, id)?),
     })
@@ -316,15 +370,11 @@ fn fields_of(session: &Session, index: usize) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-fn page_of(
-    session: &Session,
-    view: &ViewDef,
-    search: Option<&str>,
-    page: usize,
-) -> Result<PageInfo> {
-    let all = placed(session, view, search)?;
-    let size = page_size(view);
+/// The unit at `position` of a walk, with everyone's work on it.
+fn page_unit(session: &Session, all: &[Placed], position: usize) -> Option<PageUnit> {
     let eff = session.effective();
+    let p = all.get(position)?;
+    let id = &session.dataset().units().get(p.index)?.id;
     let neighbor = |at: Option<usize>, group: Option<&str>| {
         at.and_then(|i| all.get(i))
             .filter(|p| p.group == group)
@@ -336,48 +386,52 @@ fn page_of(
                 })
             })
     };
-    let units = all
-        .iter()
-        .enumerate()
-        .skip(page.saturating_mul(size))
-        .take(size)
-        .filter_map(|(position, p)| {
-            let unit = session.dataset().units().get(p.index)?;
-            let id = &unit.id;
-            Some(PageUnit {
-                id: id.clone(),
-                position,
-                group: p.group.map(str::to_owned),
-                fields: fields_of(session, p.index),
-                codes: eff
-                    .coders
-                    .iter()
-                    .filter_map(|(c, s)| {
-                        s.codes
-                            .get(id)
-                            .map(|set| (c.clone(), set.iter().cloned().collect()))
-                    })
-                    .collect(),
-                consensus: eff.consensus.get(id).map(|c| ConsensusInfo {
-                    codes: c.codes.iter().cloned().collect(),
-                    by: c.by.clone(),
-                    t: c.t,
-                }),
-                notes: eff
-                    .coders
-                    .iter()
-                    .filter_map(|(c, s)| s.notes.get(id).map(|n| (c.clone(), n.clone())))
-                    .collect(),
-                discuss: eff
-                    .coders
-                    .iter()
-                    .filter(|(_, s)| s.discuss.contains(id))
-                    .map(|(c, _)| c.clone())
-                    .collect(),
-                prev: neighbor(position.checked_sub(1), p.group),
-                next: neighbor(position.checked_add(1), p.group),
+    Some(PageUnit {
+        id: id.clone(),
+        position,
+        group: p.group.map(str::to_owned),
+        fields: fields_of(session, p.index),
+        codes: eff
+            .coders
+            .iter()
+            .filter_map(|(c, s)| {
+                s.codes
+                    .get(id)
+                    .map(|set| (c.clone(), set.iter().cloned().collect()))
             })
-        })
+            .collect(),
+        consensus: eff.consensus.get(id).map(|c| ConsensusInfo {
+            codes: c.codes.iter().cloned().collect(),
+            by: c.by.clone(),
+            t: c.t,
+        }),
+        notes: eff
+            .coders
+            .iter()
+            .filter_map(|(c, s)| s.notes.get(id).map(|n| (c.clone(), n.clone())))
+            .collect(),
+        discuss: eff
+            .coders
+            .iter()
+            .filter(|(_, s)| s.discuss.contains(id))
+            .map(|(c, _)| c.clone())
+            .collect(),
+        prev: neighbor(position.checked_sub(1), p.group),
+        next: neighbor(position.checked_add(1), p.group),
+    })
+}
+
+fn page_of(
+    session: &Session,
+    view: &ViewDef,
+    search: Option<&str>,
+    page: usize,
+) -> Result<PageInfo> {
+    let all = placed(session, view, search)?;
+    let size = page_size(view);
+    let units = (page.saturating_mul(size)..all.len())
+        .take(size)
+        .filter_map(|position| page_unit(session, &all, position))
         .collect();
     Ok(PageInfo {
         total: all.len(),
@@ -385,6 +439,75 @@ fn page_of(
         page,
         page_size: size,
         units,
+    })
+}
+
+fn compare(
+    session: &Session,
+    view: &ViewDef,
+    scope: &Scope,
+    show: Show,
+    page: usize,
+) -> Result<CompareInfo> {
+    let eff = session.effective();
+    let in_scope = scope_units(scope, &session.view_context())?;
+    let (all, size) = match scope {
+        Scope::View { view, search } => (placed(session, view, search.as_deref())?, view.page_size),
+        Scope::All {} | Scope::Units { .. } => {
+            let unfiltered = ViewDef {
+                filters: Vec::new(),
+                ..view.clone()
+            };
+            (placed(session, &unfiltered, None)?, view.page_size)
+        }
+    };
+    let size = (size as usize).max(1);
+
+    let mut listed = Vec::new();
+    let (mut unanimous, mut unanimous_replacing) = (0, 0);
+    for (position, p) in all.iter().enumerate() {
+        let Some(unit) = session.dataset().units().get(p.index) else {
+            continue;
+        };
+        if !in_scope.contains(&p.index) {
+            continue;
+        }
+        let current = eff.consensus.get(&unit.id);
+        if let Some(set) = eff.unanimous(&unit.id)
+            && current.is_none_or(|c| &c.codes != set)
+        {
+            unanimous += 1;
+            unanimous_replacing += usize::from(current.is_some());
+        }
+        let disagreement = eff.disagreement(&unit.id);
+        if match show {
+            Show::All => true,
+            Show::Disagreements => disagreement,
+            Show::Unresolved => current.is_none(),
+        } {
+            listed.push((position, disagreement));
+        }
+    }
+    let pages = listed.len().div_ceil(size);
+    let page = page.min(pages.saturating_sub(1));
+    Ok(CompareInfo {
+        in_scope: in_scope.len(),
+        total: listed.len(),
+        pages,
+        page,
+        units: listed
+            .iter()
+            .skip(page * size)
+            .take(size)
+            .filter_map(|(position, disagreement)| {
+                Some(CompareUnit {
+                    unit: page_unit(session, &all, *position)?,
+                    disagreement: *disagreement,
+                })
+            })
+            .collect(),
+        unanimous,
+        unanimous_replacing,
     })
 }
 

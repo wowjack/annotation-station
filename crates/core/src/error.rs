@@ -5,6 +5,8 @@ use std::fmt;
 
 use serde::Serialize;
 
+use crate::ids::{UnitId, truncate};
+
 /// A stable identifier the UI can switch on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -61,6 +63,14 @@ impl CoreError {
 
     pub fn import(message: impl Into<String>) -> Self {
         Self::new(ErrorCode::ImportFailed, message)
+    }
+
+    pub fn unknown_unit(unit: &UnitId) -> Self {
+        Self::new(
+            ErrorCode::UnknownUnit,
+            format!("there is no unit {:?}", truncate(unit.as_str())),
+        )
+        .with("unit", unit)
     }
 
     /// Adds one item of context.

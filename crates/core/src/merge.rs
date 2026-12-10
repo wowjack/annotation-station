@@ -615,6 +615,26 @@ impl Effective {
         self.is_live(&NodeId::Group(group.clone()))
     }
 
+    /// The codings of a unit, one per coder who coded it.
+    fn codings<'a, 'u>(
+        &'a self,
+        unit: &'u UnitId,
+    ) -> impl Iterator<Item = &'a BTreeSet<CodeId>> + use<'a, 'u> {
+        self.coders.values().filter_map(|s| s.codes.get(unit))
+    }
+
+    /// At least two coders coded the unit and their codings are not all identical.
+    pub fn disagreement(&self, unit: &UnitId) -> bool {
+        let mut sets = self.codings(unit);
+        sets.next().is_some_and(|first| sets.any(|s| s != first))
+    }
+
+    /// The coding shared by everyone who coded the unit, if at least two coders did.
+    pub fn unanimous(&self, unit: &UnitId) -> Option<&BTreeSet<CodeId>> {
+        let first = self.codings(unit).next()?;
+        (self.codings(unit).count() >= 2 && !self.disagreement(unit)).then_some(first)
+    }
+
     /// `resolve(code)` (FORMATS §5.4 rule 6); `None` for deleted and unknown ids.
     pub fn resolve(&self, code: &CodeId) -> Option<&CodeId> {
         self.resolved.get(code).and_then(Option::as_ref)

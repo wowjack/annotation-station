@@ -1,11 +1,12 @@
 //! Turning a view into the sequence of units it shows (`crates/core/ARCHITECTURE.md` §10).
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::natural::{NaturalKey, fnv1a64};
-use super::{Filter, Layout, Order, ViewDef, Who};
-use crate::ids::CoderId;
+use super::{Filter, Layout, Order, Scope, ViewDef, Who};
+use crate::error::{CoreError, Result};
+use crate::ids::{CoderId, UnitId};
 use crate::merge::Effective;
 use crate::model::Dataset;
 
@@ -110,16 +111,7 @@ fn matches(filter: &Filter, unit: usize, ctx: &Context) -> bool {
                 .and_then(|c| eff.coders.get(c))
                 .is_some_and(|s| s.discuss.contains(id)),
         },
-        Filter::Disagreement {} => {
-            let mut sets = eff.coders.values().filter_map(|s| s.codes.get(id));
-            match sets.next() {
-                Some(first) => {
-                    let mut others = sets.peekable();
-                    others.peek().is_some() && others.any(|s| s != first)
-                }
-                None => false,
-            }
-        }
+        Filter::Disagreement {} => eff.disagreement(id),
         Filter::NoConsensus {} => !eff.consensus.contains_key(id),
     }
 }
@@ -216,6 +208,35 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
     kept.into_iter()
         .map(|(index, group, _)| Placed { index, group })
         .collect()
+}
+
+/// The units a scope holds, by their index in the dataset, each once. Rejects an invalid
+/// view and unknown units.
+pub fn scope_units(scope: &Scope, ctx: &Context) -> Result<BTreeSet<usize>> {
+    match scope {
+        Scope::All {} => Ok((0..ctx.dataset.len()).collect()),
+        Scope::View { view, search } => {
+            view.validate(ctx.dataset.fields())?;
+            Ok(walk(view, search.as_deref(), ctx)
+                .into_iter()
+                .map(|p| p.index)
+                .collect())
+        }
+        Scope::Units { ids } => {
+            let wanted: BTreeSet<&UnitId> = ids.iter().collect();
+            if let Some(unknown) = wanted.iter().find(|id| ctx.dataset.unit(id).is_none()) {
+                return Err(CoreError::unknown_unit(unknown));
+            }
+            Ok(ctx
+                .dataset
+                .units()
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| wanted.contains(&u.id))
+                .map(|(i, _)| i)
+                .collect())
+        }
+    }
 }
 
 #[cfg(test)]
