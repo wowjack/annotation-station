@@ -98,7 +98,10 @@ def working_copies(context: BrowserContext, browser_name: str) -> None:
 
 
 @pytest.fixture(autouse=True)
-def pages_stay_clean(context: BrowserContext, app_url: str) -> Iterator[None]:
+def pages_stay_clean(request, context: BrowserContext, app_url: str) -> Iterator[None]:
+    if request.node.get_closest_marker("expects_violations"):
+        yield
+        return
     app_host = urlsplit(app_url).netloc
     problems: list[str] = []
 
