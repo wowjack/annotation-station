@@ -1,12 +1,12 @@
 # Core — architecture
 
-> **Status:** milestones M0–M6 are implemented: errors, ids, the dataset model, every
+> **Status:** milestones M0–M7 are implemented: errors, ids, the dataset model, every
 > project file format except the codebook file, option forms, importers and the import
 > job (§11), the merge (§8), the session (§5.1–§5.2), views (§10), the line diff (§14),
-> every command except `ImportCodebook` (M8), and every query except `Agreement` and
-> `Summary` (M7). `crates/wasm` exposes the session, the import job, `importers()` and
+> agreement (§9), summaries (§12), every query, and every command except
+> `ImportCodebook` (M8). `crates/wasm` exposes the session, the import job, `importers()` and
 > `diffLines`; `export`, `packBundle`, `unpackBundle` and `joinCoderFiles` come with
-> their milestones. Agreement, summaries and exports are still to be built.
+> their milestones. Exports are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -302,7 +302,8 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `Page` | `view: ViewDef`, `search?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
 | `Locate` | `view`, `search?`, `unit` | page number and position of a unit, for "jump to" |
 | `Compare` | `view: ViewDef`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
-| `Agreement` | `scope`, `coders[]` | §9 |
+| `Agreement` | `scope`, `coders[]?` (everyone who coded a unit in scope if left out) | §9; rejected for fewer than two coders |
+| `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
 | `Diff` | `old`, `new` | §14 |
 
@@ -423,20 +424,37 @@ For each statistic: mean, minimum and maximum over the codes for which it is def
 with how many codes that is. Plus **exact-set agreement**: over all pairs and their
 *U_jk*, the share of units where `codes(j, u) = codes(k, u)`.
 
-Undefined values are reported as absent (`null`), never as 0 or 1.
+Undefined values are reported as absent (`null`), never as 0 or 1, with the reason: *no
+comparison* (no unit was judged by the coders needed) or *no variation* (every judgement
+was the same, so `pe`, `P̄e` or `De` leaves nothing to divide by). The two are told apart
+in integer arithmetic, not by comparing floating-point numbers.
+
+Percent agreement is defined wherever two coders coded the same unit, so a code nobody
+used has 100% (everyone judged it absent), while its κ and α are undefined. Such codes
+raise the mean percent agreement; the overall rows say how many codes each figure covers.
+
+**As built** (M7): one pass over the units in scope (`Tally`) counts, per code, only the
+units where somebody used it; judgements of "absent" follow from the counts of coded
+units that all codes share. The cost therefore grows with the codings, not with codes ×
+units × pairs. The four statistics are functions of small count tables, in any number of
+categories.
 
 ### 9.7 Reference values (test fixtures)
 
 | Statistic | Source | Expected |
 |---|---|---|
 | Cohen's κ | 2×2 table a=20, b=5, c=10, d=15 | 0.400 |
-| Fleiss' κ | Fleiss (1971), 10 subjects × 14 raters × 5 categories | 0.210 |
+| Fleiss' κ | Fleiss (1971), 30 patients × 6 raters × 5 diagnoses | 0.430 |
+| Fleiss' κ | Wikipedia's worked example, 10 subjects × 14 raters × 5 categories (no source given there) | 0.210 |
 | Krippendorff's α | Krippendorff (2011), binary example, 2 observers × 10 units | 0.095 |
 | Krippendorff's α | Krippendorff (2011), 4 observers × 12 units with missing data, nominal | 0.743 |
 
-Each fixture file records its citation. Before M7 is closed the same inputs are also run
-through an independent implementation (R `irr` or Python `krippendorff`) and the outputs
-stored beside the fixtures.
+The citations are in `tests/fixtures/agreement/README.md`. The same inputs, and a made-up
+project with 4 coders, 60 units and missing codings, are also run through an independent
+implementation, the R package `irr`; its answers are stored beside the fixtures
+(`reference.csv`) and compared to 12 decimals. `just agreement-reference` regenerates
+them with the `irr` pinned by `flake.nix`, in a development shell of its own. The README
+there describes a bug in `irr`'s α that this comparison uncovered, and how it is avoided.
 
 ## 10. View engine (`view.rs`)
 
@@ -580,7 +598,8 @@ For every live node in displayed order: `total` = number of units in scope whose
 the source layer) contains the code; for a group, units whose set contains **any** code
 beneath it (a unit counts once). If a field is given, the same count per distinct value
 of that field (values in natural order; more than 50 distinct values is an error asking
-for a different field). Also returned: the number of units in scope the source has
+for a different field; the values are those of all units in scope, coded or not). The
+roll-up (`Effective::carried`) is the one the codebook panel's counts use. Also returned: the number of units in scope the source has
 coded, to serve as the denominator for percentages.
 
 ## 13. Exports and bundles (`export/`)
@@ -742,5 +761,8 @@ Both budgeted operations are within budget, so the core stays on the main thread
 margin for the rebuild is less than 2×: on a slow laptop it may approach the budget,
 which is why `just bench` exists to re-measure. `Page` and `Agreement` are measured when
 they exist (M4, M7). **Measured in M6** (same setup): `Compare` listing the
-disagreements among all units, median 3.8 ms; it has no budget of its own. `just bench` is not part of `just ci`, because timing on shared CI
+disagreements among all units, median 3.8 ms; it has no budget of its own. **Measured in
+M7**: `Agreement` over all units and all five coders, 16 ms against its budget of 100 ms;
+`Summary` with a breakdown by field, 4.1 ms. The `Codebook` query, whose counts now share
+the roll-up code of summaries, takes 21 ms, as before the change. `just bench` is not part of `just ci`, because timing on shared CI
 machines is too noisy for a pass/fail gate.

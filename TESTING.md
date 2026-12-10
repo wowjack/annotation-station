@@ -150,6 +150,13 @@ change them too.
 "Accept unanimous", and that none of it changes the codings in anyone's coder
 file.
 
+`e2e/test_agreement.py` covers Agreement and Summary (SPEC §8–§9). It puts the codings of
+the core's agreement fixture into the project folder as four coders' files and compares
+every figure on screen with R's `irr`, and every summary count with a count of the
+fixture. When the fixture changes, run `just agreement-reference`: it recomputes
+`reference.csv` with R (a separate development shell, not needed for anything else).
+`crates/core/tests/fixtures/agreement/README.md` describes the cases and their sources.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.
