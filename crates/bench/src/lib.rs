@@ -264,6 +264,20 @@ impl Bench {
         }
     }
 
+    /// A page of the disagreements among all units. Returns how many there are.
+    pub fn compare(&self) -> Result<usize, JsError> {
+        let query: Query = serde_json::from_value(serde_json::json!({
+            "query": "compare",
+            "view": ViewDef::default_for(self.session.dataset().fields()),
+            "scope": {"kind": "all"}, "show": "disagreements", "page": 1,
+        }))
+        .map_err(err)?;
+        match self.session.query(&query).map_err(err)? {
+            annotation_station_core::query::QueryResult::Compare(c) => Ok(c.total),
+            _ => Err(JsError::new("not a comparison")),
+        }
+    }
+
     /// The size in bytes of another coder's file.
     pub fn other_file_size(&self) -> usize {
         coder::write(&self.other).len()
