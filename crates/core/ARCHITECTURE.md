@@ -1,13 +1,12 @@
 # Core — architecture
 
-> **Status:** milestones M0–M2 are implemented: errors, ids, the dataset model, every
+> **Status:** milestones M0–M6 are implemented: errors, ids, the dataset model, every
 > project file format except the codebook file, option forms, importers and the import
-> job (§11), the merge (§8), the session (§5.1–§5.2), every command except
-> `AcceptCoder`, `AcceptUnanimous` (M6) and `ImportCodebook` (M8), and the `Project`,
-> `Codebook` and `Views` queries. `crates/wasm` exposes the session, the import job and
-> `importers()` (M3) and `diffLines` (M5); `export`, `packBundle`, `unpackBundle` and
-> `joinCoderFiles` come with their milestones. Views (M4) and the line diff (M5) are
-> built; agreement, summaries and exports are still to be built.
+> job (§11), the merge (§8), the session (§5.1–§5.2), views (§10), the line diff (§14),
+> every command except `ImportCodebook` (M8), and every query except `Agreement` and
+> `Summary` (M7). `crates/wasm` exposes the session, the import job, `importers()` and
+> `diffLines`; `export`, `packBundle`, `unpackBundle` and `joinCoderFiles` come with
+> their milestones. Agreement, summaries and exports are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -262,9 +261,9 @@ returns an error and changes nothing.
 | `UnmergeCode` | `id` | no accepted merge link | `merged_into := null`; a code whose merge in the same cycle was cancelled gets `merged_into := null` too (see below) |
 | `PutView` | `id?`, `def` | invalid definition; unknown field | the view register (fresh id if none given). Returns the id. |
 | `DeleteView` | `id` | unknown view | the view register := `null` |
-| `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit (`[]` clears) |
-| `AcceptCoder` (M6) | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded |
-| `AcceptUnanimous` (M6) | `scope` | — | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded with identical sets and whose consensus differs. Returns the count. |
+| `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]` clears) |
+| `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
+| `AcceptUnanimous` | `scope` | invalid view or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
 | `ImportCodebook` (M8) | codebook file bytes | invalid file | new nodes as in FORMATS §7 |
 
@@ -272,7 +271,8 @@ returns an error and changes nothing.
 boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
 are rejected. A command that would change nothing (setting a note to its current text,
 adding a code a unit already has) writes no register, uses no stamp and leaves the
-revision unchanged. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
+revision unchanged. So accepting a consensus that already stands keeps the name of whoever
+set it. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
 `would_cycle`, `invalid_request`).
 
 `command.rs` turns a command into a *plan* of register writes by a pure function of the
@@ -301,12 +301,19 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `Views` (M2) | — | list of `{ id, def, by, t }` sorted by name |
 | `Page` | `view: ViewDef`, `search?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
 | `Locate` | `view`, `search?`, `unit` | page number and position of a unit, for "jump to" |
-| `Compare` | `scope`, `show: all \| disagreements \| unresolved`, `page` | units with every coder's set, the consensus set and who set it, a per-unit disagreement flag |
+| `Compare` | `view: ViewDef`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
 | `Agreement` | `scope`, `coders[]` | §9 |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
 | `Diff` | `old`, `new` | §14 |
 
 `scope` = `All` \| `View { view, search? }` \| `Units { ids }`.
+
+For the scopes `All` and `Units`, the order, groups, page size and `prev`/`next` of a
+comparison come from `view` without its filters, so `diff-prev` compares a selected unit
+with its real predecessor, selected or not. A `View` scope brings its own view and
+search, and shows what that view shows. `Compare` always pages by `page_size`, whatever
+the layout, and a page past the end gives the last one (rows leave the list as they are
+resolved). Scopes are evaluated in one place, `view::engine::scope_units`.
 
 Queries take a full `ViewDef` rather than a view id so that the UI can preview a view
 while it is being edited.
@@ -734,5 +741,6 @@ Web Worker (the API is already message-shaped), not to make the merge incrementa
 Both budgeted operations are within budget, so the core stays on the main thread. The
 margin for the rebuild is less than 2×: on a slow laptop it may approach the budget,
 which is why `just bench` exists to re-measure. `Page` and `Agreement` are measured when
-they exist (M4, M7). `just bench` is not part of `just ci`, because timing on shared CI
+they exist (M4, M7). **Measured in M6** (same setup): `Compare` listing the
+disagreements among all units, median 3.8 ms; it has no budget of its own. `just bench` is not part of `just ci`, because timing on shared CI
 machines is too noisy for a pass/fail gate.

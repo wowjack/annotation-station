@@ -145,6 +145,11 @@ limits, and, from the network log, that a project without code renderers never d
 Shiki. The expected diffs are written out by hand in the test; when changing the fixture,
 change them too.
 
+`e2e/test_compare.py` covers Compare and the consensus (SPEC §7) with two coders on
+`responses.csv`: scopes, disagreements, setting, editing and clearing a consensus,
+"Accept unanimous", and that none of it changes a byte of anyone's codings in their
+files.
+
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
 depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.
