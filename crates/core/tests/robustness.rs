@@ -4,8 +4,10 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use annotation_station_core::export::bundle;
+use annotation_station_core::format::{codebook_file, project, units};
 use annotation_station_core::import::ImportJob;
 use annotation_station_core::options::{OptionValue, Options};
+use annotation_station_core::session::Session;
 use proptest::prelude::*;
 use rust_xlsxwriter::{DocProperties, ExcelDateTime, Workbook};
 
@@ -130,4 +132,92 @@ fn the_unmutated_workbook_imports() {
             .total,
         2
     );
+}
+
+/// The files of the export fixture: one of each kind a project folder can hold, and an
+/// exported codebook.
+const FILES: [(&str, &[u8]); 4] = [
+    (
+        "project.json",
+        include_bytes!("fixtures/export/project/project.json"),
+    ),
+    (
+        "units.json",
+        include_bytes!("fixtures/export/project/data/units.json"),
+    ),
+    (
+        "ana-0001.json",
+        include_bytes!("fixtures/export/project/coders/ana-0001.json"),
+    ),
+    (
+        "codebook.json",
+        include_bytes!("fixtures/export/expected/codebook.json"),
+    ),
+];
+
+/// Gives the bytes to every parser of a JSON file, whatever kind of file they are.
+/// Returns how many accepted them.
+fn read_as_everything(bytes: &[u8]) -> usize {
+    let mut session = Session::open(FILES[0].1, FILES[1].1).unwrap();
+    let report = session.put_file("x.json", bytes, 1);
+    session.project_files();
+    [
+        project::parse(bytes).is_ok(),
+        units::parse(bytes).is_ok(),
+        codebook_file::parse(bytes).is_ok(),
+        report.status == annotation_station_core::session::FileStatus::Ok,
+    ]
+    .into_iter()
+    .filter(|accepted| *accepted)
+    .count()
+}
+
+#[test]
+fn each_fixture_file_is_accepted_by_its_own_parser_only() {
+    for (name, bytes) in FILES {
+        assert_eq!(read_as_everything(bytes), 1, "{name}");
+    }
+}
+
+proptest! {
+    #[test]
+    fn arbitrary_bytes_are_no_project_file(bytes in prop::collection::vec(any::<u8>(), 0..400)) {
+        prop_assert_eq!(read_as_everything(&bytes), 0);
+    }
+
+    #[test]
+    fn mutated_project_files_never_panic(
+        file in 0..FILES.len(),
+        changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..6),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let mut bytes = FILES[file].1.to_vec();
+        for (at, value) in changes {
+            let at = at.index(bytes.len());
+            bytes[at] = value;
+        }
+        read_as_everything(&bytes);
+        bytes.truncate(cut.index(bytes.len()));
+        read_as_everything(&bytes);
+    }
+}
+
+/// Nesting that would overflow the stack if it were followed, plainly and as published in
+/// RUSTSEC-2026-0650, in the members that are read before anything else is known.
+#[test]
+fn deeply_nested_json_is_refused() {
+    let plain = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
+    let mut disguised = "1".to_owned();
+    for _ in 0..400 {
+        let text = format!("{}{disguised}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        disguised = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    for nested in [plain, disguised] {
+        for member in ["format", "version", "name"] {
+            let file = format!(r#"{{"{member}":{nested}}}"#);
+            assert_eq!(read_as_everything(file.as_bytes()), 0, "{member}");
+        }
+    }
 }

@@ -71,7 +71,7 @@ fn run(tables: &Tables, r: Resolved) -> Result<Imported> {
         units.push(table::unit_id(&id, t, row)?, table::place(t, row), values)?;
     }
     Ok(Imported {
-        dataset: units.finish(header.names)?,
+        dataset: units.finish(header.names, &t.label)?,
         options: r.into_options(),
         skipped: table::skipped([("empty rows", empty_rows)]),
         warnings: [t.warnings.clone(), header.warnings].concat(),

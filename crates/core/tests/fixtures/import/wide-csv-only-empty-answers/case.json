@@ -1,0 +1,9 @@
+{
+  "importer": "wide-table",
+  "source": "blank.csv",
+  "options": {
+    "question_columns": [
+      "Q1"
+    ]
+  }
+}
