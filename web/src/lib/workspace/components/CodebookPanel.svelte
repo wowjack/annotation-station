@@ -17,6 +17,9 @@
 		| { kind: "delete" | "merge" | "move"; id: string };
 	let dialog = $state<Dialog | null>(null);
 	let dragging = $state<string | null>(null);
+	let fileInput = $state<HTMLInputElement | null>(null);
+	/** What the last import did, until the next one. */
+	let imported = $state("");
 	let dropAt = $state<{ id: string; zone: "before" | "into" | "after" } | null>(null);
 
 	const me = $derived(ws.app.coderId);
@@ -63,6 +66,24 @@
 		}
 	}
 
+	/** Codebook file size (FORMATS §1.6), checked here before reading the file. */
+	const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+	async function importFile(file: File) {
+		imported = "";
+		try {
+			if (file.size > MAX_FILE_BYTES)
+				throw new Error("it is larger than a codebook file can be (5 MB)");
+			// Strict: replacing bad bytes would silently change names.
+			const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+			const { affected } = ws.app.execute({ command: "import_codebook", file: text });
+			ws.error = null;
+			imported = `Added ${affected} ${affected === 1 ? "node" : "nodes"} from ${file.name}.`;
+		} catch (e) {
+			ws.error = `${file.name} was not imported: ${e instanceof Error ? e.message : String(e)}`;
+		}
+	}
+
 	const countTitle = (n: TreeNode) =>
 		Object.entries(n.counts)
 			.map(([c, k]) => `${ws.nameOf(c)}: ${k}`)
@@ -85,7 +106,34 @@
 			onclick={() => (dialog = { kind: "create", nodeKind: "group", parent: null })}
 			>+ Group</Button
 		>
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button {...props} variant="ghost" size="icon-xs" aria-label="Codebook actions">⋯</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content>
+				<DropdownMenu.Item onSelect={() => fileInput?.click()}>Import codebook…</DropdownMenu.Item>
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+		<input
+			bind:this={fileInput}
+			id="codebook-file"
+			type="file"
+			accept=".json,application/json"
+			class="hidden"
+			aria-label="Codebook file"
+			onchange={(e) => {
+				const file = e.currentTarget.files?.[0];
+				// Choosing the same file again must count as a change.
+				e.currentTarget.value = "";
+				if (file) void importFile(file);
+			}}
+		>
 	</div>
+	<p class="text-xs text-muted-foreground empty:hidden" role="status" data-testid="imported">
+		{imported}
+	</p>
 	<ul role="tree" aria-label="Codes and groups" class="flex flex-col">
 		{#each ws.codebook.tree as node (node.id)}
 			{@const state = states.get(node.id)}

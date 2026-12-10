@@ -5,8 +5,10 @@
  */
 import type { Command } from "$lib/core/types/Command";
 import type { Executed } from "$lib/core/types/Executed";
+import type { ExportRequest } from "$lib/core/types/ExportRequest";
 import type { Query } from "$lib/core/types/Query";
 import type { QueryResult } from "$lib/core/types/QueryResult";
+import { download } from "$lib/download";
 import { narrow } from "$lib/storage/store";
 import { Driver, type DriverState } from "./driver";
 import { entropy, now } from "./entropy";
@@ -83,6 +85,11 @@ export class AppSession {
 		this.revision = this.project.session.revision();
 		this.driver.commandDone();
 		return executed;
+	}
+
+	/** Makes an export and gives it to the browser to save. */
+	download(request: ExportRequest): void {
+		download(this.project.session.export(request));
 	}
 
 	/** Runs a cycle now (for example after reconnecting the folder). */

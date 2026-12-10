@@ -113,6 +113,14 @@
 				</label>
 			{/each}
 		</fieldset>
+		<Button
+			class="ml-auto"
+			variant="outline"
+			size="sm"
+			disabled={result.info === null}
+			onclick={() => ws.run(() => ws.app.download({ export: "agreement", scope, coders }))}
+			>Download CSV</Button
+		>
 	</div>
 
 	{#if result.error}

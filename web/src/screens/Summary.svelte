@@ -1,5 +1,6 @@
 <script lang="ts">
 	// How many units carry each code (SPEC §9), for one coder or the consensus.
+	import { Button } from "$lib/components/ui/button";
 	import * as Table from "$lib/components/ui/table";
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { SummaryInfo } from "$lib/core/types/SummaryInfo";
@@ -12,15 +13,15 @@
 	let source = $state("me");
 	let byField = $state("");
 
+	/** The same question for the table and for the CSV. */
+	const question = $derived({
+		scope: ws.scope(scopeKind),
+		source,
+		by_field: byField || undefined,
+	});
 	const result = $derived.by((): { info: SummaryInfo | null; error: string | null } => {
 		try {
-			const info = ws.app.query({
-				query: "summary",
-				scope: ws.scope(scopeKind),
-				source,
-				by_field: byField || undefined,
-			});
-			return { info, error: null };
+			return { info: ws.app.query({ query: "summary", ...question }), error: null };
 		} catch (e) {
 			return { info: null, error: e instanceof Error ? e.message : String(e) };
 		}
@@ -53,6 +54,14 @@
 				{/each}
 			</select>
 		</div>
+		<Button
+			class="ml-auto"
+			variant="outline"
+			size="sm"
+			disabled={result.info === null}
+			onclick={() => ws.run(() => ws.app.download({ export: "summary", ...question }))}
+			>Download CSV</Button
+		>
 	</div>
 
 	{#if result.error}
