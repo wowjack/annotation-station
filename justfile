@@ -44,7 +44,7 @@ agreement-reference:
     mv {{ agreement }}/reference.csv.new {{ agreement }}/reference.csv
 
 # Formatters in check mode, linters and type checkers
-lint: (wasm "debug") web-deps
+lint: locked (wasm "debug") web-deps
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
     cargo clippy -p annotation-station-wasm --target wasm32-unknown-unknown -- -D warnings
@@ -88,6 +88,12 @@ clean:
 wasm profile:
     cargo build -p annotation-station-wasm --target wasm32-unknown-unknown {{ if profile == "release" { "--release" } else { "--features test-hooks" } }}
     wasm-bindgen --target web --out-dir {{ wasm_pkg }} target/wasm32-unknown-unknown/{{ profile }}/annotation_station_wasm.wasm
+
+# Fail if Cargo.lock does not fit the manifests, before anything updates it silently.
+# (`npm ci` does the same for package-lock.json.)
+[private]
+locked:
+    cargo metadata --locked --format-version 1 > /dev/null
 
 # Install web dependencies from the lockfile when it changed
 [private]
