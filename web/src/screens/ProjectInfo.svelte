@@ -1,5 +1,6 @@
 <script lang="ts">
 	// The import recipe, the coders and every file in coders/ (SPEC §3.5).
+	import ThemeSelect from "$lib/components/ThemeSelect.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import * as Card from "$lib/components/ui/card";
 	import * as Table from "$lib/components/ui/table";
@@ -84,5 +85,13 @@
 			{/each}
 			<p>Created {new Date(info.created).toLocaleString()} with version {info.app}.</p>
 		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title><h2>This browser</h2></Card.Title>
+			<Card.Description>For you only; not part of the project.</Card.Description>
+		</Card.Header>
+		<Card.Content><ThemeSelect /></Card.Content>
 	</Card.Root>
 </div>

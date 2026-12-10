@@ -39,7 +39,10 @@ let highlighter: Promise<HighlighterCore> | null = null;
 
 function shiki(): Promise<HighlighterCore> {
 	highlighter ??= createHighlighterCore({
-		themes: [import("shiki/themes/github-light.mjs"), import("shiki/themes/github-dark.mjs")],
+		themes: [
+			import("shiki/themes/github-light-high-contrast.mjs"),
+			import("shiki/themes/github-dark-high-contrast.mjs"),
+		],
 		langs: [],
 		engine: createJavaScriptRegexEngine(),
 	});
@@ -55,7 +58,7 @@ export async function tokenize(code: string, language: Highlighted): Promise<Tok
 	}
 	const { tokens } = h.codeToTokens(code, {
 		lang: language,
-		themes: { light: "github-light", dark: "github-dark" },
+		themes: { light: "github-light-high-contrast", dark: "github-dark-high-contrast" },
 		tokenizeMaxLineLength: MAX_HIGHLIGHT_LINE,
 	});
 	return tokens.map((line) =>

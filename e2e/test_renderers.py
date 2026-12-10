@@ -42,6 +42,9 @@ EXPECTED = {
 }
 
 
+KEYWORD = "rgb(160, 17, 31)"  # in the theme github-light-high-contrast
+
+
 def record_requests(page: Page) -> list[str]:
     """The URL of every request the page makes from now on."""
     urls: list[str] = []
@@ -126,8 +129,7 @@ def test_code_numbers_lines_and_colors_only_when_a_language_is_chosen(
     code_view(page, "code", "python")
     block = unit(page, "r3").get_by_test_id("code")
     expect(block).to_have_attribute("data-colored", "true")
-    # github-light colors keywords #D73A49.
-    expect(block.locator("span", has_text="raise")).to_have_css("color", "rgb(215, 58, 73)")
+    expect(block.locator("span", has_text="raise")).to_have_css("color", KEYWORD)
 
 
 def test_a_text_only_project_never_requests_shiki(page: Page, app_url: str) -> None:

@@ -3,6 +3,7 @@
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
+	import SavingBlocked from "$lib/components/SavingBlocked.svelte";
 	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
@@ -159,7 +160,7 @@
 
 <div class="flex h-screen flex-col">
 	<header class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-		<span class="font-semibold" data-testid="project-name">{info.name}</span>
+		<h1 class="font-semibold" data-testid="project-name">{info.name}</h1>
 		<select
 			class="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
 			aria-label="View"
@@ -305,22 +306,9 @@
 	{/if}
 
 	{#if app.save.status === "blocked" && !app.blockAcknowledged && app.save.blocked}
-		<div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-			<div
-				role="alertdialog"
-				aria-modal="true"
-				aria-labelledby="blocked-title"
-				class="flex max-w-lg flex-col gap-3 rounded-xl bg-background p-6 shadow-lg"
-			>
-				<h2 id="blocked-title" class="text-lg font-semibold">Saving is blocked</h2>
-				<p>{blockMessage(app.save.blocked, `${app.coderId}.json`)}</p>
-				<p class="text-sm text-muted-foreground">
-					If you continue, your changes stay in this tab only until the file can be read again.
-				</p>
-				<Button class="w-fit" onclick={() => (app.blockAcknowledged = true)}
-					>Continue in this tab</Button
-				>
-			</div>
-		</div>
+		<SavingBlocked
+			message={blockMessage(app.save.blocked, `${app.coderId}.json`)}
+			onAcknowledge={() => (app.blockAcknowledged = true)}
+		/>
 	{/if}
 </div>

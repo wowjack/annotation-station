@@ -24,7 +24,12 @@
 	const removed = $derived(diff.lines?.filter((l) => l.tag === "delete").length ?? 0);
 	const newColors = new Highlight(() => ({ code: props.value, language }));
 	const oldColors = new Highlight(() => ({ code: old ?? "", language }));
-	const rowClass = { equal: "", insert: "bg-green-500/15", delete: "bg-red-500/15" };
+	// Faint in the light theme, so that comments stay readable on them (WCAG AA).
+	const rowClass = {
+		equal: "",
+		insert: "bg-green-500/10 dark:bg-green-500/15",
+		delete: "bg-red-500/8 dark:bg-red-500/15",
+	};
 	const mark = { equal: " ", insert: "+", delete: "−" };
 </script>
 
@@ -34,7 +39,7 @@
 	<Code {...props} note={`Not compared with the previous unit: ${diff.error}`} />
 {:else if diff.lines}
 	<div
-		class="overflow-x-auto rounded-md border bg-muted/30 py-1 font-mono text-xs"
+		class="overflow-x-auto rounded-md border bg-background py-1 font-mono text-xs"
 		data-testid="diff"
 		data-colored={newColors.lines !== null}
 	>
