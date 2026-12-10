@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "annotation-station-bench"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "annotation-station-core",
  "serde_json",
@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "annotation-station-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "calamine",
  "csv",
@@ -28,7 +28,7 @@ dependencies = [
 
 [[package]]
 name = "annotation-station-wasm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "annotation-station-core",
  "serde",

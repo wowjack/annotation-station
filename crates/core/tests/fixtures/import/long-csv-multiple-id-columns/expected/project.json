@@ -4,7 +4,7 @@
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
-  "app": "0.1.0",
+  "app": "1.0.0",
   "import": {
     "importer": "long-table",
     "options": {
