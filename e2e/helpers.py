@@ -21,10 +21,11 @@ _FILE_JS = """async ([folder, path, mode, content]) => {
     }
   }
   async function once() {
-  let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder);
+  const create = mode === "write";
+  let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create });
   const parts = path.split("/");
   const name = parts.pop();
-  for (const p of parts) dir = await dir.getDirectoryHandle(p, { create: mode === "write" });
+  for (const p of parts) dir = await dir.getDirectoryHandle(p, { create });
   if (mode === "list") {
     const out = [];
     for await (const [n, h] of (await dir.getDirectoryHandle(name)).entries()) {
@@ -32,7 +33,7 @@ _FILE_JS = """async ([folder, path, mode, content]) => {
     }
     return out.sort();
   }
-  const handle = await dir.getFileHandle(name, { create: mode === "write" });
+  const handle = await dir.getFileHandle(name, { create });
   if (mode === "read") return await (await handle.getFile()).text();
   const w = await handle.createWritable();
   await w.write(content);
