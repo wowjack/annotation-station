@@ -32,20 +32,28 @@
       ]);
     in
     {
-      devShells.${system}.default = pkgs.mkShell {
-        packages = [
-          rust
-          wasm-bindgen-cli
-          pkgs.nodejs_24
-          pkgs.just
-          pkgs.biome
-          python
-          pkgs.ruff
-        ];
+      devShells.${system} = {
+        default = pkgs.mkShell {
+          packages = [
+            rust
+            wasm-bindgen-cli
+            pkgs.nodejs_24
+            pkgs.just
+            pkgs.biome
+            python
+            pkgs.ruff
+          ];
 
-        # Playwright uses nixpkgs' browser builds, which match its driver version.
-        PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
-        PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+          # Playwright uses nixpkgs' browser builds, which match its driver version.
+          PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
+          PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+        };
+
+        # Only for `just agreement-reference`: the independent implementation that the
+        # agreement statistics are checked against. Not needed to build or test.
+        agreement-reference = pkgs.mkShell {
+          packages = [ (pkgs.rWrapper.override { packages = [ pkgs.rPackages.irr ]; }) ];
+        };
       };
     };
 }
