@@ -17,6 +17,7 @@ use annotation_station_core::format::json::canonical;
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
+use annotation_station_core::query::QueryResult;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::{Scope, ViewDef};
 use common::{UNITS, entropy, project_id};
@@ -483,6 +484,24 @@ proptest! {
             + eff.consensus.values().map(|c| c.codes.len()).sum::<usize>();
         let rows = csv::ReaderBuilder::new().from_reader(&export(&s, "codes")[..]).into_records().map(Result::unwrap).count();
         prop_assert_eq!(rows, applied);
+    }
+
+    /// SPEC §9: a unit counts once for a group, so no total exceeds the units coded.
+    #[test]
+    fn no_summary_total_exceeds_the_units_coded(docs in (doc(0), doc(1))) {
+        let s = session_with(&[("a.json", &docs.0), ("b.json", &docs.1)]);
+        for coder in [&docs.0.coder, &docs.1.coder] {
+            let query = serde_json::json!({
+                "query": "summary", "scope": {"kind": "all"}, "source": coder.to_string(),
+            });
+            let Ok(QueryResult::Summary(summary)) = s.query(&serde_json::from_value(query).unwrap()) else {
+                panic!("no summary");
+            };
+            prop_assert!(summary.coded <= summary.in_scope);
+            for row in &summary.rows {
+                prop_assert!(row.total <= summary.coded, "{row:?} of {}", summary.coded);
+            }
+        }
     }
 
     #[test]

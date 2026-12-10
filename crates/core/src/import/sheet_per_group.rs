@@ -174,7 +174,14 @@ fn run(tables: &Tables, r: Resolved) -> Result<Imported> {
         warnings.extend(h.warnings.iter().cloned());
     }
     Ok(Imported {
-        dataset: units.finish(fields)?,
+        dataset: units.finish(
+            fields,
+            &sheets
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        )?,
         options: r.into_options(),
         skipped: table::skipped([("empty rows", empty_rows)]),
         warnings,

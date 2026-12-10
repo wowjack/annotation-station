@@ -1,0 +1,4 @@
+{
+  "code": "invalid_request",
+  "message": "the label row cannot also be the header row"
+}

@@ -165,7 +165,8 @@ impl UnitsBuilder {
         Ok(())
     }
 
-    pub fn finish(self, fields: Vec<String>) -> Result<Dataset> {
+    /// `source` names what was read, for the message when nothing came of it.
+    pub fn finish(self, fields: Vec<String>, source: &str) -> Result<Dataset> {
         let repeated: Vec<String> = self
             .places
             .iter()
@@ -180,7 +181,9 @@ impl UnitsBuilder {
             )));
         }
         if self.units.is_empty() {
-            return Err(CoreError::import("the import produced no units"));
+            return Err(CoreError::import(format!(
+                "the import produced no units: {source} has nothing to import below its header"
+            )));
         }
         Dataset::new(fields, self.units)
     }
@@ -400,7 +403,7 @@ mod tests {
             )
             .unwrap();
         }
-        let err = b.finish(vec!["f".into()]).unwrap_err();
+        let err = b.finish(vec!["f".into()], "x.csv").unwrap_err();
         assert!(
             err.message.contains("\"a\" (row 2, row 9)"),
             "{}",
@@ -412,10 +415,10 @@ mod tests {
     fn empty_imports_and_limits_are_errors() {
         assert!(
             UnitsBuilder::new(1)
-                .finish(vec!["f".into()])
+                .finish(vec!["f".into()], "x.csv")
                 .unwrap_err()
                 .message
-                .contains("no units")
+                .contains("no units: x.csv")
         );
         let mut wide = UnitsBuilder::new(MAX_VALUES / 2 + 1);
         wide.push(UnitId::parse("a").unwrap(), String::new(), vec![])
