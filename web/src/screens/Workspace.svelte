@@ -10,6 +10,7 @@
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
+	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
 	import Units from "$lib/workspace/components/Units.svelte";
 	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
@@ -35,6 +36,7 @@
 		shown = shown === screen ? "units" : screen;
 	};
 	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
+	let exporting = $state(false);
 	let searchBox = $state<HTMLInputElement | null>(null);
 	let searchText = $state("");
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
@@ -194,6 +196,7 @@
 		</span>
 		<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
 		<Button variant="outline" size="sm" onclick={onSwitch}>Switch coder</Button>
+		<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>Export</Button>
 		<Button
 			variant={shown === "info" ? "secondary" : "ghost"}
 			size="sm"
@@ -253,6 +256,9 @@
 	/>
 	{#if editor}
 		<ViewEditor {ws} mode={editor} onClose={() => (editor = null)} />
+	{/if}
+	{#if exporting}
+		<ExportDialog {ws} onClose={() => (exporting = false)} />
 	{/if}
 
 	{#if app.save.status === "blocked" && !app.blockAcknowledged && app.save.blocked}

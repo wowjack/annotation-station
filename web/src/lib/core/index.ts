@@ -10,6 +10,7 @@ import type { CoreError as CoreErrorData } from "./types/CoreError";
 import type { DiffLine } from "./types/DiffLine";
 import type { ErrorCode } from "./types/ErrorCode";
 import type { Executed } from "./types/Executed";
+import type { ExportRequest } from "./types/ExportRequest";
 import type { FileReport } from "./types/FileReport";
 import type { Identity } from "./types/Identity";
 import type { ImporterInfo } from "./types/ImporterInfo";
@@ -124,9 +125,31 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
 	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
 }
 
-/** A file of a new project, by path relative to the project folder. */
+/** A file of a new or unpacked project, by path relative to the project folder. */
 export interface NewFile {
 	path: string;
+	bytes: Uint8Array;
+}
+
+/** Copies the files out of WASM memory and frees them there. */
+function takeFiles(files: wasm.ProjectFiles): NewFile[] {
+	const out: NewFile[] = [];
+	for (let i = 0; i < files.len(); i++) {
+		out.push({ path: files.path(i), bytes: files.bytes(i) });
+	}
+	files.free();
+	return out;
+}
+
+/** The files in a project bundle, all checked; `project.json` comes first. */
+export function unpackBundle(bytes: Uint8Array): NewFile[] {
+	return call(() => takeFiles(wasm.unpackBundle(bytes)));
+}
+
+/** A file to download. */
+export interface ExportedFile {
+	name: string;
+	mime: string;
 	bytes: Uint8Array;
 }
 
@@ -152,21 +175,9 @@ export class ImportJob {
 		nowMs: number,
 		entropy: Uint8Array,
 	): NewFile[] {
-		return call(() => {
-			const files = this.inner.createProject(
-				importer,
-				JSON.stringify(chosen),
-				name,
-				nowMs,
-				entropy,
-			);
-			const out: NewFile[] = [];
-			for (let i = 0; i < files.len(); i++) {
-				out.push({ path: files.path(i), bytes: files.bytes(i) });
-			}
-			files.free();
-			return out;
-		});
+		return call(() =>
+			takeFiles(this.inner.createProject(importer, JSON.stringify(chosen), name, nowMs, entropy)),
+		);
 	}
 
 	free(): void {
@@ -206,6 +217,15 @@ export class Session {
 
 	query<Q extends Query>(query: Q): ResultOf<Q> {
 		return JSON.parse(call(() => this.inner.query(JSON.stringify(query))));
+	}
+
+	export(request: ExportRequest): ExportedFile {
+		return call(() => {
+			const file = this.inner.export(JSON.stringify(request));
+			const out = { name: file.name(), mime: file.mime(), bytes: file.bytes() };
+			file.free();
+			return out;
+		});
 	}
 
 	savePlan(): SavePlan {

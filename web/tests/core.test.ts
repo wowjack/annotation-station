@@ -9,6 +9,7 @@ import {
 	ImportJob,
 	importers,
 	Session,
+	unpackBundle,
 } from "$lib/core";
 import { bytes, entropy, loadCore, text } from "./wasm";
 
@@ -74,6 +75,28 @@ describe("the core through WASM", () => {
 		expect(s.savePlan().write).toBe(false);
 		const info = s.query({ query: "project" });
 		expect(info.coders.map((c) => c.name)).toEqual(["Alex"]);
+		s.free();
+	});
+
+	it("exports files, and unpacks the bundle it packs", () => {
+		const { project, units } = newProject();
+		const s = Session.open(project, units);
+		const me = s.setIdentity({ kind: "new", name: "Alex" }, 1_800_000_000_100, entropy(2));
+		const codes = s.export({ export: "codes" });
+		expect(codes.name).toBe("codes.csv");
+		expect(codes.mime).toBe("text/csv;charset=utf-8");
+		expect([...codes.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+		// Creating a workbook reads the clock of the platform, which must exist here.
+		const workbook = () => s.export({ export: "workbook", created_ms: 1_800_000_000_000 }).bytes;
+		expect(workbook()).toEqual(workbook());
+		const bundle = s.export({ export: "bundle" });
+		expect(bundle.name).toBe("study.zip");
+		expect(unpackBundle(bundle.bytes)).toEqual([
+			{ path: "project.json", bytes: project },
+			{ path: "data/units.json", bytes: units },
+			{ path: `coders/${me}.json`, bytes: s.ownFileBytes() },
+		]);
+		expect(() => unpackBundle(workbook())).toThrow(CoreError);
 		s.free();
 	});
 
