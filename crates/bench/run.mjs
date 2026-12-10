@@ -36,5 +36,8 @@ const ok = [
   time("Compare: disagreements among all units", null, () => bench.compare()),
   time("Agreement: all units, all coders", 100, () => bench.agreement()),
   time("Summary: all units, by question", null, () => bench.summary()),
+  time("Export: codes.csv", null, () => bench.export("codes")),
+  time("Export: annotations.xlsx", null, () => bench.export("workbook")),
+  time("Export: project bundle", null, () => bench.export("bundle")),
 ].every(Boolean);
 process.exit(ok ? 0 : 1);
