@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
 use crate::format::json::{exactly, unique_map};
-use crate::ids::{CodeId, CoderId, truncate};
+use crate::ids::{CodeId, CoderId, UnitId, truncate};
 use crate::model::check_text;
 use crate::options::Options;
 
@@ -96,6 +96,24 @@ pub enum Filter {
     Disagreement {},
     /// The unit has no consensus.
     NoConsensus {},
+}
+
+/// The units something is done to or computed over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum Scope {
+    /// Every unit of the project.
+    All {},
+    /// The units a view shows.
+    View {
+        view: ViewDef,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        search: Option<String>,
+    },
+    /// These units.
+    Units { ids: Vec<UnitId> },
 }
 
 /// Whose work a filter looks at. `me` is whoever uses the view, so one shared view such

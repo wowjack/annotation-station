@@ -11,12 +11,12 @@ use serde::{Deserialize, Serialize};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{CodeSet, CoderDoc};
 use crate::format::json::double_option;
-use crate::ids::{CodeId, GroupId, NodeId, UnitId, ViewId, truncate};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
 use crate::merge::Effective;
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, PALETTE, Reg, check_text,
 };
-use crate::view::ViewDef;
+use crate::view::{Scope, ViewDef, engine};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
@@ -109,6 +109,16 @@ pub enum Command {
         units: Vec<UnitId>,
         codes: Vec<CodeId>,
     },
+    /// The consensus of each of these units that `coder` has coded becomes their coding.
+    AcceptCoder {
+        units: Vec<UnitId>,
+        coder: CoderId,
+    },
+    /// The consensus of each unit in scope that at least two coders have coded, all of
+    /// them identically, becomes that coding.
+    AcceptUnanimous {
+        scope: Scope,
+    },
     /// My display name.
     SetName {
         name: String,
@@ -157,6 +167,8 @@ pub struct Context<'a> {
     pub dataset: &'a Dataset,
     pub effective: &'a Effective,
     pub mine: &'a CoderDoc,
+    /// See [`crate::view::engine::Context::search_text`].
+    pub search_text: &'a [String],
     pub entropy: [u8; 16],
 }
 
@@ -164,11 +176,7 @@ fn unit(ctx: &Context, id: &UnitId) -> Result<()> {
     if ctx.dataset.unit(id).is_some() {
         Ok(())
     } else {
-        Err(CoreError::new(
-            ErrorCode::UnknownUnit,
-            format!("there is no unit {:?}", truncate(id.as_str())),
-        )
-        .with("unit", id))
+        Err(CoreError::unknown_unit(id))
     }
 }
 
@@ -245,6 +253,19 @@ fn next_palette_color(eff: &Effective) -> Option<Color> {
         .find(|c| !used.contains(**c))
         .or_else(|| PALETTE.get(eff.roots.len() % PALETTE.len()))?;
     Color::parse(pick).ok()
+}
+
+/// Plans `set` as the consensus of a unit, unless it already is.
+fn agree(eff: &Effective, unit: &UnitId, set: &BTreeSet<CodeId>, p: &mut Plan) {
+    let unchanged = match eff.consensus.get(unit) {
+        Some(current) => &current.codes == set,
+        None => set.is_empty(),
+    };
+    if !unchanged {
+        p.writes
+            .push(Write::Consensus(unit.clone(), CodeSet(set.clone())));
+        p.affected += 1;
+    }
 }
 
 /// The writes `command` makes, or why it is rejected.
@@ -506,13 +527,37 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             units.iter().try_for_each(|u| unit(ctx, u))?;
             codes.iter().try_for_each(|c| live_code(ctx, c))?;
             let set: BTreeSet<CodeId> = codes.iter().cloned().collect();
-            let units: BTreeSet<&UnitId> = units.iter().collect();
-            p.affected = units.len();
-            p.writes.extend(
-                units
-                    .into_iter()
-                    .map(|u| Write::Consensus(u.clone(), CodeSet(set.clone()))),
-            );
+            for u in units.iter().collect::<BTreeSet<_>>() {
+                agree(eff, u, &set, &mut p);
+            }
+        }
+        Command::AcceptCoder { units, coder } => {
+            units.iter().try_for_each(|u| unit(ctx, u))?;
+            let theirs = eff.coders.get(coder).ok_or_else(|| {
+                CoreError::invalid_request(format!("there is no coder {coder}"))
+                    .with("coder", coder)
+            })?;
+            for u in units.iter().collect::<BTreeSet<_>>() {
+                if let Some(set) = theirs.codes.get(u) {
+                    agree(eff, u, set, &mut p);
+                }
+            }
+        }
+        Command::AcceptUnanimous { scope } => {
+            let view_context = engine::Context {
+                dataset: ctx.dataset,
+                effective: eff,
+                me: Some(&ctx.mine.coder),
+                search_text: ctx.search_text,
+            };
+            for index in engine::scope_units(scope, &view_context)? {
+                let Some(u) = ctx.dataset.units().get(index) else {
+                    continue;
+                };
+                if let Some(set) = eff.unanimous(&u.id) {
+                    agree(eff, &u.id, set, &mut p);
+                }
+            }
         }
         Command::SetName { name } => {
             check_text("A coder name", name, 1, MAX_CODER_NAME, false)?;

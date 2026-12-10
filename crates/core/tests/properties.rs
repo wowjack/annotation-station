@@ -17,7 +17,7 @@ use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, Vie
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, Reg};
 use annotation_station_core::session::{Identity, Session};
-use annotation_station_core::view::ViewDef;
+use annotation_station_core::view::{Scope, ViewDef};
 use common::{UNITS, entropy, project_id};
 use proptest::prelude::*;
 
@@ -275,6 +275,8 @@ enum Seed {
     View(Option<u8>),
     DeleteView(u8),
     Consensus(u8, Vec<u8>),
+    AcceptCoder(u8),
+    AcceptUnanimous,
 }
 
 fn seed() -> impl Strategy<Value = Seed> {
@@ -295,6 +297,8 @@ fn seed() -> impl Strategy<Value = Seed> {
         prop::option::of(i()).prop_map(Seed::View),
         i().prop_map(Seed::DeleteView),
         (i(), list()).prop_map(|(u, c)| Seed::Consensus(u, c)),
+        i().prop_map(Seed::AcceptCoder),
+        Just(Seed::AcceptUnanimous),
     ]
 }
 
@@ -380,6 +384,13 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         Seed::Consensus(u, c) => Command::SetConsensus {
             units: vec![pick(&units, *u)?],
             codes: many(c),
+        },
+        Seed::AcceptCoder(c) => Command::AcceptCoder {
+            units,
+            coder: pick(&eff.coders.keys().cloned().collect::<Vec<_>>(), *c)?,
+        },
+        Seed::AcceptUnanimous => Command::AcceptUnanimous {
+            scope: Scope::All {},
         },
     })
 }
@@ -484,6 +495,32 @@ proptest! {
                 prop_assert!(cycle_flags(s.effective()).is_subset(&cycles), "{cmd:?} made a cycle");
             }
             check_invariants(s.effective());
+            if matches!(
+                cmd,
+                Command::SetConsensus { .. } | Command::AcceptCoder { .. } | Command::AcceptUnanimous { .. }
+            ) {
+                for (path, reg) in &after {
+                    prop_assert!(
+                        path.starts_with("consensus/") || before.get(path) == Some(reg),
+                        "{cmd:?} wrote {path}"
+                    );
+                }
+                // A code defined in no file counts only while something uses it. Dropping its
+                // last use, a consensus, can change what codes merged into it resolve to.
+                let eff = s.effective();
+                let same_resolution = old.resolved.iter().all(|(c, r)| eff.resolved.get(c) == Some(r));
+                if same_resolution {
+                    prop_assert_eq!(&eff.coders, &old.coders, "consensus changed a coding");
+                    if let Command::AcceptUnanimous { .. } = &cmd {
+                        for u in UNITS.map(|u| UnitId::parse(u).unwrap()) {
+                            let sets: Vec<_> = old.coders.values().filter_map(|c| c.codes.get(&u)).collect();
+                            let agreed = sets.len() >= 2 && sets.iter().all(|x| *x == sets[0]);
+                            let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.codes) };
+                            prop_assert_eq!(eff.consensus.get(&u).map(|c| &c.codes), expected, "{}", u);
+                        }
+                    }
+                }
+            }
             if let Command::UnmergeCode { id } = &cmd {
                 // Only codes whose merge chain ran through `id` change what they count as.
                 for (c, r) in &s.effective().resolved {

@@ -5,12 +5,15 @@
 
 mod common;
 
-use annotation_station_core::ids::NodeId;
+use std::collections::BTreeMap;
+
+use annotation_station_core::error::ErrorCode;
+use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::model::PALETTE;
-use annotation_station_core::query::{Query, QueryResult};
+use annotation_station_core::query::{CompareInfo, Query, QueryResult};
 use annotation_station_core::session::Session;
 use annotation_station_core::view::ViewDef;
-use common::{Folder, coder, create, run};
+use common::{Folder, coder, command, create, entropy, run};
 use serde_json::{Value, json};
 
 fn view(filters: Value) -> ViewDef {
@@ -368,4 +371,276 @@ fn the_default_view_shows_every_field() {
     assert_eq!(v.default_view.name, "All units");
     assert_eq!(v.default_view.fields.len(), 1);
     v.default_view.validate(s.dataset().fields()).unwrap();
+}
+
+/// Three coders. u1: Alex and Bo agree on Joy. u2: they differ. u3: all three agree on
+/// Joy+Fear, but the consensus is Fear. u4: only Alex coded it.
+fn three_coders() -> (Session, [String; 3], String, String) {
+    let mut f = Folder::default();
+    let (mut alex, a) = coder("Alex", &f, 100);
+    let joy = create(&mut alex, 110, "code", "Joy", None).to_string();
+    let fear = create(&mut alex, 111, "code", "Fear", None).to_string();
+    let code = |s: &mut Session, now: u64, units: Value, add: Value| {
+        run(
+            s,
+            now,
+            json!({"command": "set_codes", "units": units, "add": add}),
+        );
+    };
+    code(
+        &mut alex,
+        112,
+        json!(["u1", "u2", "u3", "u4"]),
+        json!([joy]),
+    );
+    code(&mut alex, 113, json!(["u3"]), json!([fear]));
+    run(
+        &mut alex,
+        114,
+        json!({"command": "set_consensus", "units": ["u3"], "codes": [fear]}),
+    );
+    f.sync(&mut alex, 120);
+    let (mut bo, b) = coder("Bo", &f, 130);
+    code(&mut bo, 131, json!(["u1", "u3"]), json!([joy]));
+    code(&mut bo, 132, json!(["u2", "u3"]), json!([fear]));
+    f.sync(&mut bo, 140);
+    let (mut cy, c) = coder("Cy", &f, 150);
+    code(&mut cy, 151, json!(["u3"]), json!([joy, fear]));
+    f.sync(&mut cy, 160);
+    f.sync(&mut alex, 170);
+    let ids = [a, b, c].map(|c| c.to_string());
+    (alex, ids, joy, fear)
+}
+
+fn compare(s: &Session, scope: Value, show: &str, page: usize) -> CompareInfo {
+    let query = json!({"query": "compare", "view": view(json!([{"kind": "no_consensus"}])),
+        "scope": scope, "show": show, "page": page});
+    match s.query(&serde_json::from_value(query).unwrap()).unwrap() {
+        QueryResult::Compare(c) => c,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn listed(c: &CompareInfo) -> Vec<(&str, bool)> {
+    c.units
+        .iter()
+        .map(|u| (u.unit.id.as_str(), u.disagreement))
+        .collect()
+}
+
+#[test]
+fn compare_lists_the_scope_and_marks_disagreements() {
+    let (s, [a, b, c], joy, fear) = three_coders();
+    let all = compare(&s, json!({"kind": "all"}), "all", 0);
+    assert_eq!(
+        listed(&all),
+        [("u1", false), ("u2", true), ("u3", false), ("u4", false)],
+        "the filters of `view` do not narrow the scope"
+    );
+    assert_eq!((all.in_scope, all.total, all.pages), (4, 4, 1));
+    let u3 = &all.units[2].unit;
+    assert_eq!(u3.codes.len(), 3);
+    for coder in [&a, &b, &c] {
+        let codes: Vec<String> = u3.codes[&CoderId::parse(coder).unwrap()]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        let mut expected = [joy.clone(), fear.clone()];
+        expected.sort();
+        assert_eq!(codes, expected);
+    }
+    let consensus = u3.consensus.as_ref().unwrap();
+    assert_eq!(
+        (consensus.by.to_string(), consensus.t),
+        (a.clone(), 114),
+        "who set it and when"
+    );
+    assert_eq!(consensus.codes[0].to_string(), fear);
+
+    let some = compare(&s, json!({"kind": "all"}), "disagreements", 0);
+    assert_eq!(listed(&some), [("u2", true)]);
+    assert_eq!((some.in_scope, some.total), (4, 1));
+    let open = compare(&s, json!({"kind": "all"}), "unresolved", 0);
+    assert_eq!(listed(&open), [("u1", false), ("u2", true), ("u4", false)]);
+    assert_eq!(
+        (open.unanimous, open.unanimous_replacing),
+        (2, 1),
+        "counted over the scope, whatever is listed"
+    );
+}
+
+#[test]
+fn compare_scopes_neighbors_and_pages() {
+    let (s, _, _, fear) = three_coders();
+    let units = compare(
+        &s,
+        json!({"kind": "units", "ids": ["u4", "u2", "u4"]}),
+        "all",
+        0,
+    );
+    assert_eq!(listed(&units), [("u2", true), ("u4", false)]);
+    assert_eq!(
+        units.units[0].unit.prev.as_ref().unwrap().id.as_str(),
+        "u1",
+        "a selected unit keeps its neighbors outside the selection"
+    );
+    let filtered = view(json!([{"kind": "has_code", "code": fear, "by": "anyone"}]));
+    let by_view = compare(&s, json!({"kind": "view", "view": filtered}), "all", 0);
+    assert_eq!(listed(&by_view), [("u2", true), ("u3", false)]);
+    assert!(by_view.units[0].unit.prev.is_none(), "as the view shows it");
+    let searched = compare(
+        &s,
+        json!({"kind": "view", "view": filtered, "search": "u3"}),
+        "all",
+        0,
+    );
+    assert_eq!(listed(&searched), [("u3", false)]);
+    assert_eq!(
+        compare(&s, json!({"kind": "all"}), "all", 7).page,
+        0,
+        "a page past the end gives the last one"
+    );
+    let empty = compare(&s, json!({"kind": "units", "ids": []}), "all", 3);
+    assert_eq!((empty.page, empty.pages, empty.total), (0, 0, 0));
+    let unknown = json!({"query": "compare", "view": view(json!([])),
+        "scope": {"kind": "units", "ids": ["u9"]}, "show": "all", "page": 0});
+    assert_eq!(
+        s.query(&serde_json::from_value(unknown).unwrap())
+            .unwrap_err()
+            .code,
+        ErrorCode::UnknownUnit
+    );
+}
+
+/// Consensus by unit, as sorted code ids.
+fn agreed(s: &Session) -> BTreeMap<String, Vec<String>> {
+    s.effective()
+        .consensus
+        .iter()
+        .map(|(u, c)| {
+            (
+                u.to_string(),
+                c.codes.iter().map(ToString::to_string).collect(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn accept_unanimous_sets_exactly_the_units_meeting_its_rule() {
+    let (mut s, _, joy, fear) = three_coders();
+    let coders = s.effective().coders.clone();
+    let sorted = |codes: &[&String]| {
+        let mut v: Vec<String> = codes.iter().map(|c| (*c).clone()).collect();
+        v.sort();
+        v
+    };
+    // Outside the scope nothing is set.
+    let done = run(
+        &mut s,
+        200,
+        json!({"command": "accept_unanimous", "scope": {"kind": "units", "ids": ["u2", "u4"]}}),
+    );
+    assert_eq!(done.affected, 0);
+    let revision = s.revision();
+    let done = run(
+        &mut s,
+        201,
+        json!({"command": "accept_unanimous", "scope": {"kind": "view",
+            "view": view(json!([{"kind": "no_consensus"}]))}}),
+    );
+    assert_eq!(done.affected, 1);
+    assert!(done.revision > revision);
+    assert_eq!(
+        agreed(&s),
+        BTreeMap::from([
+            ("u1".to_owned(), vec![joy.clone()]),
+            ("u3".to_owned(), vec![fear.clone()]),
+        ])
+    );
+    let done = run(
+        &mut s,
+        202,
+        json!({"command": "accept_unanimous", "scope": {"kind": "all"}}),
+    );
+    assert_eq!(done.affected, 1, "u1 already has it");
+    assert_eq!(
+        agreed(&s),
+        BTreeMap::from([
+            ("u1".to_owned(), vec![joy.clone()]),
+            ("u3".to_owned(), sorted(&[&joy, &fear])),
+        ])
+    );
+    let again = run(
+        &mut s,
+        203,
+        json!({"command": "accept_unanimous", "scope": {"kind": "all"}}),
+    );
+    assert_eq!((again.affected, again.revision), (0, done.revision));
+    assert_eq!(s.effective().coders, coders, "nobody's coding changed");
+}
+
+#[test]
+fn accept_coder_copies_one_coding() {
+    let (mut s, [_, b, _], joy, fear) = three_coders();
+    let coders = s.effective().coders.clone();
+    let done = run(
+        &mut s,
+        200,
+        json!({"command": "accept_coder", "units": ["u1", "u2", "u4", "u2"], "coder": b}),
+    );
+    assert_eq!(done.affected, 2, "Bo did not code u4");
+    assert_eq!(
+        agreed(&s),
+        BTreeMap::from([
+            ("u1".to_owned(), vec![joy]),
+            ("u2".to_owned(), vec![fear.clone()]),
+            ("u3".to_owned(), vec![fear]),
+        ])
+    );
+    assert_eq!(s.effective().coders, coders, "nobody's coding changed");
+    for (request, code) in [
+        (
+            json!({"command": "accept_coder", "units": ["u9"], "coder": b}),
+            ErrorCode::UnknownUnit,
+        ),
+        (
+            json!({"command": "accept_coder", "units": ["u1"], "coder": "nobody-0000"}),
+            ErrorCode::InvalidRequest,
+        ),
+    ] {
+        let e = s.execute(command(request), 201, entropy(201)).unwrap_err();
+        assert_eq!(e.code, code);
+    }
+}
+
+#[test]
+fn the_later_consensus_wins_as_a_whole() {
+    let mut f = Folder::default();
+    let (mut alex, _) = coder("Alex", &f, 100);
+    let joy = create(&mut alex, 110, "code", "Joy", None).to_string();
+    let fear = create(&mut alex, 111, "code", "Fear", None).to_string();
+    f.sync(&mut alex, 120);
+    let (mut bo, b) = coder("Bo", &f, 130);
+    let set = |s: &mut Session, now: u64, code: &String| {
+        run(
+            s,
+            now,
+            json!({"command": "set_consensus", "units": ["u1"], "codes": [code]}),
+        )
+    };
+    set(&mut alex, 200, &joy);
+    set(&mut bo, 201, &fear);
+    f.sync(&mut alex, 210);
+    f.sync(&mut bo, 211);
+    f.sync(&mut alex, 212);
+    for s in [&alex, &bo] {
+        assert_eq!(
+            agreed(s),
+            BTreeMap::from([("u1".to_owned(), vec![fear.clone()])])
+        );
+        assert_eq!(s.effective().consensus.values().next().unwrap().by, b);
+    }
+    // Setting what is already agreed writes nothing, so the author stays.
+    assert_eq!(set(&mut alex, 220, &fear).affected, 0);
 }
