@@ -2,8 +2,9 @@
 
 > **Status:** §2 (importing), §3 (opening, identity, saving, seeing each other's work,
 > problems), §4 (workspace), §5 (codebook, except importing a codebook: M8), §6
-> (views and renderers) and §7 (compare and consensus) are implemented (milestones
-> M1–M6). Nothing else described here
+> (views and renderers), §7 (compare and consensus), §8 (agreement) and §9 (summaries)
+> are implemented (milestones M1–M7), except the CSV exports of §8 and §9, which come
+> with the other exports in M8. Nothing else described here
 > is implemented yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
@@ -505,8 +506,9 @@ must say so with an explicit code (for example "None") for that judgement to cou
   units or comparisons it rests on.
 - Overall rows: mean, minimum and maximum of each statistic across codes, and the share
   of comparisons where two coders' whole codings are identical.
-- A statistic that cannot be computed (for example, a code nobody used in scope) shows
-  "n/a" with the reason, never a number.
+- A statistic that cannot be computed (for example, κ and α of a code nobody used in
+  scope) shows "n/a" with the reason, never a number. Percent agreement of such a code
+  can be computed: it is 100%, because everyone judged it absent.
 - Export as CSV.
 
 Definitions and formulas: `crates/core/ARCHITECTURE.md` §9. Agreement is computed for

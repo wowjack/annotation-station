@@ -384,7 +384,7 @@ Exit check, SPEC §7.3:
   property test (10 000 cases; a rule ignoring a third, differing coder fails it), and
   end to end against the coder file.
 - **Consensus in views**: `has_code … consensus` and `no_consensus` are tested end to
-  end. **In summaries and exports: not yet**, because those are M7 and M8; this
+  end. In summaries: since M7. **In exports: not yet**, because those are M8; this
   criterion is only fully met then.
 
 **Open problems**
@@ -410,6 +410,46 @@ independent implementation (R `irr` or Python `krippendorff`) with outputs store
 the fixtures; `SPEC.md` §8 and §9 acceptance criteria.
 
 **Implements**: `SPEC.md` §8–§9 · `crates/core/ARCHITECTURE.md` §9, §12.
+
+**Outcome** (2026-12-10)
+
+Delivered: the four statistics for any number of categories, per code, with overall
+rows, exact-set agreement, exclusion counts and the reason whenever a figure is
+undefined; the Agreement screen (scope, coders, the pairs behind a mean κ on demand);
+summaries with group roll-ups and a breakdown by field; the Summary screen. Compare,
+Agreement and Summary share one way of choosing units.
+
+Exit check:
+
+- **Published values**: Cohen 0.400, Fleiss 0.210 and 0.430, Krippendorff 0.095 and
+  0.743 are reproduced. The design attributed the 0.210 example to Fleiss (1971); it is
+  Wikipedia's, which names no source. The data of the 1971 paper (0.430) was added.
+- **Independent implementation**: R's `irr` 0.84.1, pinned through `flake.nix`, agrees to
+  12 decimals on every case, including a made-up project with missing codings
+  (`just agreement-reference`). At first α differed for complete data with more than two
+  raters. That is a bug in `irr` (its source skips a division there); a second package,
+  `irrCAC`, and an algebraic identity confirm our value. Details in
+  `crates/core/tests/fixtures/agreement/README.md`.
+- **SPEC §8.4 and §9**: in Chromium (`e2e/test_agreement.py`), every figure on screen
+  equals `irr`'s, header and rows change together with scope and coders, merged codes
+  count as their target, and summary counts equal a count of the fixture. In the core,
+  deleted codes disappear from the results and group totals stay within the coded units.
+- **The CSV exports of both screens are not built**: this roadmap places them in M8, so
+  "the CSV contains exactly the numbers shown" is checked there.
+
+`Agreement` takes 16 ms on 5 000 units and 5 coders (budget 100 ms).
+
+**Open problems**
+
+1. A code nobody used in scope has 100% percent agreement (everyone judged it absent), as
+   the core architecture §9.2 defines it. It raises the mean of that column, which says
+   how many codes it covers. Leaving unused codes out of the mean is a product decision
+   still to be confirmed.
+2. A breakdown by field shows counts only; percentages are given for the total, as SPEC
+   §9 asks. How many units of each value are coded is not shown.
+3. The `Codebook` query takes 21 ms at the design size and reruns after every change. It
+   has no budget and the refactoring here did not slow it, but it costs more than a
+   rebuild of the state and is worth a look in M10.
 
 ## M8 — Exports, codebook import, bundles
 
