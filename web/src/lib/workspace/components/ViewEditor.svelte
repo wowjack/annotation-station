@@ -197,7 +197,7 @@
 							></textarea>
 						{/if}
 						{#if warning}
-							<p class="text-xs text-amber-700" data-testid="filter-warning">
+							<p class="text-xs text-amber-700 dark:text-amber-400" data-testid="filter-warning">
 								This filter {warning}.
 							</p>
 						{/if}

@@ -302,7 +302,13 @@
 					{#each p.warnings as warning, i (i)}
 						<Alert.Root><Alert.Description>{warning}</Alert.Description></Alert.Root>
 					{/each}
-					<div class="max-h-96 overflow-auto rounded-lg border">
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (scrolls by keyboard) -->
+					<div
+						class="max-h-96 overflow-auto rounded-lg border"
+						role="region"
+						aria-label="Preview of the first units"
+						tabindex="0"
+					>
 						<Table.Root>
 							<Table.Header>
 								<Table.Row>

@@ -14,7 +14,7 @@
 </script>
 
 <div
-	class="overflow-x-auto rounded-md border bg-muted/30 py-1 font-mono text-xs"
+	class="overflow-x-auto rounded-md border bg-background py-1 font-mono text-xs"
 	data-testid="code"
 	data-colored={colors.lines !== null}
 >

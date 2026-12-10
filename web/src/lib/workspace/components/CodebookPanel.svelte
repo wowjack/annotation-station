@@ -134,7 +134,7 @@
 	<p class="text-xs text-muted-foreground empty:hidden" role="status" data-testid="imported">
 		{imported}
 	</p>
-	<ul role="tree" aria-label="Codes and groups" class="flex flex-col">
+	<ul role="tree" aria-label="Codes and groups" class="flex flex-col empty:hidden">
 		{#each ws.codebook.tree as node (node.id)}
 			{@const state = states.get(node.id)}
 			<li
@@ -190,23 +190,29 @@
 					<span class="text-xs" aria-hidden="true">{state === "all" ? "✓" : "–"}</span>
 				{/if}
 				{#if node.duplicate_name}
-					<span class="text-xs text-amber-700" title="Another node has this name">duplicate</span>
+					<span
+						class="text-xs text-amber-700 dark:text-amber-400"
+						title="Another node has this name"
+						>duplicate</span
+					>
 				{/if}
 				{#if node.unknown}
-					<span class="text-xs text-amber-700" title="Used, but defined in no available coder file"
+					<span
+						class="text-xs text-amber-700 dark:text-amber-400"
+						title="Used, but defined in no available coder file"
 						>unknown</span
 					>
 				{/if}
 				{#if node.cycle_cancelled}
 					<span
-						class="text-xs text-amber-700"
+						class="text-xs text-amber-700 dark:text-amber-400"
 						title="Two people moved groups into each other; this move was undone. Moving it anywhere clears this."
 						>moved back</span
 					>
 				{/if}
 				{#if node.missing_parent}
 					<span
-						class="text-xs text-amber-700"
+						class="text-xs text-amber-700 dark:text-amber-400"
 						title="Its group is defined in no available coder file"
 						>no group</span
 					>
@@ -276,10 +282,11 @@
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			</li>
-		{:else}
-			<li class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</li>
 		{/each}
 	</ul>
+	{#if ws.codebook.tree.length === 0}
+		<p class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</p>
+	{/if}
 
 	{#if ws.codebook.trash.length > 0 || ws.codebook.merged.length > 0}
 		<details class="mt-2 text-sm" data-testid="trash">

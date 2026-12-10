@@ -17,6 +17,7 @@
 		"@tailwindcss/vite": "4.3.5",
 		"@tsconfig/svelte": "5.0.9",
 		"@types/node": "24.19.4",
+		"axe-core": "4.14.1",
 		"bits-ui": "2.23.0",
 		"cn": "0.5.2",
 		"paneforge": "1.0.2",

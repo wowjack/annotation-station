@@ -17,6 +17,9 @@ from helpers import (
     create_project,
     join_as,
     node,
+    node_action,
+    open_project,
+    read_file,
     sync_now,
 )
 
@@ -239,3 +242,55 @@ def test_consensus_appears_in_units_and_filters(team) -> None:
     assert view("Agreed Fear", "has_code") == ["r3"]
     expect(alex.get_by_test_id("consensus-by")).to_contain_text("Set by Alex, ")
     assert view("Open", "no_consensus")[:3] == ["r2", "r4", "r5"]
+
+
+RECORD_WRITES = """
+window.__touched = [];
+const { createWritable } = FileSystemFileHandle.prototype;
+FileSystemFileHandle.prototype.createWritable = function (...args) {
+  window.__touched.push(this.name);
+  return createWritable.apply(this, args);
+};
+for (const [type, method] of [[FileSystemDirectoryHandle, "removeEntry"],
+    [FileSystemHandle, "remove"], [FileSystemFileHandle, "move"]]) {
+  const original = type.prototype[method];
+  if (!original) continue;
+  type.prototype[method] = function (...args) {
+    window.__touched.push(`${method} ${this.name}`);
+    return original.apply(this, args);
+  };
+}
+"""
+
+
+def test_the_app_touches_no_file_but_the_current_coders(
+    context: BrowserContext, team, app_url: str
+) -> None:
+    """SPEC §3.6, watched where the browser hands out file access, over an action of every
+    kind: coding, the codebook, views, consensus, deleting what a teammate made."""
+    alex, bo, a, b = team
+    bo.close()
+    alex.close()
+    page = context.new_page()
+    page.add_init_script(RECORD_WRITES)
+    open_project(page, app_url)
+    page.get_by_label("Bo").check()
+    page.get_by_role("button", name="Continue").click()
+    others = {
+        f: read_file(page, f) for f in ["project.json", "data/units.json", f"coders/{a}.json"]
+    }
+    apply(page, "Joy", "r7")
+    add_node(page, "group", "Feelings")
+    node_action(page, "Joy", "Delete…")
+    page.get_by_role("button", name="Delete", exact=True).click()
+    expect(node(page, "Joy")).to_have_count(0)
+    page.get_by_role("button", name="Edit view").click()
+    page.get_by_role("dialog").get_by_label("Layout").select_option("list")
+    page.get_by_role("dialog").get_by_role("button", name="Save as new").click()
+    compare(page)
+    row(page, "r3").get_by_role("button", name="Use Bo's").click()
+    expect(row(page, "r3").get_by_test_id("consensus-by")).to_contain_text("Set by Bo")
+    saved(page)
+    assert set(page.evaluate("window.__touched")) == {f"{b}.json"}
+    assert {f: read_file(page, f) for f in others} == others
+    assert sorted(coder_files(page)) == sorted([f"{a}.json", f"{b}.json"])

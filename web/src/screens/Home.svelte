@@ -1,4 +1,5 @@
 <script lang="ts">
+	import ThemeSelect from "$lib/components/ThemeSelect.svelte";
 	// Open a folder, start a new project, or reopen a recent one (web/ARCHITECTURE.md §7).
 	import * as Alert from "$lib/components/ui/alert";
 	import { Badge } from "$lib/components/ui/badge";
@@ -142,6 +143,7 @@
 	{/if}
 
 	<footer class="mt-auto flex items-center gap-2 text-sm text-muted-foreground">
-		Core version <Badge variant="secondary" data-testid="core-version">{coreVersion()}</Badge>
+		Version <Badge variant="secondary" data-testid="core-version">{coreVersion()}</Badge>
+		<span class="ml-auto"><ThemeSelect /></span>
 	</footer>
 </main>
