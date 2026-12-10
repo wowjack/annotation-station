@@ -362,6 +362,44 @@ Vitest, as are the registry and option checks.
 **Implements**: `SPEC.md` §7 · `crates/core/ARCHITECTURE.md` §6–§7 (consensus commands,
 `Compare`) · `web/ARCHITECTURE.md` §7.
 
+**Outcome** (2026-12-10)
+
+Delivered: scopes (all units, a view with its search, or a list of units), evaluated in
+one place for the agreement and summary queries to reuse; the `Compare` query;
+`AcceptCoder` and `AcceptUnanimous`; the Compare screen (a column per coder, rows marked
+where coders differ, "Use Alex's", editing with the code picker, clearing, who set it and
+when, "Accept unanimous" after saying how many units it sets and replaces); the
+consensus as a column of the table layout, and its author in every layout. The consensus
+filters existed since M4. `SetConsensus` now writes nothing when the consensus already
+stands, as §6 of the core architecture says of every command; before, it wrote a new
+stamp and took over the authorship.
+
+Exit check, SPEC §7.3:
+
+- **Coders' codings unchanged**: in Chromium (`e2e/test_compare.py`, 6 tests, two coders
+  on one folder), the codings in both coder files are the same before and after setting,
+  editing, replacing and clearing. In the core, a property test over random states
+  checks that these commands write nothing but consensus entries.
+- **"Accept unanimous" sets exactly its units**: compared with a brute-force rule in the
+  property test (10 000 cases; a rule ignoring a third, differing coder fails it), and
+  end to end against the coder file.
+- **Consensus in views**: `has_code … consensus` and `no_consensus` are tested end to
+  end. **In summaries and exports: not yet**, because those are M7 and M8; this
+  criterion is only fully met then.
+
+**Open problems**
+
+1. "Accept unanimous" replaces a different consensus someone chose on purpose, as SPEC
+   §7.2 words it. The dialog says how many it replaces, but not which; there is no undo.
+2. "Unresolved" lists every unit without a consensus, including units nobody has coded
+   (as SPEC §7.1 defines it). Early in a project that is most of them; a view filtered
+   by "coded" narrows it.
+3. While the coder file that defines a code is missing, clearing a consensus that was the
+   last use of that code changes how codes merged into it are displayed, until the file
+   is back (FORMATS §5.4: such a placeholder exists only while used). No stored coding
+   changes. Found by the property test; it follows from the merge rules, not from M6.
+4. Compare does not show notes or discuss flags; they are in the workspace.
+
 ## M7 — Agreement and summaries
 
 **Delivers**: the four statistics, overall rows and exclusion counts; Agreement screen;

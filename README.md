@@ -5,14 +5,14 @@ answers, code snapshots), applies codes from a shared hierarchical codebook, com
 their work, records a consensus and measures agreement. It runs in the browser with no
 server; a project is a folder of plain JSON files that the team shares however it likes.
 
-> **Status: milestones M0–M5.** In Chrome or Edge you can create a project from a CSV,
+> **Status: milestones M0–M6.** In Chrome or Edge you can create a project from a CSV,
 > TSV or XLSX file, open it from its folder, choose who you are, and code it together:
 > walk the units in shared views (filters, grouping, order, focus/list/table layouts),
 > apply codes one at a time or in bulk, write notes, flag units for discussion, search,
 > and build the codebook (groups, colors, moving, deleting and restoring, merging).
 > Source code can be shown with syntax colors, or as the changes since the previous
-> snapshot. Teammates' work appears within seconds. Compare and consensus, agreement and
-> exports come next. `just ci` passes locally; the CI run and the first
+> snapshot. Teammates' work appears within seconds. Everyone's codes can be compared side by
+> side and a consensus recorded. Agreement and exports come next. `just ci` passes locally; the CI run and the first
 > deployment happen when this is pushed. See
 > [`docs/ROADMAP.md`](docs/ROADMAP.md) for outcomes and open problems.
 

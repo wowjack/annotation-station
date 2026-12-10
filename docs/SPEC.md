@@ -1,8 +1,9 @@
 # Functional specification — version 1
 
 > **Status:** §2 (importing), §3 (opening, identity, saving, seeing each other's work,
-> problems), §4 (workspace), §5 (codebook, except importing a codebook: M8) and §6
-> (views and renderers) are implemented (milestones M1–M5). Nothing else described here
+> problems), §4 (workspace), §5 (codebook, except importing a codebook: M8), §6
+> (views and renderers) and §7 (compare and consensus) are implemented (milestones
+> M1–M6). Nothing else described here
 > is implemented yet.
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
@@ -457,7 +458,10 @@ consensus).
 - Per row: **Use Alex's** copies a coder's coding into the consensus; the consensus cell
   can also be edited directly with the code picker; clearing it removes the consensus.
 - **Accept unanimous** sets the consensus for every unit in scope that at least two
-  coders have coded identically. It reports how many units it set.
+  coders have coded, all of them identically: a unit on which two coders agree and a
+  third differs is not unanimous. It says beforehand how many units it will set and how
+  many of those have a different consensus that it replaces, and afterwards how many it
+  set.
 - Each consensus entry shows who set it and when.
 - If two people set the consensus for the same unit at once, the later set wins as a
   whole; sets are never blended.
