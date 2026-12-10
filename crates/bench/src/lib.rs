@@ -278,6 +278,30 @@ impl Bench {
         }
     }
 
+    /// Every statistic for every code over all units and coders. Returns the codes.
+    pub fn agreement(&self) -> Result<usize, JsError> {
+        let query: Query = serde_json::from_value(
+            serde_json::json!({"query": "agreement", "scope": {"kind": "all"}}),
+        )
+        .map_err(err)?;
+        match self.session.query(&query).map_err(err)? {
+            annotation_station_core::query::QueryResult::Agreement(a) => Ok(a.codes.len()),
+            _ => Err(JsError::new("not agreement")),
+        }
+    }
+
+    /// A summary of my codings over all units. Returns the rows.
+    pub fn summary(&self) -> Result<usize, JsError> {
+        let query: Query = serde_json::from_value(
+            serde_json::json!({"query": "summary", "scope": {"kind": "all"}, "source": "me", "by_field": "question"}),
+        )
+        .map_err(err)?;
+        match self.session.query(&query).map_err(err)? {
+            annotation_station_core::query::QueryResult::Summary(s) => Ok(s.rows.len()),
+            _ => Err(JsError::new("not a summary")),
+        }
+    }
+
     /// The size in bytes of another coder's file.
     pub fn other_file_size(&self) -> usize {
         coder::write(&self.other).len()
