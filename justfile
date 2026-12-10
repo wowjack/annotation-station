@@ -4,6 +4,7 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 wasm_pkg := "web/src/lib/core/pkg"
+agreement := "crates/core/tests/fixtures/agreement"
 ts_types := "web/src/lib/core/types"
 
 # List the recipes
@@ -36,6 +37,11 @@ bench:
     cargo build -p annotation-station-bench --target wasm32-unknown-unknown --release
     wasm-bindgen --target web --out-dir target/bench-pkg target/wasm32-unknown-unknown/release/annotation_station_bench.wasm
     node crates/bench/run.mjs
+
+# Rerun the agreement fixtures through R's irr package and store its answers beside them
+agreement-reference:
+    nix develop .#agreement-reference --command Rscript {{ agreement }}/reference.R {{ agreement }} > {{ agreement }}/reference.csv.new
+    mv {{ agreement }}/reference.csv.new {{ agreement }}/reference.csv
 
 # Formatters in check mode, linters and type checkers
 lint: (wasm "debug") web-deps

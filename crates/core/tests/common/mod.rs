@@ -26,17 +26,30 @@ pub fn project_id() -> ProjectId {
 
 /// `project.json` and `data/units.json` of a four-unit project with one field.
 pub fn project_files() -> (Vec<u8>, Vec<u8>) {
-    let dataset = Dataset::new(
-        vec!["text".into()],
-        UNITS
-            .iter()
-            .map(|u| Unit {
-                id: UnitId::parse(u).unwrap(),
-                values: vec![format!("text of {u}")],
-            })
-            .collect(),
-    )
-    .unwrap();
+    project_files_for(UNITS.iter().map(|u| (*u).to_owned()))
+}
+
+/// The same with these units.
+pub fn project_files_for(ids: impl Iterator<Item = String>) -> (Vec<u8>, Vec<u8>) {
+    let rows = ids.map(|u| {
+        let text = format!("text of {u}");
+        (u, vec![text])
+    });
+    project_files_with(&["text"], rows)
+}
+
+/// The same with these fields and units (an id and a value per field).
+pub fn project_files_with(
+    fields: &[&str],
+    rows: impl Iterator<Item = (String, Vec<String>)>,
+) -> (Vec<u8>, Vec<u8>) {
+    let units = rows
+        .map(|(id, values)| Unit {
+            id: UnitId::parse(&id).unwrap(),
+            values,
+        })
+        .collect();
+    let dataset = Dataset::new(fields.iter().map(|f| (*f).to_owned()).collect(), units).unwrap();
     let p = ProjectJson {
         project: project_id(),
         name: "Test".into(),
@@ -50,7 +63,7 @@ pub fn project_files() -> (Vec<u8>, Vec<u8>) {
                 size: 1,
                 modified: 1,
             }],
-            units: 4,
+            units: dataset.len() as u64,
         },
     };
     (project::write(&p), units::write(&project_id(), &dataset))

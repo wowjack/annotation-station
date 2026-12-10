@@ -65,7 +65,7 @@ fn field_index(ctx: &Context, name: &str) -> Option<usize> {
 }
 
 /// The coder a `Who` names, if it names one.
-fn coder<'a>(ctx: &Context<'a>, who: &'a Who) -> Option<&'a CoderId> {
+pub fn who_coder<'a>(ctx: &Context<'a>, who: &'a Who) -> Option<&'a CoderId> {
     match who {
         Who::Me => ctx.me,
         Who::Coder(c) => Some(c),
@@ -83,7 +83,7 @@ fn matches(filter: &Filter, unit: usize, ctx: &Context) -> bool {
             field_index(ctx, field).is_some_and(|f| values.iter().any(|v| v == value(ctx, unit, f)))
         }
         Filter::Text { query } => contains(ctx, unit, query),
-        Filter::Coded { by, coded } => coder(ctx, by)
+        Filter::Coded { by, coded } => who_coder(ctx, by)
             .and_then(|c| eff.coders.get(c))
             .is_some_and(|state| state.codes.contains_key(id) == *coded),
         Filter::HasCode { code, by } => {
@@ -100,14 +100,14 @@ fn matches(filter: &Filter, unit: usize, ctx: &Context) -> bool {
                     .consensus
                     .get(id)
                     .is_some_and(|c| c.codes.contains(target)),
-                _ => coder(ctx, by)
+                _ => who_coder(ctx, by)
                     .and_then(|c| eff.coders.get(c))
                     .is_some_and(|s| s.codes.get(id).is_some_and(|c| c.contains(target))),
             }
         }
         Filter::Discuss { by } => match by {
             Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
-            _ => coder(ctx, by)
+            _ => who_coder(ctx, by)
                 .and_then(|c| eff.coders.get(c))
                 .is_some_and(|s| s.discuss.contains(id)),
         },
@@ -130,6 +130,17 @@ enum OrderKey {
     Source,
     Sorted(Vec<(NaturalKey, bool)>),
     Shuffled(u64),
+}
+
+/// The distinct values in natural order, empty ones last.
+pub fn natural_groups<'a>(values: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let distinct: BTreeSet<&str> = values.collect();
+    let mut keyed: Vec<(bool, NaturalKey, &str)> = distinct
+        .into_iter()
+        .map(|v| (v.trim().is_empty(), NaturalKey::new(v), v))
+        .collect();
+    keyed.sort();
+    keyed.into_iter().map(|(_, _, v)| v).collect()
 }
 
 /// Every unit the view shows, in order, with its group key. `search` narrows it like a
@@ -173,18 +184,10 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
     // Groups in natural order of their key, the empty key last.
     let mut ranks: BTreeMap<&str, usize> = BTreeMap::new();
     if group_field.is_some() {
-        let mut groups: Vec<&str> = kept.iter().filter_map(|(_, g, _)| *g).collect();
-        groups.sort_unstable();
-        groups.dedup();
-        let mut keyed: Vec<(bool, NaturalKey, &str)> = groups
-            .into_iter()
-            .map(|g| (g.trim().is_empty(), NaturalKey::new(g), g))
-            .collect();
-        keyed.sort();
-        ranks = keyed
+        ranks = natural_groups(kept.iter().filter_map(|(_, g, _)| *g))
             .into_iter()
             .enumerate()
-            .map(|(rank, (_, _, g))| (g, rank))
+            .map(|(rank, g)| (g, rank))
             .collect();
     }
     let rank = |g: &Option<&str>| g.and_then(|g| ranks.get(g).copied()).unwrap_or(0);

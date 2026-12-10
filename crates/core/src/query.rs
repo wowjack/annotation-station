@@ -1,10 +1,10 @@
 //! Queries: pure reads of a session (`crates/core/ARCHITECTURE.md` §7).
-//! `Agreement` and `Summary` come with the screens that need them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agreement::{AgreementInfo, PairAgreement, Tally};
 use crate::command::NodeKind;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::project::ImportRecipe;
@@ -12,8 +12,9 @@ use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
 use crate::merge::StateFlag;
 use crate::model::Color;
 use crate::session::{FileReport, SavePlan, Session};
+use crate::summary::{SummaryInfo, summarize};
 use crate::view::engine::{Placed, page_size, scope_units, walk};
-use crate::view::{Scope, ViewDef};
+use crate::view::{Scope, ViewDef, Who};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "query", rename_all = "snake_case", deny_unknown_fields)]
@@ -56,6 +57,32 @@ pub enum Query {
         show: Show,
         page: usize,
     },
+    /// How far coders agree, code by code (§9).
+    Agreement {
+        scope: Scope,
+        /// At least two; everyone who coded a unit in scope if left out.
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        coders: Option<Vec<CoderId>>,
+    },
+    /// Cohen's κ of one code for every pair of those coders.
+    AgreementPairs {
+        scope: Scope,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        coders: Option<Vec<CoderId>>,
+        code: CodeId,
+    },
+    /// How many units carry each code (§12).
+    Summary {
+        scope: Scope,
+        /// `me`, a coder id or `consensus`.
+        source: Who,
+        /// Also count per value of this field.
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        by_field: Option<String>,
+    },
     /// How many of these units carry each code in my coding (for bulk apply).
     Selection {
         units: Vec<UnitId>,
@@ -78,7 +105,7 @@ pub enum Show {
     Unresolved,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "query", rename_all = "snake_case")]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub enum QueryResult {
@@ -89,6 +116,9 @@ pub enum QueryResult {
     Locate(LocateInfo),
     Select(SelectInfo),
     Compare(CompareInfo),
+    Agreement(AgreementInfo),
+    AgreementPairs(AgreementPairsInfo),
+    Summary(SummaryInfo),
     Selection(SelectionInfo),
     Impact(ImpactInfo),
 }
@@ -141,6 +171,12 @@ pub struct ConsensusInfo {
     pub codes: Vec<CodeId>,
     pub by: CoderId,
     pub t: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct AgreementPairsInfo {
+    pub pairs: Vec<PairAgreement>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -339,6 +375,33 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             show,
             page,
         } => QueryResult::Compare(compare(session, view, scope, *show, *page)?),
+        Query::Agreement { scope, coders } => {
+            let live = session.effective().displayed();
+            QueryResult::Agreement(
+                tally(session, scope, coders.as_deref())?
+                    .info(live.iter().filter_map(NodeId::as_code)),
+            )
+        }
+        Query::AgreementPairs {
+            scope,
+            coders,
+            code,
+        } => QueryResult::AgreementPairs(AgreementPairsInfo {
+            pairs: tally(session, scope, coders.as_deref())?.pairs(code),
+        }),
+        Query::Summary {
+            scope,
+            source,
+            by_field,
+        } => {
+            let ctx = session.view_context();
+            QueryResult::Summary(summarize(
+                &scope_units(scope, &ctx)?,
+                source,
+                by_field.as_deref(),
+                &ctx,
+            )?)
+        }
         Query::Selection { units } => QueryResult::Selection(selection(session, units)),
         Query::Impact { id } => QueryResult::Impact(impact(session, id)?),
     })
@@ -511,6 +574,38 @@ fn compare(
     })
 }
 
+/// Counts the codings of `coders`, or of everyone who coded a unit in scope.
+fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>) -> Result<Tally> {
+    let eff = session.effective();
+    let in_scope = scope_units(scope, &session.view_context())?;
+    let units = || {
+        in_scope
+            .iter()
+            .filter_map(|i| session.dataset().units().get(*i))
+            .map(|u| &u.id)
+    };
+    let coders: BTreeSet<CoderId> = match coders {
+        Some(chosen) => chosen.iter().cloned().collect(),
+        None => eff
+            .coders
+            .iter()
+            .filter(|(_, s)| units().any(|u| s.codes.contains_key(u)))
+            .map(|(id, _)| id.clone())
+            .collect(),
+    };
+    if let Some(unknown) = coders.iter().find(|c| !eff.coders.contains_key(*c)) {
+        return Err(CoreError::invalid_request(format!(
+            "there is no coder {unknown}"
+        )));
+    }
+    if coders.len() < 2 {
+        return Err(CoreError::invalid_request(
+            "agreement needs at least two coders",
+        ));
+    }
+    Ok(Tally::new(eff, &coders, units()))
+}
+
 fn locate(
     session: &Session,
     view: &ViewDef,
@@ -634,27 +729,9 @@ fn codebook(session: &Session) -> CodebookInfo {
     let mut counts: BTreeMap<NodeId, BTreeMap<CoderId, usize>> = BTreeMap::new();
     for (coder, state) in &eff.coders {
         for codes in state.codes.values() {
-            let mut groups: BTreeSet<GroupId> = BTreeSet::new();
-            for code in codes {
-                let id = NodeId::Code(code.clone());
+            for node in eff.carried(codes) {
                 *counts
-                    .entry(id.clone())
-                    .or_default()
-                    .entry(coder.clone())
-                    .or_default() += 1;
-                let mut at = eff.node(&id).and_then(|n| n.displayed_parent.clone());
-                while let Some(g) = at {
-                    if !groups.insert(g.clone()) {
-                        break; // the rest of the chain is already counted for this unit
-                    }
-                    at = eff
-                        .node(&NodeId::Group(g))
-                        .and_then(|n| n.displayed_parent.clone());
-                }
-            }
-            for g in groups {
-                *counts
-                    .entry(NodeId::Group(g))
+                    .entry(node)
                     .or_default()
                     .entry(coder.clone())
                     .or_default() += 1;

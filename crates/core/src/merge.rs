@@ -623,6 +623,23 @@ impl Effective {
         self.coders.values().filter_map(|s| s.codes.get(unit))
     }
 
+    /// What a unit with these codes counts for: the codes and every group above one of
+    /// them, each once.
+    pub fn carried(&self, codes: &BTreeSet<CodeId>) -> BTreeSet<NodeId> {
+        let mut out: BTreeSet<NodeId> = BTreeSet::new();
+        for code in codes {
+            let mut at = Some(NodeId::Code(code.clone()));
+            while let Some(id) = at {
+                let parent = self.node(&id).and_then(|n| n.displayed_parent.clone());
+                if !out.insert(id) {
+                    break; // the groups above are already in
+                }
+                at = parent.map(NodeId::Group);
+            }
+        }
+        out
+    }
+
     /// At least two coders coded the unit and their codings are not all identical.
     pub fn disagreement(&self, unit: &UnitId) -> bool {
         let mut sets = self.codings(unit);
