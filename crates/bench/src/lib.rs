@@ -302,6 +302,16 @@ impl Bench {
         }
     }
 
+    /// An export (`codes`, `workbook`, `bundle`). Returns its size in bytes.
+    pub fn export(&self, what: &str) -> Result<usize, JsError> {
+        let request = match what {
+            "workbook" => serde_json::json!({"export": what, "created_ms": 1_796_400_000_000_u64}),
+            _ => serde_json::json!({"export": what}),
+        };
+        let request = serde_json::from_value(request).map_err(err)?;
+        Ok(self.session.export(&request).map_err(err)?.bytes.len())
+    }
+
     /// The size in bytes of another coder's file.
     pub fn other_file_size(&self) -> usize {
         coder::write(&self.other).len()
