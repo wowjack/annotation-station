@@ -13,6 +13,7 @@
 	import Units from "$lib/workspace/components/Units.svelte";
 	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
+	import Compare from "./Compare.svelte";
 	import ProjectInfo from "./ProjectInfo.svelte";
 
 	let { app, onSwitch, onClose }: { app: AppSession; onSwitch: () => void; onClose: () => void } =
@@ -20,7 +21,10 @@
 
 	// The workspace state lives as long as this screen, which is created per session.
 	const ws = $derived(new WorkspaceState(app));
-	let showInfo = $state(false);
+	let shown = $state<"units" | "compare" | "info">("units");
+	const toggleShown = (screen: "compare" | "info") => {
+		shown = shown === screen ? "units" : screen;
+	};
 	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
 	let searchBox = $state<HTMLInputElement | null>(null);
 	let searchText = $state("");
@@ -70,7 +74,7 @@
 	}
 
 	function keydown(e: KeyboardEvent) {
-		if (e.ctrlKey || e.metaKey || e.altKey || showInfo) return;
+		if (e.ctrlKey || e.metaKey || e.altKey || shown !== "units") return;
 		const target = e.target instanceof HTMLElement ? e.target : null;
 		const typing = target?.closest("input, textarea, select, [contenteditable='true']") != null;
 		// Dialogs stay in the page while they animate closed; only open ones count.
@@ -148,6 +152,13 @@
 			>Edit view</Button
 		>
 		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "new" })}>New view</Button>
+		<Button
+			variant={shown === "compare" ? "secondary" : "ghost"}
+			size="sm"
+			onclick={() => toggleShown("compare")}
+			aria-pressed={shown === "compare"}
+			>Compare</Button
+		>
 		<Input
 			bind:ref={searchBox}
 			type="search"
@@ -172,7 +183,11 @@
 		</span>
 		<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
 		<Button variant="outline" size="sm" onclick={onSwitch}>Switch coder</Button>
-		<Button variant="ghost" size="sm" onclick={() => (showInfo = !showInfo)} aria-pressed={showInfo}
+		<Button
+			variant={shown === "info" ? "secondary" : "ghost"}
+			size="sm"
+			onclick={() => toggleShown("info")}
+			aria-pressed={shown === "info"}
 			>Project info</Button
 		>
 		<Button variant="ghost" size="sm" onclick={onClose}>Close project</Button>
@@ -190,8 +205,10 @@
 		{/if}
 	</div>
 
-	{#if showInfo}
+	{#if shown === "info"}
 		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} /></main>
+	{:else if shown === "compare"}
+		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Compare {ws} /></main>
 	{:else}
 		<Resizable.PaneGroup
 			direction="horizontal"
@@ -210,7 +227,15 @@
 		</Resizable.PaneGroup>
 	{/if}
 
-	<CodePicker {ws} />
+	<CodePicker
+		{ws}
+		bind:open={ws.pickerOpen}
+		description={ws.target().length === 1
+			? "For the current unit."
+			: `For ${ws.target().length} selected units.`}
+		states={ws.pickerOpen ? ws.codeStates() : new Map()}
+		onToggle={(code) => ws.toggleCode(code)}
+	/>
 	{#if editor}
 		<ViewEditor {ws} mode={editor} onClose={() => (editor = null)} />
 	{/if}

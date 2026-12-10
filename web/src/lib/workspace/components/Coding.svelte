@@ -48,6 +48,9 @@
 		<div class="flex flex-wrap items-center gap-2" data-testid="consensus">
 			<span class="text-xs font-medium text-muted-foreground">Consensus</span>
 			<Chips {ws} codes={unit.consensus.codes} />
+			<span class="text-xs text-muted-foreground" data-testid="consensus-by"
+				>{ws.setBy(unit.consensus)}</span
+			>
 		</div>
 	{/if}
 	<div class="flex flex-wrap items-center gap-2">
