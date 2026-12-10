@@ -1,7 +1,6 @@
 # Core — architecture
 
-> **Status:** everything here is implemented (milestones M0–M8) except `joinCoderFiles`,
-> which comes with Firefox/Safari mode (M9).
+> **Status:** everything here is implemented (milestones M0–M9).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -213,11 +212,11 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
 | `session.savePlan() → string`, `session.ownFileBytes() → Uint8Array`, `session.revision() → number` | same |
+| `session.projectFiles() → ProjectFiles` | `project_files`: the two project files as loaded and one joined, canonical file per coder. Importing into a browser-private working copy puts both sides' files into a session and writes what this returns |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
-| `joinCoderFiles(a, b) → Uint8Array` (M9) | `format::coder::join` on two valid files of the same project and coder; canonical bytes of the result. Used when importing into a browser-private working copy. |
 | `diffLines(old, new) → string` | `diff::lines` |
 
 `ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes

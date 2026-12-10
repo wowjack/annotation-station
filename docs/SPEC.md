@@ -1,9 +1,9 @@
 # Functional specification — version 1
 
-> **Status:** §2–§10 are implemented (milestones M1–M8): importing, opening and saving,
+> **Status:** §2–§11 are implemented (milestones M1–M9): importing, opening and saving,
 > the workspace, the codebook, views and renderers, compare and consensus, agreement,
-> summaries, exports and codebook import. §11 (Firefox/Safari mode) is not implemented
-> yet.
+> summaries, exports, codebook import and Firefox/Safari mode. §11 has not been checked in
+> Safari itself yet (`ROADMAP.md`, M9).
 > This document says what the product does. How it is built is in the architecture
 > documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
 

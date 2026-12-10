@@ -1,7 +1,6 @@
 # Web app — architecture
 
-> **Status:** milestones M0–M8 are implemented: everything here except Firefox/Safari
-> mode (§10) and the theme switch.
+> **Status:** milestones M0–M9 are implemented: everything here except the theme switch.
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -154,8 +153,9 @@ scoped file-system plugin. Nothing else in the app changes.
 
 ### 4.3 Capabilities and recent projects
 
-`capabilities.ts` answers one question: is `showDirectoryPicker` available? If yes the
-app runs in **folder mode**; if not, in **Firefox/Safari mode** (§10).
+`capabilities.ts` answers: is `showDirectoryPicker` available? If yes the app runs in
+**folder mode**; if not, in **Firefox/Safari mode** (§10), provided the browser can keep a
+working copy at all.
 
 In folder mode, `recent.ts` keeps `{ project id, name, directory handle, last opened }`
 in IndexedDB (handles can be stored there). Reopening calls `queryPermission`, and on
@@ -303,7 +303,7 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); theme (not yet) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); theme (not yet) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -311,7 +311,7 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 
 | Screen | Purpose | Main core calls |
 |---|---|---|
-| Home | Open a folder, start a new project, reopen a recent one | — |
+| Home | Open a folder, start a new project, reopen a recent one; in Firefox/Safari mode (`BrowserProjects`) also open a bundle and remove a working copy | — |
 | NewProject | Wizard: destination → source files → importer → options → preview → name | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
@@ -455,24 +455,38 @@ the user moves files by hand.
   driven by the same `DirectoryHandleStore` and the same driver. The only difference the
   driver sees is that nobody else writes there.
 - **Open / refresh from folder**: the user picks the project folder with a directory
-  file input (read-only), or a `.zip` bundle. `project.json` and `data/units.json` are
-  copied in on first open and must be byte-identical afterwards. Every coder file is
-  **joined** into the working copy with the core's `joinCoderFiles`, so importing can
-  never lose anything already in the working copy.
+  file input (read-only), or a `.zip` bundle. `importProject` (`session/working-copy.ts`)
+  opens a core session on the chosen `project.json` and `data/units.json`, puts the coder
+  files of **both sides** into it, and writes what `session.projectFiles()` returns: one
+  **joined** file per coder. So importing can never lose anything already in the working
+  copy. `project.json` is written last, so an interrupted first import is not openable and
+  the next import completes it.
+  - The two project files must be byte-identical to the copy's; otherwise nothing changes.
+  - A damaged coder file in the folder is left out and named on the identity screen. One
+    from a newer app version stops the import, as does a file *in the copy* that cannot be
+    read: it is never replaced.
+- **One tab at a time**: a session holds the Web Lock `annotation-station/<project id>` in
+  shared mode; importing and removing need it exclusively and are refused while any tab
+  has the project open.
 - **Publish**: "Download my coder file" saves `<coder id>.json`, which the user puts
   into the project's `coders/` folder; "Download project" saves a `.zip` bundle.
-- **New project** writes into the working copy and then offers the bundle.
-- A persistent banner states that work is stored in this browser until downloaded, and
-  shows whether there are changes since the last download (a SHA-256 of the last
-  downloaded bytes is kept in `localStorage`). Closing the tab with undownloaded changes
-  prompts.
+- **New project** is imported like any other and then offers the bundle.
+- A persistent banner (`WorkingCopyBanner.svelte`) states that work is stored in this
+  browser until downloaded, and shows whether there are changes since the last download
+  (`session/downloads.ts`): `localStorage` keeps, per project and coder, a SHA-256 of their
+  file as last downloaded, alone or in a bundle, or as last found unchanged by an import.
+  Closing the tab with undownloaded changes prompts, on the home screen too.
 - The app calls `navigator.storage.persist()`. **Safari may still delete a site's stored
   data after seven days without use**; the Safari banner says so and recommends
-  downloading at the end of every session.
-- **Remove from this browser** deletes `projects/<project id>/` after warning about
-  undownloaded changes. It calls the OPFS API directly on the app's own private
+  downloading at the end of every session. The user agent decides who sees this, since
+  nothing else reveals it; every browser on iOS counts as Safari.
+- **Remove from this browser** deletes `projects/<project id>/` and the project's
+  `localStorage` entries, after warning about undownloaded changes.
+  `storage/working-copies.ts` calls the OPFS API directly on the app's own private
   directory; `ProjectStore` still has no delete operation, so nothing that can reach a
   user's real folder is able to delete.
+- A browser with neither folder access nor OPFS (older versions, some private windows) is
+  told so on the home screen and offered nothing else.
 
 Requirements: OPFS with `createWritable` (Safari 26+, Firefox 111+).
 
@@ -488,10 +502,10 @@ Playwright's WebKit on Linux (engine version "Safari 26.4") exposes no Storage A
 File System API: `navigator.storage` and `FileSystemDirectoryHandle` are undefined, on
 the main thread and in workers, in ephemeral and persistent contexts. This is a property
 of the test build, not of Safari, which ships OPFS. The worker fallback above does not
-help, since there is no OPFS to reach. Firefox/Safari mode therefore cannot be tested
-end to end on Playwright's WebKit; how M9 covers Safari is an open problem in
-`docs/ROADMAP.md`. Private-window behavior cannot be reproduced under Playwright (its
-contexts are not private-browsing windows) and is left to the M9 manual check.
+help, since there is no OPFS to reach. The end-to-end tests therefore run Firefox/Safari
+mode in WebKit on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
+WebKit's own. Real storage in Safari, and private windows (which Playwright does not have),
+are the manual Safari checklist in `TESTING.md`.
 
 ## 11. Styling and UI kit
 
@@ -584,7 +598,7 @@ Scenarios (Chromium):
 
 Firefox/Safari mode runs on Playwright's Firefox and WebKit builds with the picker
 absent: open from a directory input and from a bundle, code, download the coder file,
-re-import and check that nothing is lost.
+re-import and check that nothing is lost. WebKit runs on a stand-in for OPFS (§10).
 
 **Spike S3 (M0): the init-script approach works** in Chromium. The `fake_folder` fixture
 in `e2e/conftest.py` installs it; a file written through `createWritable` by one page is

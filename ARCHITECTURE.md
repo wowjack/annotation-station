@@ -1,8 +1,7 @@
 # Annotation Station — architecture
 
-> **Status: milestones M0–M3.** The core (import, coder files, merge, sessions,
-> commands, first queries) and the web app's storage, sync driver, identity and project
-> screens exist; coding in the workspace comes next (M4). This document describes the system to be built;
+> **Status: milestones M0–M9.** Everything described here is built except the hardening and
+> release work of M10 and the web app's theme switch;
 > `docs/ROADMAP.md` says in what order and how far it has got.
 
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team
@@ -235,7 +234,7 @@ search instead.
 | Rust ↔ TypeScript types | `just gen` must leave the tree unchanged | CI |
 | Web: storage, driver, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
 | Whole app | pytest-playwright; the folder picker is replaced by a browser-private directory, so no native dialog appears; two pages act as two coders | `e2e/` |
-| Firefox/Safari mode | The same suite's fallback scenarios on Playwright's Firefox and WebKit | `e2e/` |
+| Firefox/Safari mode | `test_browser_mode.py` on Playwright's Firefox and, with a stand-in for OPFS, WebKit; Safari itself by hand (`TESTING.md`) | `e2e/` |
 | Real disks and sync clients | Manual checklist | `TESTING.md` |
 
 Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md` will
@@ -293,7 +292,7 @@ Decisions that are easy to forget the reason for.
 |---|---|---|
 | `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike S1: both work; rust_xlsxwriter needs its `wasm` feature (`crates/core/ARCHITECTURE.md` §16) | M0, done |
 | Real-disk behavior of `createWritable` (swap files, crash leftovers, error names, permission persistence) differs from the documentation | Manual checklist on a local disk | M3 |
-| OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10) | M0, done; open for M9 |
+| OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10), so Safari needs the manual checklist in `TESTING.md` | M0 and M9, done; Safari check open |
 | Safari deletes browser-private storage after seven days without use | Documented; banner; download prompt | M9 |
 | Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
 | A sync client mishandles swap files or replacements | Manual checklist for that client | when the lab picks one |

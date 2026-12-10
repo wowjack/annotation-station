@@ -55,15 +55,9 @@ Actions).
 
 **Open problems**
 
-1. **Safari coverage for M9 (decision needed before M9).** M9's exit check asks for
-   `SPEC.md` §11 on Playwright's WebKit, which has no OPFS on Linux (S2). Possible
-   answers: run the WebKit suite on a macOS runner with Playwright's own browser
-   download (outside the Nix toolchain, and whether that build has OPFS is unverified);
-   or automate Firefox only and check Safari by a manual checklist. Until decided,
-   `e2e/test_platform.py` skips the OPFS test on WebKit and pins the absence, so a
-   WebKit update that adds OPFS fails loudly.
-2. **Private-window behavior** (web/ARCHITECTURE.md §10) cannot be reproduced under
-   Playwright; it moves to the M9 manual checklist.
+1. **Safari coverage.** Moved to M9's open problems.
+2. **Private-window behavior** cannot be reproduced under Playwright; it is step 9 of the
+   Safari checklist in `TESTING.md`.
 3. **Panic hook.** `crates/wasm` does not install the `console.error` panic hook of
    `crates/core/ARCHITECTURE.md` §15 yet: nothing exported in M0 can panic. It is added,
    with a test, together with the first fallible export.
@@ -232,7 +226,7 @@ panic), storage and `narrow`, and the driver with fake timers.
    coder files changed in the folder, as a teammate's app or a sync client would.
 3. The default "All units" view of `SPEC.md` §2.1 step 6 is created with the view
    engine in M4.
-4. Firefox and Safari show a notice instead of folder actions until M9.
+4. Firefox and Safari show a notice instead of folder actions until M9 (done).
 
 ## M4 — Workspace
 
@@ -494,9 +488,8 @@ Decided while building, beyond what the design said:
 
 **Open problems**
 
-1. **Bundles can be made but not yet opened in the app**: reading one is built and tested in
-   the core, and its user interface belongs to M9. Until then, unpack the `.zip` and open the
-   folder.
+1. **Bundles open in the app only in Firefox/Safari mode** (since M9). In Chrome and Edge,
+   unpack the `.zip` and open the folder.
 2. Notes and discussion flags are in no export but the bundle, as designed (SPEC §10).
 3. Importing a codebook cannot be undone in one step: each new top-level node has to be
    deleted.
@@ -512,6 +505,38 @@ indicator; Safari notice; "Remove from this browser".
 **Exit check**: `SPEC.md` §11 acceptance criteria on Playwright's Firefox and WebKit.
 
 **Implements**: `SPEC.md` §11 · `web/ARCHITECTURE.md` §10.
+
+**Outcome** (2026-12-10)
+
+Delivered: everything listed.
+
+Exit check, **met in Firefox, and in WebKit except for storage**: `e2e/test_browser_mode.py`
+opens a project from a folder and from a bundle, codes it, puts the downloaded coder file
+into a folder-mode project and finds the codings there, and imports an older folder without
+loss. Playwright's Linux WebKit has no private file system (spike S2), so there the suite
+runs on an in-memory stand-in. **Nothing has been run in Safari itself.**
+
+Decided while building, beyond what the design said:
+
+- No `joinCoderFiles`. Joining needs the project and its units to validate the files, which
+  a session has; so `session.projectFiles()` returns the joined files instead.
+- Importing or removing is refused while the project is open in another tab.
+- A damaged coder file in the folder is skipped and named, as in folder mode, where a
+  damaged file does not stop the others either. A changed `project.json` or
+  `data/units.json` refuses the whole import.
+- What counts as downloaded is kept per coder, includes a bundle, and includes a file that
+  an import found to be identical outside. So a project just opened has no "changes".
+- The close-tab question is asked on the home screen as well.
+
+**Open problems**
+
+1. **Safari coverage (needs a decision).** Either someone runs the Safari checklist in
+   `TESTING.md` before each release, or the suite also runs on a macOS machine with
+   Playwright's own browser download, outside the Nix toolchain; whether that build has a
+   private file system is unverified. `e2e/test_platform.py` fails if the Linux build gains
+   one.
+2. A teammate's newer work arrives only when the folder is opened again; there is nothing to
+   notice it by, since the browser gives no lasting access to the folder.
 
 ## M10 — Hardening and release
 
