@@ -6,7 +6,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import { coreVersion } from "$lib/core";
 	import { type OpenedProject, openProject } from "$lib/session/project";
-	import { canOpenFolders } from "$lib/storage/capabilities";
+	import { canKeepWorkingCopies, canOpenFolders } from "$lib/storage/capabilities";
 	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
 	import {
 		forgetRecent,
@@ -15,6 +15,7 @@
 		type RecentProject,
 		rememberRecent,
 	} from "$lib/storage/recent";
+	import BrowserProjects from "./BrowserProjects.svelte";
 
 	let { onOpened, onNew }: { onOpened: (project: OpenedProject) => void; onNew: () => void } =
 		$props();
@@ -87,13 +88,19 @@
 	</header>
 
 	{#if !folders}
-		<Alert.Root>
-			<Alert.Title>This browser cannot open folders</Alert.Title>
-			<Alert.Description>
-				Use Chrome or Edge on a desktop computer. Support for Firefox and Safari, which keep a
-				private working copy instead, comes in a later version.
-			</Alert.Description>
-		</Alert.Root>
+		{#await canKeepWorkingCopies() then able}
+			{#if able}
+				<BrowserProjects {onOpened} {onNew} />
+			{:else}
+				<Alert.Root>
+					<Alert.Title>This browser cannot keep projects</Alert.Title>
+					<Alert.Description>
+						It can neither open folders nor store a private copy. Use Chrome or Edge on a desktop
+						computer, or Firefox 111 or Safari 26 or newer, outside a private window.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+		{/await}
 	{:else}
 		<div class="flex flex-wrap gap-3">
 			<Button onclick={pick} disabled={busy}>Open project folder</Button>
