@@ -128,6 +128,7 @@
 							{/each}
 							<Table.Head>My codes</Table.Head>
 							<Table.Head>Others</Table.Head>
+							<Table.Head>Consensus</Table.Head>
 							<Table.Head>Note</Table.Head>
 						</Table.Row>
 					</Table.Header>
@@ -136,7 +137,7 @@
 							{#if headingBefore(page.units, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.view.fields.length + 4}
+										colspan={ws.view.fields.length + 5}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -173,6 +174,13 @@
 											{ws.nameOf(coder)}: <Chips {ws} {codes} />
 										</div>
 									{/each}
+								</Table.Cell>
+								<Table.Cell class="align-top" data-testid="consensus">
+									{#if unit.consensus}
+										<span title={ws.setBy(unit.consensus)}
+											><Chips {ws} codes={unit.consensus.codes} /></span
+										>
+									{/if}
 								</Table.Cell>
 								<Table.Cell class="max-w-48 align-top text-xs">
 									{unit.notes[me] ?? ""}

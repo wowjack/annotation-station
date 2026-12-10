@@ -6,6 +6,7 @@
 import { SvelteSet } from "svelte/reactivity";
 import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
+import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
 import type { PageInfo } from "$lib/core/types/PageInfo";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ViewDef } from "$lib/core/types/ViewDef";
@@ -134,6 +135,11 @@ export class WorkspaceState {
 
 	nameOf(coder: string): string {
 		return this.coders.find((c) => c.id === coder)?.name ?? coder;
+	}
+
+	/** Who set a consensus, and when. */
+	setBy(consensus: ConsensusInfo): string {
+		return `Set by ${this.nameOf(consensus.by)}, ${new Date(consensus.t).toLocaleString()}`;
 	}
 
 	/** Units a code click applies to: the shown unit in focus; otherwise the selection, or the active unit. */

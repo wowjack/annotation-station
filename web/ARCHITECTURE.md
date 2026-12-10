@@ -1,9 +1,8 @@
 # Web app — architecture
 
-> **Status:** milestones M0 and M3 are implemented: the build, the core wrapper (§3),
-> storage (§4), the sync driver and identity (§5), reactive state (§6), and the Home,
-> NewProject, IdentityPicker, Workspace frame and ProjectInfo screens (§7). Until M4 the
-> workspace shows a project overview instead of units. Renderers, the other screens and
+> **Status:** milestones M0–M6 are implemented: the build, the core wrapper (§3),
+> storage (§4), the sync driver and identity (§5), reactive state (§6), renderers (§8),
+> and every screen in §7 except Agreement, Summary and ExportDialog. Those and
 > Firefox/Safari mode (§10) are still to be built.
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
@@ -89,8 +88,8 @@ web/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, save-status.ts
    └─ screens/
-      Home  NewProject  IdentityPicker  Workspace  ProjectInfo  Fatal
-      (later: Compare  Agreement  Summary  ExportDialog)
+      Home  NewProject  IdentityPicker  Workspace  Compare  ProjectInfo  Fatal
+      (later: Agreement  Summary  ExportDialog)
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -323,7 +322,17 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 | ExportDialog | Download exports and bundles | `export`, `packBundle` |
 | ProjectInfo | Import recipe, coders, files, warnings | `Project` |
 
-Screen switching is a `$state` value in `App.svelte`. Layout and interaction details are
+**Compare** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
+(its `shown` state), under the same top bar, so the view, page, search and selection are
+still there on return. Compare's own choices (scope, what to show, page) last until it is
+closed. The workspace's keyboard map is off while either is shown. Every row of Compare
+comes from one `Compare` query and every button is one command. Editing a consensus
+sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
+its row may already have left the list. When an action removes the row holding the
+focused button, focus moves to the row that takes its place. The code picker is shared:
+`CodePicker` is told what it is for, which codes are on, and what a toggle does.
+
+Screen switching between the others is a `$state` value in `App.svelte`. Layout and interaction details are
 in `SPEC.md` §4–§9.
 
 ## 8. Renderers (plugin point)
