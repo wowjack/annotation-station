@@ -13,16 +13,25 @@
 	import Units from "$lib/workspace/components/Units.svelte";
 	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
+	import Agreement from "./Agreement.svelte";
 	import Compare from "./Compare.svelte";
 	import ProjectInfo from "./ProjectInfo.svelte";
+	import Summary from "./Summary.svelte";
 
 	let { app, onSwitch, onClose }: { app: AppSession; onSwitch: () => void; onClose: () => void } =
 		$props();
 
 	// The workspace state lives as long as this screen, which is created per session.
 	const ws = $derived(new WorkspaceState(app));
-	let shown = $state<"units" | "compare" | "info">("units");
-	const toggleShown = (screen: "compare" | "info") => {
+	type Panel = "compare" | "agreement" | "summary" | "info";
+	/** What takes the place of the unit area. */
+	const panels: { id: Panel; label: string }[] = [
+		{ id: "compare", label: "Compare" },
+		{ id: "agreement", label: "Agreement" },
+		{ id: "summary", label: "Summary" },
+	];
+	let shown = $state<"units" | Panel>("units");
+	const toggleShown = (screen: Panel) => {
 		shown = shown === screen ? "units" : screen;
 	};
 	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
@@ -152,13 +161,15 @@
 			>Edit view</Button
 		>
 		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "new" })}>New view</Button>
-		<Button
-			variant={shown === "compare" ? "secondary" : "ghost"}
-			size="sm"
-			onclick={() => toggleShown("compare")}
-			aria-pressed={shown === "compare"}
-			>Compare</Button
-		>
+		{#each panels as panel (panel.id)}
+			<Button
+				variant={shown === panel.id ? "secondary" : "ghost"}
+				size="sm"
+				onclick={() => toggleShown(panel.id)}
+				aria-pressed={shown === panel.id}
+				>{panel.label}</Button
+			>
+		{/each}
 		<Input
 			bind:ref={searchBox}
 			type="search"
@@ -209,6 +220,10 @@
 		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} /></main>
 	{:else if shown === "compare"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Compare {ws} /></main>
+	{:else if shown === "agreement"}
+		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Agreement {ws} /></main>
+	{:else if shown === "summary"}
+		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Summary {ws} fields={info.fields} /></main>
 	{:else}
 		<Resizable.PaneGroup
 			direction="horizontal"

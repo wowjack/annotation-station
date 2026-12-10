@@ -14,6 +14,7 @@
 	import Chips from "$lib/workspace/components/Chips.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
+	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
@@ -27,13 +28,7 @@
 	let editing = $state("");
 	let picking = $state(false);
 
-	const scope = $derived<Scope>(
-		scopeKind === "view"
-			? { kind: "view", view: ws.view, search: ws.search || undefined }
-			: scopeKind === "units"
-				? { kind: "units", ids: [...ws.selection] }
-				: { kind: "all" },
-	);
+	const scope = $derived(ws.scope(scopeKind));
 	const result = $derived.by((): { info: CompareInfo | null; error: string | null } => {
 		try {
 			return {
@@ -97,23 +92,7 @@
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<h2 class="text-base font-semibold">Compare</h2>
-		<div class="flex items-center gap-1.5">
-			<label for="compare-units">Units</label>
-			<select
-				id="compare-units"
-				class={selectClass}
-				bind:value={scopeKind}
-				onchange={() => (page = 0)}
-			>
-				<option value="all">All units</option>
-				<option value="view">
-					View "{ws.view.name}"{ws.search ? ` matching "${ws.search}"` : ""}
-				</option>
-				<option value="units" disabled={ws.selection.size === 0}>
-					Selected units ({ws.selection.size})
-				</option>
-			</select>
-		</div>
+		<ScopePicker {ws} bind:kind={scopeKind} onChange={() => (page = 0)} />
 		<div class="flex items-center gap-1.5">
 			<label for="compare-show">Show</label>
 			<select id="compare-show" class={selectClass} bind:value={show} onchange={() => (page = 0)}>

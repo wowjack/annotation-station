@@ -8,6 +8,7 @@ import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
 import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
 import type { PageInfo } from "$lib/core/types/PageInfo";
+import type { Scope } from "$lib/core/types/Scope";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ViewDef } from "$lib/core/types/ViewDef";
 import type { ViewsInfo } from "$lib/core/types/ViewsInfo";
@@ -135,6 +136,12 @@ export class WorkspaceState {
 
 	nameOf(coder: string): string {
 		return this.coders.find((c) => c.id === coder)?.name ?? coder;
+	}
+
+	/** The units a screen works on: all, those of the view as shown, or the selected ones. */
+	scope(kind: Scope["kind"]): Scope {
+		if (kind === "view") return { kind, view: this.view, search: this.search || undefined };
+		return kind === "units" ? { kind, ids: [...this.selection] } : { kind };
 	}
 
 	/** Who set a consensus, and when. */
