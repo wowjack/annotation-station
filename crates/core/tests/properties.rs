@@ -10,12 +10,13 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use annotation_station_core::command::{Command, NodeKind};
+use annotation_station_core::command::Command;
+use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
 use annotation_station_core::format::json::canonical;
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
 use annotation_station_core::merge::{Effective, StateFlag};
-use annotation_station_core::model::{Color, Reg};
+use annotation_station_core::model::{Color, NodeKind, Reg};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::{Scope, ViewDef};
 use common::{UNITS, entropy, project_id};
@@ -450,6 +451,38 @@ proptest! {
         let twice = session_with(&[("a.json", &joined), ("b.json", &b), ("b copy.json", &b), ("a copy.json", &joined)]);
         prop_assert_eq!(split.effective(), one.effective());
         prop_assert_eq!(one.effective(), twice.effective());
+    }
+
+    #[test]
+    fn exports_carry_the_whole_state(a in doc(0), b in doc(1), c in doc(2), copy in doc(1)) {
+        let s = session_with(&[("a.json", &a), ("b.json", &b), ("c.json", &c), ("b copy.json", &copy)]);
+        let export = |s: &Session, what: &str| {
+            let request = serde_json::from_value(serde_json::json!({"export": what})).unwrap();
+            s.export(&request).unwrap().bytes
+        };
+        // The bundle, opened as a project, shows the same state.
+        let files = bundle::unpack(&export(&s, "bundle")).unwrap();
+        let mut unpacked = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
+        for f in &files[2..] {
+            unpacked.put_file(f.path.strip_prefix("coders/").unwrap(), &f.bytes, 1);
+        }
+        prop_assert_eq!(unpacked.effective(), s.effective());
+
+        // The codebook, imported into an empty project, is the same codebook.
+        let file = export(&s, "codebook");
+        let mut other = common::open();
+        other.set_identity(Identity::New { name: "Me".into() }, 1, entropy(0)).unwrap();
+        let import = Command::ImportCodebook { file: String::from_utf8(file.clone()).unwrap() };
+        other.execute(import, 1, entropy(1)).unwrap();
+        check_invariants(other.effective());
+        prop_assert_eq!(export(&other, "codebook"), file);
+
+        // One row per code of every coding and consensus, and the header.
+        let eff = s.effective();
+        let applied: usize = eff.coders.values().flat_map(|c| c.codes.values()).map(BTreeSet::len).sum::<usize>()
+            + eff.consensus.values().map(|c| c.codes.len()).sum::<usize>();
+        let rows = csv::ReaderBuilder::new().from_reader(&export(&s, "codes")[..]).into_records().map(Result::unwrap).count();
+        prop_assert_eq!(rows, applied);
     }
 
     #[test]

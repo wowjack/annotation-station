@@ -1,0 +1,14 @@
+{
+  "format": "annotation-station/units",
+  "version": 1,
+  "project": "p_0000000001",
+  "fields": ["text", "condition"],
+  "units": [
+    {"id": "r1", "fields": {"text": "I kept losing my place.", "condition": "control"}},
+    {"id": "r2", "fields": {"text": "It clicked after the second try, \"finally\".", "condition": "control"}},
+    {"id": "r,3", "fields": {"text": "Fun,\nbut long.", "condition": "treatment"}},
+    {"id": "r4", "fields": {"text": "=SUM(A1:A9) is what I typed", "condition": "treatment"}},
+    {"id": "r5", "fields": {"text": "Ça va.", "condition": ""}},
+    {"id": "r6", "fields": {"text": "No idea.", "condition": "treatment"}}
+  ]
+}

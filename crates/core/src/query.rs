@@ -5,12 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
-use crate::command::NodeKind;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::project::ImportRecipe;
 use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
 use crate::merge::StateFlag;
-use crate::model::Color;
+use crate::model::{Color, NodeKind};
 use crate::session::{FileReport, SavePlan, Session};
 use crate::summary::{SummaryInfo, summarize};
 use crate::view::engine::{Placed, page_size, scope_units, walk};

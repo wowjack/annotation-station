@@ -9,12 +9,13 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, ErrorCode, Result};
+use crate::format::codebook_file;
 use crate::format::coder::{CodeSet, CoderDoc};
 use crate::format::json::double_option;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId, nth};
 use crate::merge::Effective;
 use crate::model::{
-    Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, PALETTE, Reg, check_text,
+    Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, Reg, check_text,
 };
 use crate::view::{Scope, ViewDef, engine};
 
@@ -119,18 +120,15 @@ pub enum Command {
     AcceptUnanimous {
         scope: Scope,
     },
+    /// Adds the nodes of a codebook file (its text) as new nodes at the end of the top
+    /// level. Nothing is matched by name.
+    ImportCodebook {
+        file: String,
+    },
     /// My display name.
     SetName {
         name: String,
     },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum NodeKind {
-    Group,
-    Code,
 }
 
 /// One register to write.
@@ -359,6 +357,59 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             }
             p.created.push(id.to_string());
             p.affected = 1;
+        }
+        Command::ImportCodebook { file } => {
+            let nodes = codebook_file::parse(file.as_bytes())?;
+            let taken =
+                |id: &NodeId| eff.nodes.contains_key(id) || ctx.mine.codebook.contains_key(id);
+            let mut entropies = (0u64..).map(|n| nth(&ctx.entropy, n));
+            // The groups around the current node, outermost first, with their children.
+            let mut top: Vec<NodeId> = eff.roots.clone();
+            let mut open: Vec<(GroupId, Vec<NodeId>)> = Vec::new();
+            let close = |p: &mut Plan, open: &mut Vec<(GroupId, Vec<NodeId>)>, depth: usize| {
+                while open.len() > depth
+                    && let Some((group, children)) = open.pop()
+                {
+                    if !children.is_empty() {
+                        p.writes.push(Write::Children(group, children));
+                    }
+                }
+            };
+            for node in nodes {
+                close(&mut p, &mut open, node.depth);
+                let id = entropies
+                    .by_ref()
+                    .map(|e| match node.kind {
+                        NodeKind::Group => NodeId::Group(GroupId::generate(&e)),
+                        NodeKind::Code => NodeId::Code(CodeId::generate(&e)),
+                    })
+                    .find(|id| !taken(id))
+                    .ok_or_else(|| CoreError::invalid_request("no new id is left"))?;
+                let parent = open.last().map(|(group, _)| group.clone());
+                match open.last_mut() {
+                    Some((_, siblings)) => siblings.push(id.clone()),
+                    None => top.push(id.clone()),
+                }
+                p.writes.push(Write::NodeName(id.clone(), node.name));
+                p.writes.push(Write::Parent(id.clone(), parent));
+                if node.color.is_some() {
+                    p.writes.push(Write::Color(id.clone(), node.color));
+                }
+                if !node.description.is_empty() {
+                    p.writes
+                        .push(Write::Description(id.clone(), node.description));
+                }
+                p.created.push(id.to_string());
+                if let NodeId::Group(group) = id {
+                    open.push((group, Vec::new()));
+                }
+            }
+            close(&mut p, &mut open, 0);
+            // All these nodes get the same stamp, so only the lists give their order.
+            if !p.created.is_empty() {
+                p.writes.push(Write::RootChildren(top));
+            }
+            p.affected = p.created.len();
         }
         Command::EditNode {
             id,

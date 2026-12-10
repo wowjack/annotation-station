@@ -1,0 +1,545 @@
+//! Every export of the fixture project equals its golden file (docs/ROADMAP.md, M8 exit
+//! check), codebook files round-trip, and crafted bundles are refused.
+//!
+//! `tests/fixtures/export/project` is a project folder; `expected/` holds what it exports
+//! to. The workbook is compared as the cells read back from it. `e2e/test_export.py`
+//! downloads the same files through the app. Run with `BLESS=1` to rewrite `expected/`;
+//! review the diff before committing.
+
+// Test code: a panic is how a check fails.
+#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::fs;
+use std::io::{Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+
+use annotation_station_core::error::{CoreError, ErrorCode};
+use annotation_station_core::export::{ExportRequest, Exported, bundle};
+use annotation_station_core::format::{ProjectFile, codebook_file};
+use annotation_station_core::session::{Identity, Session};
+use calamine::{Data, Reader, Xlsx};
+use common::{Folder, create, entropy, project_files, run};
+use serde_json::{Value, json};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+const NOW: u64 = 1_796_500_000_000;
+
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/export")
+}
+
+/// The files of the fixture project: `project.json`, the units, then the coders by name.
+fn folder() -> Vec<ProjectFile> {
+    let dir = fixtures().join("project");
+    let mut coders: Vec<String> = fs::read_dir(dir.join("coders"))
+        .unwrap()
+        .map(|e| format!("coders/{}", e.unwrap().file_name().to_str().unwrap()))
+        .collect();
+    coders.sort();
+    ["project.json".to_owned(), "data/units.json".to_owned()]
+        .into_iter()
+        .chain(coders)
+        .map(|path| ProjectFile {
+            bytes: fs::read(dir.join(&path)).unwrap(),
+            path,
+        })
+        .collect()
+}
+
+fn open(files: &[ProjectFile]) -> Session {
+    let mut s = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
+    for f in &files[2..] {
+        let report = s.put_file(f.path.strip_prefix("coders/").unwrap(), &f.bytes, NOW);
+        assert_eq!(report.detail, None, "{}", f.path);
+    }
+    s
+}
+
+/// The fixture project as Ana sees it.
+fn ana() -> Session {
+    let mut s = open(&folder());
+    let who = Identity::Existing {
+        coder: serde_json::from_value(json!("ana-0001")).unwrap(),
+    };
+    s.set_identity(who, NOW, [0; 16]).unwrap();
+    s
+}
+
+fn export(s: &Session, request: Value) -> Result<Exported, CoreError> {
+    s.export(&serde_json::from_value::<ExportRequest>(request).unwrap())
+}
+
+fn expect_golden(name: &str, actual: &[u8]) {
+    let path = fixtures().join("expected").join(name);
+    if std::env::var_os("BLESS").is_some() {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, actual).unwrap();
+    }
+    let expected = fs::read(&path).unwrap_or_default();
+    assert!(
+        expected == actual,
+        "{name} differs.\n--- expected\n{}\n--- actual\n{}",
+        String::from_utf8_lossy(&expected),
+        String::from_utf8_lossy(actual)
+    );
+}
+
+#[test]
+fn csv_and_codebook_exports_equal_their_golden_files() {
+    let s = ana();
+    let view = json!({"kind": "view", "search": "n", "view": {
+        "name": "Treatment", "filters": [
+            {"kind": "field_is", "field": "condition", "values": ["treatment"]}
+        ],
+        "group_by": null, "order": {"kind": "source"}, "layout": "list", "page_size": 10,
+        "fields": [{"field": "text", "renderer": "text", "options": {}}]
+    }});
+    for (golden, name, mime, request) in [
+        (
+            "codes.csv",
+            "codes.csv",
+            "text/csv",
+            json!({"export": "codes"}),
+        ),
+        (
+            "codebook.json",
+            "codebook.json",
+            "application/json",
+            json!({"export": "codebook"}),
+        ),
+        (
+            "agreement.csv",
+            "agreement.csv",
+            "text/csv",
+            json!({"export": "agreement", "scope": {"kind": "all"}}),
+        ),
+        (
+            "agreement-units.csv",
+            "agreement.csv",
+            "text/csv",
+            json!({"export": "agreement", "coders": ["bo-0002", "ana-0001"],
+                "scope": {"kind": "units", "ids": ["r1", "r5", "r5"]}}),
+        ),
+        (
+            "summary.csv",
+            "summary.csv",
+            "text/csv",
+            json!({"export": "summary", "scope": {"kind": "all"}, "source": "me",
+                "by_field": "condition"}),
+        ),
+        (
+            "summary-view.csv",
+            "summary.csv",
+            "text/csv",
+            json!({"export": "summary", "scope": view, "source": "consensus"}),
+        ),
+    ] {
+        let file = export(&s, request).unwrap();
+        assert_eq!(file.name, name);
+        assert!(file.mime.starts_with(mime), "{}", file.mime);
+        expect_golden(golden, &file.bytes);
+    }
+}
+
+#[test]
+fn a_refused_question_is_a_refused_export() {
+    let s = ana();
+    for request in [
+        json!({"export": "agreement", "scope": {"kind": "all"}, "coders": ["ana-0001"]}),
+        json!({"export": "summary", "scope": {"kind": "all"}, "source": "anyone"}),
+        json!({"export": "summary", "scope": {"kind": "all"}, "source": "me", "by_field": "x"}),
+    ] {
+        let e = export(&s, request.clone()).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidRequest, "{request}");
+    }
+}
+
+fn workbook(created_ms: u64) -> Vec<u8> {
+    let file = export(
+        &ana(),
+        json!({"export": "workbook", "created_ms": created_ms}),
+    )
+    .unwrap();
+    assert_eq!(file.name, "annotations.xlsx");
+    file.bytes
+}
+
+/// Every file of a zip archive, by name.
+fn entries(bytes: &[u8]) -> Vec<(String, String)> {
+    let mut zip = ZipArchive::new(Cursor::new(bytes)).unwrap();
+    (0..zip.len())
+        .map(|i| {
+            let mut entry = zip.by_index(i).unwrap();
+            let mut text = String::new();
+            entry.read_to_string(&mut text).unwrap();
+            (entry.name().unwrap().into_owned(), text)
+        })
+        .collect()
+}
+
+#[test]
+fn the_workbook_holds_the_golden_cells_and_no_formula() {
+    let bytes = workbook(NOW);
+    let mut book: Xlsx<_> = Xlsx::new(Cursor::new(&bytes)).unwrap();
+    let mut sheets = serde_json::Map::new();
+    for name in book.sheet_names() {
+        let range = book.worksheet_range(&name).unwrap();
+        let rows: Vec<Vec<String>> = range
+            .rows()
+            .map(|row| {
+                row.iter()
+                    .map(|cell| match cell {
+                        Data::String(s) => s.clone(),
+                        Data::Empty => String::new(),
+                        other => panic!("{name}: {other:?} is not text"),
+                    })
+                    .collect()
+            })
+            .collect();
+        sheets.insert(name, json!(rows));
+    }
+    assert_eq!(sheets.keys().collect::<Vec<_>>(), ["codebook", "codes"]);
+    let mut text = serde_json::to_string_pretty(&sheets).unwrap();
+    text.push('\n');
+    expect_golden("annotations.xlsx.json", text.as_bytes());
+
+    let files = entries(&bytes);
+    let worksheets = files
+        .iter()
+        .filter(|(n, _)| n.starts_with("xl/worksheets/"));
+    for (name, xml) in worksheets.clone() {
+        assert!(!xml.contains("<f>") && !xml.contains("<f "), "{name}");
+    }
+    assert_eq!(worksheets.count(), 2);
+}
+
+#[test]
+fn the_codes_sheet_has_the_rows_of_the_csv() {
+    let csv = export(&ana(), json!({"export": "codes"})).unwrap().bytes;
+    let csv: Vec<Vec<String>> = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .from_reader(csv.strip_prefix(b"\xEF\xBB\xBF").unwrap())
+        .records()
+        .map(|r| r.unwrap().iter().map(str::to_owned).collect())
+        .collect();
+    let golden = fs::read(fixtures().join("expected/annotations.xlsx.json")).unwrap();
+    let golden: Value = serde_json::from_slice(&golden).unwrap();
+    assert_eq!(golden["codes"], json!(csv));
+}
+
+#[test]
+fn the_workbook_depends_on_the_request_and_not_on_the_clock() {
+    assert_eq!(workbook(NOW), workbook(NOW));
+    let core = |bytes: &[u8]| {
+        let files = entries(bytes);
+        let found = files.into_iter().find(|(n, _)| n == "docProps/core.xml");
+        found.unwrap().1
+    };
+    // NOW is 2026-12-05T19:46:40Z.
+    assert!(core(&workbook(NOW)).contains("2026-12-05T19:46:40Z"));
+    assert!(core(&workbook(0)).contains("1970-01-01T00:00:00Z"));
+    let e = export(
+        &ana(),
+        json!({"export": "workbook", "created_ms": u64::MAX}),
+    )
+    .unwrap_err();
+    assert_eq!(e.code, ErrorCode::InvalidRequest);
+}
+
+#[test]
+fn a_codebook_survives_the_trip_into_another_project() {
+    let file = export(&ana(), json!({"export": "codebook"})).unwrap().bytes;
+    let text = String::from_utf8(file.clone()).unwrap();
+    let import = json!({"command": "import_codebook", "file": text});
+
+    let (project, units) = project_files();
+    let mut s = Session::open(&project, &units).unwrap();
+    let who = Identity::New { name: "Zoe".into() };
+    s.set_identity(who, NOW, entropy(1)).unwrap();
+    let done = run(&mut s, NOW, import.clone());
+    let nodes = codebook_file::parse(&file).unwrap().len();
+    assert_eq!((done.created.len(), done.affected), (nodes, nodes));
+    let again = export(&s, json!({"export": "codebook"})).unwrap().bytes;
+    assert_eq!(String::from_utf8(again).unwrap(), text);
+
+    // A second import adds them all again, after what is there.
+    run(&mut s, NOW, import);
+    let twice = export(&s, json!({"export": "codebook"})).unwrap().bytes;
+    let one = codebook_file::parse(&file).unwrap();
+    assert_eq!(
+        codebook_file::parse(&twice).unwrap(),
+        [one.clone(), one].concat()
+    );
+    // It is in Zoe's file, which other sessions read.
+    let mut folder = Folder::default();
+    folder.sync(&mut s, NOW);
+    let mut other = Session::open(&project, &units).unwrap();
+    folder.load(&mut other, NOW);
+    let seen = export(&other, json!({"export": "codebook"})).unwrap().bytes;
+    assert_eq!(seen, twice);
+}
+
+#[test]
+fn a_bad_codebook_file_changes_nothing() {
+    let (mut s, _) = common::coder("Zoe", &Folder::default(), NOW);
+    create(&mut s, NOW, "code", "Mine", None);
+    let (revision, bytes) = (s.revision(), s.own_file_bytes());
+    let bad = r#"{"format":"annotation-station/codebook","version":1,"nodes":[
+        {"kind":"code","name":"Fine","description":"","color":null},
+        {"kind":"code","name":"","description":"","color":null}]}"#;
+    for (file, code) in [
+        (bad.to_owned(), ErrorCode::InvalidFile),
+        (
+            bad.replace("\"version\":1", "\"version\":2"),
+            ErrorCode::NewerVersion,
+        ),
+    ] {
+        let command = common::command(json!({"command": "import_codebook", "file": file}));
+        let e = s.execute(command, NOW, entropy(5)).unwrap_err();
+        assert_eq!(e.code, code);
+    }
+    assert_eq!((s.revision(), s.own_file_bytes()), (revision, bytes));
+}
+
+/// Imports may not grow a coder's file past what can be read back (FORMATS §1.6).
+#[test]
+fn an_import_that_would_make_my_file_unreadable_is_refused() {
+    let file = |n: usize, description: &str| {
+        let node =
+            format!(r#"{{"kind":"code","name":"A","description":"{description}","color":null}}"#);
+        format!(
+            r#"{{"format":"annotation-station/codebook","version":1,"nodes":[{}]}}"#,
+            vec![node; n].join(",")
+        )
+    };
+    for (text, times) in [(file(6000, ""), 1), (file(500, &"x".repeat(10_000)), 4)] {
+        let (mut s, _) = common::coder("Zoe", &Folder::default(), NOW);
+        let import = json!({"command": "import_codebook", "file": text});
+        for _ in 0..times {
+            run(&mut s, NOW, import.clone());
+        }
+        let before = s.own_file_bytes();
+        let e = s
+            .execute(common::command(import), NOW, entropy(9))
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded, "{}", e.message);
+        assert_eq!(s.own_file_bytes(), before);
+    }
+}
+
+fn packed(s: &Session) -> Exported {
+    export(s, json!({"export": "bundle"})).unwrap()
+}
+
+#[test]
+fn a_bundle_is_the_project_folder() {
+    let file = packed(&ana());
+    assert_eq!(file.name, "caf-notes-pilot.zip");
+    assert_eq!(bundle::unpack(&file.bytes).unwrap(), folder());
+    assert_eq!(packed(&ana()).bytes, file.bytes);
+    // Before choosing who you are, too.
+    assert_eq!(packed(&open(&folder())).bytes, file.bytes);
+}
+
+#[test]
+fn a_bundle_has_unsaved_work_and_one_joined_file_per_coder() {
+    let mut s = ana();
+    run(
+        &mut s,
+        NOW,
+        json!({"command": "set_note", "unit": "r6", "text": "unsaved"}),
+    );
+    // A sync program left a copy of Bo's file with something the main one lacks.
+    let mut copy: Value = serde_json::from_slice(&folder()[3].bytes).unwrap();
+    copy["units"] = json!({"r6": {"discuss": {"t": 5, "v": true}}});
+    let copy = serde_json::to_vec(&copy).unwrap();
+    assert_eq!(s.put_file("bo-0002 (1).json", &copy, NOW).detail, None);
+
+    let files = bundle::unpack(&packed(&s).bytes).unwrap();
+    let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "project.json",
+            "data/units.json",
+            "coders/ana-0001.json",
+            "coders/bo-0002.json"
+        ]
+    );
+    assert_eq!(files[2].bytes, s.own_file_bytes());
+    let bo: Value = serde_json::from_slice(&files[3].bytes).unwrap();
+    assert_eq!(bo["units"]["r6"]["discuss"]["v"], json!(true));
+    assert!(bo["units"]["r1"].is_object());
+    // The same state, seen from the unpacked folder.
+    let seen = |s: &Session| export(s, json!({"export": "codes"})).unwrap().bytes;
+    assert_eq!(seen(&open(&files)), seen(&s));
+}
+
+fn zip(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    for (path, bytes) in files {
+        zip.start_file(*path, options).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+#[test]
+fn only_the_paths_of_a_project_are_accepted() {
+    let files = folder();
+    let base: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|f| (f.path.as_str(), f.bytes.as_slice()))
+        .collect();
+    assert_eq!(bundle::unpack(&zip(&base)).unwrap(), files);
+    let ana = files[2].bytes.as_slice();
+    for path in [
+        "../project.json",
+        "coders/../../ana-0001.json",
+        "coders/../project.json",
+        "/project.json",
+        "./project.json",
+        "C:\\project.json",
+        "data\\units.json",
+        "project.json/",
+        "Project.json",
+        "notes.txt",
+        "__MACOSX/._project.json",
+        "coders/readme.txt",
+        "coders/ana.json",
+        "coders/sub/ana-0001.json",
+        "coders/ana-0001.json\0.txt",
+        "coders/ana-0001 (1).json",
+        "study/project.json",
+    ] {
+        let mut with = base.clone();
+        with.push((path, ana));
+        let e = bundle::unpack(&zip(&with)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidFile, "{path}: {}", e.message);
+    }
+    for directory in ["data/", "coders/", "../"] {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        zip.add_directory(directory, SimpleFileOptions::default())
+            .unwrap();
+        for (path, bytes) in &base {
+            zip.start_file(*path, SimpleFileOptions::default()).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        let e = bundle::unpack(&zip.finish().unwrap().into_inner()).unwrap_err();
+        assert!(e.message.contains("not a file"), "{}", e.message);
+    }
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    for (path, bytes) in &base[..2] {
+        zip.start_file(*path, SimpleFileOptions::default()).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.add_symlink(
+        "coders/ana-0001.json",
+        "/etc/passwd",
+        SimpleFileOptions::default(),
+    )
+    .unwrap();
+    let e = bundle::unpack(&zip.finish().unwrap().into_inner()).unwrap_err();
+    assert!(e.message.contains("not a file"), "{}", e.message);
+}
+
+#[test]
+fn every_file_of_a_bundle_must_be_valid() {
+    let files = folder();
+    let with = |path: &str, bytes: &[u8]| {
+        let all: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|f| {
+                let replaced = f.path == path;
+                (
+                    f.path.as_str(),
+                    if replaced { bytes } else { f.bytes.as_slice() },
+                )
+            })
+            .collect();
+        bundle::unpack(&zip(&all)).unwrap_err()
+    };
+    let text = |i: usize| String::from_utf8(files[i].bytes.clone()).unwrap();
+    for (path, bytes, code, message) in [
+        (
+            "project.json",
+            "{}".into(),
+            ErrorCode::InvalidFile,
+            "not an",
+        ),
+        (
+            "data/units.json",
+            text(1).replace("p_0000000001", "p_0000000002"),
+            ErrorCode::InvalidFile,
+            "belongs to project",
+        ),
+        (
+            "coders/ana-0001.json",
+            "{".into(),
+            ErrorCode::InvalidFile,
+            "coders/ana-0001.json: not valid JSON",
+        ),
+        // Bo's work under Ana's name.
+        (
+            "coders/ana-0001.json",
+            text(3),
+            ErrorCode::InvalidFile,
+            "holds the work of bo-0002",
+        ),
+        (
+            "coders/bo-0002.json",
+            text(3).replace("\"version\": 1", "\"version\": 2"),
+            ErrorCode::NewerVersion,
+            "newer version",
+        ),
+    ] {
+        let e = with(path, bytes.as_bytes());
+        assert_eq!(e.code, code, "{path}: {}", e.message);
+        assert!(e.message.contains(message), "{path}: {}", e.message);
+    }
+    for missing in ["project.json", "data/units.json"] {
+        let rest: Vec<(&str, &[u8])> = files
+            .iter()
+            .filter(|f| f.path != missing)
+            .map(|f| (f.path.as_str(), f.bytes.as_slice()))
+            .collect();
+        let e = bundle::unpack(&zip(&rest)).unwrap_err();
+        assert!(e.message.contains(missing), "{}", e.message);
+    }
+}
+
+#[test]
+fn an_oversize_coder_file_is_refused() {
+    let files = folder();
+    let mut all: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|f| (f.path.as_str(), f.bytes.as_slice()))
+        .collect();
+    let big = vec![b' '; 20 * 1024 * 1024 + 1];
+    all.push(("coders/cy-0003.json", &big));
+    let bytes = zip(&all);
+    assert!(bytes.len() < 200_000, "a small archive");
+    let e = bundle::unpack(&bytes).unwrap_err();
+    assert_eq!(e.code, ErrorCode::LimitExceeded);
+    assert_eq!(e.detail["file"], "coders/cy-0003.json");
+}
+
+#[test]
+fn damaged_bundles_are_errors() {
+    let good = packed(&ana()).bytes;
+    for cut in (0..good.len()).step_by(37) {
+        assert!(bundle::unpack(&good[..cut]).is_err());
+    }
+    // Whatever one changed byte does, it never yields different files.
+    for at in 0..good.len() {
+        let mut bytes = good.clone();
+        bytes[at] ^= 0x55;
+        if let Ok(files) = bundle::unpack(&bytes) {
+            assert_eq!(files, folder(), "byte {at}");
+        }
+    }
+}

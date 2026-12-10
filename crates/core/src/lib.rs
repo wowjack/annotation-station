@@ -5,6 +5,7 @@ pub mod agreement;
 pub mod command;
 pub mod diff;
 pub mod error;
+pub mod export;
 pub mod format;
 pub mod ids;
 pub mod import;

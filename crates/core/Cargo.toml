@@ -13,6 +13,7 @@ typegen = ["dep:ts-rs"]
 [dependencies]
 calamine = "0.39.0"
 csv = "1.4.0"
+rust_xlsxwriter = "0.105.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 similar = { version = "3.2.1", default-features = false, features = ["text"] }
@@ -20,10 +21,16 @@ similar = { version = "3.2.1", default-features = false, features = ["text"] }
 # generated shapes; their warnings are noise.
 ts-rs = { version = "12.0.1", optional = true, features = ["no-serde-warnings"] }
 
+# Bundles. Only deflate, as calamine and rust_xlsxwriter already use it.
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+# Without this feature creating a workbook panics where there is no system clock; the
+# time it reads is replaced before it can reach the output (ARCHITECTURE.md §16).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rust_xlsxwriter = { version = "0.105.0", features = ["wasm"] }
+
 [dev-dependencies]
 proptest = "1.12.0"
-# Builds the XLSX fixtures from readable JSON descriptions (tests/import.rs).
-rust_xlsxwriter = "0.105.0"
 
 [lints]
 workspace = true

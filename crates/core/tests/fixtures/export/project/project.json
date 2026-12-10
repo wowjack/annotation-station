@@ -1,0 +1,14 @@
+{
+  "format": "annotation-station/project",
+  "version": 1,
+  "project": "p_0000000001",
+  "name": "Café notes, \"pilot\"",
+  "created": 1796400000000,
+  "app": "0.1.0",
+  "import": {
+    "importer": "long-table",
+    "options": {},
+    "sources": [{"name": "notes.csv", "size": 1, "modified": 1796300000000}],
+    "units": 6
+  }
+}

@@ -1,14 +1,16 @@
 //! A project opened by one coder (`crates/core/ARCHITECTURE.md` §5).
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use crate::command::{self, Command, Context};
 use crate::error::{CoreError, Result};
+use crate::export::{self, ExportRequest, Exported};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
-use crate::format::units;
+use crate::format::{ProjectFile, units};
 use crate::ids::CoderId;
 use crate::merge::{Effective, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
@@ -103,6 +105,9 @@ struct FileEntry {
 /// One opened project as seen by one coder.
 #[derive(Debug, Clone)]
 pub struct Session {
+    /// `project.json` and `data/units.json` as loaded, for bundles.
+    project_json: Vec<u8>,
+    units_json: Vec<u8>,
     project: ProjectJson,
     dataset: Dataset,
     /// Lowercased field values per unit, for search (`view::engine::search_text`).
@@ -142,6 +147,8 @@ impl Session {
             )));
         }
         Ok(Self {
+            project_json: project_json.to_vec(),
+            units_json: units_json.to_vec(),
             project,
             search_text: crate::view::engine::search_text(&units.dataset),
             dataset: units.dataset,
@@ -323,6 +330,13 @@ impl Session {
             entropy,
         };
         let plan = command::plan(&command, &ctx)?;
+        // Only creating things can take a file past the limits: never write one that
+        // could not be read back. The stamp does not matter here, only its length.
+        if !plan.created.is_empty() {
+            let mut next = mine.clone();
+            command::apply(plan.writes.clone(), MAX_TIME_MS, &mut next);
+            coder::check_limits(&next)?;
+        }
         if !plan.writes.is_empty() {
             let t = self.next_stamp(now_ms)?;
             if let Some(mine) = self.mine.as_mut() {
@@ -339,6 +353,31 @@ impl Session {
 
     pub fn query(&self, query: &Query) -> Result<QueryResult> {
         query::run(self, query)
+    }
+
+    /// A file to download, made from the current state.
+    pub fn export(&self, request: &ExportRequest) -> Result<Exported> {
+        export::run(self, request)
+    }
+
+    /// The project folder: `project.json` and `data/units.json` exactly as loaded, and
+    /// one canonical file per coder with everything known of their work.
+    pub fn project_files(&self) -> Vec<ProjectFile> {
+        let mut files = vec![
+            ProjectFile {
+                path: project::PATH.to_owned(),
+                bytes: self.project_json.clone(),
+            },
+            ProjectFile {
+                path: units::PATH.to_owned(),
+                bytes: self.units_json.clone(),
+            },
+        ];
+        files.extend(self.documents().iter().map(|doc| ProjectFile {
+            path: format!("coders/{}", doc.coder.file_name()),
+            bytes: coder::write(doc),
+        }));
+        files
     }
 
     /// Should the embedder write the current coder's file now? (FORMATS §6)
@@ -476,32 +515,34 @@ impl Session {
     }
 
     /// Recomputes the effective state from every document and bumps the revision.
-    fn rebuild(&mut self) {
-        let mut by_coder: BTreeMap<&CoderId, Vec<&CoderDoc>> = BTreeMap::new();
+    /// One document per coder, by coder id: the join of their files, and for the current
+    /// coder what `mine` holds.
+    fn documents(&self) -> Vec<Cow<'_, CoderDoc>> {
+        let mut by_coder: BTreeMap<&CoderId, Cow<CoderDoc>> = BTreeMap::new();
         for doc in self.files.values().filter_map(|f| f.doc.as_ref()) {
-            if Some(&doc.coder) != self.me.as_ref() {
-                by_coder.entry(&doc.coder).or_default().push(doc);
+            if Some(&doc.coder) == self.me.as_ref() {
+                continue;
             }
-        }
-        let mut joined: Vec<CoderDoc> = Vec::new();
-        let mut single: Vec<&CoderDoc> = Vec::new();
-        for docs in by_coder.into_values() {
-            match docs.as_slice() {
-                [one] => single.push(one),
-                [first, rest @ ..] => {
-                    let mut acc = (*first).clone();
-                    for d in rest {
-                        acc = coder::join(&acc, d).unwrap_or(acc);
+            match by_coder.get_mut(&doc.coder) {
+                // Both are of this coder and project, so joining them cannot fail.
+                Some(known) => {
+                    if let Ok(joined) = coder::join(known, doc) {
+                        *known = Cow::Owned(joined);
                     }
-                    joined.push(acc);
                 }
-                [] => {}
+                None => drop(by_coder.insert(&doc.coder, Cow::Borrowed(doc))),
             }
         }
-        let mut docs: Vec<&CoderDoc> = single;
-        docs.extend(joined.iter());
-        docs.extend(self.mine.iter());
-        self.effective = Effective::build(&docs);
+        if let Some(mine) = &self.mine {
+            by_coder.insert(&mine.coder, Cow::Borrowed(mine));
+        }
+        by_coder.into_values().collect()
+    }
+
+    fn rebuild(&mut self) {
+        let documents = self.documents();
+        let effective = Effective::build(&documents.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        self.effective = effective;
         self.revision += 1;
     }
 }

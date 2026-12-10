@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::error::{CoreError, Result};
 use crate::format::project::{self, ImportRecipe, MAX_TIME_MS, ProjectJson, SourceInfo};
-use crate::format::units;
+use crate::format::{ProjectFile, units};
 use crate::ids::ProjectId;
 use crate::model::Dataset;
 use crate::options::{OptionSpec, Options};
@@ -130,13 +130,6 @@ pub struct PreviewUnit {
     pub id: String,
     /// Aligned with [`Preview::fields`].
     pub values: Vec<String>,
-}
-
-/// A file of a new project and where it goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProjectFile {
-    pub path: &'static str,
-    pub bytes: Vec<u8>,
 }
 
 /// The source files of a new project and what the user chose to do with them.
@@ -275,11 +268,11 @@ impl ImportJob {
         project.validate()?;
         Ok(vec![
             ProjectFile {
-                path: "project.json",
+                path: project::PATH.to_owned(),
                 bytes: project::write(&project),
             },
             ProjectFile {
-                path: "data/units.json",
+                path: units::PATH.to_owned(),
                 bytes: units::write(&project.project, &imported.dataset),
             },
         ])

@@ -23,6 +23,16 @@ fn suffix(entropy: &[u8; 16]) -> String {
         .collect()
 }
 
+/// Entropy for the `n`-th of many ids made from the same entropy: their suffixes count up
+/// from the first one's, so they differ for every `n` below 2^50.
+pub(crate) fn nth(entropy: &[u8; 16], n: u64) -> [u8; 16] {
+    let [a, b, c, d, e, f, g, h, rest @ ..] = *entropy;
+    let bits = u64::from_be_bytes([a, b, c, d, e, f, g, h]).wrapping_add(n << 14);
+    let [a, b, c, d, e, f, g, h] = bits.to_be_bytes();
+    let [i, j, k, l, m, n, o, p] = rest;
+    [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+}
+
 fn is_suffix(s: &str) -> bool {
     s.len() == SUFFIX_LEN && s.bytes().all(|b| CROCKFORD.contains(&b))
 }
@@ -229,7 +239,7 @@ impl CoderId {
         entropy: &[u8; 16],
         taken: impl Fn(&CoderId) -> bool,
     ) -> Option<Self> {
-        let slug = slug(name);
+        let slug = slug(name, "coder");
         entropy
             .as_chunks::<2>()
             .0
@@ -252,8 +262,8 @@ impl CoderId {
 }
 
 /// Lowercase ASCII letters and digits of `name`, other runs of characters as one `-`, at
-/// most 24 characters; `coder` if nothing is left.
-fn slug(name: &str) -> String {
+/// most 24 characters; `fallback` if nothing is left.
+pub(crate) fn slug(name: &str, fallback: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         if c.is_ascii_alphanumeric() {
@@ -270,7 +280,7 @@ fn slug(name: &str) -> String {
     }
     let trimmed = out.trim_end_matches('-');
     if trimmed.is_empty() {
-        "coder".to_owned()
+        fallback.to_owned()
     } else {
         trimmed.to_owned()
     }
@@ -374,6 +384,15 @@ mod tests {
             0x08, 0x86, 0x42, 0x98, 0xe8, 0x4a, 0x96, 0xc6, 0, 0, 0, 0, 0, 0, 0, 0,
         ];
         assert_eq!(GroupId::generate(&entropy).as_str(), "g_123456789a");
+    }
+
+    #[test]
+    fn ids_made_from_one_entropy_count_up_and_wrap_around() {
+        let id = |n| CodeId::generate(&nth(&[0xff; 16], n)).to_string();
+        assert_eq!(
+            [id(0), id(1), id(33)],
+            ["c_zzzzzzzzzz", "c_0000000000", "c_0000000010"]
+        );
     }
 
     #[test]

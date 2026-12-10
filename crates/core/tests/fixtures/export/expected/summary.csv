@@ -1,0 +1,10 @@
+﻿kind,name,group_path,source,scope,units_in_scope,units_coded,total,condition=control,condition=treatment,condition=
+group,Affect,,ana-0001,all units,6,5,4,2,1,1
+code,Joy,Affect,ana-0001,all units,6,5,2,1,1,0
+code,Frustration,Affect,ana-0001,all units,6,5,2,2,0,0
+group,"Mixed, both",Affect,ana-0001,all units,6,5,1,0,0,1
+code,Ambivalent,"Affect / Mixed, both",ana-0001,all units,6,5,1,0,0,1
+code,=1+1,,ana-0001,all units,6,5,1,0,1,0
+code,Rien du tout — ∅,,ana-0001,all units,6,5,0,0,0,0
+group,Process,,ana-0001,all units,6,5,0,0,0,0
+code,(unknown code),,ana-0001,all units,6,5,0,0,0,0

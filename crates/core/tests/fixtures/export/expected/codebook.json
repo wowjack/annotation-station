@@ -1,0 +1,16 @@
+{
+  "format": "annotation-station/codebook",
+  "version": 1,
+  "nodes": [
+    {"kind": "group", "name": "Affect", "description": "How it felt", "color": "#e5a50a", "children": [
+      {"kind": "code", "name": "Joy", "description": "", "color": null},
+      {"kind": "code", "name": "Frustration", "description": "Expresses \"annoyance\",\nor gives up.", "color": null},
+      {"kind": "group", "name": "Mixed, both", "description": "", "color": null, "children": [
+        {"kind": "code", "name": "Ambivalent", "description": "", "color": "#813d9c"}
+      ]}
+    ]},
+    {"kind": "code", "name": "=1+1", "description": "=HYPERLINK(\"x\")", "color": "#2ec27e"},
+    {"kind": "code", "name": "Rien du tout — ∅", "description": "", "color": null},
+    {"kind": "group", "name": "Process", "description": "", "color": "#1c71d8", "children": []}
+  ]
+}

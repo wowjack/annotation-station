@@ -19,11 +19,11 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use annotation_station_core::command::{Command, NodeKind};
+use annotation_station_core::command::Command;
 use annotation_station_core::format::coder::{self, CoderDoc};
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
 use annotation_station_core::merge::Effective;
-use annotation_station_core::model::Color;
+use annotation_station_core::model::{Color, NodeKind};
 use annotation_station_core::session::{FileStatus, Identity, Session};
 use annotation_station_core::view::ViewDef;
 use common::{UNITS, entropy, project_id};
@@ -243,7 +243,7 @@ fn random_command(eff: &Effective, rng: &mut Rng) -> Command {
         color: None,
         description: None,
     };
-    match rng.below(14) {
+    match rng.below(15) {
         0 | 1 => Command::SetCodes {
             units: vec![unit],
             add: some_codes(rng, &codes),
@@ -304,6 +304,13 @@ fn random_command(eff: &Effective, rng: &mut Rng) -> Command {
         8 => rng
             .pick(&live)
             .map_or_else(fallback, |id| Command::DeleteNode { id }),
+        14 => Command::ImportCodebook {
+            file: r#"{"format":"annotation-station/codebook","version":1,"nodes":[
+                {"kind":"group","name":"Topic","description":"","color":null,"children":[
+                {"kind":"code","name":"Joy","description":"d","color":null},
+                {"kind":"code","name":"Fear","description":"","color":null}]}]}"#
+                .into(),
+        },
         9 => {
             let deleted: Vec<NodeId> = eff
                 .nodes

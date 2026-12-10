@@ -10,6 +10,9 @@ use crate::error::{CoreError, Result};
 use crate::ids::{ProjectId, UnitId, truncate};
 use crate::model::{Dataset, Unit, check_fields};
 
+/// Where it is in the project folder.
+pub const PATH: &str = "data/units.json";
+
 /// A parsed `data/units.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnitsJson {
