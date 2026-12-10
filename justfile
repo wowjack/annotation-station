@@ -67,6 +67,12 @@ gen:
     rm -rf {{ ts_types }}
     TS_RS_EXPORT_DIR="$PWD/{{ ts_types }}" TS_RS_LARGE_INT=number cargo test -p annotation-station-core --features typegen --lib export_bindings
 
+# Known vulnerabilities in the locked Rust and npm dependencies. Needs the network, and
+# its answer changes when an advisory is published, so it is a CI job of its own.
+audit:
+    cargo audit --deny warnings
+    cd web && npm audit
+
 # Everything CI runs
 ci: lint test test-deep check-gen e2e
 
