@@ -297,7 +297,7 @@ pub struct ProjectInfo {
     pub fields: Vec<String>,
     pub units: usize,
     pub coders: Vec<CoderInfo>,
-    /// Units that somebody has coded. The codes column is nobody.
+    /// Units that at least one coder has coded.
     pub units_coded: usize,
     /// Codes in the codebook.
     pub codes: usize,
@@ -776,15 +776,12 @@ fn project(session: &Session) -> ProjectInfo {
                 units_coded: c.codes.len(),
             })
             .collect(),
-        units_coded: {
-            let column = eff.column.as_ref().map(|c| &c.coder);
-            eff.coders
-                .iter()
-                .filter(|(id, _)| Some(*id) != column)
-                .flat_map(|(_, c)| c.codes.keys())
-                .collect::<BTreeSet<_>>()
-                .len()
-        },
+        units_coded: eff
+            .coders
+            .values()
+            .flat_map(|c| c.codes.keys())
+            .collect::<BTreeSet<_>>()
+            .len(),
         codes: eff
             .displayed()
             .iter()

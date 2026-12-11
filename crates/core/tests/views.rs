@@ -583,9 +583,9 @@ fn a_column_of_codes_is_shown_as_one_more_coder() {
     assert_eq!(info["coders"][1]["column"], "labels");
     assert_eq!(info["coders"][0]["column"], Value::Null);
     assert_eq!(info["unmatched_codes"], json!(["Gone"]));
-    // The column has codes on more units, but that is nobody's work.
+    // Its codes count like anybody's: Alex coded two units, the column three, one of them alone.
     assert_eq!(info["coders"][0]["units_coded"], 2);
-    assert_eq!(info["units_coded"], 2);
+    assert_eq!(info["units_coded"], 3);
     assert_eq!(s.project_files().len(), 3);
     assert!(
         !String::from_utf8(s.own_file_bytes())
@@ -650,6 +650,34 @@ fn nobody_can_be_the_codes_column() {
         .collect();
     assert_eq!(names[SUGGESTED], "Sue");
     assert_eq!(names["suggested-0001"], "Suggested");
+}
+
+#[test]
+fn a_coder_called_like_the_column_takes_its_place() {
+    let mut s = with_codes_column();
+    let joy = create(&mut s, 10, "code", "Joy", None);
+    run(
+        &mut s,
+        11,
+        json!({"command": "set_codes", "units": ["u2"], "add": [joy]}),
+    );
+    let mut doc: Value = serde_json::from_slice(&s.own_file_bytes()).unwrap();
+    doc["coder"] = json!("suggested-0001");
+    doc["name"]["v"] = json!("suggested");
+    let file = serde_json::to_vec(&doc).unwrap();
+    s.put_file("suggested-0001.json", &file, 12);
+    let names = |s: &Session| -> Vec<String> {
+        let coders = s.effective().coders.values();
+        coders.map(|c| c.name.clone()).collect()
+    };
+    assert_eq!(names(&s), ["Alex", "suggested"]);
+    // Not if they have coded nothing.
+    doc["units"] = json!({});
+    doc["coder"] = json!("suggested-0002");
+    let mut other = with_codes_column();
+    let file = serde_json::to_vec(&doc).unwrap();
+    other.put_file("suggested-0002.json", &file, 12);
+    assert_eq!(names(&other), ["Alex", "Suggested", "suggested"]);
 }
 
 /// Three coders. u1: Alex and Bo agree on Joy. u2: they differ. u3: all three agree on
