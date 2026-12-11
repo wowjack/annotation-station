@@ -75,12 +75,13 @@ web/
    │  │  ├─ highlight.svelte.ts    colors that arrive after a value is drawn plain
    │  │  └─ shiki.ts               lazy highlighter (only ever imported dynamically)
    │  ├─ workspace/
-   │  │  ├─ state.svelte.ts        WorkspaceState: view, page, active unit, selection,
-   │  │  │                         search; the target of a code click (§6.2)
+   │  │  ├─ state.svelte.ts        WorkspaceState: filters, page, active unit,
+   │  │  │                         selection, search; the target of a code click (§6.2)
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
    │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
-   │  │                            NodeDialog, ConfirmDialog, ViewEditor, ScopePicker, GroupPickers,
+   │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
+   │  │                            ScopePicker, UnitsBar (GroupPickers, FilterMenu),
    │  │                            ExportDialog
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
@@ -287,18 +288,33 @@ client-side cache or store of project data.
 
 ### 6.2 What the UI owns
 
-Purely presentational state: current screen, current view and page, search text, picked
-groups, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
+Purely presentational state: current screen, page, search text, filters, picked
+groups and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
-(`lib/workspace/state.svelte.ts`). Its project data (views, codebook, the current page)
-are `$derived` queries as in §6.1; its own state is the view id, page, active unit,
-selection (a `SvelteSet`, which may span pages), search text and which dialog is open.
+(`lib/workspace/state.svelte.ts`). Its project data (setup, codebook, the current page)
+are `$derived` queries as in §6.1; its own state is the filters, page, active unit,
+selection (a `SvelteSet`, which may span pages), search text, the coder's layout and order of
+the groups if they chose any, and which dialog is open.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
-together. The group pickers (SPEC §4.8, `GroupPickers.svelte`) set one value per field; `narrow` is the
-part of them that applies to the current view, and goes with the search into every query of
-the view. The core applies it as `field_is` filters, so nothing else has to know about it.
+together.
+
+From these it makes the one `View` every query of the units takes: the filters of the menu
+(SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per picked group (§4.8,
+`GroupPickers.svelte`) and a `text` filter for the search, with the grouping, order and page
+size of the setup. `everything` is the same without filters; the place remembered for the
+next time is the one in there. Two rules keep coders from losing their place:
+
+- `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
+  whether or not they still match. So coding a unit under "no codes" does not take it away.
+  `turn` looks up the next page's first unit *before* letting go of them, and goes to that
+  unit, so none is skipped when the ones just coded leave.
+- `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the
+  current unit again afterwards, or starts from the first.
+
+The filters in words, beside the Filter button and in the scope pickers, come from the core
+(`PageInfo.filters`), as they do in exported files.
 The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 `Workspace.svelte`; it ignores keys while focus is in a text field or a dialog is open.
 
@@ -306,7 +322,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id, position and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position in the whole view, never a unit id or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -315,18 +331,18 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 | Screen | Purpose | Main core calls |
 |---|---|---|
 | Home | Open a folder, start a new project, reopen a recent one; in Firefox/Safari mode (`BrowserProjects`) also open a bundle and remove a working copy | — |
-| NewProject | Wizard: destination → source files → importer → options → preview → views → names. The views use `ViewSettings`, the part of the view editor that is about the data only | `importers`, `ImportJob.*` |
+| NewProject | Wizard: destination → source files → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
-| ViewEditor (side sheet in the workspace) | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |
+| Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook` |
+| SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
 | Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
 | Summary | Code frequencies | `Summary`, `export` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | Import recipe, coders, files, warnings | `Project` |
+| ProjectInfo | What the columns are for, names in the data without a code, import recipe, coders, files, warnings | `Project`, `CreateNode` |
 
 **Compare**, **Agreement**, **Summary** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
-(its `shown` state), under the same top bar, so the view, page, search and selection are
+(its `shown` state), under the same top bar, so the filters, page, search and selection are
 still there on return. Compare's own choices (scope, what to show, page) last until it is
 closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
@@ -346,7 +362,7 @@ in `SPEC.md` §4–§9.
 
 ## 8. Renderers (plugin point)
 
-A renderer draws **one field of one unit**. Views choose a renderer per field.
+A renderer draws **one field of one unit**. The setup chooses a renderer per field.
 
 ### 8.1 Interface
 
@@ -355,15 +371,15 @@ export interface RendererProps<O = Record<string, OptionValue>> {
   value: string;                 // this field's value on this unit
   field: string;
   unit: UnitView;                // id and all fields of this unit
-  prev: UnitView | null;         // previous unit in the same group, in view order
+  prev: UnitView | null;         // previous unit in the same group, in the order shown
   next: UnitView | null;
-  options: O;                    // per-view options, already validated against `options`
+  options: O;                    // the setup's options, already validated against `options`
   search: string | null;         // active search text
   core: { diffLines(oldText: string, newText: string): DiffLine[] };
 }
 
 export interface RendererDef<O = Record<string, OptionValue>> {
-  id: string;                    // stored in views; never change once released
+  id: string;                    // stored in the setup; never change once released
   label: string;
   description: string;
   options: OptionSpec[];         // same shape importers use → same generic form
@@ -381,15 +397,15 @@ Rules for a renderer:
 - load heavy libraries with dynamic `import()` so projects that do not use the renderer
   never download them.
 
-A view that names a renderer id this build does not know (made by a newer build) is
+A setup that names a renderer id this build does not know (made by a newer build) is
 drawn with `text` and a visible "unknown renderer" marker.
 
 As built, `prev` and `next` are the core's `Neighbor` (id and fields): the adjacent
-units of the same group **in the view as shown**, so filters and an active search
-decide which unit counts as previous. Options come from views in shared files, so they
+units of the same group **as shown**, so filters and an active search
+decide which unit counts as previous. Options come from the setup, a shared file, so they
 are untrusted: `resolveOptions` checks them against the renderer's specs before the
 renderer sees them, replacing a missing, mistyped or unknown value by the default and
-dropping unknown keys. Choosing another renderer in the view editor starts from that
+dropping unknown keys. Choosing another renderer in the setup form starts from that
 renderer's defaults.
 
 ### 8.2 Version 1 renderers
@@ -421,7 +437,7 @@ As built (M5):
   `import("./shiki")` in `highlight.svelte.ts`; the build names every chunk holding Shiki
   `assets/shiki-*` (`vite.config.ts`) so an end-to-end test can check from the network
   log that a text-only project never downloads one, and that no script it does load
-  contains Shiki. A Python view fetches four chunks: Shiki's core, two themes and the
+  contains Shiki. Showing Python fetches four chunks: Shiki's core, two themes and the
   Python grammar. The C++ grammar is the largest chunk (about 800 kB), hence the raised
   `chunkSizeWarningLimit`.
 - A value is drawn plain at once and colored when its tokens arrive. Values longer than
@@ -439,14 +455,14 @@ As built (M5):
 
 1. Add `src/lib/renderers/<Name>.svelte` taking `RendererProps`.
 2. Add a `RendererDef` to `registry.ts`.
-3. Add an end-to-end test that builds a view using it on a fixture project.
+3. Add an end-to-end test that shows a field with it on a fixture project.
 4. Document it in `SPEC.md` §6.4.
 
 ## 9. Options form
 
 `OptionsForm.svelte` renders any `OptionSpec[]` (choice, multi-choice, text, integer,
 flag) and emits an `Options` value. It is used by the import wizard (specs come from the
-core and are re-requested after every change) and by the view editor (specs come from
+core and are re-requested after every change) and by the setup form (specs come from
 the chosen renderer).
 
 ## 10. Firefox/Safari mode
@@ -535,7 +551,7 @@ are the manual Safari checklist in `TESTING.md`.
   menu (and a group's "+"), so everything dragging does is also reachable by keyboard
   ("Move up", "Move down", "Move to…"). Naming, describing and coloring happen in a side
   sheet.
-- Small choosers (view picker, filter fields, renderer per field) are native `<select>`
+- Small choosers (group pickers, filters, renderer per field) are native `<select>`
   elements: keyboard and screen-reader behavior for free, no `select` component needed
   so far.
 - Biome lints Svelte templates but does not see uses inside `{#snippet}` blocks. Where a

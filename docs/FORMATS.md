@@ -23,7 +23,7 @@ Two rules shape everything below:
 1. **One writer per file.** After creation, the only file an app instance ever writes is
    the coder file of the person using it. Sync clients and hand-copying therefore never
    have to resolve a conflict between two people.
-2. **State is a function of the files.** The effective project state (codebook, views,
+2. **State is a function of the files.** The effective project state (codebook, setup,
    consensus, everyone's codings) is computed from the set of valid coder files currently
    in `coders/`. There is no operation log and no history to replay.
 
@@ -52,7 +52,7 @@ A reader checks these **before anything else**:
 
 Every change to a format, including a purely additive one, increases `version`. A reader
 for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
-current one is 2 for `project.json` and 1 for everything else.
+current one is 3 for `project.json`, 2 for coder files and 1 for everything else.
 
 ### 1.3 Identifiers
 
@@ -61,7 +61,6 @@ current one is 2 for `project.json` and 1 for everything else.
 | project | `p_` + 10 chars | `p_4f8k2m9x1q` | |
 | group | `g_` + 10 chars | `g_2b7d9k3mzz` | The prefix *is* the kind |
 | code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
-| view | `v_` + 10 chars | `v_9m2x4k7pqq` | |
 | span (reserved) | `s_` + 10 chars | | Not used in version 1 |
 | coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
 | unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
@@ -111,8 +110,8 @@ diffs and sync traffic small):
 
 - top-level members in the order shown in §4.1, one per line, not indented;
 - every map sorted by key (byte order);
-- one entry of `units`, `codebook`, `views` and `consensus` per line, not indented; an
-  empty map is written `{}` on the member's line; an absent `root_children` is left out;
+- one entry of `units`, `codebook` and `consensus` per line, not indented; an
+  empty map is written `{}` on the member's line; an absent `root_children` or `setup` is left out;
 - inside a register, `t` then `v`; other object members in byte order of their names;
 - sets (`codes`, consensus values) sorted ascending; ordered lists (`children`,
   `root_children`) kept in their order;
@@ -141,7 +140,6 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 | Coder files in a bundle | 100 |
 | All files of a bundle together, uncompressed | 500 MB |
 | Nodes in a codebook | 10 000 |
-| Views | 1 000 |
 | Node name | 1–200 characters |
 | Description, note | 10 000 characters |
 | Coder display name | 1–80 characters |
@@ -155,7 +153,7 @@ Written once at project creation; the app never modifies it.
 ```json
 {
   "format": "annotation-station/project",
-  "version": 2,
+  "version": 3,
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -173,21 +171,17 @@ Written once at project creation; the app never modifies it.
     "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
     "units": 412
   },
-  "views": [{
-    "id": "v_9m2x4k7pqq",
-    "view": {
-      "name": "By question",
-      "group_by": "question",
-      "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
-      "filters": [],
-      "layout": "focus",
-      "page_size": 50,
-      "fields": [
-        {"field": "condition", "renderer": "text", "options": {}},
-        {"field": "response", "renderer": "text", "options": {}}
-      ]
-    }
-  }]
+  "setup": {
+    "group_by": ["question"],
+    "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
+    "show": [
+      {"field": "condition", "renderer": "text", "options": {}, "table": true},
+      {"field": "response", "renderer": "text", "options": {}, "table": true}
+    ],
+    "codes": {"field": "themes", "separator": ",", "label": "Suggested", "names": {}},
+    "layout": "focus",
+    "page_size": 50
+  }
 }
 ```
 
@@ -200,20 +194,25 @@ Written once at project creation; the app never modifies it.
 | `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
 | `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
-| `views` | What the project says is worth looking at in its data, and in what order: view definitions (`SPEC.md` §6), each with its id. The first one is where everybody starts. The list may be empty; at most 1 000, with different ids. |
+| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. |
 
-A project whose views name fields that `data/units.json` does not have is refused.
+A project whose setup names fields that `data/units.json` does not have is refused.
 
-These views belong to nobody. A coder who changes or deletes one writes a register with
-its id into their own file, and that counts over the definition here (§5.6), whenever it
-was made. With the app closed on every machine, the list may be edited by hand.
+The setup belongs to nobody. A coder who changes it writes a `setup` register into their own
+file, and that counts over the one here (§5.6), whenever it was made. With the app closed on
+every machine, it may be edited by hand.
 
-**Version 1** is the same without `views`, where it is an unknown member. A version 1
-project opens as it is; its views are only those in the coder files.
+**Earlier versions** are read as they are and never rewritten:
+
+- **Version 1** has neither `setup` nor `views`; the default setup applies (`SPEC.md` §6.6).
+- **Version 2** has `views`, a list of `{ id, view }`. The first one gives the setup: its
+  grouping, order, fields, layout and page size. Fields are shown in tables if the first view
+  with the layout `table` had them, or all if there was none. Filters and the other views are
+  ignored. An empty list is as version 1.
 
 Layout, as written by the app: two-space indentation; objects one member per line;
-lists, the entries of `sources`, and the parts of a view on one line with `", "` and
-`": "` separators, except that a view's `fields` has one entry per line; `options` of the
+lists, the entries of `sources`, and the parts of the setup on one line with `", "` and
+`": "` separators, except that its `show` has one entry per line; `options` of the
 import in byte order of their keys. Readers accept any JSON layout; the header check of
 §1.2 also requires the file to be a JSON object.
 
@@ -239,7 +238,7 @@ Written once at project creation; never modified.
 - `fields`: every field name, in display order; at least one, each non-empty, no
   repeats. Every unit has exactly these fields.
 - `units`: one per line, in **source order** (the order the importer produced them).
-  Source order is itself a sort option in views. Each unit's values are written in the
+  Source order is itself one of the orders of a setup. Each unit's values are written in the
   order of `fields`, with `", "` and `": "` separators, exactly as in the example; readers
   accept them in any order but reject a missing, extra or repeated one.
 - All field values are strings. They are stored exactly as imported and are **never
@@ -256,7 +255,7 @@ Written once at project creation; never modified.
 ```json
 {
 "format": "annotation-station/coder",
-"version": 1,
+"version": 2,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -270,10 +269,7 @@ Written once at project creation; never modified.
 "g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
 "root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
-"views": {
-"v_1a2b3c4d5e": {"t":1796400300000,"v":null},
-"v_9m2x4k7pqq": {"t":1796400200000,"v":{"fields":[{"field":"response","options":{},"renderer":"text"}],"filters":[],"group_by":"question","layout":"focus","name":"By question","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50}}
-},
+"setup": {"t":1796400300000,"v":{"codes":null,"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "consensus": {
 "R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
 }
@@ -293,7 +289,7 @@ Written once at project creation; never modified.
 | `units[u].discuss` | register of boolean | The "discuss" flag. |
 | `codebook` | map node id → node registers | **Shared.** Codebook edits this coder made. |
 | `root_children` | register of list of node ids | **Shared.** Order of the top-level nodes. Optional. |
-| `views` | map view id → register of view definition or `null` | **Shared.** `null` means deleted. The view definition is specified in `SPEC.md` §6. Its `group_by` is a list only for two or more fields; one field is a plain string. |
+| `setup` | register of a setup | **Shared.** What the columns are for, if this coder changed it (`SPEC.md` §6.1). Optional. |
 | `consensus` | map unit id → register of set of code ids | **Shared.** The team-agreed set for a unit; `[]` means cleared. |
 
 All members from `name` down are optional except `name`; absent maps are equivalent to
@@ -330,8 +326,12 @@ is rejected and reported (it is never partially used):
   characters; notes and descriptions may contain line breaks and tabs but no other
   control characters;
 - `root_children` has no duplicates;
-- every non-null view definition is structurally valid and names only fields that exist
-  in `data/units.json`.
+- the setup is valid and names only fields that exist in `data/units.json`.
+
+**Version 1** of this file had a map `views` of shared view definitions and no `setup`. It is
+read with `views` ignored. The app writes version 2 only, so it replaces a coder's own version
+1 file when they open the project; nothing but `views` is lost. An app from before version 2
+reports such a file as made by a newer version and does not touch it.
 
 Referencing a node id that no file defines is **not** a validation error (the defining
 file may simply not have arrived yet); §5.4 says how such references are shown.
@@ -367,7 +367,7 @@ Join is commutative, associative and idempotent.
 
 ### 5.3 Shared registers
 
-For every codebook node register, `root_children`, every view and every consensus entry,
+For every codebook node register, `root_children`, the setup and every consensus entry,
 the **winner** across coders is the entry with the highest
 `(t, coder id, canonical bytes of v)`.
 
@@ -417,14 +417,22 @@ the **winner** across coders is the entry with the highest
 - `consensus(unit)` is computed the same way from the winning consensus register.
 - Notes and discuss flags are the coder's own registers.
 
-### 5.6 Views
+### 5.6 Setup and codes in the data
 
-For an id with a register in any coder file, the winning register decides: the view has
-that definition, or does not exist if the value is `null`. For every other id in
-`project.json`'s `views`, the definition there is the view.
+The setup is the value of the winning `setup` register if any coder file has one; otherwise
+the one in `project.json`; otherwise the default.
 
-Views are listed in the order of `project.json`, then those that are not in it, by name and
-id.
+If it has `codes`, one coder is added after everything above: named `label`, with the id slug
+of `label` + `-` + the first of `0000`, `0001`, … that no coder file has. For each unit the
+field's value is split at `separator`, names are trimmed and empty ones dropped, and each
+name, compared without case, stands for
+
+1. the code `names` gives for it, if that exists; otherwise
+2. the code with that name, the first in displayed order, then codes no longer displayed by id;
+3. otherwise for nothing, and it is reported.
+
+These pass through `resolve` (§5.4) like any coder's codes. This coder is never written to a
+file.
 
 ### 5.7 Properties every reader must satisfy
 
@@ -541,7 +549,7 @@ A workbook with two sheets. Every cell is written as a string, never as a formul
 |---|---|
 | `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows. In the first three the count columns are empty; `exact_set` uses the two percent agreement columns |
 | `code`, `group_path` | For `code` rows |
-| `scope` | `all units`, `view "<name>"` (with ` where <field> is "<value>"`, ` and …` for each picked group, and ` matching "<search>"`) or `<n> selected units` |
+| `scope` | `all units`, `units where: <filter>; …` (filters, picked groups and search in words) or `<n> selected units` |
 | `coders` | Coder ids compared, joined with `;` |
 | `units_in_scope`, `units_excluded_one_coder`, `units_excluded_no_coder` | Counts |
 | `percent_agreement`, `pa_comparisons` | Value and number of pairwise comparisons |
@@ -589,17 +597,16 @@ says which files those are.
 
 ## 10. Versioning and reserved extensions
 
-- Version 1 of every format but `project.json`, and version 2 of that one, is everything
-  above.
-- **Span coding** is reserved as version 2 of the coder format: one additional top-level
+- The current version of every format (§1.2) is everything above.
+- **Span coding** is reserved as a later version of the coder format: one additional top-level
   member
 
   ```json
   "spans": { "s_…": {"t": 0, "v": {"unit": "…", "field": "…", "start": 0, "end": 0, "code": "c_…"} } }
   ```
 
-  with `null` values meaning deleted. Version 1 files simply lack the member, so no
-  migration is needed. Three version 1 guarantees make this possible and must not be
+  with `null` values meaning deleted. Earlier files simply lack the member, so no
+  migration is needed. Three guarantees of today's versions make this possible and must not be
   broken: unit ids and field names are stable; unit text is never transformed after
   import; the shape of whole-unit `codes` never changes.
 - **Encryption** of project files is not part of any version yet. If added it will be a

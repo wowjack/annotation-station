@@ -12,7 +12,7 @@ use serde::Deserialize;
 use crate::error::{CoreError, ErrorCode, Result};
 
 /// The version of every format that has not changed since the first one. `project.json`
-/// has its own ([`project::VERSION`]).
+/// and coder files have their own ([`project::VERSION`], [`coder::VERSION`]).
 pub const VERSION: u64 = 1;
 
 /// A file of a project and where it goes: a path relative to the project folder.

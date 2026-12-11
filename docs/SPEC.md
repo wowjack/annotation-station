@@ -34,10 +34,11 @@ results.
 | **Coded** | A coder has coded a unit when their coding of it contains at least one code. |
 | **Note**, **discuss flag** | A free-text remark and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed set of codes for a unit, kept separately from every coder's own coding. |
-| **View** | Saved settings for walking through units: filters, grouping, order, layout, and which fields to show with which renderer. Shared by the team. |
-| **Layout** | How a view presents units: `focus` (one at a time), `list` (cards) or `table` (rows). |
+| **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
+| **Filter** | A condition on the units one coder looks at, for example "no codes from me". Personal and never saved. |
+| **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
 | **Renderer** | A module that draws one field of one unit (`text`, `code`, `diff-prev`). |
-| **Scope** | A set of units an analysis runs on: all units, the units of a view, or a selection. |
+| **Scope** | A set of units an analysis runs on: all units, the units shown, or a selection. |
 
 ## 2. Importing data
 
@@ -55,11 +56,10 @@ results.
    (choosing a sheet determines the column choices).
 5. **Preview.** The first 20 units as they will appear, the total count, the field list,
    how many rows were skipped and why, and any warnings.
-6. **What to look at.** Which fields are shown and how, which ones group the units and
-   which put them in order: one or more views (§6), described with the controls of the view
-   editor except filters. It starts with the default view (§6.6). The views become part of
-   the project itself, not of anyone's work; the first one is where everybody starts. If a
-   change above gives the data other fields, this step starts over.
+6. **What the columns are for.** Which ones group the units, which put them in order, which
+   are shown and how, and whether one holds codes: the setup (§6). It starts with the default
+   (§6.6) and becomes part of the project itself, not of anyone's work. If a change above
+   gives the data other fields, this step starts over.
 7. **Name and create.** Enter a project name, then your own name. The project files are
    written and the project opens.
 
@@ -186,7 +186,7 @@ Only `.xlsx` files are accepted.
 ### 3.4 Seeing each other's work
 
 - The app re-reads the folder every few seconds and when the tab regains focus. New
-  codes, renames, views, codings and consensus entries from other coders appear without
+  codes, renames, setup changes, codings and consensus entries from other coders appear without
   any action.
 - It does not matter how a coder file reaches the folder: a sync client, a network
   share, or copying the file by hand into `coders/`.
@@ -216,8 +216,9 @@ Only `.xlsx` files are accepted.
 
 ## 4. Workspace
 
-The workspace has a top bar (project, view picker, search, coder, save status, menu),
-the unit area, and the codebook panel (§5) on the right. Panels are resizable.
+The workspace has a top bar (project, search, coder, save status, menu),
+the unit area, and the codebook panel (§5) on the right. Panels are resizable. Above the
+units are the group pickers (§4.8), the filters (§4.9) and the layout.
 
 ### 4.1 Layouts
 
@@ -225,14 +226,17 @@ the unit area, and the codebook panel (§5) on the right. Panels are resizable.
 |---|---|---|
 | `focus` | One unit at a time, large, with its position ("37 of 412") and group | Careful coding, keyboard-driven |
 | `list` | A page of unit cards | Several responses at once |
-| `table` | A page of rows, one column per shown field plus codes and note columns | Spreadsheet-like overview and bulk work |
+| `table` | A page of rows, one column per field shown in tables plus codes and note columns | Spreadsheet-like overview and bulk work |
+
+The project says which layout everybody starts with (§6.1); each coder can switch, and the
+browser remembers it.
 
 Group headings separate groups in `list` and `table`. Pages have previous/next controls
 and a page indicator.
 
 ### 4.2 What a unit shows
 
-- The view's fields, in order, each drawn by its renderer.
+- The fields the setup names, in order, each drawn by its renderer.
 - **My codes** as colored chips, each removable; a "+" opens the code picker.
 - **Each other coder's codes** as chips labeled with the coder's name (read-only).
 - **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare or in
@@ -252,7 +256,7 @@ and a page indicator.
 ### 4.4 Bulk apply
 
 - In `list` and `table`, units have checkboxes. Shift-click selects a range; "Select all
-  N in this view" selects across pages.
+  N shown" selects across pages.
 - With a selection, each code in the panel shows whether all, some or none of the
   selected units carry it. Clicking a code adds it to all selected units, or, if all
   already have it, removes it from all.
@@ -260,7 +264,7 @@ and a page indicator.
 
 ### 4.5 Search
 
-- The search box narrows the current view to units containing the text in any field
+- The search box narrows the units shown to those containing the text in any field
   (literal, case-insensitive) and shows the match count.
 - The `text` renderer highlights the matches. (Code renderers do not, in version 1.)
 
@@ -285,27 +289,53 @@ version 1.
 - A unit can be coded, uncoded, annotated and flagged using the keyboard alone.
 - Applying a code to 200 selected units results in one save and all 200 codings.
 - Other coders' chips update within a cycle of their file changing.
-- The last view and position are restored when the project is reopened in the same
+- The last place, layout and order of the groups are restored when the project is reopened in the same
   browser.
 
 ### 4.8 Group pickers
 
-In a grouped view, a picker above the units for each field it groups by narrows the view to
-one value of that field; "All" widens it again. With a view grouped by task and then
+Above the units is a picker for each field the setup groups by (§6.1). It narrows the units to
+one value of that field; "All" widens them again. With units grouped by task and then
 participant, the same two pickers give three walks: a task's participants, a participant's
 tasks, and one participant's submissions for one task.
 
 - Each picker has buttons for the previous and the next value. It offers only values that
-  still have units under the search and the other pickers, with how many.
-- Picking stays on the current unit if it is still shown, and starts from the first one
-  otherwise.
-- Choices are the coder's own, like the search: they are not saved in the view or anywhere
-  else, and carry over to another view that groups by the same field.
-- Where "the current view" is a scope (Compare, Agreement, Summary), it means the view as
-  narrowed, and the screen and the CSV say so.
+  still have units under the filters, the search and the other pickers, with how many.
+- The "⇄" between two pickers puts the second field before the first: person by person
+  instead of task by task. The browser remembers this order for the coder.
+- Picking and swapping stay on the current unit if it is still shown, and start from the
+  first one otherwise.
+- Choices are the coder's own, like the search, and never saved to the project.
+- Where "the units shown" are a scope (Compare, Agreement, Summary), they are those left by
+  the pickers, the filters and the search, and the screen and the CSV say so.
 
 AC: the three walks above show exactly the expected units in order; a coder's choice changes
-neither the shared view nor what others see.
+neither the project nor what others see.
+
+### 4.9 Filters
+
+The **Filter** button opens a menu with the coder's filters. A unit is shown if it matches all
+of them. Each takes effect at once, and the menu says how many units are left.
+
+| Button | Filter |
+|---|---|
+| No codes | Units with *no codes* / *any code* from me, another coder, anyone or the consensus |
+| A specific code | Units that *have* / *do not have* a code, or any code of a group, from any of these |
+| A column value | Units with one value of a field. A field with over 100 different values is for the search instead |
+| A discussion flag | Units flagged by me, another coder or anyone |
+| Disagreement | Units whose coders differ |
+| No consensus | Units without a consensus |
+
+- Beside the button, each filter is told in words, with a "×" to remove it.
+- **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
+  "no codes", a second code can so be applied to the same unit, and going to the next unit
+  skips none.
+- Filters are the coder's own. They are saved nowhere, not even in the browser, because they
+  can hold study data; they are gone when the project is closed.
+
+AC: coding every unit under "no codes" visits each exactly once; filters by coder, code, group
+and value show exactly the expected units; nothing of them is found in the project or the
+browser's storage.
 
 ## 5. Codebook
 
@@ -364,7 +394,7 @@ Everyone can edit the codebook at any time.
 - Every action in §5.2 works by mouse and has a keyboard-reachable equivalent.
 - Deleting a group with codings and restoring it returns the tree and every coder's
   codings exactly.
-- After merging A into B, every view, count, agreement figure and export treats A's
+- After merging A into B, every filter, count, agreement figure and export treats A's
   codings as B's; after unmerging, as A's again.
 - Two coders adding codes to the same group at the same time both keep their codes.
 - The concurrent cases in `FORMATS.md` §5.8 behave as stated there.
@@ -386,33 +416,37 @@ coder; the choice is the coder's own and remembered in this browser.
 AC: the cells, the agreement and the consensus match the coder files; changing the consensus
 changes nobody's own codes.
 
-## 6. Views
+## 6. What the columns are for
 
-A view answers "which units, in what order, shown how?". Views are shared: every coder
-sees the same list and may edit any of them. The view you are on and your position in it
-are yours alone.
+### 6.1 The setup
 
-A project comes with the views described when it was created (§2.1 step 6): they are in
-`project.json` and say what matters in the data. They are listed first, in that order. Views
-made later, and changes to the project's own ones, are part of the work of whoever saves
-them, like codebook edits: they count for everyone, and `project.json` stays as it was.
-
-### 6.1 Definition
+Each project has one **setup**. It describes the data, so everybody shares it; what a coder
+does with it (picking groups, filtering, switching the layout) is theirs alone.
 
 ```ts
-type ViewDef = {
-  name: string;                         // 1–80 characters
-  filters: Filter[];                    // a unit must match all of them
-  group_by: string | string[] | null;   // a field, or 2–5 different fields, outermost first
+type Setup = {
+  group_by: string[];                   // 0–5 different fields, outermost first
   order:
     | { kind: "source" }                // the order of the imported data
     | { kind: "sorted"; keys: { field: string; descending: boolean }[] }  // 1–5 keys
     | { kind: "shuffled"; seed: number };                                  // 0 … 4294967295
-  layout: "focus" | "list" | "table";
+  show: {                               // at least one, and at least one with `table`
+    field: string; renderer: string; options: Record<string, OptionValue>;
+    table: boolean;                     // also a column of tables
+  }[];
+  codes: {                              // §6.5
+    field: string; separator: string; label: string; names: Record<string, string>;
+  } | null;
+  layout: "focus" | "list" | "table";   // where everybody starts
   page_size: number;                    // 10–500; used by list and table
-  fields: { field: string; renderer: string; options: Record<string, OptionValue> }[];  // at least one
 };
 ```
+
+It is described when the project is created (§2.1 step 6) and kept in `project.json`.
+**Project info** shows it, and "Change…" opens an editor with the same controls. A change is
+part of the work of whoever saves it, like codebook edits: it counts for everyone, the latest
+one wins as a whole, and `project.json` stays as it was. Project info says who changed it and
+when.
 
 ### 6.2 Filters
 
@@ -420,27 +454,25 @@ type ViewDef = {
 type Filter =
   | { kind: "field_is";     field: string; values: string[] }
   | { kind: "text";         query: string }
-  | { kind: "coded";        by: CoderRef; coded: boolean }
-  | { kind: "has_code";     code: string; by: CoderRef | "anyone" | "consensus" }
-  | { kind: "discuss";      by: CoderRef | "anyone" }
-  | { kind: "disagreement" }
-  | { kind: "no_consensus" };
+  | { kind: "coded";        by: Who; coded: boolean }
+  | { kind: "has_code";     code: string; by: Who; has: boolean }   // a code or a group
+  | { kind: "discuss";      by: Who }
+  | { kind: "disagreement" };
 
-type CoderRef = "me" | string;          // "me" = whoever is using the view
+type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus for `discuss`
 ```
 
 | Filter | A unit matches when |
 |---|---|
 | `field_is` | the field's value equals one of the values exactly |
 | `text` | any field contains the query (literal, case-insensitive) |
-| `coded` | the coder has / has not coded it |
-| `has_code` | the code is in that coder's coding (`anyone`: in any coder's; `consensus`: in the consensus). A merged code stands for its target |
+| `coded` | there are / are no codes on it from that coder, from anyone, or in the consensus |
+| `has_code` | the code is / is not among them. A merged code stands for its target; a group for every code beneath it |
 | `discuss` | that coder (or anyone) flagged it |
 | `disagreement` | at least two coders have coded it and their codings are not all identical |
-| `no_consensus` | it has no consensus |
 
-Because of `me`, one shared view "Uncoded by me" works for everybody. A filter that
-names a deleted code or an unknown coder matches nothing and is marked in the editor.
+The group pickers are `field_is` filters and the search is a `text` filter. A filter that names
+a deleted code or an unknown coder matches nothing.
 
 ### 6.3 Grouping and order
 
@@ -453,10 +485,10 @@ names a deleted code or an unknown coder matches nothing and is marked in the ed
   coder, every time. "Reshuffle" picks a new seed.
 
 These combine to cover the common walks: *every answer to one question, then the next
-question* is `group_by: question`; *everything from one participant, then the next* is
-`group_by: participant`; *code snapshots in time order per student* is
-`group_by: student`, `sorted` by timestamp; and *each participant's submissions, task by task*
-is `group_by: [task, participant]`, `sorted` by submission number.
+question* is `group_by: [question]`; *code snapshots in time order per student* is
+`group_by: [student]`, `sorted` by timestamp; and *each participant's submissions, task by
+task* is `group_by: [task, participant]`, `sorted` by submission number, which also gives
+*each task, participant by participant* with the fields swapped (§4.8).
 
 ### 6.4 Renderers
 
@@ -472,29 +504,37 @@ Each shown field names a renderer.
 order by timestamp, each snapshot shows the student's changes since their last one. A
 field may be shown twice, e.g. once as `code` and once as `diff-prev`.
 
-### 6.5 View editor
+### 6.5 Codes in the data
 
-A side sheet with a live preview of the first page: name, filters (add/remove),
-group-by, order, layout, page size, and the field list (add, remove, reorder, choose
-renderer and its options). Saving a view changes it for everyone; "Save as new" makes a
-copy; deleting asks for confirmation.
+A field can list codes by name, for example suggestions made by a script. With the setup's
+`codes`, they are shown like the codes of one more coder, called `label` ("Suggested"):
 
-### 6.6 Default view
+- A value is split at `separator`; the space around a name and upper or lower case do not
+  matter. A name stands for the code called that, the first in the codebook if several are.
+- They appear wherever a coder's codes do: on units, in the side-by-side codebook, in filters,
+  Compare, Agreement, summaries and exports. They also count there like a coder's: for
+  "anyone", for disagreement, and for "Accept unanimous".
+- Nobody is this coder: it cannot be chosen as an identity and has no file.
+- Names that no code has are listed in Project info, which can add them to the codebook.
+- Renaming a code keeps its suggestions: the old name is added to `names`, which says what
+  names in the data mean where that differs from what codes are called now.
 
-The wizard starts from one view, **All units**: no filters, no grouping, source order,
-`table` layout, page size 50, every field with the `text` renderer. A project without any
-view shows its units this way too.
+### 6.6 The default setup
+
+No grouping, source order, every field shown with the `text` renderer and in tables, no codes
+in the data, `table` layout, page size 50. A project without a setup (made by an earlier
+version) is shown this way too.
 
 ### 6.7 AC
 
-- The three walks in §6.3 can be built in the editor without writing anything by hand.
-- Views described in the wizard are in `project.json` and in no coder file; a new coder
-  starts with the first one. Changing one in the app leaves `project.json` as it was and
-  counts for everyone.
-- A view saved by one coder appears for another within 10 seconds.
-- A shuffled view shows the same order to two coders and after reopening.
-- A view naming a renderer this build does not know still opens, drawn as text with a
-  marker.
+- The walks in §6.3 can be set up without writing anything by hand.
+- The setup made in the wizard is in `project.json` and in no coder file; a new coder starts
+  with it. Changing it in the app leaves `project.json` as it was and counts for everyone
+  within 10 seconds.
+- A shuffled order is the same for two coders and after reopening.
+- A renderer this build does not know is drawn as text with a marker.
+- Codes in the data show up on exactly the units that list them, also after the code is
+  renamed.
 - `diff-prev` on the snapshot fixture shows exactly the expected added and removed
   lines.
 
@@ -502,8 +542,8 @@ view shows its units this way too.
 
 ### 7.1 Compare
 
-A table of units for a scope (all units, the current view, or the current selection):
-the unit's fields (per the current view), one column per coder with their coding, and
+A table of units for a scope (all units, the units shown, or the current selection):
+the fields the setup shows in tables, one column per coder with their coding, and
 the consensus column. Rows where coders differ are marked. Show: **all**,
 **disagreements** (as defined by the `disagreement` filter), or **unresolved** (no
 consensus).
@@ -529,7 +569,7 @@ consensus).
 
 - Setting, changing and clearing consensus leaves every coder's own codings unchanged.
 - "Accept unanimous" sets exactly the units meeting its rule and no others.
-- Consensus appears in views (`has_code … consensus`, `no_consensus`), summaries and
+- Consensus appears on units and in filters, summaries and
   exports.
 
 ## 8. Agreement
@@ -538,7 +578,7 @@ A tool the team runs whenever it wants; nothing is stored.
 
 ### 8.1 Inputs
 
-- **Scope**: all units, the current view (including an active search), or the current
+- **Scope**: all units, the units shown (§4.8), or the current
   selection.
 - **Coders**: any two or more; default is everyone who has coded at least one unit in
   scope.
