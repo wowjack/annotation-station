@@ -602,6 +602,8 @@ Product decisions to confirm; the app does what is described until then:
 - **Side by side** (SPEC §5.6) is one thin column of circles per coder. How many agree is in
   Agreement, and the consensus is made in Compare only. Codes in the data are a coder like the
   others (§6.5).
+- **Merge two projects** (SPEC §3.7): two copies coded apart become one file, or the app lists what
+  would change. Two projects made separately from the same data are refused.
 
 Open problem 8: a value of more than 50 000 lines, shown with "Changes since previous" in the
 **table** layout, freezes the page for most of a minute (45 s measured; 1 s in a list). The

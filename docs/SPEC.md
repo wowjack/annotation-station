@@ -229,6 +229,30 @@ that cannot be read is named as such and can be removed.
   a truncated own file blocks saving and its bytes remain unchanged.
 - The app never modifies or deletes any file other than the current coder's.
 
+### 3.7 Merging two projects
+
+**Merge two projects**, on the home screen, makes one project file out of two copies that were
+coded apart, with everybody's work from both. Opening a file (§11) also adds its work, but there
+the latest change wins (§3.4). Here nothing may win over anything: if one copy has something that
+would come out different in the result, nothing is merged and every reason is listed.
+
+- The two must be copies of one project, with the same name, origin and data. Two projects made
+  separately are refused also if their data is the same: their codes are not the same codes.
+- Refused: a code or group that is in both copies but has another name, description, color, group
+  or state (deleted, merged); different uses of the columns (§6.1); a different consensus for a
+  unit; new codes, or new groups, that have the same name in both, since they would stay two.
+- A coder can be in both copies if one copy has their earlier work; the later is taken and this is
+  said. A coder who went on separately in both is refused.
+- Refused too: a file that has nothing the other does not have, and any file the app cannot read in
+  full.
+- Codes, groups, notes, flags and consensus entries that only one copy has are no difference. Nor
+  is the order of the codebook, which is only mentioned.
+- The result is downloaded as a new file. The two files, and the projects in the browser, stay as
+  they are.
+
+AC: in the merged project each coder has exactly the codes, notes and flags they had, whichever
+file was chosen first; every difference above is refused with its reason.
+
 ## 4. Workspace
 
 The workspace has a top bar (project, coder, save status, export, menu), the unit area, and

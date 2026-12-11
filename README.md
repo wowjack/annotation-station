@@ -28,7 +28,8 @@ likes.
 - Exports codes, a workbook, the codebook, the figures, and the whole project.
 
 The project is kept in the browser while you work, and shared by sending its `.zip`; opening a
-teammate's file adds their work to yours. Chrome and Edge can also work directly in a project
+teammate's file adds their work to yours. Two copies that were coded apart can also be merged into
+a new file, which is refused with the reasons if it would change anything in either. Chrome and Edge can also work directly in a project
 folder that the team syncs.
 
 ## Quick start
