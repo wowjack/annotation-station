@@ -10,6 +10,7 @@ from playwright.sync_api import Locator, Page, expect
 
 from helpers import (
     FIXTURES,
+    add_node,
     choose_folder,
     choose_layout,
     code,
@@ -209,6 +210,55 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     blocked.get_by_role("button", name="Continue in this tab").press("Enter")
     expect(blocked).to_have_count(0)
     audit.check("saving blocked, acknowledged")
+
+
+def test_codebooks(audit: Audit, page: Page, app_url: str) -> None:
+    """The Codebooks screen, a merge with a conflict, and codings waiting for review."""
+    create_project(page, app_url)
+    for name in ["Joy", "Fear"]:
+        add_node(page, "code", name)
+    page.get_by_test_id("unit").first.click(position={"x": 60, "y": 5})
+    code(page, "Fear").click()
+    codebooks = page.get_by_role("button", name="Codebooks", exact=True)
+    codebooks.click()
+    audit.check("codebooks, one")
+    page.get_by_role("button", name="New codebook…").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    audit.check("new codebook")
+    page.get_by_role("dialog").get_by_label("Name").fill("Second")
+    page.get_by_role("dialog").get_by_label("Code with it from now on").uncheck()
+    page.get_by_role("button", name="Make it").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+
+    # Both rename Joy, and the copy deletes Fear.
+    page.get_by_test_id("codebook").filter(has_text="Second").get_by_role(
+        "button", name="Edit", exact=True
+    ).click()
+    expect(page.get_by_test_id("editing-other")).to_be_visible()
+    audit.check("editing another codebook")
+    for book, name in [("Second", "Delight"), (None, "Glee")]:
+        if book is None:
+            page.get_by_role("button", name="Back to your codebook").click()
+        else:
+            node_action(page, "Fear", "Delete…")
+            page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+            expect(page.get_by_role("dialog")).to_have_count(0)
+        node_action(page, "Joy", "Edit…")
+        page.get_by_label("Name", exact=True).fill(name)
+        page.get_by_role("button", name="Save").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+    codebooks.click()
+    expect(page.get_by_test_id("conflict")).to_have_count(1)
+    page.get_by_test_id("conflict").get_by_label("Write it:").check()
+    audit.check("codebooks, two")
+
+    page.get_by_test_id("codebook").filter(has_text="Second").get_by_role(
+        "button", name="Code with this"
+    ).click()
+    codebooks.click()
+    expect(page.get_by_test_id("outdated")).to_be_visible()
+    expect(page.get_by_test_id("outdated-count")).to_be_visible()
+    audit.check("waiting for review")
 
 
 def test_code_renderers(audit: Audit, page: Page, app_url: str) -> None:

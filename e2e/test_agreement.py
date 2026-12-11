@@ -57,7 +57,8 @@ def project(page: Page, app_url: str) -> Page:
         add_node(page, "code", name)
     expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
     doc = coder_file(page, zoe)
-    ids = {r["name"]["v"]: i for i, r in doc["codebook"].items()}
+    nodes = doc["codebooks"]["b_0000000000"]["nodes"]
+    ids = {r["name"]["v"]: i for i, r in nodes.items()}
     for coder, name in CODERS.items():
         units = {
             f"r{n}": {"codes": {"t": 1, "v": sorted(ids[c] for c in codes(RATERS[coder], row))}}
@@ -68,9 +69,8 @@ def project(page: Page, app_url: str) -> Page:
             "coder": coder,
             "name": {"t": 1, "v": name},
             "units": units,
-            "codebook": {},
+            "codebooks": {},
         }
-        theirs.pop("root_children", None)
         write_file(page, f"coders/{coder}.json", json.dumps(theirs))
     sync_now(page)
     expect(page.get_by_test_id("other-codes").first).to_contain_text("Ana", timeout=10_000)
