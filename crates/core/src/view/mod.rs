@@ -4,6 +4,7 @@
 
 pub mod engine;
 pub mod natural;
+pub mod place;
 
 use std::collections::BTreeSet;
 use std::fmt;

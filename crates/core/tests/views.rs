@@ -1043,3 +1043,151 @@ fn walking_group_by_group() {
         serde_json::from_value(json!({"query": "select", "view": unknown})).unwrap();
     assert!(s.query(&unknown).is_err());
 }
+
+/// `unit`'s place in short: per level, where one is and what comes before and after.
+fn place(s: &Session, groups: [&str; 2], within: Value, unit: &str) -> Vec<String> {
+    let view = json!({"filters": [], "group_by": groups, "page_size": 1,
+        "order": {"kind": "sorted", "keys": [{"field": "try", "descending": false}]}});
+    let info = ask(
+        s,
+        json!({"query": "place", "view": view, "within": within, "keep": [], "unit": unit}),
+    );
+    let text = |v: &Value| v.as_str().unwrap_or("-").to_owned();
+    info["levels"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            format!(
+                "{} {} {}/{} <{} >{}",
+                text(&l["field"]),
+                text(&l["here"]["value"]),
+                l["at"].as_u64().unwrap() + 1,
+                l["of"],
+                text(&l["prev"]["unit"]),
+                text(&l["next"]["unit"]),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn going_on_by_any_of_the_fields() {
+    let s = attempts();
+    // The walk: d b (task 1, P2), a e (1, P10), c (2, P2).
+    let by_task = ["task", "person"];
+    assert_eq!(
+        place(&s, by_task, json!({}), "b"),
+        [
+            "task 1 1/2 <- >c",
+            "person P2 1/2 <- >a",
+            "try 10 2/2 <d >a"
+        ]
+    );
+    // After a task's last person comes the next task's first one.
+    assert_eq!(
+        place(&s, by_task, json!({}), "e"),
+        [
+            "task 1 1/2 <- >c",
+            "person P10 2/2 <d >c",
+            "try 1 2/2 <a >c"
+        ]
+    );
+    // Going back a task stays with the person, at their first attempt.
+    assert_eq!(
+        place(&s, by_task, json!({}), "c"),
+        ["task 2 2/2 <d >-", "person P2 1/1 <a >-", "try 0 1/1 <e >-"]
+    );
+    let by_person = ["person", "task"];
+    assert_eq!(
+        place(&s, by_person, json!({}), "a")[0],
+        "person P10 2/2 <d >-"
+    );
+    assert_eq!(
+        place(&s, by_person, json!({}), "c")[0],
+        "person P2 1/2 <- >a"
+    );
+
+    // Staying within a task, its last person is the last one; the task itself can go on.
+    assert_eq!(
+        place(&s, by_task, json!({"task": "1"}), "e"),
+        [
+            "task 1 1/2 <- >c",
+            "person P10 2/2 <d >-",
+            "try 1 2/2 <a >-"
+        ]
+    );
+    // Staying with a person, only their tasks count; the person can go on within the task.
+    assert_eq!(
+        place(&s, by_task, json!({"person": "P2"}), "b"),
+        [
+            "task 1 1/2 <- >c",
+            "person P2 1/2 <- >a",
+            "try 10 2/2 <d >c"
+        ]
+    );
+    // A unit that is not in there has no place.
+    assert!(place(&s, by_task, json!({"person": "P2"}), "a").is_empty());
+}
+
+#[test]
+fn what_is_beside_a_unit_and_what_is_left_to_code() {
+    let mut s = attempts();
+    let alex = Identity::New {
+        name: "Alex".into(),
+    };
+    s.set_identity(alex, 100, entropy(1)).unwrap();
+    let joy = create(&mut s, 110, "code", "Joy", None);
+    run(
+        &mut s,
+        120,
+        json!({"command": "set_codes", "units": ["a", "d"], "add": [joy]}),
+    );
+    let at = |query: &str, within: Value, unit: &str, level: Option<usize>| {
+        let view = json!({"filters": [], "group_by": ["task", "person"], "page_size": 1,
+            "order": {"kind": "sorted", "keys": [{"field": "try", "descending": false}]}});
+        let mut q =
+            json!({"query": query, "view": view, "within": within, "keep": [], "unit": unit});
+        if let Some(level) = level {
+            q["level"] = json!(level);
+        }
+        ask(&s, q)
+    };
+    let step = |unit: &str, value: &str, units: usize, coded: usize| json!({"unit": unit, "value": value, "units": units, "coded": coded});
+    // The people on the task, also when staying with one of them; one's own is where one is.
+    for within in [json!({}), json!({"person": "P2"})] {
+        assert_eq!(
+            at("beside", within, "b", Some(1))["steps"],
+            json!([step("b", "P2", 2, 1), step("a", "P10", 2, 1)])
+        );
+    }
+    assert_eq!(
+        at("beside", json!({}), "b", Some(2))["steps"],
+        json!([step("d", "9", 1, 1), step("b", "10", 1, 0)])
+    );
+    let next = |within: Value, unit: &str| {
+        let info = at("place", within, unit, None);
+        (
+            info["total"].as_u64().unwrap(),
+            info["coded"].as_u64().unwrap(),
+            info["next_uncoded"]["unit"].as_str().map(String::from),
+        )
+    };
+    assert_eq!(next(json!({}), "b"), (5, 2, Some("e".into())));
+    assert_eq!(
+        next(json!({}), "c"),
+        (5, 2, Some("b".into())),
+        "round again"
+    );
+    assert_eq!(next(json!({"task": "2"}), "c"), (1, 0, None));
+
+    let view = json!({"filters": [], "group_by": ["task"], "page_size": 1,
+        "order": {"kind": "source"}});
+    for bad in [
+        json!({"query": "place", "view": view, "within": {"person": "P2"}, "keep": [], "unit": "a"}),
+        json!({"query": "beside", "view": view, "within": {}, "keep": [], "unit": "a", "level": 2}),
+    ] {
+        let query: Query = serde_json::from_value(bad).unwrap();
+        assert!(s.query(&query).is_err());
+    }
+}

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The unit area (SPEC §4.1): focus, list or table, with group headings and paging.
+	// The unit area (SPEC §4.1): focus, list or table, with group headings.
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
@@ -21,8 +21,12 @@
 	const me = $derived(ws.app.coderId);
 	const noteUnit = $derived(page?.units.find((u) => u.id === ws.noteUnit) ?? null);
 
+	/** Changes when other units are put on the screen, not when they are coded. */
+	const screenful = $derived(`${layout} ${page?.page} ${page?.total}`);
+
 	$effect(() => {
-		// Keep the active unit in view while moving with the keyboard.
+		// Keep the active unit in view while moving with the keyboard or the bar below.
+		void screenful;
 		if (ws.activeUnit && layout !== "focus")
 			document.getElementById(`unit-${ws.activeUnit}`)?.scrollIntoView({ block: "nearest" });
 	});
@@ -48,22 +52,6 @@
 				data-testid="unit"
 				data-unit={unit.id}
 			>
-				<div class="flex items-center gap-3 text-sm text-muted-foreground">
-					<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={page.page === 0}
-						>Previous</Button
-					>
-					<span data-testid="position">{unit.position + 1} of {page.total}</span>
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => ws.turn(1)}
-						disabled={page.page >= page.pages - 1}
-						>Next</Button
-					>
-					{#if unit.group.length > 0}
-						<span data-testid="group">{ws.groupLabel(unit)}</span>
-					{/if}
-				</div>
 				<Card.Root>
 					<Card.Content class="flex flex-col gap-4 pt-4">
 						<div class="text-base"><Fields {ws} {unit} /></div>
@@ -195,19 +183,6 @@
 				</Table.Root>
 			</div>
 		{/if}
-		<div class="flex items-center gap-3 text-sm" data-testid="pager">
-			<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={page.page === 0}
-				>Previous page</Button
-			>
-			<span>Page {page.page + 1} of {Math.max(1, page.pages)}</span>
-			<Button
-				variant="outline"
-				size="sm"
-				onclick={() => ws.turn(1)}
-				disabled={page.page >= page.pages - 1}
-				>Next page</Button
-			>
-		</div>
 	{/if}
 {/if}
 

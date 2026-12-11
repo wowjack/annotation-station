@@ -198,7 +198,7 @@ def test_search_narrows_counts_and_highlights(page: Page, app_url: str) -> None:
     expected = sum(1 for r in ROWS if any("recursion" in v.lower() for v in r.values()))
     page.keyboard.press("/")
     page.keyboard.type("RECURSION")
-    expect(page.get_by_test_id("match-count")).to_have_text(f"{expected} matches")
+    expect(page.get_by_test_id("match-count")).to_have_text(f"{expected} of {len(ROWS)} units")
     expect(page.locator("mark").first).to_have_text("recursion")
     page.keyboard.press("Escape")
     expect(page.get_by_test_id("match-count")).to_have_count(0)
@@ -424,13 +424,13 @@ def test_the_setup_counts_for_everyone_and_says_who_changed_it(
     saved(alex)
     before = read_file(alex, "project.json")
     join_as(bo, app_url, "Bo")
-    expect(bo.get_by_test_id("group-picker")).to_have_count(0)
+    expect(bo.get_by_test_id("stepper")).to_have_count(1)
     with changed_setup(alex) as editor:
         editor.get_by_label("Group by", exact=True).select_option("question")
         editor.get_by_label("Order").select_option("shuffled")
         # Out of the table, but still shown one at a time.
         editor.get_by_test_id("shown-field").first.get_by_label("in tables").uncheck()
-    expect(bo.get_by_test_id("group-picker")).to_have_count(1, timeout=10_000)
+    expect(bo.get_by_test_id("stepper")).to_have_count(2, timeout=10_000)
     shuffled = shown_units(alex)[:8]
     assert shuffled != [f"r{i}" for i in range(2, 50, 6)], "really shuffled"
     assert shown_units(bo)[:8] == shuffled

@@ -86,8 +86,9 @@
 	</Popover.Trigger>
 	<Popover.Portal>
 		<Popover.Content
-			sideOffset={4}
-			align="start"
+			side="top"
+			sideOffset={8}
+			align="end"
 			role="dialog"
 			aria-label="Filter"
 			class="z-50 flex max-h-(--bits-popover-content-available-height) w-[34rem] max-w-[95vw] flex-col gap-3 overflow-y-auto rounded-lg bg-popover p-3 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"

@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
 use crate::error::{CoreError, ErrorCode, Result};
+use crate::format::json::unique_map;
 use crate::format::project::ImportRecipe;
 use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId};
 use crate::merge::StateFlag;
@@ -14,6 +15,7 @@ use crate::session::{FileReport, SavePlan, Session};
 use crate::setup::Setup;
 use crate::summary::{SummaryInfo, summarize};
 use crate::view::engine::{Placed, describe, scope_units, walk};
+use crate::view::place::{self, BesideInfo, PlaceInfo};
 use crate::view::{Order, Scope, View, Who};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,7 +39,28 @@ pub enum Query {
         view: View,
         unit: UnitId,
     },
-    /// Every unit of a view, in order ("Select all N in this view").
+    /// Where a unit is among the groups of a view, and where one can go from there.
+    Place {
+        /// Without the groups one stays in.
+        view: View,
+        /// The groups one stays in: a value for some of the fields the view groups by.
+        #[serde(deserialize_with = "unique_map")]
+        within: BTreeMap<String, String>,
+        /// As for `page`.
+        keep: Vec<UnitId>,
+        unit: UnitId,
+    },
+    /// What there is to choose from at one level of a place: the groups beside the unit's
+    /// own, or the units of its innermost group.
+    Beside {
+        view: View,
+        #[serde(deserialize_with = "unique_map")]
+        within: BTreeMap<String, String>,
+        keep: Vec<UnitId>,
+        unit: UnitId,
+        level: usize,
+    },
+    /// Every unit of a view, in order ("Select all N shown").
     Select {
         view: View,
         /// As for `page`.
@@ -116,6 +139,8 @@ pub enum QueryResult {
     Codebook(CodebookInfo),
     Page(PageInfo),
     Locate(LocateInfo),
+    Place(PlaceInfo),
+    Beside(BesideInfo),
     Select(SelectInfo),
     Values(ValuesInfo),
     Compare(CompareInfo),
@@ -368,6 +393,27 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::Codebook {} => QueryResult::Codebook(codebook(session)),
         Query::Page { view, keep, page } => QueryResult::Page(page_of(session, view, keep, *page)?),
         Query::Locate { view, unit } => QueryResult::Locate(locate(session, view, unit)?),
+        Query::Place {
+            view,
+            within,
+            keep,
+            unit,
+        } => QueryResult::Place(place::of(
+            view,
+            within,
+            keep,
+            unit,
+            &session.view_context(),
+        )?),
+        Query::Beside {
+            view,
+            within,
+            keep,
+            unit,
+            level,
+        } => QueryResult::Beside(BesideInfo {
+            steps: place::beside(view, within, keep, unit, *level, &session.view_context())?,
+        }),
         Query::Values { view, field } => QueryResult::Values(values(session, view, field)?),
         Query::Select { view, keep } => QueryResult::Select(SelectInfo {
             units: placed(session, view, keep)?
