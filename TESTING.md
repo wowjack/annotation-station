@@ -226,6 +226,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Others' chips update; last view and position | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_view_…` |
+| §4.8 | The three walks by picking groups; nobody else's view changes | `test_groups.py`, `views.rs::walking_group_by_group` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |

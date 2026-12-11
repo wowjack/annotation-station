@@ -80,7 +80,7 @@ web/
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
    │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
-   │  │                            NodeDialog, ConfirmDialog, ViewEditor, ScopePicker,
+   │  │                            NodeDialog, ConfirmDialog, ViewEditor, ScopePicker, GroupPickers,
    │  │                            ExportDialog
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
@@ -287,8 +287,8 @@ client-side cache or store of project data.
 
 ### 6.2 What the UI owns
 
-Purely presentational state: current screen, current view and page, search text,
-selection, open dialogs, panel sizes, theme. None of it is saved to the project.
+Purely presentational state: current screen, current view and page, search text, picked
+groups, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
 (`lib/workspace/state.svelte.ts`). Its project data (views, codebook, the current page)
@@ -296,14 +296,17 @@ are `$derived` queries as in §6.1; its own state is the view id, page, active u
 selection (a `SvelteSet`, which may span pages), search text and which dialog is open.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
-together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
+together. The group pickers (SPEC §4.8, `GroupPickers.svelte`) set one value per field; `narrow` is the
+part of them that applies to the current view, and goes with the search into every query of
+the view. The core applies it as `field_is` filters, so nothing else has to know about it.
+The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 `Workspace.svelte`; it ignores keys while focus is in a text field or a dialog is open.
 
 ### 6.3 What is persisted in the browser
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position, never a unit id, since unit ids can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position in the whole view, never a unit id or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -314,7 +317,7 @@ together. The keyboard map (SPEC §4.6) is one `keydown` listener on the window 
 | Home | Open a folder, start a new project, reopen a recent one; in Firefox/Safari mode (`BrowserProjects`) also open a bundle and remove a working copy | — |
 | NewProject | Wizard: destination → source files → importer → options → preview → name | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook | `Page`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
+| Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
 | ViewEditor (side sheet in the workspace) | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |
 | Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |

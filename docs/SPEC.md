@@ -282,6 +282,25 @@ version 1.
 - The last view and position are restored when the project is reopened in the same
   browser.
 
+### 4.8 Group pickers
+
+In a grouped view, a picker above the units for each field it groups by narrows the view to
+one value of that field; "All" widens it again. With a view grouped by task and then
+participant, the same two pickers give three walks: a task's participants, a participant's
+tasks, and one participant's submissions for one task.
+
+- Each picker has buttons for the previous and the next value. It offers only values that
+  still have units under the search and the other pickers, with how many.
+- Picking stays on the current unit if it is still shown, and starts from the first one
+  otherwise.
+- Choices are the coder's own, like the search: they are not saved in the view or anywhere
+  else, and carry over to another view that groups by the same field.
+- Where "the current view" is a scope (Compare, Agreement, Summary), it means the view as
+  narrowed, and the screen and the CSV say so.
+
+AC: the three walks above show exactly the expected units in order; a coder's choice changes
+neither the shared view nor what others see.
+
 ## 5. Codebook
 
 ### 5.1 Structure
@@ -350,7 +369,7 @@ are yours alone.
 type ViewDef = {
   name: string;                         // 1–80 characters
   filters: Filter[];                    // a unit must match all of them
-  group_by: string | null;              // a field name
+  group_by: string | string[] | null;   // a field, or 2–5 different fields, outermost first
   order:
     | { kind: "source" }                // the order of the imported data
     | { kind: "sorted"; keys: { field: string; descending: boolean }[] }  // 1–5 keys
@@ -392,7 +411,8 @@ names a deleted code or an unknown coder matches nothing and is marked in the ed
 ### 6.3 Grouping and order
 
 - `group_by` puts units with the same value of one field together. Groups appear in
-  natural order of that value ("P2" before "P10"), empty values last.
+  natural order of that value ("P2" before "P10"), empty values last. With several fields
+  there are groups within groups: a group is then the units that share all their values.
 - Within a group (or overall, without grouping) the order is `source`, `sorted` by up to
   five fields in natural order, or `shuffled`.
 - `shuffled` is a repeatable random order determined by the seed: the same for every
@@ -401,7 +421,8 @@ names a deleted code or an unknown coder matches nothing and is marked in the ed
 These combine to cover the common walks: *every answer to one question, then the next
 question* is `group_by: question`; *everything from one participant, then the next* is
 `group_by: participant`; *code snapshots in time order per student* is
-`group_by: student`, `sorted` by timestamp.
+`group_by: student`, `sorted` by timestamp; and *each participant's submissions, task by task*
+is `group_by: [task, participant]`, `sorted` by submission number.
 
 ### 6.4 Renderers
 

@@ -107,9 +107,20 @@ one, it changes for everyone ("Save as new" makes your own).
 |---|---|
 | Read all answers to one question, then the next | Group by the question field |
 | Read one participant after another | Group by the participant field |
+| Follow participants' submissions, task by task | Group by the task field, *then by* the participant field, order by the submission number, and show the code field with "Changes since previous" |
 | Follow a student's code over time | Group by student, order by the timestamp field, and show the code field with "Changes since previous" |
 | See only what you still have to code | Filter "Coded / not coded by", me, not coded |
 | Avoid order effects | Order "Shuffled": random, but the same for everyone |
+
+**Going through groups.** In a grouped view there is a picker for each field it groups by,
+above the units. With the task and the participant as groups:
+
+- pick a **task** to go through all participants' code for it;
+- pick a **participant** to go through their tasks;
+- pick **both** to go through that participant's submissions for that task.
+
+`‹` and `›` go to the previous or next task or participant. The pickers only change what *you*
+see. Compare, Agreement and Summary follow them when their units are "the view".
 
 The layout is a **table** (overview, bulk work), a **list** of cards, or **focus** (one unit
 at a time). Fields with source code can be shown with syntax colors or as changes since the
