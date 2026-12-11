@@ -248,7 +248,6 @@
 </div>
 {#if setup.codes}
 	<p class="text-xs text-muted-foreground">
-		The field lists codes by name. They are shown next to the codebook like one more coder's, and
-		never count as your own.
+		The field lists codes by name. They become the codes of one more coder with this name.
 	</p>
 {/if}

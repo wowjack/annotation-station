@@ -46,10 +46,7 @@
 				<Table.Body>
 					{#each info.coders as coder (coder.id)}
 						<Table.Row>
-							<Table.Cell
-								>{coder.name}{coder.id === app.coderId ? " (you)" : ""}
-								{coder.column === null ? "" : ` (from the column ${coder.column})`}</Table.Cell
-							>
+							<Table.Cell>{coder.name}{coder.id === app.coderId ? " (you)" : ""}</Table.Cell>
 							<Table.Cell>{coder.units_coded}</Table.Cell>
 						</Table.Row>
 					{/each}

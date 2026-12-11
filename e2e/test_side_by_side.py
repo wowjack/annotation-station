@@ -1,7 +1,5 @@
 """What is on the current unit, as the codebook shows it (SPEC §5.4, §5.6): filled rows,
-descriptions, and everyone's codes side by side with the consensus."""
-
-import re
+descriptions, and everyone's codes side by side."""
 
 import pytest
 from playwright.sync_api import BrowserContext, Page, expect
@@ -9,10 +7,8 @@ from playwright.sync_api import BrowserContext, Page, expect
 from helpers import (
     add_node,
     code,
-    coder_file,
     create_project,
     join_as,
-    my_codings,
     node,
     node_action,
     reopen_as,
@@ -37,24 +33,22 @@ def background(page: Page, name: str) -> str:
     )
 
 
-def cell(page: Page, name: str, coder: str):
-    return node(page, name).locator(f"[data-testid=side-cell][data-coder='{coder}']")
-
-
-def consensus(page: Page, name: str):
-    return page.get_by_role("button", name=f"{name} in the consensus", exact=True)
+def applied_by(page: Page, name: str) -> list[str]:
+    """Whose column has a circle in the row of a code."""
+    circles = node(page, name).get_by_test_id("side-cell").get_by_role("img")
+    return [c.get_attribute("aria-label").removeprefix("Applied by ") for c in circles.all()]
 
 
 def go_to(page: Page, unit: str) -> None:
     page.locator(f"[data-testid=unit][data-unit='{unit}']").click(position={"x": 60, "y": 5})
 
 
-def two_coders(context: BrowserContext, app_url: str) -> tuple[Page, Page, str, str]:
+def two_coders(context: BrowserContext, app_url: str) -> tuple[Page, Page]:
     """Alex applied Joy and Fear to r1; Bo is on r1 too and has coded nothing."""
     alex, bo = context.new_page(), context.new_page()
     for page in (alex, bo):
         page.set_viewport_size(WIDE)
-    a = create_project(alex, app_url)
+    create_project(alex, app_url)
     add_node(alex, "group", "Affect")
     for name in ["Joy", "Fear", "Calm"]:
         add_node(alex, "code", name, inside="Affect")
@@ -65,16 +59,12 @@ def two_coders(context: BrowserContext, app_url: str) -> tuple[Page, Page, str, 
     saved(alex)
     join_as(bo, app_url, "Bo")
     go_to(bo, unit)
-    b = next(
-        c.get_attribute("data-coder")
-        for c in node(bo, "Joy").get_by_test_id("side-cell").all()
-        if c.get_attribute("data-coder") != a
-    )
-    return alex, bo, a, b
+    expect(node(bo, "Joy").get_by_role("img")).to_have_count(1)
+    return alex, bo
 
 
 def test_rows_are_filled_for_what_is_on_the_unit(context: BrowserContext, app_url: str) -> None:
-    _, bo, _, _ = two_coders(context, app_url)
+    _, bo = two_coders(context, app_url)
     bo.get_by_role("button", name="Side by side").click()
     expect(bo.get_by_test_id("side-by-side")).to_have_count(0)
 
@@ -129,61 +119,34 @@ def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> Non
 
 
 def test_everyones_codes_side_by_side(context: BrowserContext, app_url: str) -> None:
-    alex, bo, a, b = two_coders(context, app_url)
-    summary = bo.get_by_test_id("agreement-summary")
-    expect(bo.get_by_test_id("side-column")).to_have_text([re.compile("^You"), re.compile("^Alex")])
-    expect(summary).to_contain_text("Only Alex has coded this unit")
-    expect(node(bo, "Joy").get_by_test_id("agree")).to_have_text("")
-
+    alex, bo = two_coders(context, app_url)
+    expect(bo.get_by_test_id("side-column")).to_have_text(["Bo", "Alex"])
+    assert applied_by(bo, "Joy") == ["Alex"]
     code(bo, "Joy").click()
     code(bo, "Calm").click()
-    expect(summary).to_have_text("2 coders agree on 1 code and differ on 2.")
-    for name, who, agree in [
-        ("Joy", {a: "true", b: "true"}, "2/2"),
-        ("Fear", {a: "true", b: "false"}, "1/2"),
-        ("Calm", {a: "false", b: "true"}, "1/2"),
-    ]:
-        for coder, applied in who.items():
-            expect(cell(bo, name, coder)).to_have_attribute("data-applied", applied)
-        expect(node(bo, name).get_by_test_id("agree")).to_have_text(agree)
+    expect(code(bo, "Calm")).to_have_attribute("aria-label", "Calm (applied)")
+    assert [applied_by(bo, n) for n in ["Affect", "Joy", "Fear", "Calm"]] == [
+        [],
+        ["Bo", "Alex"],
+        ["Alex"],
+        ["Bo"],
+    ]
+    circle = node(bo, "Joy").get_by_role("img", name="Applied by Alex")
+    assert circle.evaluate("e => getComputedStyle(e).backgroundColor") == BLUE
+
+    # Every circle is under its name, whatever the row is inside of.
+    middle = "e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; }"
+    columns = bo.get_by_test_id("side-column").evaluate_all(f"els => els.map({middle})")
+    for name in ["Affect", "Joy"]:
+        cells = node(bo, name).get_by_test_id("side-cell")
+        assert cells.evaluate_all(f"els => els.map({middle})") == pytest.approx(columns, abs=1)
 
     # Alex sees the same from their side.
     saved(bo)
     sync_now(alex)
-    expect(alex.get_by_test_id("agreement-summary")).to_have_text(
-        "2 coders agree on 1 code and differ on 2."
-    )
-
-    # Only what is worth talking about, in its groups.
-    names = bo.get_by_test_id("node").locator("[data-testid=apply-code], span.font-medium")
-    bo.get_by_label("Codes shown").select_option("differing")
-    expect(names).to_have_text(["Affect", "Fear", "Calm"])
-    code(bo, "Calm").click()
-    expect(names).to_have_text(["Affect", "Fear"])
-
-
-def test_the_consensus_is_made_side_by_side(context: BrowserContext, app_url: str) -> None:
-    alex, bo, a, b = two_coders(context, app_url)
-    code(bo, "Joy").click()
-    saved(bo)
-    codings = my_codings(bo, a), my_codings(bo, b)
-
-    bo.get_by_role("button", name="Use Alex's codes as the consensus").click()
-    expect(consensus(bo, "Joy")).to_have_attribute("aria-pressed", "true")
-    expect(consensus(bo, "Fear")).to_have_attribute("aria-pressed", "true")
-    consensus(bo, "Fear").click()
-    consensus(bo, "Calm").click()
-    expect(consensus(bo, "Fear")).to_have_attribute("aria-pressed", "false")
-    saved(bo)
-    sync_now(alex)
-    for name, pressed in [("Joy", "true"), ("Fear", "false"), ("Calm", "true")]:
-        expect(consensus(alex, name)).to_have_attribute("aria-pressed", pressed)
-    (agreed,) = coder_file(bo, b)["consensus"].values()
-    assert len(agreed["v"]) == 2
-    assert (my_codings(bo, a), my_codings(bo, b)) == codings, "nobody's own codes change"
-
-    bo.get_by_role("button", name="Clear the consensus of this unit").click()
-    expect(consensus(bo, "Joy")).to_have_attribute("aria-pressed", "false")
+    expect(node(alex, "Calm").get_by_role("img", name="Applied by Bo")).to_be_visible()
+    expect(alex.get_by_test_id("side-column")).to_have_text(["Alex", "Bo"])
+    assert applied_by(alex, "Joy") == ["Alex", "Bo"]
 
 
 def test_side_by_side_is_for_more_than_one_coder_and_remembered(page: Page, app_url: str) -> None:
@@ -194,11 +157,11 @@ def test_side_by_side_is_for_more_than_one_coder_and_remembered(page: Page, app_
     page.get_by_role("button", name="Close project").click()
     join_as(page, app_url, "Bo")
     expect(page.get_by_test_id("side-by-side")).to_be_visible()
-    expect(consensus(page, "Joy")).to_be_enabled()
+    code(page, "Joy").click()
+    expect(node(page, "Joy").get_by_role("img", name="Applied by Bo")).to_be_visible()
     for box in page.get_by_role("checkbox", name="Select unit").all()[:2]:
         box.click()
-    expect(page.get_by_test_id("agreement-summary")).to_contain_text("Choose one unit")
-    expect(consensus(page, "Joy")).to_be_disabled()
+    expect(page.get_by_test_id("side-cell").get_by_role("img")).to_have_count(0)
     page.get_by_role("button", name="Side by side").click()
     saved(page)
     reopen_as(page, "reflections", "Bo")

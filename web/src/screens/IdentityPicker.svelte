@@ -20,7 +20,7 @@
 	}: { project: OpenedProject; onChosen: (app: AppSession) => void; onCancel: () => void } =
 		$props();
 
-	// Nobody is the codes column.
+	// A coder whose codes are a column of the data has no file to write to.
 	const coders = $derived(
 		project.session.query({ query: "project" }).coders.filter((c) => c.column === null),
 	);

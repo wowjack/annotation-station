@@ -8,7 +8,6 @@
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
 	import type { TreeNode } from "$lib/core/types/TreeNode";
 	import { pale, solid } from "../colors";
-	import { summarize } from "../comparison";
 	import type { WorkspaceState } from "../state.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
 	import Description from "./Description.svelte";
@@ -36,29 +35,7 @@
 	const states = $derived(ws.codeStates());
 	/** The others who applied a code to the current unit. */
 	const others = (node: TreeNode) =>
-		(ws.comparison.by.get(node.id) ?? []).filter((c) => c !== me).map((c) => ws.nameOf(c));
-
-	/** Which codes are listed side by side; groups stay while something in them is. */
-	let show = $state<"all" | "applied" | "differing">("all");
-	const tree = $derived.by(() => {
-		const { coders, by } = ws.comparison;
-		if (!ws.sideBySide || show === "all") return ws.codebook.tree;
-		const consensus = ws.currentUnit?.consensus?.codes ?? [];
-		const kept = new Set<string>();
-		for (const node of ws.codebook.tree) {
-			const who = by.get(node.id)?.length ?? 0;
-			const listed =
-				show === "applied"
-					? who > 0 || consensus.includes(node.id)
-					: who > 0 && who < coders.length;
-			let n: TreeNode | undefined = listed ? node : undefined;
-			while (n && !kept.has(n.id)) {
-				kept.add(n.id);
-				n = ws.nodes.get(n.parent ?? "");
-			}
-		}
-		return ws.codebook.tree.filter((n) => kept.has(n.id));
-	});
+		(ws.appliedBy.get(node.id) ?? []).filter((c) => c !== me).map((c) => ws.nameOf(c));
 
 	/** The node whose description is shown, and where its row is. */
 	let described = $state<{ id: string; top: number; left: number } | null>(null);
@@ -158,10 +135,18 @@
 />
 
 <section class="flex h-full flex-col gap-2 p-3" aria-label="Codebook" bind:this={panel}>
-	<div class="flex items-center gap-2">
-		<h2 class="font-semibold">Codebook</h2>
+	<div class="flex flex-wrap items-center gap-2">
+		<h2 class="mr-auto font-semibold">Codebook</h2>
+		{#if ws.coders.length > 1}
+			<Button
+				variant={ws.sideBySide ? "secondary" : "outline"}
+				size="xs"
+				aria-pressed={ws.sideBySide}
+				onclick={() => (ws.sideBySide = !ws.sideBySide)}
+				>Side by side</Button
+			>
+		{/if}
 		<Button
-			class="ml-auto"
 			variant="outline"
 			size="xs"
 			onclick={() => (dialog = { kind: "create", nodeKind: "code", parent: null })}
@@ -201,50 +186,12 @@
 	<p class="text-xs text-muted-foreground empty:hidden" role="status" data-testid="imported">
 		{imported}
 	</p>
-	{#if ws.coders.length > 1}
-		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-			<span class="flex items-center gap-1"
-				><span class="size-3 rounded-sm" style={solid(null)} aria-hidden="true"></span>
-				solid: applied by you</span
-			>
-			<span class="flex items-center gap-1"
-				><span class="size-3 rounded-sm border" style={pale(null)} aria-hidden="true"></span>
-				pale: only by others</span
-			>
-			<Button
-				class="ml-auto"
-				variant={ws.sideBySide ? "secondary" : "outline"}
-				size="xs"
-				aria-pressed={ws.sideBySide}
-				onclick={() => (ws.sideBySide = !ws.sideBySide)}
-				>Side by side</Button
-			>
-		</div>
-	{/if}
-	{#if ws.sideBySide}
-		<div class="flex flex-wrap items-center gap-2 text-xs">
-			<span class="min-w-0 flex-1" data-testid="agreement-summary">
-				{ws.currentUnit
-					? summarize(ws.comparison, (c) => ws.nameOf(c))
-					: "Choose one unit to compare everyone's codes on it."}
-			</span>
-			<select
-				class="h-7 rounded-lg border border-input bg-transparent px-1.5"
-				aria-label="Codes shown"
-				bind:value={show}
-			>
-				<option value="all">All codes</option>
-				<option value="applied">On this unit</option>
-				<option value="differing">Where coders differ</option>
-			</select>
-		</div>
-	{/if}
 	<div class="min-h-0 flex-1 overflow-auto">
 		{#if ws.sideBySide}
 			<SideBySideHeader {ws} />
 		{/if}
 		<ul role="tree" aria-label="Codes and groups" class="flex flex-col empty:hidden">
-			{#each tree as node (node.id)}
+			{#each ws.codebook.tree as node (node.id)}
 				{@const state = states.get(node.id)}
 				{@const also = node.kind === "code" ? others(node) : []}
 				<li
@@ -420,7 +367,7 @@
 							</DropdownMenu.Content>
 						</DropdownMenu.Root>
 					</div>
-					{#if ws.sideBySide && node.kind === "code"}
+					{#if ws.sideBySide}
 						<SideBySideCells {ws} {node} />
 					{/if}
 				</li>
@@ -428,10 +375,6 @@
 		</ul>
 		{#if ws.codebook.tree.length === 0}
 			<p class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</p>
-		{:else if tree.length === 0}
-			<p class="py-2 text-sm text-muted-foreground" data-testid="no-codes-shown">
-				{show === "applied" ? "No codes on this unit." : "No codes that coders differ on."}
-			</p>
 		{/if}
 
 		{#if ws.codebook.trash.length > 0 || ws.codebook.merged.length > 0}
