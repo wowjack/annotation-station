@@ -297,6 +297,10 @@ pub struct ProjectInfo {
     pub fields: Vec<String>,
     pub units: usize,
     pub coders: Vec<CoderInfo>,
+    /// Units that somebody has coded. The codes column is nobody.
+    pub units_coded: usize,
+    /// Codes in the codebook.
+    pub codes: usize,
     pub me: Option<CoderId>,
     /// What the columns are for.
     pub setup: Setup,
@@ -772,6 +776,20 @@ fn project(session: &Session) -> ProjectInfo {
                 units_coded: c.codes.len(),
             })
             .collect(),
+        units_coded: {
+            let column = eff.column.as_ref().map(|c| &c.coder);
+            eff.coders
+                .iter()
+                .filter(|(id, _)| Some(*id) != column)
+                .flat_map(|(_, c)| c.codes.keys())
+                .collect::<BTreeSet<_>>()
+                .len()
+        },
+        codes: eff
+            .displayed()
+            .iter()
+            .filter(|id| matches!(id, NodeId::Code(_)))
+            .count(),
         me: session.identity().cloned(),
         setup: setup.clone(),
         setup_by: saved.map(|s| s.by.clone()),

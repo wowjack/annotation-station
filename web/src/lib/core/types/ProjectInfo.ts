@@ -11,7 +11,15 @@ import type { StateFlag } from "./StateFlag";
 /**
  * The project, its coders, its files and anything that needs attention.
  */
-export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, me: CoderId | null, 
+export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, 
+/**
+ * Units that somebody has coded. The codes column is nobody.
+ */
+units_coded: number, 
+/**
+ * Codes in the codebook.
+ */
+codes: number, me: CoderId | null, 
 /**
  * What the columns are for.
  */

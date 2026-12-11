@@ -2,6 +2,10 @@
 //! hostile (SECURITY.md T2): only the folder's own paths are accepted, sizes are checked
 //! before anything is inflated, and inflation stops at the limit whatever the archive
 //! claims.
+//!
+//! A folder zipped by hand is a bundle too. That adds a folder around the files, entries for
+//! the folders, and files of the operating system; these are looked through or left alone, and
+//! everything else still has to be a file of a project.
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
@@ -39,8 +43,31 @@ fn coder_of(path: &str) -> Option<CoderId> {
     CoderId::parse(id).ok()
 }
 
+/// What systems add to a folder when they show or zip it. Never read.
+fn is_litter(path: &str) -> bool {
+    path.starts_with("__MACOSX/")
+        || matches!(
+            path.rsplit('/').next(),
+            Some(".DS_Store" | "Thumbs.db" | "desktop.ini")
+        )
+}
+
+/// The folder around the project's files, as `"<name>/"`, or nothing if they are at the top.
+fn folder_around(paths: &[String]) -> String {
+    if paths.iter().any(|p| p == project::PATH) {
+        return String::new();
+    }
+    paths
+        .iter()
+        .filter(|p| !is_litter(p))
+        .filter_map(|p| p.strip_suffix(project::PATH))
+        .find(|folder| folder.find('/') == Some(folder.len().wrapping_sub(1)))
+        .unwrap_or_default()
+        .to_owned()
+}
+
 fn damaged(e: impl std::fmt::Display) -> CoreError {
-    CoreError::invalid_file(format!("not a readable project bundle: {e}"))
+    CoreError::invalid_file(format!("not a readable project .zip: {e}"))
 }
 
 /// The checks shared by packing and unpacking, over paths and uncompressed sizes: every
@@ -56,7 +83,7 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
             }
         } else if path != project::PATH && path != units::PATH {
             return Err(CoreError::invalid_file(format!(
-                "the bundle contains {:?}, which is not part of a project",
+                "the .zip contains {:?}, which is not part of a project",
                 truncate(path)
             )));
         }
@@ -64,7 +91,7 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
     }
     if coders > MAX_CODERS {
         return Err(CoreError::limit(format!(
-            "the bundle has {coders} coder files; at most {MAX_CODERS} are allowed"
+            "the .zip has {coders} coder files; at most {MAX_CODERS} are allowed"
         )));
     }
     if total > limits.total {
@@ -78,7 +105,7 @@ fn too_big(path: &str) -> CoreError {
 }
 
 fn too_big_together() -> CoreError {
-    CoreError::limit("the bundle's files are larger than 500 MB together")
+    CoreError::limit("the .zip's files are larger than 500 MB together")
 }
 
 /// Packs a project folder's files. Fails if [`unpack`] would refuse the result.
@@ -93,7 +120,7 @@ pub fn pack(files: &[ProjectFile]) -> Result<Vec<u8>> {
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .last_modified_time(DateTime::default());
-    let failed = |e: ZipError| CoreError::invalid_request(format!("the bundle failed: {e}"));
+    let failed = |e: ZipError| CoreError::invalid_request(format!("the .zip failed: {e}"));
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     for file in files {
         zip.start_file(file.path.as_str(), options)
@@ -118,24 +145,40 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         return Err(damaged("two files have the same name"));
     }
     // Everything the archive declares, before inflating any of it.
-    let mut declared: Vec<(String, u64)> = Vec::with_capacity(zip.len());
+    let mut names: Vec<String> = Vec::with_capacity(zip.len());
     for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(damaged)?;
         // The raw name: no other encoding and no extra field may rename it.
-        let path = String::from_utf8_lossy(entry.name_raw()).into_owned();
+        let entry = zip.by_index(i).map_err(damaged)?;
+        names.push(String::from_utf8_lossy(entry.name_raw()).into_owned());
+    }
+    let folder = folder_around(&names);
+    let mut declared: Vec<(usize, String, u64)> = Vec::with_capacity(zip.len());
+    for (i, name) in names.into_iter().enumerate() {
+        if is_litter(&name) {
+            continue;
+        }
+        let entry = zip.by_index(i).map_err(damaged)?;
+        // What is outside the folder keeps its name, which is then not one of a project.
+        let path = name.strip_prefix(&folder).unwrap_or(&name).to_owned();
+        if entry.is_dir() && matches!(path.as_str(), "" | "data/" | "coders/") {
+            continue;
+        }
         if !entry.is_file() {
             return Err(CoreError::invalid_file(format!(
-                "the bundle contains {:?}, which is not a file",
+                "the .zip contains {:?}, which is not a file",
                 truncate(&path)
             )));
         }
-        declared.push((path, entry.size()));
+        declared.push((i, path, entry.size()));
     }
-    check(declared.iter().map(|(p, size)| (p.as_str(), *size)), limits)?;
+    check(
+        declared.iter().map(|(_, p, size)| (p.as_str(), *size)),
+        limits,
+    )?;
 
     let mut left = limits.total;
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for (i, (path, _)) in declared.into_iter().enumerate() {
+    for (i, path, _) in declared {
         let is_coder = coder_of(&path).is_some();
         let limit = if is_coder {
             left.min(limits.coder_file)
@@ -156,14 +199,16 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
             });
         }
         left -= read;
-        files.insert(path, out);
+        if files.insert(path, out).is_some() {
+            return Err(damaged("two files have the same name"));
+        }
     }
 
     let mut ordered = Vec::with_capacity(files.len());
     for path in [project::PATH, units::PATH] {
         let bytes = files
             .remove(path)
-            .ok_or_else(|| CoreError::invalid_file(format!("the bundle has no {path}")))?;
+            .ok_or_else(|| CoreError::invalid_file(format!("the .zip has no {path}")))?;
         ordered.push(ProjectFile {
             path: path.to_owned(),
             bytes,

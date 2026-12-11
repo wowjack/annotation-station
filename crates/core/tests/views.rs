@@ -583,6 +583,9 @@ fn a_column_of_codes_is_shown_as_one_more_coder() {
     assert_eq!(info["coders"][1]["column"], "labels");
     assert_eq!(info["coders"][0]["column"], Value::Null);
     assert_eq!(info["unmatched_codes"], json!(["Gone"]));
+    // The column has codes on more units, but that is nobody's work.
+    assert_eq!(info["coders"][0]["units_coded"], 2);
+    assert_eq!(info["units_coded"], 2);
     assert_eq!(s.project_files().len(), 3);
     assert!(
         !String::from_utf8(s.own_file_bytes())
