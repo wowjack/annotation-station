@@ -36,7 +36,7 @@ Constraints:
 
 1. No network requests at run time other than loading the app's own files.
 2. Study data is only ever written to the folder the user picked, or to
-   browser-private storage in Firefox/Safari mode (§10). Nothing else is persisted
+   browser-private storage, for projects kept in the browser (§10). Nothing else is persisted
    except small preferences (§6.3).
 3. Data is rendered as text. `{@html}` is never used with anything derived from project
    files, source files or user input.
@@ -154,9 +154,9 @@ scoped file-system plugin. Nothing else in the app changes.
 
 ### 4.3 Capabilities and recent projects
 
-`capabilities.ts` answers: is `showDirectoryPicker` available? If yes the app runs in
-**folder mode**; if not, in **Firefox/Safari mode** (§10), provided the browser can keep a
-working copy at all.
+`capabilities.ts` answers two questions. Can the browser keep working copies? Then projects can
+be kept **in the browser** (§10), which is the main way. Is `showDirectoryPicker` available? Then
+**folder mode** is offered too. Which one an open project is in is its store's `kind`.
 
 In folder mode, `recent.ts` keeps `{ project id, name, directory handle, last opened }`
 in IndexedDB (handles can be stored there). Reopening calls `queryPermission`, and on
@@ -329,15 +329,15 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
-| OPFS | the working copy of projects (Firefox/Safari mode only) |
+| OPFS | the working copies of projects kept in the browser (§10) |
 
 ## 7. Screens
 
 | Screen | Purpose | Main core calls |
 |---|---|---|
-| Home | Open a folder, start a new project, reopen a recent one; in Firefox/Safari mode (`BrowserProjects`) also open a bundle and remove a working copy | — |
+| Home | Open a `.zip` or a folder, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them) and recent folders, each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
 | NewProject | Wizard: destination → source files → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook` |
@@ -472,17 +472,17 @@ flag) and emits an `Options` value. It is used by the import wizard (specs come 
 core and are re-requested after every change) and by the setup form (specs come from
 the chosen renderer).
 
-## 10. Firefox/Safari mode
+## 10. Projects in the browser
 
-Used when `showDirectoryPicker` is unavailable. The app cannot write into the user's
-folder, so it works on a **private working copy** in the origin-private file system and
+Used for every project opened from a `.zip` or created in the browser, and for everything where
+`showDirectoryPicker` is unavailable. The app does not write to the user's files there; it works on a **private working copy** in the origin-private file system and
 the user moves files by hand.
 
 - The working copy lives at OPFS `projects/<project id>/` with the normal layout and is
   driven by the same `DirectoryHandleStore` and the same driver. The only difference the
   driver sees is that nobody else writes there.
-- **Open / refresh from folder**: the user picks the project folder with a directory
-  file input (read-only), or a `.zip` bundle. `importProject` (`session/working-copy.ts`)
+- **Open / refresh**: the user picks a `.zip` bundle or, without folder mode, the project folder
+  with a directory file input (read-only). `importProject` (`session/working-copy.ts`)
   opens a core session on the chosen `project.json` and `data/units.json`, puts the coder
   files of **both sides** into it, and writes what `session.projectFiles()` returns: one
   **joined** file per coder. So importing can never lose anything already in the working
@@ -497,9 +497,10 @@ the user moves files by hand.
 - **One tab at a time**: a session holds the Web Lock `annotation-station/<project id>` in
   shared mode; importing and removing need it exclusively and are refused while any tab
   has the project open.
-- **Publish**, in the Export dialog: "My coder file" saves `<coder id>.json`, which the user
-  puts into the project's `coders/` folder; "Project bundle" saves a `.zip`.
-- **New project** is imported like any other and then offers the bundle.
+- **Publish**: "Project" in the Export dialog, and "Download" on the home screen
+  (`downloadProject`), save the bundle. "My coder file" saves `<coder id>.json`, for the `coders/`
+  folder of a team that has a project folder.
+- **New project** is imported like any other and then offers its bundle.
 - The Export dialog states that work is kept in this browser, and it and a dot on its button
   show whether there are changes since the last download
   (`session/downloads.ts`): `localStorage` keeps, per project and coder, a SHA-256 of their
@@ -531,13 +532,15 @@ Playwright's WebKit on Linux (engine version "Safari 26.4") exposes no Storage A
 File System API: `navigator.storage` and `FileSystemDirectoryHandle` are undefined, on
 the main thread and in workers, in ephemeral and persistent contexts. This is a property
 of the test build, not of Safari, which ships OPFS. The worker fallback above does not
-help, since there is no OPFS to reach. The end-to-end tests therefore run Firefox/Safari
-mode in WebKit on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
+help, since there is no OPFS to reach. The end-to-end tests therefore run WebKit's
+tests on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
 WebKit's own. Real storage in Safari, and private windows (which Playwright does not have),
 are the manual Safari checklist in `TESTING.md`.
 
 ## 11. Styling and UI kit
 
+- Every size is in `rem`. The root font size (`app.css`) is 125% of the browser's, which makes
+  text and controls that much larger and follows the user's own setting.
 - Tailwind v4 through its Vite plugin; design tokens as CSS custom properties; light and
   dark themes following the system setting with a manual override.
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
@@ -595,9 +598,9 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 
 | Browser | Mode | Notes |
 |---|---|---|
-| Chrome, Edge (desktop, current) | Folder mode | Primary target |
-| Firefox 111+ | Firefox/Safari mode | |
-| Safari 26+ | Firefox/Safari mode | Seven-day storage deletion risk (§10) |
+| Chrome, Edge (desktop, current) | In the browser, or folder mode | Primary target |
+| Firefox 111+ | In the browser | |
+| Safari 26+ | In the browser | Seven-day storage deletion risk (§10) |
 | Mobile browsers | Not supported in version 1 | |
 
 ## 14. Testing
@@ -637,7 +640,8 @@ Scenarios (Chromium):
 - compare and consensus; agreement numbers equal the fixtures; every export equals its
   golden file (via Playwright's download API).
 
-Firefox/Safari mode runs on Playwright's Firefox and WebKit builds with the picker
+Projects in the browser are tested in all three engines with bundles
+(`test_project_file.py`), and without folder mode on Playwright's Firefox and WebKit builds with the picker
 absent: open from a directory input and from a bundle, code, download the coder file,
 re-import and check that nothing is lost. WebKit runs on a stand-in for OPFS (§10).
 

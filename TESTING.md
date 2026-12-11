@@ -110,7 +110,7 @@ core panic is handled; release builds never include it.
 | `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `DirectoryHandleStore` and `narrow` against `fake-fs.ts`, an in-memory directory handle |
-| `working-copy.test.ts` | Firefox/Safari mode: importing joins and never loses, refuses changed project files, completes an interrupted import, locks; the download digests; removal |
+| `working-copy.test.ts` | Projects in the browser: importing joins and never loses, refuses changed project files, completes an interrupted import, locks; the download digests; removal |
 | `driver.test.ts` | The sync driver with fake timers: change detection, re-reads, the two-listing rule, save timing, folding in copies, blocked saving, failed writes, permission loss |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
@@ -128,7 +128,7 @@ Fixtures (`e2e/conftest.py`):
 | `app_url` | URL of the served app (one server per test session) |
 | `core_version` | The workspace version from `Cargo.toml` |
 | `fake_folder` | Makes `window.showDirectoryPicker` return a directory in the origin-private file system, shared by every page of the context: two pages are two coders on one folder |
-| `working_copies` | Lets Firefox/Safari mode run: nothing in Firefox, the stand-in for private storage in WebKit |
+| `working_copies` | Lets projects be kept in the browser: nothing in Firefox, the stand-in for private storage in WebKit |
 | `pages_stay_clean` | Automatic. Fails the test if any page of its context logs a console error, throws, violates the Content-Security-Policy, or requests another origin |
 
 Every test runs in all three browsers. Restrict a test with
@@ -176,7 +176,10 @@ export fixture as a project folder, downloads every export through the app and c
 with the same golden files, compares the agreement and summary CSVs with the figures on
 screen, and imports a codebook into a new project.
 
-`e2e/test_browser_mode.py` covers Firefox/Safari mode (SPEC §11) in Firefox and WebKit:
+`e2e/test_project_file.py` covers projects as `.zip` files and the home screen in all three
+browsers: two coders passing a file back and forth, saving from the home screen, a folder zipped
+by hand, a damaged project. `e2e/test_browser_mode.py` covers the rest of SPEC §11, in Firefox
+and WebKit:
 opening a folder and a bundle, coding, putting the downloaded coder file into a folder-mode
 project, importing an older folder and one whose description changed, what Export says about
 downloads, the close-tab question, creating and
@@ -246,6 +249,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | The CSV has the numbers shown | `test_export.py::test_agreement_csv_…` |
 | §9 | Manual count; group totals; the CSV | `summary.rs`, `test_agreement.py::test_summary_counts_…`, `properties.rs::no_summary_total_…`, `test_export.py::test_summary_csv_…` |
 | §10 | Golden files; codebook round trip; no formula | `export.rs`, `test_export.py` |
+| §3.1 | Back and forth as a file; figures on the home screen; a damaged project | `test_project_file.py`, `export.rs::a_project_folder_zipped_by_hand_is_a_bundle` |
 | §11 | Folder, bundle, download, older folder | `test_browser_mode.py` in Firefox; in WebKit with stand-in storage. **Safari itself: not checked** |
 
 ## Manual checks
@@ -279,7 +283,7 @@ see in the findings table below, with the date, operating system and browser ver
    project is open, then make the app save. Expected: "Not saved" with **Reconnect**;
    pressing it asks for permission and the banner clears.
 7. **Permission across restarts.** Close the browser, reopen the app, click the project
-   under "Recent projects". Note whether the browser asks again, and that it opens.
+   under "Project folders". Note whether the browser asks again, and that it opens.
 8. **Removable drive.** With the project on a USB stick, unplug it while the project is
    open. Note what the app shows. Plug it back in; note whether **Reconnect** or a
    restart is needed.
@@ -311,9 +315,9 @@ here.
 3. **Close the tab** right after clicking in it, with changes not downloaded. Safari asks.
 4. **Export → My coder file.** The name is `<coder id>.json` (not `.json.txt`, not opened in
    a tab). Put it into `coders/`; a teammate in Chrome or Edge sees the codes.
-5. **Bundle.** Export → "Project bundle". If Safari unpacks it ("Open safe files after
+5. **Project file.** Export → "Project". If Safari unpacks it ("Open safe files after
    downloading"), the unpacked folder opens with "Open project folder". Open the `.zip`
-   itself with "Open project bundle" too.
+   itself with "Open project (.zip)" too.
 6. **Older folder.** Import the folder as it was before step 2. Nothing is lost.
 7. **The Export dialog** warns about seven days without use.
 8. **Remove from this browser.** The project is gone after a reload.

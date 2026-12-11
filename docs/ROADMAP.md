@@ -489,8 +489,8 @@ Decided while building, beyond what the design said:
 
 **Open problems**
 
-1. **Bundles open in the app only in Firefox/Safari mode** (since M9). In Chrome and Edge,
-   unpack the `.zip` and open the folder.
+1. ~~Bundles open in the app only in Firefox/Safari mode.~~ Every browser opens them since
+   (see "After 1.0.0").
 2. Notes and discussion flags are in no export but the bundle, as designed (SPEC §10).
 3. Importing a codebook cannot be undone in one step: each new top-level node has to be
    deleted.
@@ -596,6 +596,9 @@ Product decisions to confirm; the app does what is described until then:
 - **Navigation bar** below the units (SPEC §4.8): going on by each grouping column, lists with
   progress, staying within a group, next uncoded. In Firefox and Safari the downloads moved from
   a banner into Export, and opening a folder takes over a changed `project.json` (§11).
+- **Project files first** (SPEC §3.1, §11): every browser opens a project's `.zip` and keeps the
+  project itself; working in a folder is the second choice, in Chrome and Edge. The home screen
+  shows each project's progress and coders. Everything is a quarter larger.
 
 Open problem 8: a value of more than 50 000 lines, shown with "Changes since previous" in the
 **table** layout, freezes the page for most of a minute (45 s measured; 1 s in a list). The

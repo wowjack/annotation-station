@@ -44,8 +44,8 @@ results.
 
 ### 2.1 New-project wizard
 
-1. **Destination.** Pick an empty folder (folder mode), or nothing (Firefox/Safari mode,
-   §11). A folder that already contains `project.json` is refused with an offer to open
+1. **Destination.** In the browser (§11; preselected, and the only choice in Firefox and
+   Safari) or, in folder mode, an empty folder the user picks. A folder that already contains `project.json` is refused with an offer to open
    it instead; one that already has files in `data/` or `coders/` is refused too. Other
    files in the folder are left alone.
 2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each version 1 importer
@@ -163,10 +163,25 @@ Only `.xlsx` files are accepted.
 
 ### 3.1 Opening
 
-- **Folder mode** (Chrome, Edge): "Open project folder" shows the system folder picker;
-  recent projects reopen with one click (the browser may ask to re-confirm access).
-- A folder without a valid `project.json` and `data/units.json` is refused with the
+- **Open project (.zip)**, in every browser, is the first way to open a project. The project is
+  then kept **in the browser** (§11). If it is there already, the work in the file is joined
+  into it. A project folder zipped by hand opens too, with a folder around the files and the
+  files that operating systems add (`FORMATS.md` §9).
+- **Open project folder**: in Chrome and Edge this is **folder mode**, where the app works in the
+  folder itself. It suits a team with a synced folder, since everyone's work appears by itself.
+  The browser may ask to re-confirm access. Firefox and Safari read the folder like a `.zip`.
+- A file or folder without a valid `project.json` and `data/units.json` is refused with the
   reason.
+- The home screen lists the projects in the browser and, in folder mode, the folders opened
+  before. Each says how many of its units somebody has coded, in percent and as a number, the
+  same for each coder by name, how many codes the codebook has, and when it was created and last
+  saved here. The codes column (§6.5) is nobody. These are read from the project each time and
+  remembered nowhere; a folder the browser has to ask about first is listed without them.
+- A project in the browser can be opened, downloaded as a `.zip` and removed there.
+
+AC: a project sent back and forth as a `.zip` between two coders holds the work of both, also what
+each did in the meantime; the figures on the home screen are those of the project; a project
+that cannot be read is named as such and can be removed.
 
 ### 3.2 Identity
 
@@ -662,7 +677,8 @@ the number of coded units; the CSV equals the table.
 | Codes (CSV) | One row per applied code: `unit_id, coder, code, group_path`, for every coder and the consensus (coder `consensus`) |
 | Workbook (XLSX) | Sheet `codes`: the same rows. Sheet `codebook`: every group and code with its path, description and color |
 | Codebook file | The codebook's structure, names, descriptions and colors, for importing into another project |
-| Project bundle (ZIP) | The whole project folder, for backup or handing over |
+| **Project (.zip)** | The whole project in one file ("project bundle", `FORMATS.md` §9): the main way to keep and pass on a project. First in the Export dialog, and on each project in the browser on the home screen |
+| My coder file (JSON) | Only for a project in the browser (§11): the coder's own file, for a shared project folder |
 | Agreement, Summary (CSV) | From their own screens |
 
 - Exports contain what is currently effective: merges applied, deleted codes left out.
@@ -679,31 +695,33 @@ Exact columns and file layouts: `FORMATS.md` §7–§9.
 and importing it into a new project reproduces the tree, names, descriptions and colors;
 no cell of the workbook is a formula.
 
-## 11. Firefox/Safari mode
+## 11. Projects in the browser
 
-Firefox and Safari cannot open a folder in place. In those browsers:
+A project opened from a `.zip`, or created "in this browser", is kept in a private working copy
+inside the browser. This works in every browser, and is the only way in Firefox and Safari,
+which cannot work in a folder.
 
-- The project is kept in a private working copy inside the browser.
-- **Open**: choose the project folder (it is read, not modified) or a project bundle.
-  Opening again later brings in other coders' newer files; no coding already in the
-  working copy is ever lost by doing so. What the folder's `project.json` says about the
-  project replaces what the copy says, unless it is in an older format version. A folder with
+- **Open**: choose the project's `.zip`; in Firefox and Safari also a project folder. It is
+  read, not modified. Opening again later brings in other coders' newer work; no coding already
+  in the working copy is ever lost by doing so. What the opened `project.json` says about the
+  project replaces what the copy says, unless it is in an older format version. A project with
   other units under the same project id is refused.
-- **Share your work**: in **Export**, download "My coder file", then put that file into the
-  project's `coders/` folder. "Project bundle" holds everything.
+- **Share your work**: in **Export** or on the home screen, download the project (.zip) and
+  send it. Whoever opens it gets everyone's work in it. For a team that has a project folder,
+  "My coder file" goes into its `coders/` folder instead.
 - A dot on the Export button shows that there are changes since your last download; the
   dialog says so in words, and that your work is kept in this browser. Closing the tab with
   undownloaded changes asks for confirmation.
 - **Safari may delete a site's stored data after seven days without use.** In Safari the
-  Export dialog says so. Download your coder file at the end of every session.
-- Creating a project works the same way and ends by offering the bundle.
+  Export dialog says so. Download the project at the end of every session.
+- Creating a project ends by offering its `.zip`.
 - **Remove from this browser** deletes the working copy (after warning about
-  undownloaded changes). Use it on computers that are not yours.
+  undownloaded changes, and offering the download). Use it on computers that are not yours.
 
 Everything else behaves as in folder mode.
 
-**AC**: on Firefox and Safari engines, a project can be opened from a folder and from a
-bundle, coded, and the downloaded coder file, placed in a folder-mode project, shows
+**AC**: a project can be opened from a `.zip` in all three engines, and from a folder in
+Firefox and Safari's, coded, and the downloaded coder file, placed in a folder-mode project, shows
 those codings; re-importing an older copy of the folder loses nothing.
 
 ## 12. Not in version 1
