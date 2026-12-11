@@ -61,9 +61,17 @@ async function filesOfCopy(store: ProjectStore | null): Promise<Map<string, Uint
 	return out;
 }
 
+/** Which version of the format a `project.json` the core has accepted is written in. */
+const versionOf = (projectJson: Uint8Array): number =>
+	JSON.parse(new TextDecoder().decode(projectJson)).version;
+
 /**
  * Joins a project's files into its working copy, creating it if needed, and opens it.
  * Coder files that are damaged are left out and named in `skipped`.
+ *
+ * The `project.json` just opened counts over the copy's: what it says the columns are for
+ * can be changed by hand in the folder. Only one in an older format than the copy's does not,
+ * since it may not say that at all. The units must be the same: codings refer to them.
  */
 export async function importProject(files: ProjectFile[]): Promise<OpenedProject> {
 	const given = new Map(files.map((f) => [f.path, f.bytes]));
@@ -73,13 +81,19 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 	const skipped: { name: string; why: string }[] = [];
 	let store: ProjectStore;
 
-	const session = Session.open(projectJson, unitsJson);
+	let session = Session.open(projectJson, unitsJson);
 	try {
 		const projectId = session.projectId();
 		const release = await lockProject(projectId);
 		if (release === null) throw new FolderError(IN_USE);
 		try {
 			const copy = await filesOfCopy(await workingCopy(projectId, false));
+			const kept = copy.get(PROJECT_FILE);
+			if (kept && versionOf(kept) > versionOf(projectJson)) {
+				const older = session;
+				session = Session.open(kept, unitsJson);
+				older.free();
+			}
 			for (const [path, bytes] of given) {
 				if (!isCoderPath(path)) continue;
 				// Under another name than the copy's file, so that the core joins the two.
@@ -98,9 +112,9 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 					const report = session.putFile(path, bytes, now());
 					if (report.status !== "ok")
 						throw new FolderError(`${path} in this browser cannot be read: ${report.detail}.`);
-				} else if (!imported || !same(imported, bytes)) {
+				} else if (path === UNITS_FILE && !(imported && same(imported, bytes))) {
 					throw new FolderError(
-						`This is another version of a project that is already in this browser: its ${path} differs. Nothing was changed.`,
+						`This project is already in this browser with other units: its ${path} differs. Nothing was changed.`,
 					);
 				}
 			}
