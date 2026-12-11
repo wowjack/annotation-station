@@ -414,7 +414,7 @@ def test_the_three_walks_are_built_in_the_editor(page: Page, app_url: str) -> No
     start(page, app_url)
     # Every answer to one question, then the next question.
     editor = edit_view(page, new=True)
-    editor.get_by_label("Group by").select_option("question")
+    editor.get_by_label("Group by", exact=True).select_option("question")
     editor.get_by_label("Layout").select_option("list")
     editor.get_by_label("Page size").fill("500")
     save_view(editor, "By question")
@@ -423,7 +423,7 @@ def test_the_three_walks_are_built_in_the_editor(page: Page, app_url: str) -> No
     assert {ROWS[int(u[1:]) - 2]["question"] for u in first} == {"Q1"}
     # Everything from one participant, then the next ("P2" before "P10").
     editor = edit_view(page, new=True)
-    editor.get_by_label("Group by").select_option("participant")
+    editor.get_by_label("Group by", exact=True).select_option("participant")
     save_view(editor, "By participant")
     assert group_headings(page)[:3] == ["participant: P1", "participant: P2", "participant: P3"]
     assert group_headings(page).index("participant: P9") < group_headings(page).index(
@@ -432,7 +432,7 @@ def test_the_three_walks_are_built_in_the_editor(page: Page, app_url: str) -> No
     # Snapshots in time order, per participant. P2's rows are not in time order in the
     # fixture (days 18, 21, 24, 27, 2, 5), so sorting really reorders them.
     editor = edit_view(page, new=True)
-    editor.get_by_label("Group by").select_option("participant")
+    editor.get_by_label("Group by", exact=True).select_option("participant")
     editor.get_by_label("Order").select_option("sorted")
     editor.get_by_label("Sort field 1").select_option("timestamp")
     save_view(editor, "By participant over time")

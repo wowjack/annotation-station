@@ -66,7 +66,7 @@ def code_view(page: Page, renderer: str, language: str, field: str = "code") -> 
     """Saves and shows a list view of one field, grouped by student and in time order."""
     page.get_by_role("button", name="New view").click()
     editor = page.get_by_role("dialog")
-    editor.get_by_label("Group by").select_option("student")
+    editor.get_by_label("Group by", exact=True).select_option("student")
     editor.get_by_label("Order").select_option("sorted")
     editor.get_by_label("Sort field 1").select_option("timestamp")
     editor.get_by_label("Layout").select_option("list")
