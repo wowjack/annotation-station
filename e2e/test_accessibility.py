@@ -129,10 +129,17 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     editor.get_by_role("button", name="Save", exact=True).click()
     expect(editor).to_have_count(0)
     page.get_by_role("button", name="Project info").click()
-    expect(page.get_by_role("group", name="Show only")).to_be_visible()
+    expect(page.get_by_test_id("stepper")).to_have_count(2)
     for layout in ["focus", "list"]:
         choose_layout(page, layout)
         audit.check(layout)
+    page.get_by_role("button", name="Choose condition").click()
+    expect(page.get_by_role("listbox", name="condition")).to_be_visible()
+    audit.check("list of groups", "region")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Only this condition").click()
+    audit.check("within a group")
+    page.get_by_role("button", name="Show all").click()
     with filter_menu(page) as menu:
         audit.check("filter menu, empty", "region")  # like a menu, outside the landmarks
         for button in ["A specific code", "A column value", "A discussion flag", "Disagreement"]:

@@ -13,7 +13,19 @@ export type Query = { "query": "project", } | { "query": "codebook", } | { "quer
  * Units of the view that stay in it even if they no longer match its filters: the
  * ones on the screen, so that coding a unit does not take it away.
  */
-keep?: Array<UnitId>, page: number, } | { "query": "locate", view: View, unit: UnitId, } | { "query": "select", view: View, 
+keep?: Array<UnitId>, page: number, } | { "query": "locate", view: View, unit: UnitId, } | { "query": "place", 
+/**
+ * Without the groups one stays in.
+ */
+view: View, 
+/**
+ * The groups one stays in: a value for some of the fields the view groups by.
+ */
+within: { [key in string]: string }, 
+/**
+ * As for `page`.
+ */
+keep: Array<UnitId>, unit: UnitId, } | { "query": "beside", view: View, within: { [key in string]: string }, keep: Array<UnitId>, unit: UnitId, level: number, } | { "query": "select", view: View, 
 /**
  * As for `page`.
  */

@@ -81,7 +81,7 @@ web/
    │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
    │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
-   │  │                            ScopePicker, UnitsBar (GroupPickers, FilterMenu),
+   │  │                            ScopePicker, NavigationBar (Stepper, FilterMenu),
    │  │                            ExportDialog
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
@@ -288,8 +288,8 @@ client-side cache or store of project data.
 
 ### 6.2 What the UI owns
 
-Purely presentational state: current screen, page, search text, filters, picked
-groups and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
+Purely presentational state: current screen, page, search text, filters, the
+groups one stays in and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
 (`lib/workspace/state.svelte.ts`). Its project data (setup, codebook, the current page)
@@ -301,10 +301,17 @@ turns one click into one `set_codes` command over all of them, so a bulk apply i
 together.
 
 From these it makes the one `View` every query of the units takes: the filters of the menu
-(SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per picked group (§4.8,
-`GroupPickers.svelte`) and a `text` filter for the search, with the grouping, order and page
+(SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per group one stays in (§4.8,
+`Stepper.svelte`) and a `text` filter for the search, with the grouping, order and page
 size of the setup. `everything` is the same without filters; the place remembered for the
-next time is the one in there. Two rules keep coders from losing their place:
+next time is the one in there.
+
+The navigation bar (`NavigationBar.svelte`) is drawn from the core's `place` query: a stepper
+per level, the counts and the next uncoded unit. The lists ask `beside` when they open. `go`
+makes a unit active if it is on the page, and otherwise shows its page; leaving a group one
+stays in stays within the next one.
+
+Two rules keep coders from losing their place:
 
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
   whether or not they still match. So coding a unit under "no codes" does not take it away.
@@ -313,7 +320,7 @@ next time is the one in there. Two rules keep coders from losing their place:
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the
   current unit again afterwards, or starts from the first.
 
-The filters in words, beside the Filter button and in the scope pickers, come from the core
+The filters in words, in the navigation bar and in the scope pickers, come from the core
 (`PageInfo.filters`), as they do in exported files.
 The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 `Workspace.svelte`; it ignores keys while focus is in a text field or a dialog is open.
@@ -322,7 +329,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -481,23 +488,25 @@ the user moves files by hand.
   **joined** file per coder. So importing can never lose anything already in the working
   copy. `project.json` is written last, so an interrupted first import is not openable and
   the next import completes it.
-  - The two project files must be byte-identical to the copy's; otherwise nothing changes.
+  - The folder's `project.json` replaces the copy's, since what it says about the columns can
+    change; one in an older format version does not. `data/units.json` must be byte-identical
+    to the copy's, because codings refer to its units; otherwise nothing changes.
   - A damaged coder file in the folder is left out and named on the identity screen. One
     from a newer app version stops the import, as does a file *in the copy* that cannot be
     read: it is never replaced.
 - **One tab at a time**: a session holds the Web Lock `annotation-station/<project id>` in
   shared mode; importing and removing need it exclusively and are refused while any tab
   has the project open.
-- **Publish**: "Download my coder file" saves `<coder id>.json`, which the user puts
-  into the project's `coders/` folder; "Download project" saves a `.zip` bundle.
+- **Publish**, in the Export dialog: "My coder file" saves `<coder id>.json`, which the user
+  puts into the project's `coders/` folder; "Project bundle" saves a `.zip`.
 - **New project** is imported like any other and then offers the bundle.
-- A persistent banner (`WorkingCopyBanner.svelte`) states that work is stored in this
-  browser until downloaded, and shows whether there are changes since the last download
+- The Export dialog states that work is kept in this browser, and it and a dot on its button
+  show whether there are changes since the last download
   (`session/downloads.ts`): `localStorage` keeps, per project and coder, a SHA-256 of their
   file as last downloaded, alone or in a bundle, or as last found unchanged by an import.
   Closing the tab with undownloaded changes prompts, on the home screen too.
 - The app calls `navigator.storage.persist()`. **Safari may still delete a site's stored
-  data after seven days without use**; the Safari banner says so and recommends
+  data after seven days without use**; the Export dialog says so in Safari and recommends
   downloading at the end of every session. The user agent decides who sees this, since
   nothing else reveals it; every browser on iOS counts as Safari.
 - **Remove from this browser** deletes `projects/<project id>/` and the project's
@@ -551,7 +560,7 @@ are the manual Safari checklist in `TESTING.md`.
   menu (and a group's "+"), so everything dragging does is also reachable by keyboard
   ("Move up", "Move down", "Move to…"). Naming, describing and coloring happen in a side
   sheet.
-- Small choosers (group pickers, filters, renderer per field) are native `<select>`
+- Small choosers (layout, filters, renderer per field) are native `<select>`
   elements: keyboard and screen-reader behavior for free, no `select` component needed
   so far.
 - Biome lints Svelte templates but does not see uses inside `{#snippet}` blocks. Where a

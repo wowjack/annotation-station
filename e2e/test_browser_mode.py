@@ -65,13 +65,26 @@ def close(page: Page) -> None:
 
 
 def status(page: Page, text: str) -> None:
+    """Whether there is something to download, on the Export button and in its dialog."""
+    expect(page.get_by_test_id("undownloaded")).to_have_count(1 if text == CHANGED else 0)
+    page.get_by_role("button", name="Export").click()
     expect(page.get_by_test_id("download-status")).to_have_text(text)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
 
 
 def download(page: Page, button: str) -> tuple[str, bytes]:
     with page.expect_download() as info:
         page.get_by_role("button", name=button, exact=True).click()
     return info.value.suggested_filename, Path(info.value.path()).read_bytes()
+
+
+def download_my_file(page: Page) -> tuple[str, bytes]:
+    page.get_by_role("button", name="Export").click()
+    made = download(page, "Download my coder file")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    return made
 
 
 def apply_joy(page: Page) -> None:
@@ -96,7 +109,7 @@ def test_work_goes_from_a_folder_through_a_download_into_a_shared_folder(
     expect(my_chips(page, "r1")).not_to_contain_text("Joy")
     apply_joy(page)
     status(page, CHANGED)
-    name, mine = download(page, "Download my coder file")
+    name, mine = download_my_file(page)
     status(page, UNCHANGED)
     assert name == "ana-0001.json"
     assert json.loads(mine)["units"]["r1"]["codes"]["v"] == ["c_0000000001", "c_0000000002"]
@@ -115,7 +128,10 @@ def test_work_goes_from_a_folder_through_a_download_into_a_shared_folder(
         write_file(other, f"coders/{name}", mine.decode())
         other.get_by_role("button", name="Open project folder").click()
         choose_coder(other, "Ana")
+        other.get_by_role("button", name="Export").click()
+        expect(other.get_by_role("button", name="Download Codes")).to_be_visible()
         expect(other.get_by_test_id("working-copy")).to_have_count(0)
+        other.keyboard.press("Escape")
         expect(my_chips(other, "r1")).to_contain_text("Joy")
 
 
@@ -157,6 +173,38 @@ def test_opening_again_brings_in_newer_work_of_others(
     page.set_input_files("#project-folder", folder)
     choose_coder(page, "Bo")
     status(page, UNCHANGED)
+
+
+def test_opening_again_brings_in_what_the_folder_says_about_the_columns(
+    page: Page, app_url: str, folder: Path
+) -> None:
+    home(page, app_url)
+    page.set_input_files("#project-folder", folder)
+    choose_coder(page, "Ana")
+    apply_joy(page)
+    saved(page)
+    expect(page.get_by_test_id("stepper")).to_have_count(1)
+    close(page)
+    path = folder / "project.json"
+    project = json.loads(path.read_text())
+    units = json.loads((folder / "data/units.json").read_text())
+    field = units["fields"][0]
+    show = {"field": field, "renderer": "code", "options": {"language": "python"}, "table": True}
+    project["version"] = 3
+    project["setup"] = {
+        "group_by": [field],
+        "order": {"kind": "source"},
+        "show": [show],
+        "codes": None,
+        "layout": "table",
+        "page_size": 50,
+    }
+    path.write_text(json.dumps(project))
+    page.set_input_files("#project-folder", folder)
+    choose_coder(page, "Ana")
+    expect(page.get_by_test_id("stepper")).to_have_count(2)
+    expect(page.get_by_test_id("code").first).to_be_visible()
+    expect(my_chips(page, "r1")).to_contain_text("Joy")
 
 
 def test_creating_a_project_ends_by_offering_the_bundle(
@@ -234,7 +282,7 @@ def test_closing_the_tab_asks_while_changes_are_not_downloaded(
     saved(page)
     status(page, CHANGED)
     assert page.evaluate(asks) is True
-    download(page, "Download my coder file")
+    download_my_file(page)
     status(page, UNCHANGED)
     assert page.evaluate(asks) is False
 
@@ -262,9 +310,8 @@ def test_only_safari_warns_that_it_deletes_stored_data(
     home(page, app_url)
     page.set_input_files("#project-folder", folder)
     choose_coder(page, "Ana")
-    expect(page.get_by_test_id("working-copy")).to_contain_text(
-        "stored in this browser until you download it"
-    )
+    page.get_by_role("button", name="Export").click()
+    expect(page.get_by_test_id("working-copy")).to_contain_text("Your work is kept in this browser")
     warning = page.get_by_test_id("eviction")
     if browser_name == "webkit":
         expect(warning).to_contain_text("after seven days without use")

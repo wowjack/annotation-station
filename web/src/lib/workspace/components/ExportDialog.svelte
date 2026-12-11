@@ -5,6 +5,7 @@
 	import * as Dialog from "$lib/components/ui/dialog";
 	import type { ExportRequest } from "$lib/core/types/ExportRequest";
 	import { now } from "$lib/session/entropy";
+	import { mayDeleteStoredData } from "$lib/storage/capabilities";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let { ws, onClose }: { ws: WorkspaceState; onClose: () => void } = $props();
@@ -44,10 +45,10 @@
 	);
 	let error = $state<string | null>(null);
 
-	function save(request: ExportRequest) {
+	function attempt(download: () => void) {
 		error = null;
 		try {
-			ws.app.download(request);
+			download();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		}
@@ -59,13 +60,50 @@
 		<Dialog.Header>
 			<Dialog.Title>Export</Dialog.Title>
 			<Dialog.Description>
-				The first three hold what counts now: merged codes as the code they were merged into,
-				deleted codes left out. The bundle holds everything. Keep these files as safe as the project
-				folder.
+				Codes, workbook and codebook hold what counts now: merged codes as the code they were merged
+				into, deleted codes left out. The bundle holds everything. Keep these files as safe as the
+				project folder.
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}
 			<p class="text-sm text-destructive" role="alert">{error}</p>
+		{/if}
+		{#if ws.app.private}
+			<!-- Firefox/Safari mode (SPEC §11): the work is in this browser until it is downloaded. -->
+			<section
+				class="flex items-start gap-3 rounded-lg border p-3 text-sm"
+				aria-label="Share your work"
+				data-testid="working-copy"
+			>
+				<div class="flex-1">
+					<span class="font-medium">My coder file</span>
+					<span class="text-muted-foreground">({ws.app.coderId}.json)</span>
+					<span class="block" data-testid="download-status" role="status"
+						>{ws.app.undownloaded
+							? "You have changes that are not downloaded."
+							: "Nothing of yours has changed since your last download."}</span
+					>
+					<span class="block text-muted-foreground">
+						Your work is kept in this browser. To share it, put this file into the project's
+						<code>coders/</code>
+						folder, replacing the one there. To see your teammates' newer work, close the project
+						and open its folder again; nothing you did here is lost by that.
+					</span>
+					{#if mayDeleteStoredData()}
+						<span class="block font-medium" data-testid="eviction"
+							>Safari may delete this site's stored data after seven days without use: download your
+							coder file at the end of every session.</span
+						>
+					{/if}
+				</div>
+				<Button
+					variant={ws.app.undownloaded ? "default" : "outline"}
+					size="sm"
+					aria-label="Download my coder file"
+					onclick={() => attempt(() => ws.app.downloadOwnFile())}
+					>Download</Button
+				>
+			</section>
 		{/if}
 		<ul class="flex flex-col gap-3">
 			{#each exports as item (item.label)}
@@ -79,7 +117,7 @@
 						variant="outline"
 						size="sm"
 						aria-label={`Download ${item.label}`}
-						onclick={() => save(item.request())}
+						onclick={() => attempt(() => ws.app.download(item.request()))}
 						>Download</Button
 					>
 				</li>

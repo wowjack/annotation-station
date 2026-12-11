@@ -14,6 +14,7 @@ from helpers import (
     changed_setup,
     coder_file,
     create_project,
+    expect_here,
     join_as,
     list_dir,
     max_stamp,
@@ -101,12 +102,13 @@ def test_a_project_says_itself_what_its_columns_are_for(page: Page, app_url: str
     page.get_by_role("button", name="Close project").click()
     page.evaluate("localStorage.clear()")
     join_as(page, app_url, "Bo")
-    expect(page.get_by_test_id("group")).to_have_text("task: 1 · person: P2")
+    expect(page.get_by_test_id("unit")).to_be_visible()
+    expect_here(page, task="1", person="P2")
 
     # Changing it in the app leaves the project file alone; the change counts.
     with changed_setup(page) as editor:
         editor.get_by_label("Group by", exact=True).select_option("person")
-    expect(page.get_by_test_id("group")).to_have_text("person: P2 · task: 1")
+    expect_here(page, person="P2", task="1")
     expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
     assert read_file(page, "project.json") == before
 

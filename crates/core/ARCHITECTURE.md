@@ -57,6 +57,7 @@ crates/core/src/
 ├─ view/
 │  ├─ mod.rs           View, filters, orders, scopes and their rules
 │  ├─ engine.rs        filtering, grouping, sorting, paging, filters in words
+│  ├─ place.rs         where a unit is in the groups, and what is beside it
 │  └─ natural.rs       natural sort
 ├─ agreement.rs        percent agreement, Cohen, Fleiss, Krippendorff
 ├─ summary.rs          code frequencies with group roll-ups
@@ -308,6 +309,8 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `unit` | page number and position of a unit, or none if it does not match |
+| `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
+| `Beside` | the same, and `level` | every group (or unit) beside the current one at that level, with units and units coded |
 | `Select` | `view`, `keep[]?` | the ids of all units shown, for "Select all" |
 | `Values` | `view`, `field` | the field's values among the view's units, in natural order, with counts. To offer the alternatives to a filter, the caller leaves that filter out |
 | `Compare` | `view`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
@@ -484,6 +487,12 @@ Turning a `View` into pages:
    the UI can draw group headers.
 5. **Neighbors.** `prev` and `next` of a unit are the adjacent units **within its
    group**, independent of page breaks; they are `null` at the edges of a group.
+
+**Place** (`place.rs`). Going on by any grouping field works on the same sequence. The groups
+one stays in come apart from the view's filters, because going on *at* that level has to see
+past them. The previous and next group at a level carry over to the neighboring outer group.
+The unit a step leads to is the first one in the same inner groups as the unit one comes from,
+or else the first one of the group.
 
 **Natural sort.** Split each string into maximal runs of ASCII digits and runs of
 anything else. Compare run by run: two digit runs compare by numeric value (ignoring

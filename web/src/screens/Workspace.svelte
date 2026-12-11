@@ -1,21 +1,20 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
-	// and the keyboard map of §4.6.
+	// the bar for finding one's way below them, and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
 	import SavingBlocked from "$lib/components/SavingBlocked.svelte";
 	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
-	import { Input } from "$lib/components/ui/input";
 	import * as Resizable from "$lib/components/ui/resizable";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
+	import NavigationBar from "$lib/workspace/components/NavigationBar.svelte";
 	import Units from "$lib/workspace/components/Units.svelte";
-	import UnitsBar from "$lib/workspace/components/UnitsBar.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
 	import Agreement from "./Agreement.svelte";
 	import Compare from "./Compare.svelte";
@@ -52,8 +51,6 @@
 	/** A new project that is only in this browser has to be downloaded to be shared. */
 	let offering = $state(untrack(() => created && app.private));
 	let searchBox = $state<HTMLInputElement | null>(null);
-	let searchText = $state("");
-	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const info = $derived(app.query({ query: "project" }));
 	const me = $derived(info.coders.find((c) => c.id === app.coderId));
@@ -69,12 +66,6 @@
 		// Remember the place for the next time this project opens here.
 		ws.remember();
 	});
-
-	function search(text: string) {
-		searchText = text;
-		clearTimeout(searchTimer);
-		searchTimer = setTimeout(() => ws.setSearch(text), 200);
-	}
 
 	/** The single unit `n` and `d` act on: the shown unit in focus, else the active one. */
 	function current(): string | null {
@@ -97,6 +88,16 @@
 		);
 	}
 
+	/** The next or previous group: the innermost with [ ], the outermost with { }. */
+	function goOn(key: string) {
+		const innermost = ws.groupFields.length - 1;
+		if (innermost < 0) return;
+		const level = key === "{" || key === "}" ? 0 : innermost;
+		const at = ws.place?.levels[level];
+		const step = key === "]" || key === "}" ? at?.next : at?.prev;
+		if (step) ws.go(level, step);
+	}
+
 	function keydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || shown !== "units") return;
 		const target = e.target instanceof HTMLElement ? e.target : null;
@@ -106,7 +107,6 @@
 			document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
 		if (e.key === "Escape") {
 			if (!dialogOpen && (target === searchBox || ws.search)) {
-				search("");
 				ws.setSearch("");
 				searchBox?.blur();
 			}
@@ -130,6 +130,15 @@
 			case "ArrowUp":
 				if (focus) return;
 				ws.moveActive(-1);
+				break;
+			case "]":
+			case "[":
+			case "}":
+			case "{":
+				goOn(e.key);
+				break;
+			case "u":
+				ws.goToUncoded();
 				break;
 			case "x":
 				if (focus || !ws.activeUnit) return;
@@ -168,21 +177,6 @@
 				>{panel.label}</Button
 			>
 		{/each}
-		<Input
-			bind:ref={searchBox}
-			type="search"
-			class="h-8 w-48"
-			placeholder="Search (/)"
-			aria-label="Search"
-			value={searchText}
-			oninput={(e) => search(e.currentTarget.value)}
-		/>
-		{#if ws.search}
-			<span class="text-xs text-muted-foreground" data-testid="match-count"
-				>{ws.result.page?.total ?? 0}
-				matches</span
-			>
-		{/if}
 		<span
 			class="ml-auto text-sm {statusClass[app.save.status]}"
 			role="status"
@@ -192,7 +186,18 @@
 		</span>
 		<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
 		<Button variant="outline" size="sm" onclick={onSwitch}>Switch coder</Button>
-		<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>Export</Button>
+		<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>
+			Export
+			{#if app.undownloaded}
+				<span
+					class="size-2 rounded-full bg-amber-500"
+					role="img"
+					aria-label="(you have changes that are not downloaded)"
+					title="You have changes that are not downloaded"
+					data-testid="undownloaded"
+				></span>
+			{/if}
+		</Button>
 		<Button
 			variant={shown === "info" ? "secondary" : "ghost"}
 			size="sm"
@@ -231,7 +236,6 @@
 		>
 			<Resizable.Pane defaultSize={62} minSize={30}>
 				<main class="flex h-full flex-col" aria-label="Units">
-					<UnitsBar {ws} />
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
 				</main>
 			</Resizable.Pane>
@@ -240,6 +244,9 @@
 				<CodebookPanel {ws} />
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
+	{/if}
+	{#if shown !== "info"}
+		<NavigationBar {ws} walking={shown === "units"} bind:searchBox />
 	{/if}
 
 	<CodePicker

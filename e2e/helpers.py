@@ -211,6 +211,19 @@ def choose_layout(page: Page, layout: str) -> None:
     page.get_by_label("Layout", exact=True).select_option(layout)
 
 
+def stepper(page: Page, name: str) -> Locator:
+    """The part of the bar below the units for a grouping field, or for the `unit`."""
+    return page.get_by_test_id("navigation").get_by_role("group", name=name, exact=True)
+
+
+def expect_here(page: Page, **values: str) -> None:
+    """Checks which group one is in, outermost first."""
+    names = page.get_by_test_id("stepper").evaluate_all("els => els.map(e => e.ariaLabel)")
+    assert names == [*values, "unit"]
+    for name, value in values.items():
+        expect(stepper(page, name).get_by_test_id("here")).to_have_text(value)
+
+
 @contextmanager
 def filter_menu(page: Page) -> Iterator[Locator]:
     """Opens the filter menu, and closes it again."""

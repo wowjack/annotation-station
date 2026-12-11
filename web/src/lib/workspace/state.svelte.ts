@@ -12,10 +12,12 @@ import type { Filter } from "$lib/core/types/Filter";
 import type { Layout } from "$lib/core/types/Layout";
 import type { PageInfo } from "$lib/core/types/PageInfo";
 import type { PageUnit } from "$lib/core/types/PageUnit";
+import type { PlaceInfo } from "$lib/core/types/PlaceInfo";
 import type { ProjectInfo } from "$lib/core/types/ProjectInfo";
 import type { Scope } from "$lib/core/types/Scope";
 import type { Setup } from "$lib/core/types/Setup";
 import type { ShownField } from "$lib/core/types/ShownField";
+import type { Step } from "$lib/core/types/Step";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { View } from "$lib/core/types/View";
@@ -74,7 +76,7 @@ export class WorkspaceState {
 	/** Where a shift-click range starts. */
 	anchor = $state<string | null>(null);
 	search = $state("");
-	/** What the pickers above the units are set to: a value per field (SPEC §4.8). */
+	/** The groups one stays in: a value for some of the grouping fields (SPEC §4.8). */
 	private chosen = $state<Record<string, string>>({});
 	/** What the filter menu is set to (SPEC §4.9). */
 	filters = $state<Filter[]>([]);
@@ -94,12 +96,14 @@ export class WorkspaceState {
 	readonly setup: Setup;
 	/** Every unit, in the order and groups this coder walks through. */
 	readonly everything: View;
-	/** The units shown: those that match the filters, the pickers and the search. */
+	/** The units shown: those that match the filters and the search, in the groups one stays in. */
 	readonly view: View;
 	/** The fields units are grouped by, outermost first. */
 	readonly groupFields: string[];
-	/** The choices that count: those for fields that group units. */
-	readonly narrow: Record<string, string>;
+	/** The groups one stays in that count: those of fields that group units. */
+	readonly within: Record<string, string>;
+	/** Where the unit one looks at is in the groups, and where one can go from there. */
+	readonly place: PlaceInfo | null;
 	readonly codebook: CodebookInfo;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
 	readonly coders: CoderInfo[];
@@ -124,7 +128,7 @@ export class WorkspaceState {
 			// A choice made before the setup changed may name other fields.
 			return chosen?.length === all.length && all.every((f) => chosen.includes(f)) ? chosen : all;
 		});
-		this.narrow = $derived(
+		this.within = $derived(
 			Object.fromEntries(
 				Object.entries(this.chosen).filter(([field]) => this.groupFields.includes(field)),
 			),
@@ -135,7 +139,7 @@ export class WorkspaceState {
 			order: this.setup.order,
 			page_size: this.layout === "focus" ? 1 : this.setup.page_size,
 		});
-		this.view = $derived(this.viewWith(this.filters, this.narrow));
+		this.view = $derived(this.viewWith(this.filters, this.within));
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
 		this.coders = $derived(this.info.coders);
@@ -150,6 +154,10 @@ export class WorkspaceState {
 			} catch (e) {
 				return { page: null, error: e instanceof Error ? e.message : String(e) };
 			}
+		});
+		this.place = $derived.by(() => {
+			const unit = this.shownUnit?.id;
+			return unit ? app.query({ query: "place", ...this.from(unit) }) : null;
 		});
 		this.currentUnit = $derived.by(() => {
 			const target = this.target();
@@ -191,8 +199,8 @@ export class WorkspaceState {
 	}
 
 	/** The units in this coder's order that match all of this and the search. */
-	private viewWith(filters: Filter[], picked: Record<string, string>): View {
-		const groups: Filter[] = Object.entries(picked).map(([field, value]) => ({
+	private viewWith(filters: Filter[], within: Record<string, string>): View {
+		const groups: Filter[] = Object.entries(within).map(([field, value]) => ({
 			kind: "field_is",
 			field,
 			values: [value],
@@ -202,7 +210,7 @@ export class WorkspaceState {
 	}
 
 	/** The unit one is looking at: the active one, or the first on the page. */
-	private get shownUnit(): PageUnit | null {
+	get shownUnit(): PageUnit | null {
 		const units = this.result.page?.units ?? [];
 		return units.find((u) => u.id === this.activeUnit) ?? units[0] ?? null;
 	}
@@ -213,7 +221,7 @@ export class WorkspaceState {
 
 	/**
 	 * Remembers the place for the next time this project opens here: the one among all
-	 * units, whatever the filters, the search and the picked groups are, which are not kept.
+	 * units, whatever the filters, the search and the groups one stays in are, which are not kept.
 	 */
 	remember(): void {
 		const groups = this.setup.group_by;
@@ -276,10 +284,57 @@ export class WorkspaceState {
 		});
 	}
 
-	/** The values a picker offers, given the filters, the search and the other pickers. */
-	groupValues(field: string): ValueInfo[] {
-		const { [field]: _, ...others } = this.narrow;
-		return this.values(field, this.viewWith(this.filters, others));
+	/** What the queries about a unit's place need to know. */
+	private from(unit: string) {
+		return {
+			view: this.viewWith(this.filters, {}),
+			within: this.within,
+			keep: this.keep,
+			unit,
+		};
+	}
+
+	/** The groups beside the current one at a level of the place, or the units of its group. */
+	beside(level: number): Step[] {
+		const unit = this.shownUnit?.id;
+		return unit ? this.app.query({ query: "beside", level, ...this.from(unit) }).steps : [];
+	}
+
+	/** Goes to another group, or unit, at a level of the place. */
+	go(level: number, step: Step): void {
+		const field = this.groupFields[level];
+		const leaving = field !== undefined && field in this.within;
+		if (!leaving && this.pageUnits().includes(step.unit)) {
+			this.activeUnit = step.unit;
+			return;
+		}
+		// Going on from a group one stays in is staying in the next one.
+		if (leaving) this.chosen = { ...this.chosen, [field]: step.value };
+		this.goToPosition(this.locate(step.unit, this.view) ?? 0);
+	}
+
+	/** Goes to the next unit I have not coded. */
+	goToUncoded(): void {
+		const step = this.place?.next_uncoded;
+		if (step) this.go(this.groupFields.length, step);
+	}
+
+	/** Stays in the current group of a field, or no longer does. */
+	stayWithin(field: string, on: boolean): void {
+		const { [field]: _, ...others } = this.chosen;
+		const value = this.shownUnit?.group[this.groupFields.indexOf(field)];
+		this.stay(() => {
+			this.chosen = on && value !== undefined ? { ...others, [field]: value } : others;
+		});
+	}
+
+	/** Shows every unit again. */
+	showAll(): void {
+		this.stay(() => {
+			this.filters = [];
+			this.chosen = {};
+			this.search = "";
+		});
 	}
 
 	/**
@@ -288,21 +343,13 @@ export class WorkspaceState {
 	 */
 	filterValues(field: string, filter: number): ValueInfo[] {
 		const others = this.filters.filter((_, i) => i !== filter);
-		const left = this.values(field, this.viewWith(others, this.narrow));
+		const left = this.values(field, this.viewWith(others, this.within));
 		if (left.length > 0) return left;
 		return this.values(field, this.everything).map((v) => ({ ...v, units: 0 }));
 	}
 
 	private values(field: string, view: View): ValueInfo[] {
 		return this.app.query({ query: "values", view, field }).values;
-	}
-
-	/** Shows only the units with this value, or all again with `null`. */
-	choose(field: string, value: string | null): void {
-		const { [field]: _, ...others } = this.chosen;
-		this.stay(() => {
-			this.chosen = value === null ? others : { ...others, [field]: value };
-		});
 	}
 
 	/** Whether a group starts with the unit at this index of a list. */

@@ -1,13 +1,18 @@
 """Walking the units group by group (SPEC §4.8): everyone on a task, one person's tasks, one
 person's attempts at one task."""
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 
 from helpers import (
+    add_node,
     changed_setup,
     choose_layout,
+    code,
     create_project,
+    expect_here,
     join_as,
     read_file,
     reopen_as,
@@ -42,24 +47,43 @@ def start(page: Page, app_url: str) -> str:
     return coder
 
 
-def picker(page: Page, field: str):
-    return page.get_by_role("group", name="Show only").get_by_label(field, exact=True)
+def choices(page: Page, name: str) -> list[str]:
+    """What the list of a field, or of the units, offers."""
+    page.get_by_role("button", name=f"Choose {name}:").click()
+    options = page.get_by_role("listbox", name=name, exact=True).get_by_role("option")
+    expect(options.first).to_be_visible()
+    texts = [" ".join(t.split()) for t in options.all_inner_texts()]
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    return texts
 
 
-def choices(page: Page, field: str) -> list[str]:
-    expect(picker(page, field)).to_be_visible()
-    return picker(page, field).locator("option").all_inner_texts()
+def choose(page: Page, name: str, value: str) -> None:
+    """Goes to a group by typing its name."""
+    page.get_by_role("button", name=f"Choose {name}:").click()
+    page.get_by_label(f"Find {name}", exact=True).fill(value)
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("dialog")).to_have_count(0)
 
 
-def pick(page: Page, field: str, value: str) -> None:
-    option = next(c for c in choices(page, field) if c.split(" –")[0].split(" (")[0] == value)
-    picker(page, field).select_option(label=option)
+def only(page: Page, name: str, on: bool = True) -> None:
+    button = page.get_by_role("button", name=f"Only this {name}", exact=True)
+    button.click()
+    expect(button).to_have_attribute("aria-pressed", "true" if on else "false")
+
+
+def step(page: Page, direction: str, name: str) -> None:
+    page.get_by_role("button", name=f"{direction} {name}", exact=True).click()
+
+
+def is_at(page: Page, unit: str) -> None:
+    expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", unit)
 
 
 def walk(page: Page) -> list[str]:
     """The units from the first to the last, with the → key."""
     total = int(page.get_by_test_id("position").inner_text().split()[-1])
-    page.get_by_test_id("position").click()  # out of the pickers: keys act on the units
+    page.get_by_test_id("position").click()  # out of the fields: keys act on the units
     while not page.get_by_test_id("position").inner_text().startswith("1 of"):
         page.keyboard.press("ArrowLeft")
     seen = []
@@ -70,40 +94,94 @@ def walk(page: Page) -> list[str]:
     return seen
 
 
-def group(page: Page) -> str:
-    return page.get_by_test_id("group").inner_text()
+def test_going_on_by_task_person_or_attempt(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    assert walk(page) == BY_TASK
+    # The same person's first attempt at the other task; then another person's.
+    choose(page, "task", "1")
+    is_at(page, "r8")
+    choose(page, "person", "P2")
+    is_at(page, "r6")
+    expect_here(page, task="1", person="P2")
+    # By attempt, by person, by task; after a task's last person comes the next task.
+    step(page, "Next", "unit")
+    is_at(page, "r2")
+    step(page, "Next", "person")
+    is_at(page, "r10")
+    step(page, "Next", "person")
+    is_at(page, "r8")
+    step(page, "Next", "person")
+    expect_here(page, task="2", person="P2")
+    is_at(page, "r3")
+    step(page, "Previous", "person")
+    is_at(page, "r8")
+    # Another task with the same person.
+    step(page, "Next", "task")
+    expect_here(page, task="2", person="P10")
+    is_at(page, "r9")
+    expect(page.get_by_role("button", name="Next task")).to_be_disabled()
+    step(page, "Previous", "task")
+    is_at(page, "r8")
+    # The same with the keyboard.
+    page.get_by_test_id("position").click()
+    for key, unit in [("[", "r10"), ("]", "r8"), ("}", "r9"), ("{", "r8"), ("j", "r4")]:
+        page.keyboard.press(key)
+        is_at(page, unit)
+    # The lists say what there is, and lead to it.
+    assert choices(page, "task") == ["1 0/6 coded", "2 0/3 coded"]
+    assert choices(page, "person") == ["P2 0/3 coded", "P3 0/1 coded", "P10 0/2 coded"]
+    assert choices(page, "unit") == ["0", "1"]
+    choose(page, "person", "p3")
+    is_at(page, "r10")
 
 
 def test_the_three_walks(page: Page, app_url: str) -> None:
     start(page, app_url)
-    assert walk(page) == BY_TASK
-    assert choices(page, "task") == ["All (2)", "1 – 6 units", "2 – 3 units"]
-    assert choices(page, "person") == [
-        "All (3)",
-        "P2 – 4 units",
-        "P3 – 1 unit",
-        "P10 – 4 units",
-    ]
     # Everyone on one task.
-    pick(page, "task", "1")
+    only(page, "task")
     assert walk(page) == BY_TASK[:6]
+    expect(page.get_by_test_id("filter-chip")).to_contain_text('task is "1"')
     # One person on one task, then the next person on it.
-    pick(page, "person", "P2")
+    choose(page, "person", "P2")
+    only(page, "person")
     assert walk(page) == ["r6", "r2", "r7"]
-    page.get_by_role("button", name="Next person").click()
-    assert group(page) == "task: 1 · person: P3"
+    step(page, "Next", "person")
+    expect_here(page, task="1", person="P3")
     assert walk(page) == ["r10"]
-    page.get_by_role("button", name="Next person").click()
+    step(page, "Next", "person")
     assert walk(page) == ["r8", "r4"]
     expect(page.get_by_role("button", name="Next person")).to_be_disabled()
     # One person's tasks, one after the other.
-    pick(page, "task", "All")
+    only(page, "task", False)
     assert walk(page) == ["r8", "r4", "r9", "r5"]
-    # A person without the chosen task is not offered.
-    pick(page, "task", "2")
-    assert choices(page, "person") == ["All (2)", "P2 – 1 unit", "P10 – 2 units"]
-    page.get_by_role("button", name="Previous person").click()
-    assert group(page) == "task: 2 · person: P2"
+    # A person without the task is not offered.
+    only(page, "task")
+    assert choices(page, "person") == ["P2 0/1 coded", "P10 0/2 coded"]
+    step(page, "Previous", "person")
+    expect_here(page, task="2", person="P2")
+    page.get_by_role("button", name="Show all").click()
+    expect(page.get_by_test_id("position")).to_have_text("7 of 9")
+
+
+def test_going_on_to_what_is_not_coded(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    add_node(page, "code", "Typed")
+    for unit in ["r6", "r7"]:
+        while page.get_by_test_id("unit").get_attribute("data-unit") != unit:
+            step(page, "Next", "unit")
+        code(page, "Typed").click()
+    expect(page.get_by_test_id("coded")).to_have_text("2 coded")
+    assert choices(page, "person")[0] == "P2 2/3 coded"
+    assert choices(page, "unit") == ["0 coded ✓", "1", "2 coded ✓"]
+    page.get_by_test_id("position").click()
+    page.keyboard.press("u")
+    is_at(page, "r10")
+    # From the last one it goes on at the start, past what is coded.
+    page.get_by_test_id("position").click()
+    while page.get_by_test_id("position").inner_text() != "9 of 9":
+        page.keyboard.press("ArrowRight")
+    page.get_by_role("button", name="Next uncoded").click()
+    is_at(page, "r2")
 
 
 def test_changes_are_never_shown_against_another_person_or_task(page: Page, app_url: str) -> None:
@@ -118,7 +196,7 @@ def test_changes_are_never_shown_against_another_person_or_task(page: Page, app_
         page.keyboard.press("ArrowRight")
 
 
-def test_picking_keeps_the_unit_and_never_changes_the_project(page: Page, app_url: str) -> None:
+def test_staying_within_a_group_never_changes_the_project(page: Page, app_url: str) -> None:
     coder = start(page, app_url)
     saved(page)
     before = read_file(page, f"coders/{coder}.json")
@@ -126,7 +204,7 @@ def test_picking_keeps_the_unit_and_never_changes_the_project(page: Page, app_ur
     for _ in range(5):
         page.keyboard.press("ArrowRight")
     expect(page.get_by_test_id("position")).to_have_text("6 of 9")
-    pick(page, "person", "P10")
+    only(page, "person")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r4")
     expect(page.get_by_test_id("position")).to_have_text("2 of 4")
     # A study value is not left behind in the browser; the place among all units is.
@@ -152,25 +230,26 @@ def test_which_group_comes_first_is_each_coders_choice(page: Page, app_url: str)
     page.keyboard.press("ArrowRight")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
     page.get_by_role("button", name="Go by person before task").click()
-    assert group(page) == "person: P2 · task: 1"
+    expect_here(page, person="P2", task="1")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
     assert walk(page) == ["r6", "r2", "r7", "r3", "r10", "r8", "r4", "r9", "r5"]
     # It is remembered, as places and not as names, and the project does not change.
     stored = page.evaluate("JSON.stringify(localStorage)")
     assert "person" not in stored
     reopen_as(page, "attempts", "Alex")
-    assert group(page).startswith("person: ")
+    expect_here(page, person="P10", task="2")
     assert read_file(page, f"coders/{coder}.json") == before
     page.get_by_role("button", name="Go by task before person").click()
     assert walk(page) == BY_TASK
 
 
-def test_a_picked_group_is_the_scope_elsewhere_and_outlives_its_last_unit(
+def test_the_group_one_stays_in_is_the_scope_elsewhere_and_outlives_its_last_unit(
     page: Page, app_url: str
 ) -> None:
     start(page, app_url)
     choose_layout(page, "list")
-    pick(page, "person", "P3")
+    choose(page, "person", "P3")
+    only(page, "person")
     expect(page.get_by_test_id("group")).to_have_text("task: 1 · person: P3")
     expect(page.get_by_role("button", name="Select all 1 shown")).to_be_visible()
     page.get_by_role("button", name="Compare", exact=True).click()
@@ -185,10 +264,9 @@ def test_a_picked_group_is_the_scope_elsewhere_and_outlives_its_last_unit(
     # When a search leaves nothing of the group, it can still be left.
     page.get_by_label("Search").fill("swap")
     expect(page.get_by_test_id("no-units")).to_be_visible()
-    assert choices(page, "person")[1:] == ["P3 – 0 units", "P2 – 1 unit", "P10 – 2 units"]
-    page.get_by_role("button", name="Next person").click()
-    expect(page.get_by_test_id("position")).to_have_text("1 of 1")
-    assert group(page) == "task: 2 · person: P2"
+    page.get_by_role("button", name='Remove filter: person is "P3"').click()
+    expect(page.get_by_test_id("position")).to_have_text("1 of 3")
+    expect_here(page, task="2", person="P2")
 
 
 def test_the_layout_is_each_coders_choice(page: Page, app_url: str) -> None:
@@ -213,5 +291,18 @@ def test_grouping_fields_swap_and_go_away_in_the_editor(page: Page, app_url: str
         first.select_option("")
         expect(first).to_have_value("task")
         expect(second).to_have_value("")
-    assert choices(page, "task")[0] == "All (2)"
-    expect(page.get_by_test_id("group-picker")).to_have_count(1)
+    expect_here(page, task="1")
+
+
+def test_a_project_without_groups_offers_to_describe_them(page: Page, app_url: str) -> None:
+    create_project(page, app_url, fixture="attempts.csv", units=9)
+    expect_here(page)
+    page.get_by_role("button", name="Group by a column…").click()
+    editor = page.get_by_role("dialog")
+    editor.get_by_label("Group by", exact=True).select_option("person")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor).to_have_count(0)
+    expect_here(page, person="P2")
+    # In a table, going on moves the current row.
+    step(page, "Next", "person")
+    expect(page.locator("[data-testid=unit][data-unit=r10]")).to_have_class(re.compile("bg-accent"))
