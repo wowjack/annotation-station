@@ -75,7 +75,7 @@
 							{/each}
 						</ul>
 						If one of them is yours, restore it first (for example from the drive's version history)
-						and open the folder again.
+						and open the project again.
 					</Alert.Description>
 				</Alert.Root>
 			{/if}
@@ -100,7 +100,7 @@
 				</div>
 			{/if}
 			<p class="text-xs text-muted-foreground">
-				Nothing checks who you are: anyone with the folder can choose any name. Check your name in
+				Nothing checks who you are: anyone with the project can choose any name. Check your name in
 				the top bar before you start.
 			</p>
 			{#if error}

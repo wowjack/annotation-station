@@ -12,6 +12,7 @@ from playwright.sync_api import BrowserContext, Page, expect
 from helpers import (
     FIXTURES,
     changed_setup,
+    choose_folder,
     coder_file,
     create_project,
     expect_here,
@@ -76,7 +77,7 @@ def describe(page: Page) -> None:
 def test_a_project_says_itself_what_its_columns_are_for(page: Page, app_url: str) -> None:
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
-    page.get_by_role("button", name="Choose an empty folder").click()
+    choose_folder(page)
     page.set_input_files("#source-file", FIXTURES / "attempts.csv")
     describe(page)
     # Other unit ids, with none that work on the way: the fields are the same, so it stays.
@@ -126,7 +127,7 @@ def test_the_setup_starts_over_when_the_data_has_other_fields(page: Page, app_ur
 def test_the_new_project_is_remembered(page: Page, app_url: str) -> None:
     create_project(page, app_url)
     page.get_by_role("button", name="Close project").click()
-    page.get_by_role("button", name="reflections", exact=True).click()
+    page.get_by_role("button", name="Open reflections").click()
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     expect(page.get_by_label("Alex")).to_be_checked()
 
@@ -137,7 +138,7 @@ def test_a_folder_that_holds_a_project_is_refused_as_a_destination(
     create_project(page, app_url)
     page.get_by_role("button", name="Close project").click()
     page.get_by_role("button", name="New project").click()
-    page.get_by_role("button", name="Choose an empty folder").click()
+    choose_folder(page)
     expect(page.get_by_role("alert")).to_contain_text("already holds a project")
     page.get_by_role("button", name="Open it instead").click()
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()

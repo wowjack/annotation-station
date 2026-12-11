@@ -9,7 +9,7 @@ export interface OpenedProject {
 	session: Session;
 	projectId: string;
 	name: string;
-	/** Coder files that could not be brought into the working copy (Firefox/Safari mode). */
+	/** Coder files that could not be brought into the copy in this browser. */
 	skipped?: { name: string; why: string }[];
 }
 
@@ -62,6 +62,43 @@ export async function openProject(store: ProjectStore): Promise<OpenedProject> {
 		projectId: session.projectId(),
 		name: session.query({ query: "project" }).name,
 	};
+}
+
+/** What the home screen says about a project (SPEC §3.1). */
+export interface ProjectDetails {
+	units: number;
+	/** Units somebody has coded. */
+	coded: number;
+	/** Codes in the codebook. */
+	codes: number;
+	/** The people, without the codes column. */
+	coders: { id: string; name: string; coded: number }[];
+	created: number;
+	/** When a coder file was last written here, if there is one. */
+	changed: number | null;
+}
+
+/** Reads a project and lets go of it again. */
+export async function describeProject(store: ProjectStore): Promise<ProjectDetails> {
+	const { session } = await openProject(store);
+	try {
+		const info = session.query({ query: "project" });
+		const written = (await store.list("coders"))
+			.filter((e) => isCoderFile(e.name))
+			.map((e) => e.modified);
+		return {
+			units: info.units,
+			coded: info.units_coded,
+			codes: info.codes,
+			coders: info.coders
+				.filter((c) => c.column === null)
+				.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
+			created: info.created,
+			changed: written.length > 0 ? Math.max(...written) : null,
+		};
+	} finally {
+		session.free();
+	}
 }
 
 /** Refuses a destination that already holds (part of) a project (SPEC §2.1 step 1). */

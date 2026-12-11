@@ -1,6 +1,6 @@
 /** What this browser can do (web/ARCHITECTURE.md §4.3). */
 
-/** Can it open a folder in place? If not, the app runs in Firefox/Safari mode (§10). */
+/** Can it work in a folder in place? Otherwise projects are only kept in the browser (§10). */
 export function canOpenFolders(): boolean {
 	return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
 }

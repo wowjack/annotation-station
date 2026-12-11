@@ -1,4 +1,4 @@
-"""Firefox/Safari mode: the acceptance criteria of SPEC §11 (milestone M9), on Firefox and
+"""Projects in the browser: the acceptance criteria of SPEC §11 (milestone M9), on Firefox and
 WebKit. Playwright's WebKit has no private file system, so there the app runs on an
 in-memory stand-in (fake_opfs.js); what Safari itself does is a manual check (TESTING.md).
 """
@@ -45,7 +45,7 @@ def bundle(folder: Path, to: Path) -> Path:
 
 def home(page: Page, app_url: str) -> None:
     page.goto(app_url)
-    expect(page.get_by_role("button", name="Open project bundle")).to_be_enabled()
+    expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
 
 
 def choose_coder(page: Page, name: str) -> None:
@@ -61,7 +61,7 @@ def saved(page: Page) -> None:
 
 def close(page: Page) -> None:
     page.get_by_role("button", name="Close project").click()
-    expect(page.get_by_role("button", name="Open project bundle")).to_be_enabled()
+    expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
 
 
 def status(page: Page, text: str) -> None:
@@ -207,18 +207,19 @@ def test_opening_again_brings_in_what_the_folder_says_about_the_columns(
     expect(my_chips(page, "r1")).to_contain_text("Joy")
 
 
-def test_creating_a_project_ends_by_offering_the_bundle(
+def test_creating_a_project_ends_by_offering_its_file(
     page: Page, app_url: str, tmp_path: Path
 ) -> None:
     home(page, app_url)
     page.get_by_role("button", name="New project").click()
+    expect(page.get_by_label("In a folder")).to_have_count(0)
     expect(page.get_by_role("button", name="Choose an empty folder")).to_have_count(0)
     page.set_input_files("#source-file", FIXTURES / "reflections.csv")
     expect(page.get_by_test_id("preview-total")).to_contain_text("3 units")
     page.get_by_label("Your name").fill("Alex")
     page.get_by_role("button", name="Create project").click()
     expect(page.get_by_role("dialog")).to_contain_text("only in this browser")
-    name, made = download(page, "Download the bundle")
+    name, made = download(page, "Download the project")
     expect(page.get_by_role("dialog")).to_have_count(0)
     assert name == "reflections.zip"
     with zipfile.ZipFile(io.BytesIO(made)) as z:
@@ -253,7 +254,7 @@ def test_removing_warns_about_changes_that_were_not_downloaded(
     remove.click()
     expect(dialog.get_by_role("alert")).to_contain_text("Changes by ana-0001 were not downloaded")
     dialog.get_by_role("button", name="Cancel").click()
-    expect(page.get_by_role("button", name=NAME, exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name=f"Open {NAME}")).to_be_visible()
     remove.click()
     dialog.get_by_role("button", name="Remove and lose the changes").click()
     expect(page.get_by_role("list", name="Projects in this browser")).to_have_count(0)
@@ -331,7 +332,7 @@ def test_the_working_copy_survives_a_reload_and_is_one_tab_per_import(
     apply_joy(page)
     saved(page)
     page.reload()
-    page.get_by_role("button", name=NAME, exact=True).click()
+    page.get_by_role("button", name=f"Open {NAME}").click()
     choose_coder(page, "Ana")
     expect(my_chips(page, "r1")).to_contain_text("Joy")
     status(page, CHANGED)

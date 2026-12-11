@@ -9,6 +9,7 @@ from playwright.sync_api import Page, expect
 
 from helpers import (
     FIXTURES,
+    choose_folder,
     choose_layout,
     code,
     create_project,
@@ -18,6 +19,7 @@ from helpers import (
     open_project,
     sync_now,
     write_file,
+    zipped_fixture,
 )
 from test_renderers import show_code
 
@@ -73,14 +75,25 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     expect(page.get_by_test_id("core-version")).to_be_visible()
     audit.check("home")
     page.get_by_role("button", name="New project").click()
-    page.get_by_role("button", name="Choose an empty folder").click()
+    audit.check("new project, in the browser")
+    choose_folder(page)
     page.set_input_files("#source-file", FIXTURES / "responses.csv")
     expect(page.get_by_test_id("preview-total")).to_be_visible()
     audit.check("new project")
     create_project(page, app_url, "Alex")
     page.get_by_role("button", name="Close project").click()
-    expect(page.get_by_role("list", name="Recent projects")).to_be_visible()
-    audit.check("home with a recent project")
+    expect(page.get_by_role("list", name="Coders of reflections")).to_be_visible()
+    audit.check("home with a project folder")
+    page.set_input_files("#project-bundle", zipped_fixture())
+    page.get_by_label("Ana").check()
+    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Export").click()
+    expect(page.get_by_test_id("download-status")).to_be_visible()
+    audit.check("export from the browser")
+    page.keyboard.press("Escape")
+    page.get_by_role("button", name="Close project").click()
+    expect(page.get_by_test_id("progress")).to_have_count(2)
+    audit.check("home with both")
     open_project(page, app_url)
     page.get_by_label("I'm new to this project").check()
     audit.check("who are you")

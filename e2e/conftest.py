@@ -92,7 +92,7 @@ def fake_folder(context: BrowserContext) -> None:
 
 @pytest.fixture
 def working_copies(context: BrowserContext, browser_name: str) -> None:
-    """Lets Firefox/Safari mode run: Playwright's WebKit needs a stand-in for OPFS."""
+    """Lets projects be kept in the browser: Playwright's WebKit needs a stand-in for OPFS."""
     if browser_name == "webkit":
         context.add_init_script(path=FAKE_OPFS)
 
