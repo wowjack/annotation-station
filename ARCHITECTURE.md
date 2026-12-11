@@ -1,8 +1,5 @@
 # Annotation Station — architecture
 
-> **Status: version 1.0.0.** Everything described here is built. `docs/ROADMAP.md` says in
-> what order, and lists the open problems.
-
 Annotation Station is a tool for qualitative coding (manual thematic analysis): a team
 reads units of data — survey answers, code snapshots — and applies codes from a shared
 codebook. It replaces a spreadsheet workflow and adds what spreadsheets lack: flexible

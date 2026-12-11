@@ -1,8 +1,6 @@
 # On-disk formats
 
-> **Status:** §1–§9 are implemented (version 1.0.0); §10 reserves room for later versions.
-> This document is **normative**: where another document disagrees with it about bytes on
-> disk or about how coder files combine, this one wins.
+This document is normative and serves as the ground truth.
 
 A project is a folder. Everything Annotation Station knows about a study is in that folder
 as plain, human-readable JSON. There is no database, no server, and no browser-side state

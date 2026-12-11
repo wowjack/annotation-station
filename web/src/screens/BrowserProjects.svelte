@@ -70,8 +70,7 @@
 		<div>
 			<h2 id="browser-projects" class="text-lg font-medium">Projects in this browser</h2>
 			<p class="text-sm text-muted-foreground">
-				Anyone who uses this browser profile can open them. Remove them from computers that are not
-				yours.
+				Anyone who uses this browser profile can open them.
 			</p>
 		</div>
 		<ul class="flex flex-col gap-3" aria-label="Projects in this browser">

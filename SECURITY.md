@@ -1,8 +1,5 @@
 # Security
 
-> **Status: version 1.0.0.** Checked line by line against the code on 2026-12-10
-> (milestone M10). §6 says how each requirement is enforced.
-
 ## 1. Posture in one paragraph
 
 Annotation Station is a static web app with no server. Study data lives only in a folder

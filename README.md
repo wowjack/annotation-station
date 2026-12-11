@@ -1,23 +1,12 @@
 # Annotation Station
 
-A local-first tool for qualitative coding: a small team reads units of data (survey
-answers, code snapshots), applies codes from a shared hierarchical codebook, compares
-their work, records a consensus and measures agreement. It runs in the browser with no
-server; a project is one `.zip` file, or a folder, of plain JSON that the team shares however it
-likes.
-
-> **Status: version 1.0.0.** Everything in [`docs/SPEC.md`](docs/SPEC.md) is implemented and
-> tested automatically: working in a folder in Chromium, and with project files in Chromium,
-> Firefox and (with stand-in storage) WebKit. Not checked yet, because it needs a
-> person: the app on real disks and synced folders, in Safari itself, and with a screen
-> reader ([`TESTING.md`](TESTING.md), "Manual checks"). Open problems are in
-> [`docs/ROADMAP.md`](docs/ROADMAP.md).
+A local web tool for qualitative coding. No data leaves your machine.
 
 **Using the app:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## What it does
 
-- Imports CSV, TSV and XLSX files in three layouts.
+- Imports CSV, TSV and XLSX data files.
 - Walks through the units as the project describes them (which columns group, order and show
   them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
   everything without a code or with a certain one. Source code can have syntax colors or show the changes since the previous snapshot.
