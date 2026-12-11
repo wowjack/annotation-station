@@ -549,7 +549,7 @@ A workbook with two sheets. Every cell is written as a string, never as a formul
 |---|---|
 | `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows. In the first three the count columns are empty; `exact_set` uses the two percent agreement columns |
 | `code`, `group_path` | For `code` rows |
-| `scope` | `all units`, `units where: <filter>; …` (filters, picked groups and search in words) or `<n> selected units` |
+| `scope` | `all units`, `units where: <filter>; …` (filters, groups one stays in and search in words) or `<n> selected units` |
 | `coders` | Coder ids compared, joined with `;` |
 | `units_in_scope`, `units_excluded_one_coder`, `units_excluded_no_coder` | Counts |
 | `percent_agreement`, `pa_comparisons` | Value and number of pairwise comparisons |

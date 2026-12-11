@@ -178,7 +178,8 @@ screen, and imports a codebook into a new project.
 
 `e2e/test_browser_mode.py` covers Firefox/Safari mode (SPEC §11) in Firefox and WebKit:
 opening a folder and a bundle, coding, putting the downloaded coder file into a folder-mode
-project, importing an older folder, the banner, the close-tab question, creating and
+project, importing an older folder and one whose description changed, what Export says about
+downloads, the close-tab question, creating and
 removing a project. **In WebKit it runs on an in-memory stand-in for the private file
 system** (`e2e/fake_opfs.js`, installed by the `working_copies` fixture), because
 Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
@@ -228,7 +229,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Others' chips update; last place | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_place_is_restored` |
-| §4.8 | The three walks by picking groups; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group` |
+| §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
 | §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
@@ -306,15 +307,15 @@ here.
 1. **Open a folder.** Home → "Open project folder" → choose a project folder. It opens, and
    the files in the folder are unchanged.
 2. **Code and reload.** Apply a code, wait for "Saved", reload, open the project from
-   "Projects in this browser". The code is there, and the banner says it is not downloaded.
+   "Projects in this browser". The code is there, and the Export button has a dot.
 3. **Close the tab** right after clicking in it, with changes not downloaded. Safari asks.
-4. **Download my coder file.** The name is `<coder id>.json` (not `.json.txt`, not opened in
+4. **Export → My coder file.** The name is `<coder id>.json` (not `.json.txt`, not opened in
    a tab). Put it into `coders/`; a teammate in Chrome or Edge sees the codes.
-5. **Bundle.** "Download project". If Safari unpacks it ("Open safe files after
+5. **Bundle.** Export → "Project bundle". If Safari unpacks it ("Open safe files after
    downloading"), the unpacked folder opens with "Open project folder". Open the `.zip`
    itself with "Open project bundle" too.
 6. **Older folder.** Import the folder as it was before step 2. Nothing is lost.
-7. **The banner** warns about seven days without use.
+7. **The Export dialog** warns about seven days without use.
 8. **Remove from this browser.** The project is gone after a reload.
 9. **Private window**, in Safari and in Firefox. Either everything above works until the
    window closes, or the home screen says the browser cannot keep projects.
