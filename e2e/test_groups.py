@@ -47,6 +47,7 @@ def picker(page: Page, field: str):
 
 
 def choices(page: Page, field: str) -> list[str]:
+    expect(picker(page, field)).to_be_visible()
     return picker(page, field).locator("option").all_inner_texts()
 
 

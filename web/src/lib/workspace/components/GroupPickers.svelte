@@ -2,6 +2,7 @@
 	// Walking a grouped view group by group (SPEC §4.8): a picker for each field it groups
 	// by, with buttons for the previous and the next value. Only this coder's screen changes.
 	import { Button } from "$lib/components/ui/button";
+	import type { ValueInfo } from "$lib/core/types/ValueInfo";
 	import { shownValue, type WorkspaceState } from "../state.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
@@ -17,6 +18,9 @@
 			return { field, values, at: values.findIndex((v) => v.value === chosen) };
 		}),
 	);
+
+	const label = (v: ValueInfo) =>
+		`${shownValue(v.value)} – ${v.units} ${v.units === 1 ? "unit" : "units"}`;
 </script>
 
 {#if pickers.length > 0 && !ws.result.error}
@@ -45,10 +49,7 @@
 				>
 					<option value="-1">All ({values.length})</option>
 					{#each values as v, i (v.value)}
-						<option value={String(i)}>
-							{shownValue(v.value)}
-							– {v.units} {v.units === 1 ? "unit" : "units"}
-						</option>
+						<option value={String(i)}>{label(v)}</option>
 					{/each}
 				</select>
 				<Button
