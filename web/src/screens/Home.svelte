@@ -138,17 +138,7 @@
 				>
 			</div>
 			<p class="text-sm text-muted-foreground">
-				{#if keeps}
-					A project travels as one .zip file. Opening one keeps a copy in this browser; if the
-					project is here already, the work in the file is added to it, and nothing is lost. The
-					file stays as it is, and nothing leaves your computer.
-				{/if}
-				{#if folders}
-					In a project folder that your team shares, the app works directly instead, and everyone's
-					work appears by itself.
-				{:else}
-					An unpacked project folder can be opened the same way.
-				{/if}
+				A project travels as one .zip file. Everything is static, no data leaves your machine.
 			</p>
 			<input
 				bind:this={bundleInput}

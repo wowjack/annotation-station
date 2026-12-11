@@ -1,11 +1,5 @@
 # Functional specification — version 1
 
-> **Status:** everything here is implemented (version 1.0.0). `TESTING.md` lists the tests
-> behind each acceptance criterion. Two things only a person can check are still open: §11 in
-> Safari itself, and the app on real disks (`TESTING.md`, "Manual checks").
-> This document says what the product does. How it is built is in the architecture
-> documents; what is on disk is in [`FORMATS.md`](FORMATS.md).
-
 Each section ends with **acceptance criteria (AC)**: statements that must be
 demonstrably true for the feature to count as done.
 
