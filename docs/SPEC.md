@@ -375,6 +375,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
 | A discussion flag | Units flagged by me, another coder or anyone |
 | Disagreement | Units whose coders differ |
 | No consensus | Units without a consensus |
+| Another codebook | Units coded by me, another coder or anyone with another codebook than the one counted with (§5.7). Shown once there are several codebooks |
 
 - Above the bar, each filter, and each group the coder stays in, is told in words, with a "×"
   to remove it. "Show all" removes them all, and the search.
@@ -415,7 +416,7 @@ and the dark.
 
 ### 5.2 Editing
 
-Everyone can edit the codebook at any time.
+Everyone can edit a codebook at any time, unless it is locked (§5.7).
 
 | Action | How | Effect |
 |---|---|---|
@@ -475,6 +476,48 @@ coder's own and remembered in this browser.
 - Agreement is in §8, and the consensus is made in Compare (§7).
 
 AC: the circles match the coder files, and each is in its coder's column.
+
+### 5.7 Codebooks
+
+A project can have several named codebooks, for example one per round of coding. The first
+is called "Codebook". The **Codebooks** screen lists them, with where each came from, who made
+it and when, how many codes it has and who codes with it.
+
+- **Making one.** A new codebook is empty or a copy of another one. A copy keeps the identity
+  of every code, so "the same code" means the same thing in both and codings can move between
+  them. What is deleted in the original is not copied.
+- **Coding with one.** Everyone codes with one codebook and can switch on the Codebooks screen.
+  The panel names it. Every coding remembers the codebook it was made with.
+- **Switching.** A coding whose codes are all in the new codebook moves over, under their new
+  names (renamed, moved or merged codes included). A coding with a code the new codebook
+  deleted stays as it was and **waits for review**: the panel counts them, the filter "Another
+  codebook" finds them, and on such a unit the panel lists what each code becomes. **Move**
+  makes it a coding of the new codebook; codes that are not there are dropped then, and only
+  then. Applying a code on such a unit moves it too. Nothing is dropped unseen.
+- **Changing one that is not one's own.** **Edit** on the Codebooks screen shows another
+  codebook in the panel to change it. Codes cannot be applied meanwhile.
+- **Locking.** A locked codebook can be coded with and copied but not changed: the panel has no
+  editing controls, and edits are refused. Anyone can unlock it; the screen shows who locked
+  or unlocked it last, and when. Edits that arrive from someone who had not seen the lock yet
+  do not count until it is unlocked.
+- **What changed.** Two codebooks are compared code by code: added, deleted, merged, unmerged,
+  renamed, described, recolored and moved. By default the newest one is compared with the one
+  it was made from.
+- **Merging.** Merging two codebooks makes a third; both stay as they are. What only one of
+  them changed since they went apart is taken from it, additions included. Where both changed
+  the same thing differently, or one deleted what the other changed, the reviewer chooses a
+  side for each, or writes a name or description. The order of codes never conflicts: the
+  first codebook's order is taken where both changed it.
+- **Counting.** Compare, Agreement and Summary count with one codebook, one's own by default
+  and another one if chosen there. Codings made with other codebooks are left out, and the
+  screen says how many. Every other screen uses one's own codebook. Consensus belongs to a
+  codebook.
+- Codebooks cannot be deleted. A split code shows as the deletion of the old code.
+
+AC: switching to a copy moves every coding; after a code is deleted in the new codebook, its
+codings wait for review until moved; a locked codebook refuses edits; a merge of two copies has
+both sides' changes and asks about each conflict (`e2e/test_codebooks.py`,
+`crates/core/tests/codebooks.rs`).
 
 ## 6. What the columns are for
 
@@ -578,6 +621,8 @@ A field can list codes by name, for example suggestions made by a script. With t
   of its own, so one cannot choose to be it.
 - If a coder of that name has coded already, the field adds nothing: the suggestions were put into
   a coder file, and would be there twice.
+- The names are those of one codebook, `codebook`, which Project info can choose once there are
+  several (§5.7); the first one by default.
 - Names that no code has are listed in Project info, which can add them to the codebook.
 - Renaming a code keeps its suggestions: the old name is added to `names`, which says what
   names in the data mean where that differs from what codes are called now.
@@ -758,7 +803,7 @@ Stated so that their absence is a decision, not an oversight.
 - Coding spans of text inside a unit (the file format reserves room for it).
 - Undo/redo; per-code keyboard shortcuts.
 - Re-importing or updating a project's data; editing unit text.
-- Several codebooks, or codes limited to certain questions.
+- Codes limited to certain questions.
 - Blind coding; assignments; coding rounds; a done-marker.
 - Agreement at group level; pooled κ; set-based α.
 - Encryption or any app-level access control; authenticated identity.

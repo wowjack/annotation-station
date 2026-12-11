@@ -86,6 +86,7 @@ The session tests (`crates/core/tests/`):
 | `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
+| `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
 that does one driver cycle, `coder(…)` to join as a new coder, and `run(…)` to execute
@@ -158,6 +159,9 @@ syntax colors only when a language is chosen, values over the diff and highlight
 limits, and, from the network log, that a project without code renderers never downloads
 Shiki. The expected diffs are written out by hand in the test; when changing the fixture,
 change them too.
+
+`e2e/test_codebooks.py` covers several codebooks (SPEC §5.7): a copy edited, switched to and
+reviewed where a code went away, locking, what changed, and merging two copies with a conflict.
 
 `e2e/test_compare.py` covers Compare and the consensus (SPEC §7) with two coders on
 `responses.csv`: scopes, disagreements, setting, editing and clearing a consensus,
@@ -242,6 +246,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |
+| §5.7 | Switching moves codings; deleted codes wait for review; locks; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
 | §6.7 | The walks; a shared setup, shuffled order, unknown renderers | `test_workspace.py` (the setup tests), `test_groups.py` |
 | | The project's own setup, and changing it | `views.rs::coders_can_change_the_projects_setup`, `test_projects.py` |
 | | Codes in the data | `views.rs::a_column_of_codes_is_shown_as_one_more_coder`, `test_filters.py::test_codes_in_the_data_…` |

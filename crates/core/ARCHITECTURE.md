@@ -51,7 +51,8 @@ crates/core/src/
 ├─ setup.rs            what the columns are for: Setup, its rules, version 2 views → setup
 ├─ codes_column.rs     the codes a column lists, as one more coder
 ├─ combine.rs          two bundles of one project as one, or why not
-├─ merge.rs            effective state from a set of coder documents
+├─ merge.rs            effective state from a set of coder documents, through one codebook
+├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ session.rs          Session: loaded files, identity, clock, save plan, revision
 ├─ command.rs          Command enum and its application to the current coder's document
 ├─ query.rs            Query enum and handlers
@@ -81,7 +82,8 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 ```
 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
-`merge` depends on `format`; `session` depends on `merge` and `command`; `query`
+`merge` depends on `format`; `codebooks` depends on `merge`; `session` depends on `merge` and
+`command`; `query`
 depends on `session`, `view`, `agreement`, `summary`; `export` is like `query` and uses it,
 so that a file holds the figures the screen shows. `import` depends only on `model`,
 `format` and `options`. `options` depends
@@ -99,21 +101,27 @@ pub struct Dataset { pub fields: Vec<String>, pub units: Vec<Unit> /* + id → i
 
 pub struct CoderDoc {                                          // one coder file, FORMATS §4
     pub project: ProjectId, pub coder: CoderId, pub name: Reg<String>,
+    pub uses: Option<Reg<CodebookId>>,                         // the codebook I code with
     pub units: BTreeMap<UnitId, UnitRegs>,
-    pub codebook: BTreeMap<NodeId, NodeRegs>,
-    pub root_children: Option<Reg<Vec<NodeId>>>,
     pub setup: Option<Reg<Setup>>,
-    pub consensus: BTreeMap<UnitId, Reg<BTreeSet<CodeId>>>,
+    pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
-pub struct UnitRegs { pub codes: Option<Reg<BTreeSet<CodeId>>>, pub note: Option<Reg<String>>,
-                      pub discuss: Option<Reg<bool>> }
+pub struct UnitRegs { pub codebook: Option<Reg<CodebookId>>, pub codes: Option<Reg<BTreeSet<CodeId>>>,
+                      pub note: Option<Reg<String>>, pub discuss: Option<Reg<bool>> }
+pub struct CodebookRegs { pub name: Option<Reg<String>>, pub from: Option<Reg<Vec<CodebookId>>>,
+                          pub locked: Option<Reg<bool>>, pub root_children: Option<Reg<Vec<NodeId>>>,
+                          pub nodes: BTreeMap<NodeId, NodeRegs>,
+                          pub consensus: BTreeMap<UnitId, Reg<BTreeSet<CodeId>>> }
 pub struct NodeRegs { pub name: Option<Reg<String>>, pub description: Option<Reg<String>>,
                       pub color: Option<Reg<Option<Color>>>, pub parent: Option<Reg<Option<GroupId>>>,
                       pub deleted: Option<Reg<bool>>, pub merged_into: Option<Reg<Option<CodeId>>>,
                       pub children: Option<Reg<Vec<NodeId>>> }
 
 pub struct Effective {                                         // FORMATS §5, rebuilt on every change
-    pub coders: BTreeMap<CoderId, CoderView>,                  // name, codes per unit (resolved), notes, flags
+    pub codebook: CodebookId,                                  // the codebook it is seen through
+    pub books: BTreeMap<CodebookId, Book>,                     // every codebook: name, from, made, lock
+    pub coders: BTreeMap<CoderId, CoderView>,                  // name, codes per unit (resolved), units
+                                                               // coded with other codebooks, notes, flags
     pub tree: Tree,                                            // live nodes, displayed parents, order, colors
     pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
     pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
@@ -163,6 +171,10 @@ impl Session {
 
     /// Pure read.
     pub fn query(&self, query: &Query) -> Result<QueryResult, CoreError>;
+
+    /// See the state through another codebook (`None`: the one I code with). Queries and
+    /// node-editing commands then use it; applying codes is refused meanwhile.
+    pub fn set_viewing(&mut self, codebook: Option<CodebookId>) -> Result<(), CoreError>;
 
     /// Should the embedder write the current coder's file now? (FORMATS §6)
     pub fn save_plan(&self) -> SavePlan;
@@ -222,6 +234,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
 | `session.savePlan() → string`, `session.ownFileBytes() → Uint8Array`, `session.revision() → number` | same |
+| `session.setViewing(id)` (`""` for my own codebook) | `set_viewing` |
 | `session.projectFiles() → ProjectFiles` | `project_files`: the two project files as loaded and one joined, canonical file per coder. Importing into a browser-private working copy puts both sides' files into a session and writes what this returns |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
@@ -271,6 +284,18 @@ returns an error and changes nothing.
 | `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
 | `ImportCodebook` | `file`: the codebook file's text | invalid file | For every node `name`, `parent` (and `color`, `description` if it has them) on a fresh id; `children` of every group that has some; `root_children` := the displayed top level plus the new nodes. Returns the ids. |
+| `CreateCodebook` | `name`, `from?` | invalid name; unknown `from` | On a fresh codebook id: `name`, `from`, and with `from` a copy of its live nodes' registers with their stamps (FORMATS §4.6). Returns the id. |
+| `RenameCodebook` | `codebook`, `name` | unknown or locked codebook; invalid name | its `name` |
+| `LockCodebook` | `codebook`, `locked` | unknown codebook | its `locked`, if it differs |
+| `UseCodebook` | `codebook` | unknown codebook | `uses`; and for each of my codings made with another codebook that moves over without dropping a code (FORMATS §5.9), `codes` and `codebook` with the new one. `affected` is the number moved. |
+| `MergeCodebooks` | `a`, `b`, `name`, `choices[]` | unknown codebook; `a` = `b`; a conflict without a choice, or a choice for none | A fresh codebook with `name`, `from := [a, b]` and the merged registers (FORMATS §5.10). Returns the id. |
+
+**Which codebook a command writes to.** Node, order and consensus registers go to the
+codebook the session is viewing (§5.2). Every command that writes node or order registers
+(`CreateNode` to `UnmergeCode`, and `ImportCodebook`) is refused with `locked` if that codebook
+is locked; consensus is not locked. `SetCodes` writes `codes` with `codebook` := the one I code with, and is refused while
+another one is viewed; a stored coding made with another codebook is first moved to mine
+(dropping what does not come through), then changed.
 
 `Executed` = `{ revision, created: [ids] , affected: number }`. Commands cross the
 boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
@@ -320,6 +345,14 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
 | `Diff` | `old`, `new` | §14 |
+| `Codebooks` | — | every codebook, oldest first (id, name, where it came from, who made it and when, locked and who last locked or unlocked it and when, its codes, who codes with it, codings made with it, unknown); mine; the one viewed |
+| `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
+| `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
+| `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
+
+`Project` also has the codebook viewed, mine, how many codings made with other codebooks are
+left out of the view, and how many of mine wait for review; `Codebook` has the codebook, whether
+it is locked and whether it is mine.
 
 `scope` = `All` \| `View { view }` \| `Units { ids }`.
 
@@ -357,6 +390,14 @@ The rules are FORMATS §5. Implementation notes:
   consensus sets; a losing consensus register is invisible and creates nothing.
 - Each node also records its raw winning `parent` and `merged_into` values, which
   `MoveNode` and `UnmergeCode` need (§6).
+- **Through one codebook.** `Effective::build(docs, codebook)` reads that codebook's registers
+  only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`, not
+  to their codes. `books(docs)` collects every codebook's metadata; a locked codebook ignores
+  node and order registers stamped after the lock. The winning node registers with their
+  stamps (`regs`) are kept, for copying and merging.
+- `codebooks.rs` works on two such states: `translate` (a coding into another codebook),
+  `compare` (what changed), and `parted` + `merge` (three-way merge without a stored base: a
+  register stamped after the histories parted is a change, because copies keep stamps).
 
 ## 9. Agreement statistics (`agreement.rs`)
 
@@ -694,7 +735,7 @@ As built (M5):
 
 - `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
   switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
-  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`; `message` is a
+  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`, `locked`; `message` is a
   human-readable sentence; `detail` is a string map of structured context (`file`,
   `row`, `option`, `node`, and for coder files `problem`).
 - Bad files are **reports**, not errors (`put_file`); bad requests are errors.
@@ -780,6 +821,10 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   conflicted copy, as a sync client does; a raw network share that silently overwrites
   is outside the guarantee when one person works on two devices at once.
 - **Worked cases**: every row of FORMATS §5.8 and the rules of §6 (`tests/worked_cases.rs`).
+- **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
+  review, locking (including edits stamped after a lock), comparing, merging with and without
+  conflicts, the codes column in its own codebook. Version 2 files read as the first codebook
+  are a unit test of `format/coder.rs`.
 
 Property tests and the simulation run 256 cases in `just test` and 10 000 in
 `just test-deep`, which `just ci` includes.

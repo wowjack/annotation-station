@@ -50,7 +50,7 @@ A reader checks these **before anything else**:
 
 Every change to a format, including a purely additive one, increases `version`. A reader
 for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
-current one is 3 for `project.json`, 2 for coder files and 1 for everything else.
+current one is 3 for `project.json` and for coder files, and 1 for everything else.
 
 ### 1.3 Identifiers
 
@@ -59,6 +59,7 @@ current one is 3 for `project.json`, 2 for coder files and 1 for everything else
 | project | `p_` + 10 chars | `p_4f8k2m9x1q` | |
 | group | `g_` + 10 chars | `g_2b7d9k3mzz` | The prefix *is* the kind |
 | code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
+| codebook | `b_` + 10 chars | `b_7q2w4e6r8t` | The project's first codebook is always `b_0000000000` |
 | span (reserved) | `s_` + 10 chars | | Not used in version 1 |
 | coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
 | unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
@@ -108,8 +109,12 @@ diffs and sync traffic small):
 
 - top-level members in the order shown in §4.1, one per line, not indented;
 - every map sorted by key (byte order);
-- one entry of `units`, `codebook` and `consensus` per line, not indented; an
-  empty map is written `{}` on the member's line; an absent `root_children` or `setup` is left out;
+- one entry of `units`, `nodes` and `consensus` per line, not indented; an
+  empty map is written `{}` on the member's line; an absent register (such as `uses`,
+  `root_children` or `setup`) is left out;
+- each entry of `codebooks` starts on its own line with its id and `{`, then has its members
+  one per line in the order `name`, `from`, `locked`, `root_children`, `nodes`, `consensus`,
+  and ends with `}` on a line of its own;
 - inside a register, `t` then `v`; other object members in byte order of their names;
 - sets (`codes`, consensus values) sorted ascending; ordered lists (`children`,
   `root_children`) kept in their order;
@@ -192,7 +197,7 @@ Written once at project creation; the app never modifies it.
 | `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
 | `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
-| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. |
+| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. |
 
 A project whose setup names fields that `data/units.json` does not have is refused.
 
@@ -253,23 +258,40 @@ Written once at project creation; never modified.
 ```json
 {
 "format": "annotation-station/coder",
-"version": 2,
+"version": 3,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
+"uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
 "units": {
-"R_1a2b|Q1": {"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
-"R_1a2b|Q2": {"codes":{"t":1796400900001,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
+"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
+"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
 },
-"codebook": {
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"codebooks": {
+"b_0000000000": {
+"locked": {"t":1796400990000,"v":true},
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"nodes": {
 "c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
 "c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
 "g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
-"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
-"setup": {"t":1796400300000,"v":{"codes":null,"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "consensus": {
 "R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
+}
+},
+"b_7q2w4e6r8t": {
+"name": {"t":1796401000000,"v":"Version 2"},
+"from": {"t":1796401000000,"v":["b_0000000000"]},
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"nodes": {
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796401050000,"v":"Delight"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+},
+"consensus": {}
+}
 }
 }
 ```
@@ -282,16 +304,17 @@ Written once at project creation; never modified.
 | `coder` | coder id | Whose document this is. **Identity comes from this member, not from the file name.** |
 | `name` | register of string | Display name. |
 | `units` | map unit id → unit registers | This coder's **personal** layer. |
+| `uses` | register of codebook id | The codebook this coder codes with. Optional; the first codebook if absent. |
+| `units[u].codebook` | register of codebook id | The codebook `codes` was written with. Written with the same stamp as `codes`; the first codebook if absent. |
 | `units[u].codes` | register of set of code ids | The whole set of codes this coder applies to unit `u`. `[]` means "none". |
 | `units[u].note` | register of string | Free-text note; `""` means no note. |
 | `units[u].discuss` | register of boolean | The "discuss" flag. |
-| `codebook` | map node id → node registers | **Shared.** Codebook edits this coder made. |
-| `root_children` | register of list of node ids | **Shared.** Order of the top-level nodes. Optional. |
 | `setup` | register of a setup | **Shared.** What the columns are for, if this coder changed it (`SPEC.md` §6.1). Optional. |
-| `consensus` | map unit id → register of set of code ids | **Shared.** The team-agreed set for a unit; `[]` means cleared. |
+| `codebooks` | map codebook id → codebook registers (§4.6) | **Shared.** Edits this coder made to each codebook. |
 
 All members from `name` down are optional except `name`; absent maps are equivalent to
 empty maps.
+
 
 ### 4.3 Node registers
 
@@ -313,7 +336,10 @@ is rejected and reported (it is never partially used):
 - size within the limit; valid UTF-8; valid JSON; `format` and `version` as in §1.2;
 - no unknown members anywhere;
 - `project` equals the project's id;
-- every id matches its pattern (§1.3); every key of `codebook` starts with `g_` or `c_`;
+- every id matches its pattern (§1.3); every key of `codebooks` starts with `b_`, every key of
+  `nodes` with `g_` or `c_`;
+- `from` has no duplicates and does not name its own codebook; a codebook has at most the
+  limit's number of nodes;
 - every unit id used as a key exists in `data/units.json`;
 - every stamp is an integer in range;
 - `codes` and consensus values contain only `c_` ids, without duplicates;
@@ -325,11 +351,6 @@ is rejected and reported (it is never partially used):
   control characters;
 - `root_children` has no duplicates;
 - the setup is valid and names only fields that exist in `data/units.json`.
-
-**Version 1** of this file had a map `views` of shared view definitions and no `setup`. It is
-read with `views` ignored. The app writes version 2 only, so it replaces a coder's own version
-1 file when they open the project; nothing but `views` is lost. An app from before version 2
-reports such a file as made by a newer version and does not touch it.
 
 Referencing a node id that no file defines is **not** a validation error (the defining
 file may simply not have arrived yet); §5.4 says how such references are shown.
@@ -343,6 +364,36 @@ never pruned. In particular:
 - a code's definition lives only in the files of the coders who created or edited it;
 - **deleting a coder file removes that coder's contributions**, including the names of
   codes only they ever touched (§5.4 rule 1 shows what readers then display).
+
+### 4.6 Codebook registers
+
+| Member | Type | Meaning |
+|---|---|---|
+| `name` | register of string | The codebook's name, 1–200 characters. The first codebook is called "Codebook" until someone names it. |
+| `from` | register of list of codebook ids | What it was made from: one id for a copy, two for a merge, none for an empty one. Written once, when it is made. Its stamp is when it was made. |
+| `locked` | register of boolean | Whether it is locked (`SPEC.md` §5.7). |
+| `root_children` | register of list of node ids | Order of the top-level nodes. |
+| `nodes` | map node id → node registers (§4.3) | Edits of this codebook's codes and groups. |
+| `consensus` | map unit id → register of set of code ids | The team-agreed set for a unit, in this codebook; `[]` means cleared. |
+
+All members are optional. A copy writes the registers of the codebook it copies with the stamps
+they had there; nodes keep their ids, so a node id means the same code in every codebook.
+Deleted nodes are not copied; a node whose parent is not copied is placed under its displayed
+parent, with a new stamp.
+
+### 4.7 Older versions
+
+**Version 1** of this file had a map `views` of shared view definitions and no `setup`. It is
+read with `views` ignored.
+
+**Version 2** had one codebook: top-level members `codebook` (the node registers),
+`root_children` and `consensus`, and no `uses`, `units[u].codebook` or `codebooks`. It is read as
+a file whose `codebooks` has only the first codebook, `b_0000000000`, with those three members
+as its `nodes`, `root_children` and `consensus`.
+
+The app writes version 3 only, so it replaces a coder's own older file when they open the
+project; nothing but version 1's `views` is lost. An app from before version 3 reports such a
+file as made by a newer version and does not touch it.
 
 ---
 
@@ -365,11 +416,13 @@ Join is commutative, associative and idempotent.
 
 ### 5.3 Shared registers
 
-For every codebook node register, `root_children`, the setup and every consensus entry,
-the **winner** across coders is the entry with the highest
-`(t, coder id, canonical bytes of v)`.
+For every register of a codebook (§4.6), separately for each codebook, and for the setup, the
+**winner** across coders is the entry with the highest `(t, coder id, canonical bytes of v)`.
 
 ### 5.4 Codebook
+
+The state is always read **through one codebook** (§5.9): the rules below use that codebook's
+registers only.
 
 1. **Nodes.** Every id that has at least one codebook register in any document is a node.
    Additionally, a code id that appears in some `codes` set or winning consensus set but
@@ -409,10 +462,13 @@ the **winner** across coders is the entry with the highest
 ### 5.5 Codings, consensus, notes
 
 - `codes(coder, unit)` = `{ resolve(x) : x in the coder's codes register for the unit }`
-  minus nothing-results. This is the set shown, counted and exported.
+  minus nothing-results, if the unit's `codebook` register names the codebook read through;
+  otherwise the unit is **coded with another codebook** and has no codes here (§5.9). This is
+  the set shown, counted and exported.
 - **A coder has coded a unit iff `codes(coder, unit)` is non-empty.** A unit whose only
   code is deleted is therefore not coded.
-- `consensus(unit)` is computed the same way from the winning consensus register.
+- `consensus(unit)` is computed the same way from the winning consensus register of the
+  codebook read through.
 - Notes and discuss flags are the coder's own registers.
 
 ### 5.6 Setup and codes in the data
@@ -429,8 +485,13 @@ name, compared without case, stands for
 2. the code with that name, the first in displayed order, then codes no longer displayed by id;
 3. otherwise for nothing, and it is reported.
 
+Names are looked up in the codebook `codes.codebook`, or the first one if it is absent, and
+these codes are coded with that codebook (§5.9): read through another codebook, this coder's
+units count as coded with another codebook.
+
 These pass through `resolve` (§5.4) like any coder's codes. This coder is never written to a
-file. It is not added if a coder whose name is `label`, compared the same way, has coded a unit.
+file. It is not added if a coder whose name is `label`, compared the same way, has coded a unit,
+with any codebook.
 
 ### 5.7 Properties every reader must satisfy
 
@@ -457,6 +518,55 @@ The effective state
 | A file is truncated or half-written | It fails validation and is reported. Readers keep the last valid content they saw for that file during the session. |
 | One machine's clock is behind | No effect: stamps continue from the highest stamp seen. |
 | One machine's clock is far ahead | Everyone's later stamps continue from that value, so edits made after seeing it still win. Readers warn, naming the file. Nothing is "healed". |
+
+
+### 5.9 Codebooks
+
+The project's codebooks are the first one, `b_0000000000`, every one some file has registers
+for, and every one a coder uses or coded with, or that the setup's `codes` names. One that has
+no registers anywhere (its file is missing) is shown as "(unknown codebook)".
+
+- A codebook's `name`, `from` and `locked` are its winning registers. When it was made, and by
+  whom, is the stamp and coder of the winning `from`; the first codebook has none.
+- A coder **codes with** the codebook of their `uses`, or the first one. Codes are written with
+  that codebook: `units[u].codes` together with `units[u].codebook`, one stamp.
+- The app reads the state through the codebook the coder codes with, except where a screen
+  counts with another one (`SPEC.md` §5.7).
+- **Locked.** While the winning `locked` is `true`, the codebook is read as it was then: its
+  node registers and `root_children` stamped after the winning `locked` are ignored. (They were
+  written by someone who had not seen the lock yet.) Unlocking brings them back. Consensus is
+  not locked. The app writes no node registers into a locked codebook.
+- **Moving codes to another codebook.** A code written with codebook *A* stands in codebook *B*
+  for `resolve_B(resolve_A(x))`, if that is a live code of *B*; otherwise it is **dropped**.
+  Because a copy keeps node ids, unchanged, renamed, moved and merged codes come through, and
+  codes *B* deleted or never had are dropped. When a coder starts coding with *B*, each of
+  their codings that drops nothing is rewritten with *B*. The others stay with *A* until the
+  coder changes them, which rewrites them with *B* and drops what does not come through.
+
+### 5.10 Comparing and merging codebooks
+
+- **History.** A codebook's lineage is itself and, following `from`, every codebook it came
+  from. Two codebooks *a* and *b* **parted** at the earliest time any codebook in exactly one
+  of their two lineages was made. A register of *a* stamped after that is a change *a* made
+  since; registers copied keep their stamps, so a copy has made no changes until it is edited.
+- **Comparing** an older and a newer codebook lists, per node: added (only in the newer one),
+  deleted (only in the older one, or deleted in the newer), merged or unmerged, renamed,
+  described, recolored, and moved to another displayed parent.
+- **Merging** *a* and *b* makes a new codebook, `from` = `[a, b]`, with every node of either
+  side:
+  1. a node only one side has is taken if it was made after they parted (an addition); if it
+     is older, the other side deleted it before the copy was made: it is left out, unless the
+     first side changed it since, which is a conflict;
+  2. a node one side deleted and the other changed since is a conflict on whether it is kept;
+  3. each of `name`, `description`, `color`, `parent` and `merged_into` that differs is taken
+     from the side that changed it since; if both did, it is a conflict;
+  4. `children` and `root_children` are taken from the side that changed them since, else
+     from *a*; they never conflict.
+
+  Each conflict is settled by taking *a*'s or *b*'s part, or for a name or description, a
+  text. Nothing is merged while a conflict is unsettled. The result's registers keep the stamps
+  they had; texts written for a conflict get the merge's stamp. A `parent` or `merged_into`
+  naming a node that is not in the result becomes `null`.
 
 ---
 
