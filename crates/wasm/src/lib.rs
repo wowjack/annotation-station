@@ -6,6 +6,7 @@ use annotation_station_core::combine;
 use annotation_station_core::error::CoreError;
 use annotation_station_core::export;
 use annotation_station_core::format::ProjectFile;
+use annotation_station_core::ids::CodebookId;
 use annotation_station_core::import;
 use annotation_station_core::session;
 use serde::Serialize;
@@ -306,6 +307,17 @@ impl Session {
                 )
                 .map_err(error)?,
         )
+    }
+
+    /// Sees the state through codebook `id`, or through the one the coder codes with when
+    /// `id` is empty.
+    #[wasm_bindgen(js_name = setViewing)]
+    pub fn set_viewing(&mut self, id: &str) -> Result<(), JsError> {
+        let codebook = match id {
+            "" => None,
+            id => Some(CodebookId::parse(id).map_err(error)?),
+        };
+        self.0.set_viewing(codebook).map_err(error)
     }
 
     /// `query_json` is a `Query`; returns JSON `QueryResult`.

@@ -13,7 +13,7 @@ use crate::error::{CoreError, ErrorCode, Result};
 use crate::export::{Exported, bundle};
 use crate::format::ProjectFile;
 use crate::format::coder::{self, CoderDoc};
-use crate::ids::{CoderId, GroupId, NodeId, slug, truncate};
+use crate::ids::{CodebookId, CoderId, GroupId, NodeId, slug, truncate};
 use crate::merge::{Effective, Node};
 use crate::model::{Dataset, MAX_TIME_MS};
 use crate::session::Session;
@@ -81,8 +81,20 @@ impl Copy {
         ))
     }
 
-    fn eff(&self) -> &Effective {
-        self.session.effective()
+    /// Its state seen through each of its codebooks.
+    fn states(&self) -> BTreeMap<CodebookId, Effective> {
+        (self.session.effective().books.values())
+            .filter(|b| !b.unknown)
+            .map(|b| (b.id.clone(), self.session.effective_of(&b.id)))
+            .collect()
+    }
+}
+
+/// "the code" or, when the project has several codebooks, "the code in codebook X".
+fn in_book(eff: &Effective, several: bool) -> String {
+    match eff.book() {
+        Some(book) if several => format!(" in the codebook \"{}\"", truncate(&book.name)),
+        _ => String::new(),
     }
 }
 
@@ -158,14 +170,18 @@ pub fn combine(a: NamedBundle, b: NamedBundle) -> Result<Combined> {
             )]));
         }
     }
-    problems.extend(doubled_names(&a, &b));
-    for copy in [&a, &b] {
-        problems.extend(changes(copy, &merged, &docs));
-        if order_differs(copy.eff(), merged.effective()) {
-            notes.push(format!(
-                "Some codes or groups are in another order than in {}.",
-                copy.name
-            ));
+    let (a_states, b_states) = (a.states(), b.states());
+    problems.extend(doubled_names(&a_states, &b_states));
+    for (copy, states) in [(&a, &a_states), (&b, &b_states)] {
+        problems.extend(changes(copy, states, &merged, &docs));
+        for (id, was) in states {
+            if order_differs(was, &merged.effective_of(id)) {
+                notes.push(format!(
+                    "Some codes or groups{} are in another order than in {}.",
+                    in_book(was, states.len() > 1),
+                    copy.name
+                ));
+            }
         }
     }
     if !problems.is_empty() {
@@ -178,7 +194,7 @@ pub fn combine(a: NamedBundle, b: NamedBundle) -> Result<Combined> {
         Some(CombinedCoder {
             id: id.clone(),
             name: state.name.clone(),
-            units_coded: state.codes.len(),
+            units_coded: state.codes.len() + state.elsewhere.len(),
             from: [&a, &b]
                 .iter()
                 .filter(|copy| copy.docs.contains_key(id))
@@ -364,28 +380,36 @@ fn kind(id: &NodeId) -> &'static str {
     }
 }
 
-/// Codes and groups that were added to each copy under the same name. They would be two in the
-/// merged project, and coders who mean the same would count as disagreeing.
-fn doubled_names(a: &Copy, b: &Copy) -> Vec<String> {
-    let added = |copy: &Copy, other: &Copy| -> BTreeMap<(&'static str, String), String> {
-        (copy.eff().nodes.values())
-            .filter(|n| n.live && !n.placeholder && !known(other.eff(), &n.id))
+/// Codes and groups that were added to one codebook in each copy under the same name. They
+/// would be two in the merged project, and coders who mean the same would count as
+/// disagreeing.
+fn doubled_names(
+    a: &BTreeMap<CodebookId, Effective>,
+    b: &BTreeMap<CodebookId, Effective>,
+) -> Vec<String> {
+    let added = |eff: &Effective, other: &Effective| -> BTreeMap<(&'static str, String), String> {
+        (eff.nodes.values())
+            .filter(|n| n.live && !n.placeholder && !known(other, &n.id))
             .map(|n| ((kind(&n.id), name_key(&n.name)), n.name.clone()))
             .collect()
     };
-    let there = added(b, a);
-    added(a, b)
-        .into_iter()
-        .filter(|(key, _)| there.contains_key(key))
-        .map(|((kind, _), name)| {
-            format!(
-                "Both files have a new {kind} called \"{}\", and they would be two different ones. \
-                 Rename it in one file; after merging, a code can be merged into another in the \
-                 codebook.",
-                truncate(&name)
-            )
-        })
-        .collect()
+    let mut out = Vec::new();
+    for (id, x) in a {
+        let Some(y) = b.get(id) else { continue };
+        let there = added(y, x);
+        for ((kind, _), name) in added(x, y) {
+            if there.contains_key(&(kind, name_key(&name))) {
+                out.push(format!(
+                    "Both files have a new {kind} called \"{}\"{}, and they would be two different \
+                     ones. Rename it in one file; after merging, a code can be merged into another \
+                     in the codebook.",
+                    truncate(&name),
+                    in_book(x, a.len() > 1)
+                ));
+            }
+        }
+    }
+    out
 }
 
 fn known(eff: &Effective, id: &NodeId) -> bool {
@@ -393,20 +417,21 @@ fn known(eff: &Effective, id: &NodeId) -> bool {
 }
 
 /// What somebody who has `copy` would find changed in the merged project.
-fn changes(copy: &Copy, merged: &Session, docs: &BTreeMap<CoderId, CoderDoc>) -> Vec<String> {
-    let (was, is) = (copy.eff(), merged.effective());
+fn changes(
+    copy: &Copy,
+    states: &BTreeMap<CodebookId, Effective>,
+    merged: &Session,
+    docs: &BTreeMap<CoderId, CoderDoc>,
+) -> Vec<String> {
     let mut out = Vec::new();
-    for node in was.nodes.values().filter(|n| !n.placeholder) {
-        if let Some(now) = is.nodes.get(&node.id) {
-            for change in node_changes(was, node, is, now) {
-                out.push(format!(
-                    "The {} \"{}\" of {} {change}.",
-                    kind(&node.id),
-                    truncate(&node.name),
-                    copy.name
-                ));
-            }
-        }
+    for (id, was) in states {
+        out.extend(book_changes(
+            copy,
+            was,
+            &merged.effective_of(id),
+            docs,
+            states.len() > 1,
+        ));
     }
 
     let (before, after) = (copy.session.setup().0, merged.setup().0);
@@ -427,13 +452,57 @@ fn changes(copy: &Copy, merged: &Session, docs: &BTreeMap<CoderId, CoderDoc>) ->
         ));
     }
 
+    out
+}
+
+/// What would change in one codebook of `copy`.
+fn book_changes(
+    copy: &Copy,
+    was: &Effective,
+    is: &Effective,
+    docs: &BTreeMap<CoderId, CoderDoc>,
+    several: bool,
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let place = in_book(was, several);
+    if let (Some(x), Some(y)) = (was.book(), is.book()) {
+        if x.name != y.name {
+            out.push(format!(
+                "The codebook \"{}\" of {} would be called \"{}\".",
+                truncate(&x.name),
+                copy.name,
+                truncate(&y.name)
+            ));
+        }
+        if x.locked() != y.locked() {
+            out.push(format!(
+                "The codebook \"{}\" of {} would be {}.",
+                truncate(&x.name),
+                copy.name,
+                if y.locked() { "locked" } else { "unlocked" }
+            ));
+        }
+    }
+    for node in was.nodes.values().filter(|n| !n.placeholder) {
+        if let Some(now) = is.nodes.get(&node.id) {
+            for change in node_changes(was, node, is, now) {
+                out.push(format!(
+                    "The {} \"{}\"{place} of {} {change}.",
+                    kind(&node.id),
+                    truncate(&node.name),
+                    copy.name
+                ));
+            }
+        }
+    }
+
     let units: Vec<String> = (was.consensus.iter())
         .filter(|(unit, c)| is.consensus.get(*unit).map(|m| &m.codes) != Some(&c.codes))
         .map(|(unit, _)| unit.to_string())
         .collect();
     if !units.is_empty() {
         out.push(format!(
-            "The consensus of {} would change for units {}.",
+            "The consensus{place} of {} would change for units {}.",
             copy.name,
             some_of(&units)
         ));
@@ -446,7 +515,7 @@ fn changes(copy: &Copy, merged: &Session, docs: &BTreeMap<CoderId, CoderDoc>) ->
             && is.coders.get(id) != Some(state)
         {
             out.push(format!(
-                "The codes that \"{}\" applied in {} would not stay the same.",
+                "The codes that \"{}\" applied{place} in {} would not stay the same.",
                 truncate(&state.name),
                 copy.name
             ));

@@ -124,25 +124,33 @@ impl Bench {
                         .flatten()
                         .cloned()
                         .filter(|p| p != g);
-                    doc.codebook.insert(
-                        NodeId::Group(g.clone()),
-                        NodeRegs {
-                            name: Some(Reg::new(stamp(), format!("Group {gi}"))),
-                            parent: Some(Reg::new(stamp(), parent)),
-                            ..NodeRegs::default()
-                        },
-                    );
+                    doc.codebooks
+                        .entry(Default::default())
+                        .or_default()
+                        .nodes
+                        .insert(
+                            NodeId::Group(g.clone()),
+                            NodeRegs {
+                                name: Some(Reg::new(stamp(), format!("Group {gi}"))),
+                                parent: Some(Reg::new(stamp(), parent)),
+                                ..NodeRegs::default()
+                            },
+                        );
                 }
                 for (ki, c) in codes.iter().enumerate() {
                     let parent = groups.get(ki % groups.len().max(1)).cloned();
-                    doc.codebook.insert(
-                        NodeId::Code(c.clone()),
-                        NodeRegs {
-                            name: Some(Reg::new(stamp(), format!("Code {ki}"))),
-                            parent: Some(Reg::new(stamp(), parent)),
-                            ..NodeRegs::default()
-                        },
-                    );
+                    doc.codebooks
+                        .entry(Default::default())
+                        .or_default()
+                        .nodes
+                        .insert(
+                            NodeId::Code(c.clone()),
+                            NodeRegs {
+                                name: Some(Reg::new(stamp(), format!("Code {ki}"))),
+                                parent: Some(Reg::new(stamp(), parent)),
+                                ..NodeRegs::default()
+                            },
+                        );
                 }
             }
             for u in &unit_ids {
@@ -164,7 +172,10 @@ impl Bench {
                 }
                 doc.units.insert(u.clone(), regs);
                 if ci == 0 && rng.below(3) == 0 {
-                    doc.consensus
+                    doc.codebooks
+                        .entry(Default::default())
+                        .or_default()
+                        .consensus
                         .insert(u.clone(), Reg::new(stamp(), CodeSet(set)));
                 }
             }

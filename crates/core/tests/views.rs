@@ -512,6 +512,7 @@ fn with_codes_column() -> Session {
             separator: ",".into(),
             label: "Suggested".into(),
             names: BTreeMap::new(),
+            codebook: None,
         }),
         ..Setup::default_for(&["labels".into()])
     });

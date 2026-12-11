@@ -39,7 +39,8 @@ fn codes_by_name(column: &CodesColumn, eff: &Effective) -> BTreeMap<String, Code
     out
 }
 
-/// Adds the column's codes to the state, as those of one more coder. If a coder of that name
+/// Adds the column's codes to the state, as those of one more coder who codes with the
+/// column's codebook. If a coder of that name
 /// has coded already, these are taken to be the same codes, put into a file by hand or by an
 /// earlier version, and are not added a second time.
 pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
@@ -47,20 +48,30 @@ pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
         return; // checked when the setup was read or written
     };
     let name = name_key(&column.label);
-    if (eff.coders.values()).any(|c| name_key(&c.name) == name && !c.codes.is_empty()) {
+    let coded = |c: &CoderState| !c.codes.is_empty() || !c.elsewhere.is_empty();
+    if (eff.coders.values()).any(|c| name_key(&c.name) == name && coded(c)) {
         return;
     }
     let Some(coder) = CoderId::for_column(&column.label, |id| eff.coders.contains_key(id)) else {
         return; // all 65536 ids are taken
     };
     let codes = codes_by_name(column, eff);
+    let book = column.codebook();
     let mut state = CoderState {
         name: column.label.clone(),
+        uses: book.clone(),
         ..CoderState::default()
     };
     let mut unmatched: BTreeSet<&str> = BTreeSet::new();
     for unit in dataset.units() {
         let value = unit.values.get(field).map_or("", String::as_str);
+        // Names of another codebook's codes are that codebook's business.
+        if book != eff.codebook {
+            if !column.split(value).is_empty() {
+                state.elsewhere.insert(unit.id.clone(), book.clone());
+            }
+            continue;
+        }
         let mut set: BTreeSet<CodeId> = BTreeSet::new();
         for name in column.split(value) {
             match codes.get(&name_key(name)) {

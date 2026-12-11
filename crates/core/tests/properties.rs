@@ -13,9 +13,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use annotation_station_core::combine::{NamedBundle, combine};
 use annotation_station_core::command::Command;
 use annotation_station_core::export::{ExportRequest, bundle};
-use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
+use annotation_station_core::format::coder::{
+    self, CodeSet, CodebookRegs, CoderDoc, NodeRegs, UnitRegs,
+};
 use annotation_station_core::format::json::canonical;
-use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
+use annotation_station_core::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
 use annotation_station_core::query::{Query, QueryResult};
@@ -47,6 +49,15 @@ fn node(i: usize) -> NodeId {
 
 fn all_nodes() -> Vec<NodeId> {
     (0..GROUPS + CODES).map(node).collect()
+}
+
+/// The original codebook and one other.
+fn book(i: usize) -> CodebookId {
+    if i == 0 {
+        CodebookId::original()
+    } else {
+        CodebookId::parse("b_1111111111").unwrap()
+    }
 }
 
 fn coder_id(i: usize) -> CoderId {
@@ -123,48 +134,78 @@ fn unit_id() -> impl Strategy<Value = UnitId> {
     prop::sample::select(UNITS.to_vec()).prop_map(|u| UnitId::parse(u).unwrap())
 }
 
-/// A valid document of coder `c`.
-fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
-    let units = prop::collection::btree_map(
-        unit_id(),
-        (
-            prop::option::of(reg(codes())),
-            prop::option::of(reg(any::<bool>())),
-            prop::option::of(reg(text())),
-        )
-            .prop_map(|(codes, discuss, note)| UnitRegs {
-                codes,
-                discuss,
-                note,
-            }),
-        0..4,
-    );
-    let codebook = prop::collection::vec(
+/// A codebook's registers.
+fn codebook_regs(i: usize) -> impl Strategy<Value = CodebookRegs> {
+    let nodes = prop::collection::vec(
         (0..GROUPS + CODES).prop_flat_map(|i| (Just(node(i)), node_regs(node(i)))),
         0..8,
     )
     .prop_map(|entries| entries.into_iter().collect::<BTreeMap<_, _>>());
     let consensus = prop::collection::btree_map(unit_id(), reg(codes()), 0..3);
     (
-        reg(text()),
-        units,
-        codebook,
+        prop::option::of(reg(text())),
+        prop::option::of(reg(any::<bool>())),
         prop::option::of(reg(node_list())),
-        prop::option::of(reg(setup())),
+        nodes,
         consensus,
     )
         .prop_map(
-            move |(name, units, codebook, root_children, setup, consensus)| CoderDoc {
-                project: project_id(),
-                coder: coder_id(c),
+            move |(name, locked, root_children, nodes, consensus)| CodebookRegs {
                 name,
-                units,
-                codebook,
+                // Only the second codebook is made from another.
+                from: (i == 1).then(|| Reg::new(3, vec![book(0)])),
+                locked,
                 root_children,
-                setup,
+                nodes,
                 consensus,
             },
         )
+}
+
+/// A valid document of coder `c`.
+fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
+    let units = prop::collection::btree_map(
+        unit_id(),
+        (
+            prop::option::of(reg((0..2usize).prop_map(book))),
+            prop::option::of(reg(codes())),
+            prop::option::of(reg(any::<bool>())),
+            prop::option::of(reg(text())),
+        )
+            .prop_map(|(codebook, codes, discuss, note)| UnitRegs {
+                codebook,
+                codes,
+                discuss,
+                note,
+            }),
+        0..4,
+    );
+    let codebooks = (
+        prop::option::of(codebook_regs(0)),
+        prop::option::of(codebook_regs(1)),
+    )
+        .prop_map(|(a, b)| {
+            let mut out = BTreeMap::new();
+            out.extend(a.map(|a| (book(0), a)));
+            out.extend(b.map(|b| (book(1), b)));
+            out
+        });
+    (
+        reg(text()),
+        prop::option::of(reg((0..2usize).prop_map(book))),
+        units,
+        prop::option::of(reg(setup())),
+        codebooks,
+    )
+        .prop_map(move |(name, uses, units, setup, codebooks)| CoderDoc {
+            project: project_id(),
+            coder: coder_id(c),
+            name,
+            uses,
+            units,
+            setup,
+            codebooks,
+        })
 }
 
 /// The structural guarantees of the merge (§17): a forest of exactly the live nodes, and a
@@ -230,7 +271,7 @@ fn session_with(files: &[(&str, &CoderDoc)]) -> Session {
 fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
     let mut out = BTreeMap::new();
     let value = serde_json::to_value(doc.units.clone()).unwrap();
-    let mut add = |prefix: &str, v: &serde_json::Value| {
+    fn add(out: &mut BTreeMap<String, (u64, String)>, prefix: &str, v: &serde_json::Value) {
         for (k, regs) in v.as_object().unwrap() {
             for (field, r) in regs.as_object().unwrap() {
                 out.insert(
@@ -239,21 +280,39 @@ fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
                 );
             }
         }
-    };
-    add("units", &value);
-    add(
-        "codebook",
-        &serde_json::to_value(doc.codebook.clone()).unwrap(),
-    );
+    }
+    add(&mut out, "units", &value);
+    for (id, book) in &doc.codebooks {
+        add(
+            &mut out,
+            &format!("{id}/nodes"),
+            &serde_json::to_value(book.nodes.clone()).unwrap(),
+        );
+        let mut one = |name: &str, r: Option<(u64, String)>| {
+            if let Some(r) = r {
+                out.insert(format!("{id}/{name}"), r);
+            }
+        };
+        one("name", book.name.as_ref().map(|r| (r.t, canonical(&r.v))));
+        one("from", book.from.as_ref().map(|r| (r.t, canonical(&r.v))));
+        one(
+            "locked",
+            book.locked.as_ref().map(|r| (r.t, canonical(&r.v))),
+        );
+        one(
+            "root",
+            book.root_children.as_ref().map(|r| (r.t, canonical(&r.v))),
+        );
+        for (k, r) in &book.consensus {
+            out.insert(format!("{id}/consensus/{k}"), (r.t, canonical(&r.v)));
+        }
+    }
     out.insert("name".into(), (doc.name.t, canonical(&doc.name.v)));
-    if let Some(r) = &doc.root_children {
-        out.insert("root".into(), (r.t, canonical(&r.v)));
+    if let Some(r) = &doc.uses {
+        out.insert("uses".into(), (r.t, canonical(&r.v)));
     }
     if let Some(r) = &doc.setup {
         out.insert("setup".into(), (r.t, canonical(&r.v)));
-    }
-    for (k, r) in &doc.consensus {
-        out.insert(format!("consensus/{k}"), (r.t, canonical(&r.v)));
     }
     out
 }
@@ -422,10 +481,12 @@ proptest! {
 
     #[test]
     fn the_merge_is_independent_of_order(a in doc(0), b in doc(1), c in doc(2)) {
-        let base = Effective::build(&[&a, &b, &c]);
-        check_invariants(&base);
-        prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b]));
-        prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a]));
+        for i in 0..2 {
+            let base = Effective::build(&[&a, &b, &c], &book(i));
+            check_invariants(&base);
+            prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b], &book(i)));
+            prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a], &book(i)));
+        }
     }
 
     #[test]
@@ -600,7 +661,7 @@ proptest! {
             ) {
                 for (path, reg) in &after {
                     prop_assert!(
-                        path.starts_with("consensus/") || before.get(path) == Some(reg),
+                        path.contains("/consensus/") || before.get(path) == Some(reg),
                         "{cmd:?} wrote {path}"
                     );
                 }

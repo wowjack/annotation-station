@@ -2,6 +2,7 @@
 //! own. See `crates/core/ARCHITECTURE.md`.
 
 pub mod agreement;
+pub mod codebooks;
 pub mod codes_column;
 pub mod combine;
 pub mod command;

@@ -1,23 +1,25 @@
 //! Coder files, `coders/<coder-id>.json` (FORMATS §4): strict parse with every rule of
-//! §4.4, the canonical writer of §1.5, and the join of §5.2.
+//! §4.4, the canonical writer of §1.5, and the join of §5.2. Earlier versions are read into
+//! the structure of the current one.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use super::json::{canonical, present, push_string, unique_map};
+use super::json::{canonical, present, present_unique_map, push_string, unique_map};
 use super::parse_strict;
 use crate::error::{CoreError, Result};
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, truncate};
+use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, ProjectId, UnitId, truncate};
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text,
 };
 use crate::setup::Setup;
 
-/// The version this build writes; it also reads version 1, which had views instead of a
-/// setup. Nothing of them is kept (FORMATS §4.1).
-pub const VERSION: u64 = 2;
+/// The version this build writes. It also reads version 2, whose one codebook is the original
+/// codebook of version 3, and version 1, which had views instead of a setup; nothing of them
+/// is kept (FORMATS §4.7).
+pub const VERSION: u64 = 3;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -45,6 +47,13 @@ impl<'de> Deserialize<'de> for CodeSet {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRegs {
+    /// The codebook `codes` was written with; the original one if absent.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub codebook: Option<Reg<CodebookId>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -122,22 +131,64 @@ impl NodeRegs {
     }
 }
 
+/// The shared registers of one codebook this coder wrote (FORMATS §4.6).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodebookRegs {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub name: Option<Reg<String>>,
+    /// The codebooks it was made from: none (empty), one (a copy) or two (a merge). Written
+    /// once, when it is made; its stamp is when that was.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub from: Option<Reg<Vec<CodebookId>>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub locked: Option<Reg<bool>>,
+    /// Order of the top-level nodes.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub root_children: Option<Reg<Vec<NodeId>>>,
+    #[serde(default, deserialize_with = "unique_map")]
+    pub nodes: BTreeMap<NodeId, NodeRegs>,
+    /// The team-agreed set for a unit; empty means cleared.
+    #[serde(default, deserialize_with = "unique_map")]
+    pub consensus: BTreeMap<UnitId, Reg<CodeSet>>,
+}
+
+impl CodebookRegs {
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+}
+
 /// One coder file: this coder's latest write to every register they ever wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CoderDoc {
     pub project: ProjectId,
     pub coder: CoderId,
     pub name: Reg<String>,
+    /// Personal: the codebook this coder codes with; the original one if absent.
+    pub uses: Option<Reg<CodebookId>>,
     /// Personal layer.
     pub units: BTreeMap<UnitId, UnitRegs>,
-    /// Shared: codebook edits this coder made.
-    pub codebook: BTreeMap<NodeId, NodeRegs>,
-    /// Shared: order of the top-level nodes.
-    pub root_children: Option<Reg<Vec<NodeId>>>,
     /// Shared: what the columns of the data are for.
     pub setup: Option<Reg<Setup>>,
-    /// Shared: the team-agreed set for a unit; empty means cleared.
-    pub consensus: BTreeMap<UnitId, Reg<CodeSet>>,
+    /// Shared: the codebooks this coder made or changed.
+    pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
 
 #[derive(Deserialize)]
@@ -149,18 +200,24 @@ struct Raw {
     project: ProjectId,
     coder: CoderId,
     name: Reg<String>,
+    #[serde(default, deserialize_with = "present")]
+    uses: Option<Reg<CodebookId>>,
     #[serde(default, deserialize_with = "unique_map")]
     units: BTreeMap<UnitId, UnitRegs>,
-    #[serde(default, deserialize_with = "unique_map")]
-    codebook: BTreeMap<NodeId, NodeRegs>,
-    #[serde(default, deserialize_with = "present")]
-    root_children: Option<Reg<Vec<NodeId>>>,
-    #[serde(default, deserialize_with = "present")]
-    views: Option<IgnoredAny>,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Reg<Setup>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    consensus: BTreeMap<UnitId, Reg<CodeSet>>,
+    #[serde(default, deserialize_with = "present_unique_map")]
+    codebooks: Option<BTreeMap<CodebookId, CodebookRegs>>,
+    // Versions 1 and 2.
+    #[serde(default, deserialize_with = "present_unique_map")]
+    codebook: Option<BTreeMap<NodeId, NodeRegs>>,
+    #[serde(default, deserialize_with = "present")]
+    root_children: Option<Reg<Vec<NodeId>>>,
+    #[serde(default, deserialize_with = "present_unique_map")]
+    consensus: Option<BTreeMap<UnitId, Reg<CodeSet>>>,
+    // Version 1.
+    #[serde(default, deserialize_with = "present")]
+    views: Option<IgnoredAny>,
 }
 
 impl CoderDoc {
@@ -170,29 +227,42 @@ impl CoderDoc {
             project,
             coder,
             name,
+            uses: None,
             units: BTreeMap::new(),
-            codebook: BTreeMap::new(),
-            root_children: None,
             setup: None,
-            consensus: BTreeMap::new(),
+            codebooks: BTreeMap::new(),
         }
+    }
+
+    /// The codebook this coder codes with.
+    pub fn uses(&self) -> CodebookId {
+        self.uses
+            .as_ref()
+            .map_or_else(CodebookId::original, |r| r.v.clone())
     }
 
     /// The highest stamp in the document.
     pub fn max_stamp(&self) -> u64 {
         let mut max = self.name.t;
         let mut see = |t: u64| max = max.max(t);
+        self.uses.iter().for_each(|r| see(r.t));
         for u in self.units.values() {
+            u.codebook.iter().for_each(|r| see(r.t));
             u.codes.iter().for_each(|r| see(r.t));
             u.discuss.iter().for_each(|r| see(r.t));
             u.note.iter().for_each(|r| see(r.t));
         }
-        for n in self.codebook.values() {
-            for_each_stamp(n, &mut see);
-        }
-        self.root_children.iter().for_each(|r| see(r.t));
         self.setup.iter().for_each(|r| see(r.t));
-        self.consensus.values().for_each(|r| see(r.t));
+        for b in self.codebooks.values() {
+            b.name.iter().for_each(|r| see(r.t));
+            b.from.iter().for_each(|r| see(r.t));
+            b.locked.iter().for_each(|r| see(r.t));
+            b.root_children.iter().for_each(|r| see(r.t));
+            for n in b.nodes.values() {
+                for_each_stamp(n, &mut see);
+            }
+            b.consensus.values().for_each(|r| see(r.t));
+        }
         max
     }
 }
@@ -208,9 +278,9 @@ fn for_each_stamp(n: &NodeRegs, see: &mut impl FnMut(u64)) {
 }
 
 fn check_counts(doc: &CoderDoc) -> Result<()> {
-    if doc.codebook.len() > MAX_NODES {
+    if doc.codebooks.values().any(|b| b.nodes.len() > MAX_NODES) {
         return Err(CoreError::limit(format!(
-            "the codebook has more than {MAX_NODES} nodes"
+            "a codebook has more than {MAX_NODES} nodes"
         )));
     }
     Ok(())
@@ -245,11 +315,25 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         };
         e.with("problem", p)
     })?;
-    let foreign = match raw.version {
-        1 => raw.setup.is_some().then_some("setup"),
-        _ => raw.views.is_some().then_some("views"),
-    };
-    if let Some(member) = foreign {
+    let v = raw.version;
+    let members = [
+        ("setup", raw.setup.is_some(), v >= 2),
+        ("views", raw.views.is_some(), v == 1),
+        ("codebook", raw.codebook.is_some(), v <= 2),
+        ("root_children", raw.root_children.is_some(), v <= 2),
+        ("consensus", raw.consensus.is_some(), v <= 2),
+        ("uses", raw.uses.is_some(), v >= 3),
+        ("codebooks", raw.codebooks.is_some(), v >= 3),
+        (
+            "units[…].codebook",
+            raw.units.values().any(|u| u.codebook.is_some()),
+            v >= 3,
+        ),
+    ];
+    let foreign = members
+        .iter()
+        .find(|(_, present, allowed)| *present && !allowed);
+    if let Some((member, ..)) = foreign {
         return Err(CoreError::invalid_file(format!(
             "unknown field `{member}` in version {} of this file",
             raw.version
@@ -263,15 +347,25 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         ))
         .with("problem", "wrong_project"));
     }
+    let mut codebooks = raw.codebooks.unwrap_or_default();
+    // Before version 3 the one codebook was the original one.
+    let original = CodebookRegs {
+        root_children: raw.root_children,
+        nodes: raw.codebook.unwrap_or_default(),
+        consensus: raw.consensus.unwrap_or_default(),
+        ..CodebookRegs::default()
+    };
+    if !original.is_empty() {
+        codebooks.insert(CodebookId::original(), original);
+    }
     let doc = CoderDoc {
         project: raw.project,
         coder: raw.coder,
         name: raw.name,
+        uses: raw.uses,
         units: raw.units,
-        codebook: raw.codebook,
-        root_children: raw.root_children,
         setup: raw.setup,
-        consensus: raw.consensus,
+        codebooks,
     };
     validate(&doc, dataset)
         .map_err(|e| CoreError::invalid_file(e.message).with("problem", "invalid"))?;
@@ -322,9 +416,11 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
         MAX_CODER_NAME,
         false,
     )?;
+    doc.uses.iter().try_for_each(|r| stamp("\"uses\"", r.t))?;
     for (id, regs) in &doc.units {
         unit(id)?;
         let what = format!("unit {:?}", truncate(id.as_str()));
+        regs.codebook.iter().try_for_each(|r| stamp(&what, r.t))?;
         regs.codes.iter().try_for_each(|r| stamp(&what, r.t))?;
         regs.discuss.iter().try_for_each(|r| stamp(&what, r.t))?;
         if let Some(note) = &regs.note {
@@ -333,60 +429,96 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
         }
     }
     check_counts(doc).or_else(|e| bad(e.message))?;
-    for (id, regs) in &doc.codebook {
-        let what = format!("node {id}");
-        let mut result = Ok(());
-        for_each_stamp(regs, &mut |t| {
-            if result.is_ok() {
-                result = stamp(&what, t);
-            }
-        });
-        result?;
-        match id {
-            NodeId::Group(_) if regs.merged_into.is_some() => {
-                return bad(format!("{what} is a group but has \"merged_into\""));
-            }
-            NodeId::Code(_) if regs.children.is_some() => {
-                return bad(format!("{what} is a code but has \"children\""));
-            }
-            _ => {}
-        }
-        if let Some(children) = &regs.children {
-            distinct(&format!("\"children\" of {what}"), &children.v)?;
-        }
+    if let Some(setup) = &doc.setup {
+        stamp("\"setup\"", setup.t)?;
+        (setup.v.validate(dataset.fields()))
+            .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
+    }
+    for (book, regs) in &doc.codebooks {
+        let of = format!("codebook {book}");
         if let Some(name) = &regs.name {
+            stamp(&of, name.t)?;
             text(
-                format!("the name of {what}"),
+                format!("the name of {of}"),
                 &name.v,
                 1,
                 MAX_NODE_NAME,
                 false,
             )?;
         }
-        if let Some(description) = &regs.description {
-            text(
-                format!("the description of {what}"),
-                &description.v,
-                0,
-                MAX_TEXT,
-                true,
+        if let Some(from) = &regs.from {
+            stamp(&of, from.t)?;
+            let set: BTreeSet<&CodebookId> = from.v.iter().collect();
+            if set.len() != from.v.len() || set.contains(book) {
+                return bad(format!(
+                    "\"from\" of {of} lists a codebook twice, or the codebook itself"
+                ));
+            }
+        }
+        regs.locked.iter().try_for_each(|r| stamp(&of, r.t))?;
+        if let Some(root) = &regs.root_children {
+            stamp(&of, root.t)?;
+            distinct(&format!("\"root_children\" of {of}"), &root.v)?;
+        }
+        for (id, node) in &regs.nodes {
+            validate_node(id, node, &of)?;
+        }
+        for (id, set) in &regs.consensus {
+            unit(id)?;
+            stamp(
+                &format!("the consensus for {:?} in {of}", truncate(id.as_str())),
+                set.t,
             )?;
         }
     }
-    if let Some(root) = &doc.root_children {
-        stamp("\"root_children\"", root.t)?;
-        distinct("\"root_children\"", &root.v)?;
+    Ok(())
+}
+
+/// The rules of FORMATS §4.4 for one node of a codebook.
+fn validate_node(id: &NodeId, regs: &NodeRegs, of: &str) -> Result<()> {
+    let bad = |m: String| Err(CoreError::invalid_file(m));
+    let what = format!("node {id} of {of}");
+    let mut result = Ok(());
+    for_each_stamp(regs, &mut |t| {
+        if result.is_ok() && !(1..=MAX_TIME_MS).contains(&t) {
+            result = bad(format!("{what} has the stamp {t}, outside 1–{MAX_TIME_MS}"));
+        }
+    });
+    result?;
+    match id {
+        NodeId::Group(_) if regs.merged_into.is_some() => {
+            return bad(format!("{what} is a group but has \"merged_into\""));
+        }
+        NodeId::Code(_) if regs.children.is_some() => {
+            return bad(format!("{what} is a code but has \"children\""));
+        }
+        _ => {}
     }
-    if let Some(setup) = &doc.setup {
-        stamp("\"setup\"", setup.t)?;
-        (setup.v.validate(dataset.fields()))
-            .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
+    if let Some(children) = &regs.children {
+        let set: BTreeSet<&NodeId> = children.v.iter().collect();
+        if set.len() != children.v.len() {
+            return bad(format!("\"children\" of {what} lists a node twice"));
+        }
     }
-    for (id, set) in &doc.consensus {
-        unit(id)?;
-        stamp(
-            &format!("the consensus for {:?}", truncate(id.as_str())),
-            set.t,
+    let text = |what: String, s: &str, min, max, multiline| {
+        check_text(&what, s, min, max, multiline).map_err(|e| CoreError::invalid_file(e.message))
+    };
+    if let Some(name) = &regs.name {
+        text(
+            format!("the name of {what}"),
+            &name.v,
+            1,
+            MAX_NODE_NAME,
+            false,
+        )?;
+    }
+    if let Some(description) = &regs.description {
+        text(
+            format!("the description of {what}"),
+            &description.v,
+            0,
+            MAX_TEXT,
+            true,
         )?;
     }
     Ok(())
@@ -403,50 +535,64 @@ pub fn peek_coder(bytes: &[u8]) -> Option<CoderId> {
 }
 
 /// The canonical bytes of a document (FORMATS §1.5, laid out as in §4.1): members one per
-/// line in the order of §4.1, each map entry on its own line, everything else compact
-/// with object members in byte order. Empty maps are written as `{}`; an absent
-/// `root_children` or `setup` is left out.
+/// line in the order of §4.1, each map entry on its own line, a codebook's members and the
+/// entries of its maps too, everything else compact with object members in byte order. Empty
+/// maps are written as `{}`; absent registers are left out.
 pub fn write(doc: &CoderDoc) -> Vec<u8> {
-    let mut out = String::with_capacity(64 * (doc.units.len() + doc.codebook.len() + 8));
+    let nodes: usize = doc.codebooks.values().map(|b| b.nodes.len()).sum();
+    let mut out = String::with_capacity(64 * (doc.units.len() + nodes + 8));
     out.push_str("{\n\"format\": \"annotation-station/coder\",\n");
     out.push_str(&format!("\"version\": {VERSION},\n\"project\": "));
     push_string(&mut out, doc.project.as_str());
     out.push_str(",\n\"coder\": ");
     push_string(&mut out, doc.coder.as_str());
-    out.push_str(",\n\"name\": ");
-    out.push_str(&canonical(&doc.name));
     out.push_str(",\n");
+    push_reg(&mut out, "name", Some(&doc.name));
+    push_reg(&mut out, "uses", doc.uses.as_ref());
     push_map(
         &mut out,
         "units",
         doc.units.iter().map(|(k, v)| (k.as_str(), canonical(v))),
     );
     out.push_str(",\n");
-    push_map(
-        &mut out,
-        "codebook",
-        doc.codebook.iter().map(|(k, v)| (k.as_str(), canonical(v))),
-    );
-    out.push_str(",\n");
-    if let Some(root) = &doc.root_children {
-        out.push_str("\"root_children\": ");
-        out.push_str(&canonical(root));
+    push_reg(&mut out, "setup", doc.setup.as_ref());
+    out.push_str("\"codebooks\": {");
+    for (i, (id, book)) in doc.codebooks.iter().enumerate() {
+        out.push_str(if i == 0 { "\n" } else { ",\n" });
+        push_string(&mut out, id.as_str());
+        out.push_str(": {\n");
+        push_reg(&mut out, "name", book.name.as_ref());
+        push_reg(&mut out, "from", book.from.as_ref());
+        push_reg(&mut out, "locked", book.locked.as_ref());
+        push_reg(&mut out, "root_children", book.root_children.as_ref());
+        push_map(
+            &mut out,
+            "nodes",
+            book.nodes.iter().map(|(k, v)| (k.as_str(), canonical(v))),
+        );
         out.push_str(",\n");
+        push_map(
+            &mut out,
+            "consensus",
+            book.consensus
+                .iter()
+                .map(|(k, v)| (k.as_str(), canonical(v))),
+        );
+        out.push_str("\n}");
     }
-    if let Some(setup) = &doc.setup {
-        out.push_str("\"setup\": ");
-        out.push_str(&canonical(setup));
-        out.push_str(",\n");
-    }
-    push_map(
-        &mut out,
-        "consensus",
-        doc.consensus
-            .iter()
-            .map(|(k, v)| (k.as_str(), canonical(v))),
-    );
+    out.push_str(if doc.codebooks.is_empty() { "}" } else { "\n}" });
     out.push_str("\n}\n");
     out.into_bytes()
+}
+
+/// `"member": <register>,` and a line break, if there is a register.
+fn push_reg<T: Serialize>(out: &mut String, member: &str, reg: Option<&Reg<T>>) {
+    if let Some(reg) = reg {
+        push_string(out, member);
+        out.push_str(": ");
+        out.push_str(&canonical(reg));
+        out.push_str(",\n");
+    }
 }
 
 fn push_map<'a>(out: &mut String, member: &str, entries: impl Iterator<Item = (&'a str, String)>) {
@@ -506,27 +652,35 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
             "only documents of the same project and coder can be joined",
         ));
     }
+    let nodes = |x: &NodeRegs, y: &NodeRegs| NodeRegs {
+        children: join_opt(&x.children, &y.children),
+        color: join_opt(&x.color, &y.color),
+        deleted: join_opt(&x.deleted, &y.deleted),
+        description: join_opt(&x.description, &y.description),
+        merged_into: join_opt(&x.merged_into, &y.merged_into),
+        name: join_opt(&x.name, &y.name),
+        parent: join_opt(&x.parent, &y.parent),
+    };
     Ok(CoderDoc {
         project: a.project.clone(),
         coder: a.coder.clone(),
         name: later(&a.name, &b.name),
+        uses: join_opt(&a.uses, &b.uses),
         units: join_maps(&a.units, &b.units, |x, y| UnitRegs {
+            codebook: join_opt(&x.codebook, &y.codebook),
             codes: join_opt(&x.codes, &y.codes),
             discuss: join_opt(&x.discuss, &y.discuss),
             note: join_opt(&x.note, &y.note),
         }),
-        codebook: join_maps(&a.codebook, &b.codebook, |x, y| NodeRegs {
-            children: join_opt(&x.children, &y.children),
-            color: join_opt(&x.color, &y.color),
-            deleted: join_opt(&x.deleted, &y.deleted),
-            description: join_opt(&x.description, &y.description),
-            merged_into: join_opt(&x.merged_into, &y.merged_into),
-            name: join_opt(&x.name, &y.name),
-            parent: join_opt(&x.parent, &y.parent),
-        }),
-        root_children: join_opt(&a.root_children, &b.root_children),
         setup: join_opt(&a.setup, &b.setup),
-        consensus: join_maps(&a.consensus, &b.consensus, later),
+        codebooks: join_maps(&a.codebooks, &b.codebooks, |x, y| CodebookRegs {
+            name: join_opt(&x.name, &y.name),
+            from: join_opt(&x.from, &y.from),
+            locked: join_opt(&x.locked, &y.locked),
+            root_children: join_opt(&x.root_children, &y.root_children),
+            nodes: join_maps(&x.nodes, &y.nodes, nodes),
+            consensus: join_maps(&x.consensus, &y.consensus, later),
+        }),
     })
 }
 
@@ -553,6 +707,47 @@ pub(crate) mod tests {
 
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
+"format": "annotation-station/coder",
+"version": 3,
+"project": "p_4f8k2m9x1q",
+"coder": "alex-7f3a",
+"name": {"t":1796400000000,"v":"Alex"},
+"uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
+"units": {
+"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
+"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
+},
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"codebooks": {
+"b_0000000000": {
+"locked": {"t":1796400990000,"v":true},
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"nodes": {
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+},
+"consensus": {
+"R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
+}
+},
+"b_7q2w4e6r8t": {
+"name": {"t":1796401000000,"v":"Version 2"},
+"from": {"t":1796401000000,"v":["b_0000000000"]},
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"nodes": {
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796401050000,"v":"Delight"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+},
+"consensus": {}
+}
+}
+}
+"##;
+
+    /// A version 2 file: one codebook, the original one.
+    const EXAMPLE_V2: &str = r##"{
 "format": "annotation-station/coder",
 "version": 2,
 "project": "p_4f8k2m9x1q",
@@ -587,9 +782,65 @@ pub(crate) mod tests {
     fn the_documented_example_round_trips_byte_for_byte() {
         let doc = example();
         assert_eq!(doc.units.len(), 2);
-        assert_eq!(doc.codebook.len(), 3);
+        assert_eq!(doc.codebooks.len(), 2);
+        assert_eq!(doc.codebooks[&CodebookId::original()].nodes.len(), 3);
+        assert_eq!(doc.uses().as_str(), "b_7q2w4e6r8t");
         assert_eq!(String::from_utf8(write(&doc)).unwrap(), EXAMPLE);
-        assert_eq!(doc.max_stamp(), 1796400999000);
+        assert_eq!(doc.max_stamp(), 1796401100000);
+    }
+
+    #[test]
+    fn version_2_is_read_as_the_original_codebook() {
+        let doc = parse(EXAMPLE_V2.as_bytes(), &project(), &dataset()).unwrap();
+        assert_eq!(doc.uses(), CodebookId::original());
+        assert_eq!(doc.codebooks.len(), 1);
+        let book = &doc.codebooks[&CodebookId::original()];
+        assert_eq!((book.nodes.len(), book.consensus.len()), (3, 1));
+        assert!(book.root_children.is_some() && book.name.is_none() && book.from.is_none());
+        assert!(doc.units.values().all(|u| u.codebook.is_none()));
+        // Written back as version 3, it means the same.
+        let text = String::from_utf8(write(&doc)).unwrap();
+        assert!(text.contains("\"version\": 3,") && text.contains("\"b_0000000000\": {"));
+        assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
+        // Members of version 3 are not in version 2, and the reverse.
+        for (from, to, member) in [
+            (
+                r#""units": {"#,
+                r#""uses": {"t":1,"v":"b_0000000000"},"units": {"#,
+                "uses",
+            ),
+            (
+                r#""discuss""#,
+                r#""codebook":{"t":1,"v":"b_0000000000"},"discuss""#,
+                "units[…].codebook",
+            ),
+            (
+                r#""consensus": {"#,
+                r#""codebooks": {},"consensus": {"#,
+                "codebooks",
+            ),
+        ] {
+            let bad = EXAMPLE_V2.replacen(from, to, 1);
+            let err = parse(bad.as_bytes(), &project(), &dataset()).unwrap_err();
+            assert!(
+                err.message.contains(&format!("`{member}`")),
+                "{}",
+                err.message
+            );
+        }
+        for member in ["codebook", "consensus"] {
+            let bad = EXAMPLE.replacen(
+                "\"units\": {",
+                &format!("\"{member}\": {{}},\n\"units\": {{"),
+                1,
+            );
+            let err = parse(bad.as_bytes(), &project(), &dataset()).unwrap_err();
+            assert!(
+                err.message.contains(&format!("`{member}`")),
+                "{}",
+                err.message
+            );
+        }
     }
 
     #[test]
@@ -602,7 +853,7 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 2,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebook\": {},\n\"consensus\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 3,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
@@ -624,7 +875,7 @@ pub(crate) mod tests {
         for (bad, member) in [
             (old.replace("\"version\":1", "\"version\":2"), "`views`"),
             (
-                EXAMPLE.replace("\"version\": 2", "\"version\": 1"),
+                EXAMPLE_V2.replace("\"version\": 2", "\"version\": 1"),
                 "`setup`",
             ),
         ] {
@@ -639,9 +890,40 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": 2,"#,
-                r#""version": 2, "extra": 0,"#,
+                r#""version": 3,"#,
+                r#""version": 3, "extra": 0,"#,
                 "unknown field",
+            ),
+            (
+                r#""b_7q2w4e6r8t": {"#,
+                r#""x_7q2w4e6r8t": {"#,
+                "not a valid codebook id",
+            ),
+            (
+                r#""uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"}"#,
+                r#""uses": {"t":1796401000000,"v":"c_7q2w4e6r8t"}"#,
+                "not a valid codebook id",
+            ),
+            (
+                r#""v":["b_0000000000"]"#,
+                r#""v":["b_7q2w4e6r8t"]"#,
+                "or the codebook itself",
+            ),
+            (
+                r#""v":["b_0000000000"]"#,
+                r#""v":["b_0000000000","b_0000000000"]"#,
+                "lists a codebook twice",
+            ),
+            (r#""v":"Version 2""#, r#""v":"""#, "must be 1–200"),
+            (
+                r#""locked": {"t":1796400990000,"v":true}"#,
+                r#""locked": {"t":1796400990000,"v":1}"#,
+                "invalid type",
+            ),
+            (
+                r#""nodes": {"#,
+                r#""nodes": {"c_5k2m9x1qab": {},"#,
+                "appears twice",
             ),
             (
                 r#""discuss":{"t":1796400900001,"v":true}"#,
@@ -660,8 +942,8 @@ pub(crate) mod tests {
                 "not a valid code id",
             ),
             (
-                r#""R_1a2b|Q2": {"codes""#,
-                r#""R_9|Q2": {"codes""#,
+                r#""R_1a2b|Q2": {"codebook""#,
+                r#""R_9|Q2": {"codebook""#,
                 "not in data/units.json",
             ),
             (
@@ -780,7 +1062,7 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": 2"#, r#""version": 3"#);
+        let newer = EXAMPLE.replace(r#""version": 3"#, r#""version": 4"#);
         let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
         assert_eq!(err.detail["problem"], "newer_version");
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");

@@ -133,6 +133,12 @@ fn matches(prepared: &Prepared, unit: usize, ctx: &Context) -> bool {
                 .is_some_and(|s| s.discuss.contains(id)),
         },
         Filter::Disagreement {} => eff.disagreement(id),
+        Filter::OtherCodebook { by } => match by {
+            Who::Anyone => eff.coders.values().any(|s| s.elsewhere.contains_key(id)),
+            _ => who_coder(ctx, by)
+                .and_then(|c| eff.coders.get(c))
+                .is_some_and(|s| s.elsewhere.contains_key(id)),
+        },
     }
 }
 
@@ -176,6 +182,7 @@ pub fn describe(filter: &Filter, ctx: &Context) -> String {
         }
         Filter::Discuss { by } => format!("flagged by {}", name(by)),
         Filter::Disagreement {} => "coders disagree".into(),
+        Filter::OtherCodebook { by } => format!("coded by {} with another codebook", name(by)),
     }
 }
 

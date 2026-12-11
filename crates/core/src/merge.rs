@@ -1,13 +1,14 @@
-//! The effective state: what a set of coder documents means (FORMATS §5). Rebuilt from
-//! scratch whenever anything changes (`crates/core/ARCHITECTURE.md` §8).
+//! The effective state: what a set of coder documents means (FORMATS §5), seen through one
+//! of the project's codebooks. Rebuilt from scratch whenever anything changes
+//! (`crates/core/ARCHITECTURE.md` §8).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
 use crate::codes_column::ColumnState;
-use crate::format::coder::{CodeSet, CoderDoc};
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
+use crate::format::coder::{CodeSet, CoderDoc, NodeRegs};
+use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
 
@@ -15,10 +16,19 @@ use crate::setup::Setup;
 pub const UNNAMED: &str = "(unnamed)";
 /// Name of a code that is used but defined in no available file (FORMATS §5.4 rule 1).
 pub const UNKNOWN_CODE: &str = "(unknown code)";
+/// Name of the original codebook until somebody names it (FORMATS §4.6).
+pub const ORIGINAL_NAME: &str = "Codebook";
+/// Name of a codebook that is used but defined in no available file.
+pub const UNKNOWN_CODEBOOK: &str = "(unknown codebook)";
 
 /// Everything the documents say, as the UI shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {
+    /// The codebook this state is seen through: its nodes, the codings made with it, its
+    /// consensus.
+    pub codebook: CodebookId,
+    /// Every codebook of the project.
+    pub books: BTreeMap<CodebookId, Book>,
     pub coders: BTreeMap<CoderId, CoderState>,
     /// Every node, including deleted, merged-away and placeholder ones.
     pub nodes: BTreeMap<NodeId, Node>,
@@ -37,14 +47,48 @@ pub struct Effective {
     /// Non-empty resolved consensus sets.
     pub consensus: BTreeMap<UnitId, ConsensusEntry>,
     pub flags: Vec<StateFlag>,
+    /// The winning registers of every node that has one, for copying and merging codebooks.
+    pub regs: BTreeMap<NodeId, NodeRegs>,
+    /// The winning `root_children` register.
+    pub root_order: Option<Reg<Vec<NodeId>>>,
+}
+
+/// One codebook of the project (FORMATS §5.9).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Book {
+    pub id: CodebookId,
+    pub name: String,
+    /// What it was made from.
+    pub from: Vec<CodebookId>,
+    /// When and by whom it was made; `None` for the original codebook.
+    pub made: Option<(u64, CoderId)>,
+    /// The winning `locked` register: its value, stamp and author.
+    pub lock: Option<(bool, u64, CoderId)>,
+    /// Used, but defined in no available file.
+    pub unknown: bool,
+}
+
+impl Book {
+    pub fn locked(&self) -> bool {
+        self.lock.as_ref().is_some_and(|l| l.0)
+    }
+
+    /// When it was made: 0 for the original codebook.
+    pub fn made_at(&self) -> u64 {
+        self.made.as_ref().map_or(0, |m| m.0)
+    }
 }
 
 /// One coder's personal layer, resolved (FORMATS §5.5).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CoderState {
     pub name: String,
-    /// Units this coder has coded: their non-empty resolved code sets.
+    /// The codebook this coder codes with.
+    pub uses: CodebookId,
+    /// Units this coder has coded with this codebook: their non-empty resolved code sets.
     pub codes: BTreeMap<UnitId, BTreeSet<CodeId>>,
+    /// Units this coder coded with another codebook, and which.
+    pub elsewhere: BTreeMap<UnitId, CodebookId>,
     /// Non-empty notes.
     pub notes: BTreeMap<UnitId, String>,
     /// Units this coder flagged for discussion.
@@ -159,6 +203,112 @@ struct NodeWins<'a> {
     children: Option<Win<'a, Vec<NodeId>>>,
 }
 
+impl NodeWins<'_> {
+    fn is_empty(&self) -> bool {
+        self.name.is_none()
+            && self.description.is_none()
+            && self.color.is_none()
+            && self.parent.is_none()
+            && self.deleted.is_none()
+            && self.merged_into.is_none()
+            && self.children.is_none()
+    }
+
+    fn regs(&self) -> NodeRegs {
+        fn own<T: Clone>(w: &Option<Win<'_, T>>) -> Option<Reg<T>> {
+            w.as_ref().map(|w| Reg::new(w.t, w.v.clone()))
+        }
+        NodeRegs {
+            children: own(&self.children),
+            color: own(&self.color),
+            deleted: own(&self.deleted),
+            description: own(&self.description),
+            merged_into: own(&self.merged_into),
+            name: own(&self.name),
+            parent: own(&self.parent),
+        }
+    }
+}
+
+/// A register written no later than `until`.
+fn upto<T>(reg: Option<&Reg<T>>, until: u64) -> Option<&Reg<T>> {
+    reg.filter(|r| r.t <= until)
+}
+
+/// The codebook a unit's codes were written with.
+pub fn coding_codebook(regs: &crate::format::coder::UnitRegs) -> CodebookId {
+    regs.codebook
+        .as_ref()
+        .map_or_else(CodebookId::original, |r| r.v.clone())
+}
+
+/// Every codebook of the project: the original one, every one a file has registers for,
+/// and every one a coder uses or coded with (FORMATS §5.9).
+pub fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
+    #[derive(Default)]
+    struct Wins<'a> {
+        name: Option<Win<'a, String>>,
+        from: Option<Win<'a, Vec<CodebookId>>>,
+        locked: Option<Win<'a, bool>>,
+    }
+    let mut wins: BTreeMap<&CodebookId, Wins> = BTreeMap::new();
+    let mut used: BTreeSet<CodebookId> = BTreeSet::from([CodebookId::original()]);
+    for doc in docs {
+        let c = &doc.coder;
+        for (id, book) in &doc.codebooks {
+            let w = wins.entry(id).or_default();
+            take(&mut w.name, book.name.as_ref(), c);
+            take(&mut w.from, book.from.as_ref(), c);
+            take(&mut w.locked, book.locked.as_ref(), c);
+        }
+        used.insert(doc.uses());
+        used.extend(
+            doc.units
+                .values()
+                .filter_map(|u| u.codebook.as_ref().map(|r| r.v.clone())),
+        );
+        if let Some(column) = doc.setup.as_ref().and_then(|s| s.v.codes.as_ref()) {
+            used.extend(column.codebook.clone());
+        }
+    }
+    let original = CodebookId::original();
+    let mut out: BTreeMap<CodebookId, Book> = BTreeMap::new();
+    for (id, w) in &wins {
+        let default = if **id == original {
+            ORIGINAL_NAME
+        } else {
+            UNNAMED
+        };
+        out.insert(
+            (*id).clone(),
+            Book {
+                id: (*id).clone(),
+                name: w.name.as_ref().map_or(default, |n| n.v.as_str()).to_owned(),
+                from: w.from.as_ref().map(|f| f.v.clone()).unwrap_or_default(),
+                made: w.from.as_ref().map(|f| (f.t, f.coder.clone())),
+                lock: w.locked.as_ref().map(|l| (*l.v, l.t, l.coder.clone())),
+                unknown: false,
+            },
+        );
+    }
+    for id in used {
+        out.entry(id.clone()).or_insert_with(|| Book {
+            name: if id == original {
+                ORIGINAL_NAME
+            } else {
+                UNKNOWN_CODEBOOK
+            }
+            .to_owned(),
+            unknown: id != original,
+            id,
+            from: Vec::new(),
+            made: None,
+            lock: None,
+        });
+    }
+    out
+}
+
 /// In a functional graph (each node at most one outgoing link), the nodes whose link
 /// closes a cycle once the newest link of every cycle, by `rank`, is cancelled.
 fn cycle_breakers<K: Ord + Clone, R: Ord>(
@@ -203,33 +353,52 @@ fn cycle_breakers<K: Ord + Clone, R: Ord>(
 
 impl Effective {
     /// The effective state of documents with distinct coders (join several documents of one
-    /// coder first). Independent of their order.
-    pub fn build(docs: &[&CoderDoc]) -> Self {
+    /// coder first), seen through `codebook`. Independent of their order.
+    pub fn build(docs: &[&CoderDoc], codebook: &CodebookId) -> Self {
+        let books = books(docs);
+        // A locked codebook is as it was when it was locked (FORMATS §5.9).
+        let until = (books.get(codebook))
+            .and_then(|b| b.lock.as_ref())
+            .filter(|l| l.0)
+            .map_or(u64::MAX, |l| l.1);
         let mut wins: BTreeMap<NodeId, NodeWins> = BTreeMap::new();
         let mut root_children: Option<Win<Vec<NodeId>>> = None;
         let mut setup: Option<Win<Setup>> = None;
         let mut consensus: BTreeMap<&UnitId, Option<Win<CodeSet>>> = BTreeMap::new();
         for doc in docs {
             let c = &doc.coder;
-            for (id, regs) in &doc.codebook {
-                if regs.is_empty() {
-                    continue;
-                }
-                let w = wins.entry(id.clone()).or_default();
-                take(&mut w.name, regs.name.as_ref(), c);
-                take(&mut w.description, regs.description.as_ref(), c);
-                take(&mut w.color, regs.color.as_ref(), c);
-                take(&mut w.parent, regs.parent.as_ref(), c);
-                take(&mut w.deleted, regs.deleted.as_ref(), c);
-                take(&mut w.merged_into, regs.merged_into.as_ref(), c);
-                take(&mut w.children, regs.children.as_ref(), c);
-            }
-            take(&mut root_children, doc.root_children.as_ref(), c);
             take(&mut setup, doc.setup.as_ref(), c);
-            for (id, reg) in &doc.consensus {
+            let Some(book) = doc.codebooks.get(codebook) else {
+                continue;
+            };
+            for (id, regs) in &book.nodes {
+                let w = wins.entry(id.clone()).or_default();
+                take(&mut w.name, upto(regs.name.as_ref(), until), c);
+                take(
+                    &mut w.description,
+                    upto(regs.description.as_ref(), until),
+                    c,
+                );
+                take(&mut w.color, upto(regs.color.as_ref(), until), c);
+                take(&mut w.parent, upto(regs.parent.as_ref(), until), c);
+                take(&mut w.deleted, upto(regs.deleted.as_ref(), until), c);
+                take(
+                    &mut w.merged_into,
+                    upto(regs.merged_into.as_ref(), until),
+                    c,
+                );
+                take(&mut w.children, upto(regs.children.as_ref(), until), c);
+            }
+            take(
+                &mut root_children,
+                upto(book.root_children.as_ref(), until),
+                c,
+            );
+            for (id, reg) in &book.consensus {
                 take(consensus.entry(id).or_default(), Some(reg), c);
             }
         }
+        wins.retain(|_, w| !w.is_empty());
 
         let mut flags = Vec::new();
 
@@ -237,7 +406,9 @@ impl Effective {
         let mut used: BTreeSet<&CodeId> = BTreeSet::new();
         for doc in docs {
             for regs in doc.units.values() {
-                if let Some(codes) = &regs.codes {
+                if let Some(codes) = &regs.codes
+                    && &coding_codebook(regs) == codebook
+                {
                     used.extend(codes.v.0.iter());
                 }
             }
@@ -486,13 +657,19 @@ impl Effective {
         for doc in docs {
             let mut state = CoderState {
                 name: doc.name.v.clone(),
+                uses: doc.uses(),
                 ..CoderState::default()
             };
             for (unit, regs) in &doc.units {
-                if let Some(codes) = &regs.codes {
-                    let set = resolve_set(&codes.v);
-                    if !set.is_empty() {
-                        state.codes.insert(unit.clone(), set);
+                if let Some(codes) = regs.codes.as_ref().filter(|c| !c.v.0.is_empty()) {
+                    let book = coding_codebook(regs);
+                    if &book == codebook {
+                        let set = resolve_set(&codes.v);
+                        if !set.is_empty() {
+                            state.codes.insert(unit.clone(), set);
+                        }
+                    } else {
+                        state.elsewhere.insert(unit.clone(), book);
                     }
                 }
                 if let Some(note) = regs.note.as_ref().filter(|n| !n.v.is_empty()) {
@@ -571,7 +748,10 @@ impl Effective {
         }
         flags.sort();
 
+        let regs = wins.iter().map(|(id, w)| (id.clone(), w.regs())).collect();
         Effective {
+            codebook: codebook.clone(),
+            books,
             coders,
             nodes,
             roots,
@@ -586,7 +766,14 @@ impl Effective {
             column: None,
             consensus,
             flags,
+            regs,
+            root_order: root_children.map(|w| Reg::new(w.t, w.v.clone())),
         }
+    }
+
+    /// The codebook this state is seen through.
+    pub fn book(&self) -> Option<&Book> {
+        self.books.get(&self.codebook)
     }
 
     pub fn node(&self, id: &NodeId) -> Option<&Node> {
