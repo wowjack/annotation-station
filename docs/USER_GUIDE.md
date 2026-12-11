@@ -170,9 +170,10 @@ filtered out, the comparison is with the last one still shown.
 ### Codes that came with the data
 
 If a column lists codes by name, for example suggestions from a script, choose it under
-**Codes in the data**. They are then shown beside the codebook like one more person's codes,
-under the name you give ("Suggested"). They never count as yours, but they do count as one
-more coder in Agreement, in "Disagreement" and in "Accept unanimous".
+**Codes in the data**. They then become the codes of one more coder with the name you give
+("Suggested"), who is shown and counted like everyone else: in the codebook, on the home screen
+and in Compare and Agreement. Because all units may have suggestions, the project can then be
+"100% coded" from the start; look at each person's own figure.
 
 Names that are not in the codebook are listed in **Project info**, where you can add them. If
 you rename a code, its suggestions stay with it.
@@ -180,10 +181,7 @@ you rename a code, its suggestions stay with it.
 ## Compare and agree
 
 **Side by side**, in the codebook panel, shows everyone's codes for the unit you are reading:
-a column per coder, and under "Agree" how many of those who coded the unit applied each code.
-Show only the codes "Where coders differ" to discuss them. In the **Consensus** column, click
-a code to put it in or take it out, or click **Use** under a name to start from that person's
-codes. To go through the units you differ on, use the [filter](#filters) "Disagreement".
+each person has a thin column with a circle for every code they applied. To go through the units you differ on, use the [filter](#filters) "Disagreement".
 
 **Compare** puts everyone's codes side by side and marks units where you differ. Show
 only the **disagreements**, or everything still **unresolved**.

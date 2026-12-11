@@ -599,6 +599,9 @@ Product decisions to confirm; the app does what is described until then:
 - **Project files first** (SPEC §3.1, §11): every browser opens a project's `.zip` and keeps the
   project itself; working in a folder is the second choice, in Chrome and Edge. The home screen
   shows each project's progress and coders. Everything is a quarter larger.
+- **Side by side** (SPEC §5.6) is one thin column of circles per coder. How many agree is in
+  Agreement, and the consensus is made in Compare only. Codes in the data are a coder like the
+  others (§6.5).
 
 Open problem 8: a value of more than 50 000 lines, shown with "Changes since previous" in the
 **table** layout, freezes the page for most of a minute (45 s measured; 1 s in a list). The
