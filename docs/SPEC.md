@@ -235,7 +235,8 @@ and a page indicator.
 - The view's fields, in order, each drawn by its renderer.
 - **My codes** as colored chips, each removable; a "+" opens the code picker.
 - **Each other coder's codes** as chips labeled with the coder's name (read-only).
-- **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare).
+- **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare or in
+  the side-by-side codebook, §5.6).
 - **My note** (editable) and other coders' notes.
 - **My discuss flag** (toggle) and an indicator of who else flagged the unit.
 
@@ -347,10 +348,16 @@ Everyone can edit the codebook at any time.
 - A code used in codings but defined in no available coder file shows as
   "(unknown code)" with a marker. This happens when a coder file is missing.
 
-### 5.4 Counts
+### 5.4 What the panel shows
 
-Each code shows how many units carry it for the current coder and, on hover, per coder.
-Groups show the number of units carrying any code beneath them.
+- **What is on the current unit.** A code's row is filled with the code's color: solid if
+  the current coder applied it, pale if only others did. Solid rows also have a check mark,
+  and rows that others applied say by whom, so color is never the only cue. With several
+  units selected only the current coder's codes are shown (§4.4).
+- **What a code means.** Pointing at a code or group that has a description, or reaching it
+  with the keyboard, shows the description beside the panel. `Esc` hides it.
+- **Counts.** Each code shows how many units carry it for the current coder and, on hover,
+  per coder. Groups show the number of units carrying any code beneath them.
 
 ### 5.5 AC
 
@@ -361,6 +368,23 @@ Groups show the number of units carrying any code beneath them.
   codings as B's; after unmerging, as A's again.
 - Two coders adding codes to the same group at the same time both keep their codes.
 - The concurrent cases in `FORMATS.md` §5.8 behave as stated there.
+
+### 5.6 Side by side
+
+**Side by side** gives the codebook a column for every coder, the current one first, next to
+each code, for the current unit. It is on by default when the project has more than one
+coder; the choice is the coder's own and remembered in this browser.
+
+- A coder's cell is filled if they applied the code, in the colors of §5.4.
+- **Agree** says how many of the coders *who coded the unit* applied the code ("2/3"), marked
+  where they differ. It is empty for codes nobody applied, and while fewer than two have
+  coded the unit. A line above counts the codes agreed and differed on.
+- **Consensus** is edited here: clicking a cell puts the code in or takes it out, **Use** under
+  a coder's name takes over their codes, **Clear** removes it. The rules of §7.2 hold.
+- The list can be limited to the codes on the unit, or to those where coders differ.
+
+AC: the cells, the agreement and the consensus match the coder files; changing the consensus
+changes nobody's own codes.
 
 ## 6. Views
 
@@ -490,6 +514,8 @@ consensus).
   anyone. It never changes anybody's own coding.
 - Per row: **Use Alex's** copies a coder's coding into the consensus; the consensus cell
   can also be edited directly with the code picker; clearing it removes the consensus.
+- The same can be done while reading a unit, code by code, in the side-by-side codebook
+  (§5.6).
 - **Accept unanimous** sets the consensus for every unit in scope that at least two
   coders have coded, all of them identically: a unit on which two coders agree and a
   third differs is not unanimous. It says beforehand how many units it will set and how
