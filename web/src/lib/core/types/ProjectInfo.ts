@@ -13,7 +13,7 @@ import type { StateFlag } from "./StateFlag";
  */
 export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, 
 /**
- * Units that somebody has coded. The codes column is nobody.
+ * Units that at least one coder has coded.
  */
 units_coded: number, 
 /**

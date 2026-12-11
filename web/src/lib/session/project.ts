@@ -71,7 +71,6 @@ export interface ProjectDetails {
 	coded: number;
 	/** Codes in the codebook. */
 	codes: number;
-	/** The people, without the codes column. */
 	coders: { id: string; name: string; coded: number }[];
 	created: number;
 	/** When a coder file was last written here, if there is one. */
@@ -90,9 +89,7 @@ export async function describeProject(store: ProjectStore): Promise<ProjectDetai
 			units: info.units,
 			coded: info.units_coded,
 			codes: info.codes,
-			coders: info.coders
-				.filter((c) => c.column === null)
-				.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
+			coders: info.coders.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
 			created: info.created,
 			changed: written.length > 0 ? Math.max(...written) : null,
 		};

@@ -39,11 +39,17 @@ fn codes_by_name(column: &CodesColumn, eff: &Effective) -> BTreeMap<String, Code
     out
 }
 
-/// Adds the column's codes to the state, as those of a coder nobody else is.
+/// Adds the column's codes to the state, as those of one more coder. If a coder of that name
+/// has coded already, these are taken to be the same codes, put into a file by hand or by an
+/// earlier version, and are not added a second time.
 pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
     let Some(field) = dataset.fields().iter().position(|f| *f == column.field) else {
         return; // checked when the setup was read or written
     };
+    let name = name_key(&column.label);
+    if (eff.coders.values()).any(|c| name_key(&c.name) == name && !c.codes.is_empty()) {
+        return;
+    }
     let Some(coder) = CoderId::for_column(&column.label, |id| eff.coders.contains_key(id)) else {
         return; // all 65536 ids are taken
     };
