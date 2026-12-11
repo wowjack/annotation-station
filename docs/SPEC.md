@@ -175,7 +175,7 @@ Only `.xlsx` files are accepted.
 - The home screen lists the projects in the browser and, in folder mode, the folders opened
   before. Each says how many of its units somebody has coded, in percent and as a number, the
   same for each coder by name, how many codes the codebook has, and when it was created and last
-  saved here. The codes column (§6.5) is nobody. These are read from the project each time and
+  saved here. These are read from the project each time and
   remembered nowhere; a folder the browser has to ask about first is listed without them.
 - A project in the browser can be opened, downloaded as a `.zip` and removed there.
 
@@ -255,8 +255,7 @@ and a page indicator.
 - The fields the setup names, in order, each drawn by its renderer.
 - **My codes** as colored chips, each removable; a "+" opens the code picker.
 - **Each other coder's codes** as chips labeled with the coder's name (read-only).
-- **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare or in
-  the side-by-side codebook, §5.6).
+- **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare, §7).
 - **My note** (editable) and other coders' notes.
 - **My discuss flag** (toggle) and an indicator of who else flagged the unit.
 
@@ -435,20 +434,15 @@ Everyone can edit the codebook at any time.
 
 ### 5.6 Side by side
 
-**Side by side** gives the codebook a column for every coder, the current one first, next to
-each code, for the current unit. It is on by default when the project has more than one
-coder; the choice is the coder's own and remembered in this browser.
+**Side by side** gives the codebook a thin column for every coder, the current one first, for the
+current unit. It is on by default when the project has more than one coder; the choice is the
+coder's own and remembered in this browser.
 
-- A coder's cell is filled if they applied the code, in the colors of §5.4.
-- **Agree** says how many of the coders *who coded the unit* applied the code ("2/3"), marked
-  where they differ. It is empty for codes nobody applied, and while fewer than two have
-  coded the unit. A line above counts the codes agreed and differed on.
-- **Consensus** is edited here: clicking a cell puts the code in or takes it out, **Use** under
-  a coder's name takes over their codes, **Clear** removes it. The rules of §7.2 hold.
-- The list can be limited to the codes on the unit, or to those where coders differ.
+- In a coder's column is a circle in the code's color if they applied the code, and nothing
+  otherwise. Their names stand upright above the columns.
+- Agreement is in §8, and the consensus is made in Compare (§7).
 
-AC: the cells, the agreement and the consensus match the coder files; changing the consensus
-changes nobody's own codes.
+AC: the circles match the coder files, and each is in its coder's column.
 
 ## 6. What the columns are for
 
@@ -548,7 +542,10 @@ A field can list codes by name, for example suggestions made by a script. With t
 - They appear wherever a coder's codes do: on units, in the side-by-side codebook, in filters,
   Compare, Agreement, summaries and exports. They also count there like a coder's: for
   "anyone", for disagreement, and for "Accept unanimous".
-- Nobody is this coder: it cannot be chosen as an identity and has no file.
+- On the home screen and in Project info it is a coder like the others too. Only, it has no file
+  of its own, so one cannot choose to be it.
+- If a coder of that name has coded already, the field adds nothing: the suggestions were put into
+  a coder file, and would be there twice.
 - Names that no code has are listed in Project info, which can add them to the codebook.
 - Renaming a code keeps its suggestions: the old name is added to `names`, which says what
   names in the data mean where that differs from what codes are called now.
@@ -588,8 +585,6 @@ consensus).
   anyone. It never changes anybody's own coding.
 - Per row: **Use Alex's** copies a coder's coding into the consensus; the consensus cell
   can also be edited directly with the code picker; clearing it removes the consensus.
-- The same can be done while reading a unit, code by code, in the side-by-side codebook
-  (§5.6).
 - **Accept unanimous** sets the consensus for every unit in scope that at least two
   coders have coded, all of them identically: a unit on which two coders agree and a
   third differs is not unanimous. It says beforehand how many units it will set and how

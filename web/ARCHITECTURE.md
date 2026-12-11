@@ -570,8 +570,8 @@ are the manual Safari checklist in `TESTING.md`.
   shadcn component uses an import only there, the import carries a
   `biome-ignore lint/correctness/noUnusedImports` comment saying so.
 - In the codebook panel a code on the current unit fills its row (`solid` and `pale` in
-  `colors.ts`). `comparison.ts` works out who applied what from the unit's `codes` in the
-  `Page` result; `SideBySideHeader` and `SideBySideCells` add the columns to the same rows,
+  `colors.ts`). Who applied what (`WorkspaceState.appliedBy`) comes from the unit's `codes` in
+  the `Page` result; `SideBySideHeader` and `SideBySideCells` add the columns to the same rows,
   so there is one tree, not one per coder. `Description` is a single element for the row
   pointed at, not a tooltip per row.
 - A code's color is applied with `style:background-color` on its chip; the chip's text is

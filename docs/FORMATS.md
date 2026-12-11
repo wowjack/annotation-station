@@ -432,7 +432,7 @@ name, compared without case, stands for
 3. otherwise for nothing, and it is reported.
 
 These pass through `resolve` (§5.4) like any coder's codes. This coder is never written to a
-file.
+file. It is not added if a coder whose name is `label`, compared the same way, has coded a unit.
 
 ### 5.7 Properties every reader must satisfy
 
