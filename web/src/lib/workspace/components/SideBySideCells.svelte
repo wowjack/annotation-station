@@ -39,7 +39,7 @@
 	</span>
 {/each}
 <span
-	class="flex h-6 w-12 shrink-0 items-center justify-center rounded-sm text-xs tabular-nums
+	class="flex h-6 w-10 shrink-0 items-center justify-center rounded-sm text-xs tabular-nums
 		{of < 2 || who.length === 0 ? '' : who.length === of ? 'bg-emerald-500/15' : 'bg-amber-500/30 font-semibold'}"
 	data-testid="agree"
 	title={of >= 2 && who.length > 0

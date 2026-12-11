@@ -126,5 +126,11 @@
 	}
 	html {
 		@apply font-sans;
+		/* Every size in the app is in rem, so this is how large everything is. */
+		font-size: 125%;
+	}
+	input[type="checkbox"],
+	input[type="radio"] {
+		@apply size-4 shrink-0;
 	}
 }

@@ -13,7 +13,7 @@
 		<AlertDialog.Content
 			escapeKeydownBehavior="ignore"
 			interactOutsideBehavior="ignore"
-			class="fixed top-1/2 left-1/2 z-50 flex w-full max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl bg-background p-6 shadow-lg outline-none"
+			class="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh_-_2rem)] w-full max-w-lg overflow-y-auto -translate-x-1/2 -translate-y-1/2 flex-col gap-3 rounded-xl bg-background p-6 shadow-lg outline-none"
 		>
 			<AlertDialog.Title level={2} class="text-lg font-semibold"
 				>Saving is blocked</AlertDialog.Title

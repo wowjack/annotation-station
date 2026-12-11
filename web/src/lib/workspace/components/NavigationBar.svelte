@@ -142,11 +142,11 @@
 			>
 		{/if}
 
-		<div class="ml-auto flex flex-wrap items-center gap-2">
+		<div class="ml-auto flex grow flex-wrap items-center justify-end gap-2">
 			<Input
 				bind:ref={searchBox}
 				type="search"
-				class="h-8 w-48 bg-background"
+				class="h-8 w-32 max-w-64 grow bg-background"
 				placeholder="Search (/)"
 				aria-label="Search"
 				value={text}
