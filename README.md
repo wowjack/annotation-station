@@ -3,11 +3,12 @@
 A local-first tool for qualitative coding: a small team reads units of data (survey
 answers, code snapshots), applies codes from a shared hierarchical codebook, compares
 their work, records a consensus and measures agreement. It runs in the browser with no
-server; a project is a folder of plain JSON files that the team shares however it likes.
+server; a project is one `.zip` file, or a folder, of plain JSON that the team shares however it
+likes.
 
 > **Status: version 1.0.0.** Everything in [`docs/SPEC.md`](docs/SPEC.md) is implemented and
-> tested automatically: working in a folder in Chromium, Firefox/Safari mode in Firefox and
-> (with stand-in storage) WebKit. Not checked yet, because it needs a
+> tested automatically: working in a folder in Chromium, and with project files in Chromium,
+> Firefox and (with stand-in storage) WebKit. Not checked yet, because it needs a
 > person: the app on real disks and synced folders, in Safari itself, and with a screen
 > reader ([`TESTING.md`](TESTING.md), "Manual checks"). Open problems are in
 > [`docs/ROADMAP.md`](docs/ROADMAP.md).
@@ -26,8 +27,9 @@ server; a project is a folder of plain JSON files that the team shares however i
   κ, Krippendorff's α and code frequencies.
 - Exports codes, a workbook, the codebook, the figures, and the whole project.
 
-Chrome and Edge work in the project folder directly. Firefox and Safari keep a private copy
-in the browser, and you download your coder file to share it.
+The project is kept in the browser while you work, and shared by sending its `.zip`; opening a
+teammate's file adds their work to yours. Chrome and Edge can also work directly in a project
+folder that the team syncs.
 
 ## Quick start
 

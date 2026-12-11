@@ -574,8 +574,7 @@ The statistics are defined in `crates/core/ARCHITECTURE.md` §9.
 
 ## 9. Project bundle (`.zip`)
 
-A bundle is a zip of a project folder, used for hand-to-hand exchange, backup, and for
-browsers that cannot open a folder in place.
+A bundle is a zip of a project folder: the main way to keep a project and to pass it on.
 
 ```
 project.json
@@ -585,8 +584,17 @@ coders/<coder-id>.json        one per coder, canonical, already joined
 
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
 limits of §1.6 to the uncompressed sizes, and validates every file exactly as if it had
-been read from a folder. Folder entries, links, encrypted entries and repeated names are
-errors too. One invalid file refuses the whole bundle.
+been read from a folder. Links, encrypted entries and repeated names are errors too. One invalid file refuses the whole bundle.
+
+So that a project folder zipped by hand opens too, reading one
+
+- looks for the files in one folder at the top of the archive, of any name, if `project.json`
+  is not at the top itself; everything then has to be in that folder;
+- passes over entries for that folder, `data/` and `coders/`;
+- passes over what operating systems add, without reading it: `__MACOSX/…`, and `.DS_Store`,
+  `Thumbs.db` and `desktop.ini` anywhere.
+
+The app never writes any of these.
 
 Writing a bundle takes `project.json` and `data/units.json` exactly as they are and each
 coder's work as currently known, including changes not yet saved. A file in `coders/` that

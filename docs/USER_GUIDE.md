@@ -13,25 +13,27 @@ coded, agree on a consensus, and measure agreement.
 - [Compare and agree](#compare-and-agree)
 - [Agreement and summaries](#agreement-and-summaries)
 - [Export](#export)
-- [Firefox and Safari](#firefox-and-safari)
+- [Share a project](#share-a-project)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What it does not do](#what-it-does-not-do)
 
 ## Before you start
 
-**A project is a folder.** It holds your data and one file per coder. There is no server
-and no account. You share the project by sharing the folder: a synced folder (OneDrive,
-Dropbox, Nextcloud), a network drive, or by sending files.
+**A project is one `.zip` file.** It holds your data, the codebook and everyone's codes. There is
+no server and no account: while you work, the project is kept in your browser, and you
+[send the file](#share-a-project) to share it.
 
-**The app does not protect the folder.** Anyone who can open it can read the data, and
-anyone who can change it can change everything. Put it where only your team has access.
+**The app does not protect the project.** Anyone who has the file can read the data, and
+anyone who uses your browser profile can open the project. Share it where only your team has
+access, and remove it from computers that are not yours.
 
-**Use Chrome or Edge on a desktop computer** if you can. They work in the folder
-directly. Firefox and Safari work too, with [a few extra steps](#firefox-and-safari).
+**Use a desktop computer**, with Chrome, Edge, Firefox or Safari. In Chrome and Edge, a team
+with a synced folder can also [work in that folder](#work-in-a-shared-folder).
 
 ## Start a project
 
-1. **New project → Choose an empty folder.** Best inside the folder your team shares.
+1. **New project → In this browser.** (Or [in a folder](#work-in-a-shared-folder) your team
+   shares, in Chrome and Edge.) When the project is made, download it as a `.zip` for your team.
 2. **Source file.** A `.csv`, `.tsv` or `.xlsx` file. CSV and TSV must be UTF-8 (in Excel:
    "CSV UTF-8").
 3. **Importer.** How rows become units:
@@ -54,13 +56,15 @@ a new project; you can [carry the codebook over](#export).
 
 ## Open a project
 
-**Open project folder**, then say **who you are**: choose your name, or "I'm new to this
+**Open project (.zip)**, then say **who you are**: choose your name, or "I'm new to this
 project". Nothing checks this, so look at the name before you continue, above all on a
-shared computer. Projects you opened before are under "Recent projects".
+shared computer.
 
-There is no save button. Your work is written to your own file about two seconds after you
-stop; the top bar says **Saved**. Your teammates' codes, notes and codebook changes appear
-by themselves within seconds of reaching the folder.
+Projects you opened before are on the home screen. Each shows **how much is coded**: in all,
+and by each coder. **Open** goes on with it, **Download** saves it as a `.zip`.
+
+There is no save button. Your work is kept about two seconds after you stop; the top bar says
+**Saved**.
 
 ## Code
 
@@ -208,34 +212,42 @@ and by the values of a field if you choose one.
 
 | Export | For |
 |---|---|
+| **Project (.zip)** | [Sharing](#share-a-project) and backup: the whole project, notes included |
 | Codes (CSV) | Statistics software: one row per applied code |
 | Workbook (XLSX) | Excel and other spreadsheet programs |
 | Codebook | Another project: "Import codebook…" in the codebook's "⋯" menu there |
-| Project bundle (ZIP) | Backup or handing over: the whole project, notes included |
 
 Agreement and Summary have their own **Download CSV**. Open CSV files in a spreadsheet only
 if you trust the data: a code or text that starts with `=` would run as a formula. The
-workbook does not have this problem. Notes and discussion flags are only in the bundle.
+workbook does not have this problem. Notes and discussion flags are only in the project file.
 
-In Chrome and Edge, unpack a bundle and open the folder. Firefox and Safari also open the
-`.zip` itself.
+## Share a project
 
-## Firefox and Safari
+1. **Export → Project → Download.** A dot on the Export button means there is something you have
+   not downloaded.
+2. Send the `.zip` to your team, or put it where you share files.
+3. They choose **Open project (.zip)** and get everyone's work that is in it. When they send
+   theirs back, close the project and open their file the same way.
 
-These browsers cannot work in a folder, so the app keeps a private copy of the project in
-the browser.
+**Opening a file only adds.** If you both coded in the meantime, you have both afterwards; nothing
+of yours is lost, whichever file is newer. With several people, open each one's file and send
+the result around.
 
-1. **Open project folder** (or a bundle). The folder is only read. The browser may call this
-   an upload; nothing leaves your computer.
-2. Code as usual.
-3. **Export → My coder file → Download**, and put the file into the project's `coders/` folder
-   in place of the old one. **Do this at the end of every session.** A dot on the Export button
-   means there is something you have not downloaded.
-4. To see your teammates' newer work, or a change to what the columns are for, close the
-   project and open its folder again. Nothing you did is lost by that.
+**Download the project at the end of every session.** Until then, your work is in this browser
+only. **Safari may delete it if you do not visit the app for seven days.** On a computer that
+is not yours, use **Remove** on the home screen when you are done.
 
-**Safari may delete the copy if you do not visit the app for seven days.** On a computer that
-is not yours, use **Remove from this browser** when you are done.
+### Work in a shared folder
+
+In Chrome and Edge the app can work in a project folder directly: **Open project folder**, or
+**In a folder** for a new project. If your team syncs that folder (OneDrive, Dropbox, Nextcloud, a
+network drive), everyone's codes, notes and codebook changes appear by themselves, and there are
+no files to send.
+
+- To start from a `.zip`, unpack it into the shared folder first.
+- Someone with Firefox or Safari opens the folder with **Open project folder** too, but only gets
+  a copy. They then put **Export → My coder file** into the project's `coders/` folder, in place
+  of the old one, and open the folder again for newer work.
 
 ## When something goes wrong
 

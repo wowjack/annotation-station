@@ -62,7 +62,7 @@ These decide most questions before they are asked.
 │   format/  merge  session  command  query  view  agreement  summary  export  diff     │
 └───────────────────────────────────────────────────────────────────────────────────────┘
         │ File System Access API                      │ origin-private file system
-        │ (Chrome, Edge)                              │ + files moved by hand (Firefox, Safari)
+        │ (Chrome, Edge)                              │ + .zip files passed on (every browser)
         ▼                                             ▼
    project folder ── local disk today; a synced lab drive later ──► other coders
 ```
@@ -115,11 +115,11 @@ Conflicting edits are settled by rules, not by people: the latest edit to each f
 wins; structural contradictions (two groups moved into each other, a code merged both
 ways) are resolved deterministically and flagged. The rules are `docs/FORMATS.md` §5.
 
-### 4.4 Browsers without folder access
+### 4.4 Projects in the browser
 
-The same app, core and driver run against a private working copy inside the browser.
-The user imports the folder (or a `.zip` bundle) and downloads their coder file to put
-back into it. See `web/ARCHITECTURE.md` §10.
+The main way to use the app, in every browser: the same app, core and driver run against a
+private working copy inside the browser. The user opens a project's `.zip`, which is joined into
+the copy, and downloads the project as a `.zip` to share it. See `web/ARCHITECTURE.md` §10.
 
 ## 5. Repository layout
 
@@ -239,7 +239,7 @@ search instead.
 | Accessibility | axe-core on every screen in both themes; by hand with a screen reader (`TESTING.md`) | `e2e/test_accessibility.py` |
 | Content-Security-Policy, Trusted Types | Attempts to break the policy in all three browsers | `e2e/test_security.py` |
 | Whole app | pytest-playwright; the folder picker is replaced by a browser-private directory, so no native dialog appears; two pages act as two coders | `e2e/` |
-| Firefox/Safari mode | `test_browser_mode.py` on Playwright's Firefox and, with a stand-in for OPFS, WebKit; Safari itself by hand (`TESTING.md`) | `e2e/` |
+| Projects in the browser | `test_project_file.py` in all three engines; `test_browser_mode.py` on Playwright's Firefox and, with a stand-in for OPFS, WebKit; Safari itself by hand (`TESTING.md`) | `e2e/` |
 | Real disks and sync clients | Manual checklist | `TESTING.md` |
 
 Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md`
