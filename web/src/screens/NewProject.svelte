@@ -397,10 +397,7 @@
 						<Label for="view-name">View name</Label>
 						<Input id="view-name" bind:value={described.name} maxlength={80} />
 					</div>
-					<ViewSettings
-						bind:view={() => described, (view) => (views[current] = view)}
-						fields={preview.result.fields}
-					/>
+					<ViewSettings bind:view={views[current] as ViewDef} fields={preview.result.fields} />
 				</Card.Content>
 			</Card.Root>
 		{/if}
