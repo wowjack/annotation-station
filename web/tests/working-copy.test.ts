@@ -185,18 +185,48 @@ describe("importing into a working copy", () => {
 		expect(await stored(projectId, alex.path)).toBe("{ damaged");
 	});
 
-	it("refuses a project whose fixed files changed, and changes nothing", async () => {
+	const changed = (files: ProjectFile[], path: string, from: string, to: string) =>
+		files.map((f) =>
+			f.path === path ? { path, bytes: bytes(text(f.bytes).replace(from, to)) } : f,
+		);
+
+	it("refuses a project whose units changed, and changes nothing", async () => {
 		const files = newProject();
 		const alex = coderFiles(files, "Alex", 20, ["Hope"]);
 		const { projectId } = await importAndClose(files);
-		const renamed = files.map((f) =>
+		const other = changed(files, "data/units.json", '"one"', '"uno"');
+		await expect(importProject([...other, ...alex.versions])).rejects.toThrow("data/units.json");
+		expect(await (await workingCopy(projectId, true)).list("coders")).toEqual([]);
+		expect(await stored(projectId, "data/units.json")).toContain('"one"');
+	});
+
+	it("takes over what the folder says about the project, and keeps the work", async () => {
+		const files = newProject();
+		const alex = coderFiles(files, "Alex", 20, ["Hope"]);
+		// As made before projects said what their columns are for.
+		const setup = text(files.find((f) => f.path === "project.json")?.bytes as Uint8Array);
+		const old = files.map((f) =>
 			f.path === "project.json"
-				? { ...f, bytes: bytes(text(f.bytes).replace('"Study"', '"Other"')) }
+				? {
+						...f,
+						bytes: bytes(
+							`${setup.slice(0, setup.indexOf(',\n  "setup"'))}\n}\n`.replace(
+								'"version": 3',
+								'"version": 1',
+							),
+						),
+					}
 				: f,
 		);
-		await expect(importProject([...renamed, ...alex.versions])).rejects.toThrow("project.json");
-		expect(await (await workingCopy(projectId, true)).list("coders")).toEqual([]);
-		expect(await stored(projectId, "project.json")).toContain('"Study"');
+		const { projectId } = await importAndClose([...old, ...alex.versions]);
+		expect(await stored(projectId, "project.json")).not.toContain('"setup"');
+		const described = changed(files, "project.json", '"layout": "table"', '"layout": "focus"');
+		await importAndClose(described);
+		expect(await stored(projectId, "project.json")).toContain('"layout": "focus"');
+		expect(await stored(projectId, alex.path)).toContain("Hope");
+		// An old bundle does not take it away again.
+		await importAndClose(old);
+		expect(await stored(projectId, "project.json")).toContain('"layout": "focus"');
 	});
 
 	it("refuses what is not a project", async () => {
