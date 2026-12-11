@@ -8,7 +8,7 @@ import type { UnitId } from "./UnitId";
 import type { ViewDef } from "./ViewDef";
 import type { Who } from "./Who";
 
-export type Query = { "query": "project", } | { "query": "codebook", } | { "query": "views", } | { "query": "page", view: ViewDef, search?: string, page: number, } | { "query": "locate", view: ViewDef, search?: string, unit: UnitId, } | { "query": "select", view: ViewDef, search?: string, } | { "query": "compare", 
+export type Query = { "query": "project", } | { "query": "codebook", } | { "query": "views", } | { "query": "page", view: ViewDef, search?: string, narrow?: { [key in string]: string }, page: number, } | { "query": "locate", view: ViewDef, search?: string, narrow?: { [key in string]: string }, unit: UnitId, } | { "query": "select", view: ViewDef, search?: string, narrow?: { [key in string]: string }, } | { "query": "values", view: ViewDef, search?: string, narrow?: { [key in string]: string }, field: string, } | { "query": "compare", 
 /**
  * Order, groups and page size for a scope that is not itself a view. Its filters
  * are ignored.

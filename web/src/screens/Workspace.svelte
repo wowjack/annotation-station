@@ -14,6 +14,7 @@
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
+	import GroupPickers from "$lib/workspace/components/GroupPickers.svelte";
 	import Units from "$lib/workspace/components/Units.svelte";
 	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
@@ -249,8 +250,9 @@
 			autoSaveId="annotation-station-workspace"
 		>
 			<Resizable.Pane defaultSize={70} minSize={30}>
-				<main class="flex h-full flex-col gap-3 overflow-y-auto p-3" aria-label="Units">
-					<Units {ws} />
+				<main class="flex h-full flex-col" aria-label="Units">
+					<GroupPickers {ws} />
+					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
 				</main>
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />

@@ -543,3 +543,28 @@ fn damaged_bundles_are_errors() {
         }
     }
 }
+
+#[test]
+fn the_scope_column_names_what_a_view_was_narrowed_to() {
+    let view = json!({"name": "V", "filters": [], "group_by": "condition",
+        "order": {"kind": "source"}, "layout": "list", "page_size": 10,
+        "fields": [{"field": "text", "renderer": "text", "options": {}}]});
+    let request = json!({"export": "summary", "source": "me", "scope": {"kind": "view",
+        "view": view, "search": "n", "narrow": {"condition": "treatment"}}});
+    let file = ana()
+        .export(&serde_json::from_value(request).unwrap())
+        .unwrap();
+    let mut rows = csv::Reader::from_reader(&file.bytes[..]);
+    let at = rows
+        .headers()
+        .unwrap()
+        .iter()
+        .position(|h| h == "scope")
+        .unwrap();
+    for row in rows.records() {
+        assert_eq!(
+            &row.unwrap()[at],
+            r#"view "V" where condition is "treatment" matching "n""#
+        );
+    }
+}

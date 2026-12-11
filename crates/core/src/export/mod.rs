@@ -242,10 +242,21 @@ fn file_nodes(eff: &Effective) -> Vec<FileNode> {
 fn scope_text(scope: &Scope) -> String {
     match scope {
         Scope::All {} => "all units".into(),
-        Scope::View { view, search } => match search.as_deref().filter(|s| !s.is_empty()) {
-            Some(search) => format!("view \"{}\" matching \"{search}\"", view.name),
-            None => format!("view \"{}\"", view.name),
-        },
+        Scope::View {
+            view,
+            search,
+            narrow,
+        } => {
+            let mut text = format!("view \"{}\"", view.name);
+            for (i, (field, value)) in narrow.iter().enumerate() {
+                let word = if i == 0 { "where" } else { "and" };
+                text.push_str(&format!(" {word} {field} is \"{value}\""));
+            }
+            if let Some(search) = search.as_deref().filter(|s| !s.is_empty()) {
+                text.push_str(&format!(" matching \"{search}\""));
+            }
+            text
+        }
         Scope::Units { ids } => {
             let n = ids.iter().collect::<BTreeSet<_>>().len();
             format!("{n} selected unit{}", if n == 1 { "" } else { "s" })

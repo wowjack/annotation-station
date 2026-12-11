@@ -4,7 +4,6 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
@@ -16,15 +15,11 @@
 	const page = $derived(ws.result.page);
 	const layout = $derived(ws.view.layout);
 	const me = $derived(ws.app.coderId);
-	const groupLabel = (g: string | null) => (g === null ? "" : g.trim() === "" ? "(empty)" : g);
-	/** Whether a group heading goes before the unit at this index of the page. */
-	const headingBefore = (units: PageUnit[], i: number) =>
-		ws.view.group_by !== null && (i === 0 || units[i - 1]?.group !== units[i]?.group);
 	const noteUnit = $derived(page?.units.find((u) => u.id === ws.noteUnit) ?? null);
 
 	$effect(() => {
 		// Keep the active unit in view while moving with the keyboard.
-		if (ws.activeUnit)
+		if (ws.activeUnit && layout !== "focus")
 			document.getElementById(`unit-${ws.activeUnit}`)?.scrollIntoView({ block: "nearest" });
 	});
 
@@ -61,8 +56,8 @@
 						disabled={ws.page >= page.pages - 1}
 						>Next</Button
 					>
-					{#if unit.group !== null}
-						<span data-testid="group">{ws.view.group_by}: {groupLabel(unit.group)}</span>
+					{#if unit.group.length > 0}
+						<span data-testid="group">{ws.groupLabel(unit)}</span>
 					{/if}
 				</div>
 				<Card.Root>
@@ -88,9 +83,9 @@
 		{#if layout === "list"}
 			<div class="flex flex-col gap-3">
 				{#each page.units as unit, i (unit.id)}
-					{#if headingBefore(page.units, i)}
+					{#if ws.startsGroup(page.units, i)}
 						<h2 class="pt-2 font-semibold" data-testid="group">
-							{ws.view.group_by}: {groupLabel(unit.group)}
+							{ws.groupLabel(unit)}
 						</h2>
 					{/if}
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -134,14 +129,14 @@
 					</Table.Header>
 					<Table.Body>
 						{#each page.units as unit, i (unit.id)}
-							{#if headingBefore(page.units, i)}
+							{#if ws.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
 										colspan={ws.view.fields.length + 5}
 										class="font-semibold"
 										data-testid="group"
 									>
-										{ws.view.group_by}: {groupLabel(unit.group)}
+										{ws.groupLabel(unit)}
 									</Table.Cell>
 								</Table.Row>
 							{/if}
