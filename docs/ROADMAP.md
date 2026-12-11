@@ -602,6 +602,7 @@ Product decisions to confirm; the app does what is described until then:
 - **Side by side** (SPEC §5.6) is one thin column of circles per coder. How many agree is in
   Agreement, and the consensus is made in Compare only. Codes in the data are a coder like the
   others (§6.5).
+- **Themes** (SPEC §4.10): all colors come from four theme colors and an accent, chosen in Settings.
 - **Merge two projects** (SPEC §3.7): two copies coded apart become one file, or the app lists what
   would change. Two projects made separately from the same data are refused.
 
