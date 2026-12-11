@@ -86,10 +86,11 @@ These decide most questions before they are asked.
 1. The user picks a destination folder and one or more source files.
 2. The web app hands the files' bytes to an `ImportJob` in the core, asks the chosen
    importer for its options form, and re-asks after each change. The core returns a
-   preview (first units, counts, warnings).
-3. On confirmation the core returns the bytes of `project.json` and `data/units.json`;
-   the storage layer writes them. They are never written again.
-4. The project opens (below). The creator's app adds a default "All units" view.
+   preview (first units, counts, warnings). The user describes what to look at: the views
+   the project comes with.
+3. On confirmation the core returns the bytes of `project.json`, with those views, and
+   `data/units.json`; the storage layer writes them. They are never written again.
+4. The project opens (below).
 
 ### 4.2 Opening and coding
 
@@ -262,7 +263,7 @@ a reload always fetches the current app. There is no service worker in version 1
 |---|---|---|
 | a data layout | write an importer module | `crates/core/src/import/` only (`crates/core/ARCHITECTURE.md` §11.4) |
 | a way to display a field | write a renderer component | `web/src/lib/renderers/` only (`web/ARCHITECTURE.md` §8.4) |
-| a way to walk through data | create a view in the app | no code |
+| a way to walk through data | describe a view when creating the project, or create one in the app | no code |
 | a storage back end (desktop shell) | implement `ProjectStore` | `web/src/lib/storage/` only |
 
 ## 12. Key decisions and their consequences

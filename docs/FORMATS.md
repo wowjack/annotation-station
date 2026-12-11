@@ -46,12 +46,13 @@ Every file begins with two members:
 A reader checks these **before anything else**:
 
 - unknown `format` → reject: "not an Annotation Station file";
-- `version` higher than the reader supports → reject: "written by a newer version of the
-  app; reload the app";
+- `version` higher than the reader supports for that kind of file → reject: "written by a
+  newer version of the app; reload the app";
 - otherwise parse strictly. **Unknown members are errors**, never silently ignored.
 
 Every change to a format, including a purely additive one, increases `version`. A reader
-for version *n* reads all versions ≤ *n*.
+for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
+current one is 2 for `project.json` and 1 for everything else.
 
 ### 1.3 Identifiers
 
@@ -149,12 +150,12 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 
 ## 2. `project.json`
 
-Written once at project creation; never modified.
+Written once at project creation; the app never modifies it.
 
 ```json
 {
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -171,7 +172,22 @@ Written once at project creation; never modified.
     },
     "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
     "units": 412
-  }
+  },
+  "views": [{
+    "id": "v_9m2x4k7pqq",
+    "view": {
+      "name": "By question",
+      "group_by": "question",
+      "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
+      "filters": [],
+      "layout": "focus",
+      "page_size": 50,
+      "fields": [
+        {"field": "condition", "renderer": "text", "options": {}},
+        {"field": "response", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }
 ```
 
@@ -184,11 +200,22 @@ Written once at project creation; never modified.
 | `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
 | `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
+| `views` | What the project says is worth looking at in its data, and in what order: view definitions (`SPEC.md` §6), each with its id. The first one is where everybody starts. The list may be empty; at most 1 000, with different ids. |
+
+A project whose views name fields that `data/units.json` does not have is refused.
+
+These views belong to nobody. A coder who changes or deletes one writes a register with
+its id into their own file, and that counts over the definition here (§5.6), whenever it
+was made. With the app closed on every machine, the list may be edited by hand.
+
+**Version 1** is the same without `views`, where it is an unknown member. A version 1
+project opens as it is; its views are only those in the coder files.
 
 Layout, as written by the app: two-space indentation; objects one member per line;
-lists, and the entries of `sources`, on one line with `", "` and `": "` separators;
-`options` keys in byte order. Readers accept any JSON layout; the header check of §1.2
-also requires the file to be a JSON object.
+lists, the entries of `sources`, and the parts of a view on one line with `", "` and
+`": "` separators, except that a view's `fields` has one entry per line; `options` of the
+import in byte order of their keys. Readers accept any JSON layout; the header check of
+§1.2 also requires the file to be a JSON object.
 
 ---
 
@@ -392,7 +419,12 @@ the **winner** across coders is the entry with the highest
 
 ### 5.6 Views
 
-The effective views are the winning view registers whose value is not `null`.
+For an id with a register in any coder file, the winning register decides: the view has
+that definition, or does not exist if the value is `null`. For every other id in
+`project.json`'s `views`, the definition there is the view.
+
+Views are listed in the order of `project.json`, then those that are not in it, by name and
+id.
 
 ### 5.7 Properties every reader must satisfy
 
@@ -557,7 +589,8 @@ says which files those are.
 
 ## 10. Versioning and reserved extensions
 
-- Version 1 is everything above.
+- Version 1 of every format but `project.json`, and version 2 of that one, is everything
+  above.
 - **Span coding** is reserved as version 2 of the coder format: one additional top-level
   member
 
