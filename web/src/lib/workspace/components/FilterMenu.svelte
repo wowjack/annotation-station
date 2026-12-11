@@ -196,6 +196,18 @@
 								<option value={o.value}>{o.label}</option>
 							{/each}
 						</select>
+					{:else if filter.kind === "other_codebook"}
+						<span>coded with another codebook by</span>
+						<select
+							class={selectClass}
+							aria-label="Coded with another codebook by"
+							value={filter.by}
+							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
+						>
+							{#each coders as o (o.value)}
+								<option value={o.value}>{o.label}</option>
+							{/each}
+						</select>
 					{:else}
 						<span>coders disagree</span>
 					{/if}
@@ -255,6 +267,14 @@
 					onclick={() => add({ kind: "coded", by: "consensus", coded: false })}
 					>No consensus</Button
 				>
+				{#if ws.books.length > 1}
+					<Button
+						variant="outline"
+						size="xs"
+						onclick={() => add({ kind: "other_codebook", by: "me" })}
+						>Another codebook</Button
+					>
+				{/if}
 			</div>
 		</Popover.Content>
 	</Popover.Portal>

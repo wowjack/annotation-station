@@ -4,6 +4,7 @@
 	import * as Table from "$lib/components/ui/table";
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { SummaryInfo } from "$lib/core/types/SummaryInfo";
+	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
@@ -35,6 +36,7 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<h2 class="text-base font-semibold">Summary</h2>
 		<ScopePicker {ws} bind:kind={scopeKind} />
+		<CodebookPicker {ws} />
 		<div class="flex items-center gap-1.5">
 			<label for="summary-source">Codes of</label>
 			<select id="summary-source" class={selectClass} bind:value={source}>

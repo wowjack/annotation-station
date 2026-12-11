@@ -122,6 +122,17 @@ export class AppSession {
 		return this.project.session.query(query);
 	}
 
+	/** The codebook the state is seen through, if not the one I code with. */
+	viewing = $state<string | null>(null);
+
+	/** Sees the state through another codebook (`null`: the one I code with). */
+	view(codebook: string | null): void {
+		if (codebook === this.viewing) return;
+		this.project.session.setViewing(codebook);
+		this.viewing = codebook;
+		this.revision = this.project.session.revision();
+	}
+
 	/** One user action; saved about two seconds later. */
 	execute(command: Command): Executed {
 		const executed = this.project.session.execute(command, now(), entropy());

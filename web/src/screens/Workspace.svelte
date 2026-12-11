@@ -18,6 +18,7 @@
 	import Units from "$lib/workspace/components/Units.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
 	import Agreement from "./Agreement.svelte";
+	import Codebooks from "./Codebooks.svelte";
 	import Compare from "./Compare.svelte";
 	import ProjectInfo from "./ProjectInfo.svelte";
 	import Summary from "./Summary.svelte";
@@ -37,17 +38,28 @@
 
 	// The workspace state lives as long as this screen, which is created per session.
 	const ws = $derived(new WorkspaceState(app));
-	type Panel = "compare" | "agreement" | "summary" | "info";
+	type Panel = "compare" | "agreement" | "summary" | "codebooks" | "info";
 	/** What takes the place of the unit area. */
 	const panels: { id: Panel; label: string }[] = [
 		{ id: "compare", label: "Compare" },
 		{ id: "agreement", label: "Agreement" },
 		{ id: "summary", label: "Summary" },
+		{ id: "codebooks", label: "Codebooks" },
 	];
 	let shown = $state<"units" | Panel>("units");
 	const toggleShown = (screen: Panel) => {
 		shown = shown === screen ? "units" : screen;
+		// Choosing among the codebooks ends changing one that is not mine.
+		if (screen === "codebooks") editing = null;
 	};
+	/** A codebook other than mine that the panel shows for changing it (SPEC §5.7). */
+	let editing = $state<string | null>(null);
+	/** These screens count with a codebook of one's choice; elsewhere it is the one edited. */
+	const counting: (typeof shown)[] = ["compare", "agreement", "summary"];
+	$effect(() => {
+		const book = editing;
+		if (!counting.includes(shown)) untrack(() => app.view(book));
+	});
 	let exporting = $state(false);
 	/** A new project that is only in this browser has to be downloaded to be shared. */
 	let offering = $state(untrack(() => created && app.private));
@@ -230,6 +242,16 @@
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Agreement {ws} /></main>
 	{:else if shown === "summary"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Summary {ws} fields={info.fields} /></main>
+	{:else if shown === "codebooks"}
+		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4">
+			<Codebooks
+				{ws}
+				onEdit={(id) => {
+					editing = id === info.my_codebook ? null : id;
+					shown = "units";
+				}}
+			/>
+		</main>
 	{:else}
 		<Resizable.PaneGroup
 			direction="horizontal"
@@ -243,11 +265,11 @@
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />
 			<Resizable.Pane defaultSize={42} minSize={15}>
-				<CodebookPanel {ws} />
+				<CodebookPanel {ws} onLeave={() => (editing = null)} />
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
 	{/if}
-	{#if shown !== "info"}
+	{#if shown !== "info" && shown !== "codebooks"}
 		<NavigationBar {ws} walking={shown === "units"} bind:searchBox />
 	{/if}
 

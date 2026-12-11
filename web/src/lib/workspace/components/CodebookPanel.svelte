@@ -15,7 +15,7 @@
 	import SideBySideCells from "./SideBySideCells.svelte";
 	import SideBySideHeader from "./SideBySideHeader.svelte";
 
-	let { ws }: { ws: WorkspaceState } = $props();
+	let { ws, onLeave }: { ws: WorkspaceState; onLeave: () => void } = $props();
 
 	type Dialog =
 		| { kind: "create"; nodeKind: "code" | "group"; parent: string | null }
@@ -33,6 +33,9 @@
 
 	const me = $derived(ws.app.coderId);
 	const states = $derived(ws.codeStates());
+	/** A locked codebook can be coded with, not changed (SPEC §5.7). */
+	const locked = $derived(ws.codebook.locked);
+	const otherCodebook = $derived(ws.filters.some((f) => f.kind === "other_codebook"));
 	/** The others who applied a code to the current unit. */
 	const others = (node: TreeNode) =>
 		(ws.appliedBy.get(node.id) ?? []).filter((c) => c !== me).map((c) => ws.nameOf(c));
@@ -136,7 +139,17 @@
 
 <section class="flex h-full flex-col gap-2 p-3" aria-label="Codebook" bind:this={panel}>
 	<div class="flex flex-wrap items-center gap-2">
-		<h2 class="mr-auto font-semibold">Codebook</h2>
+		<h2 class="mr-auto flex min-w-0 items-center gap-1.5 font-semibold">
+			<span class="truncate" data-testid="codebook-name">{ws.codebook.codebook.name}</span>
+			{#if locked}
+				<span
+					class="rounded-sm border px-1 text-xs font-normal"
+					title="Codes can be applied, but the codebook cannot be changed until it is unlocked (in Codebooks)."
+					data-testid="locked"
+					>Locked</span
+				>
+			{/if}
+		</h2>
 		{#if ws.coders.length > 1}
 			<Button
 				variant={ws.sideBySide ? "secondary" : "outline"}
@@ -146,18 +159,20 @@
 				>Side by side</Button
 			>
 		{/if}
-		<Button
-			variant="outline"
-			size="xs"
-			onclick={() => (dialog = { kind: "create", nodeKind: "code", parent: null })}
-			>+ Code</Button
-		>
-		<Button
-			variant="outline"
-			size="xs"
-			onclick={() => (dialog = { kind: "create", nodeKind: "group", parent: null })}
-			>+ Group</Button
-		>
+		{#if !locked}
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() => (dialog = { kind: "create", nodeKind: "code", parent: null })}
+				>+ Code</Button
+			>
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() => (dialog = { kind: "create", nodeKind: "group", parent: null })}
+				>+ Group</Button
+			>
+		{/if}
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
@@ -165,7 +180,9 @@
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content>
-				<DropdownMenu.Item onSelect={() => fileInput?.click()}>Import codebook…</DropdownMenu.Item>
+				<DropdownMenu.Item disabled={locked} onSelect={() => fileInput?.click()}
+					>Import codebook…</DropdownMenu.Item
+				>
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 		<input
@@ -186,6 +203,69 @@
 	<p class="text-xs text-muted-foreground empty:hidden" role="status" data-testid="imported">
 		{imported}
 	</p>
+	{#if !ws.codebook.mine}
+		<div class="rounded-lg border p-2 text-sm" role="status" data-testid="editing-other">
+			<p>
+				You are changing "{ws.codebook.codebook.name}". Codes are applied with the codebook you code
+				with, so units show only codings made with this one.
+			</p>
+			<Button class="mt-1" variant="outline" size="xs" onclick={onLeave}
+				>Back to your codebook</Button
+			>
+		</div>
+	{:else}
+		{#if ws.outdated?.codebook}
+			{@const book = ws.outdated.codebook}
+			<div
+				class="rounded-lg border border-warning p-2 text-sm"
+				data-testid="outdated"
+				role="status"
+			>
+				<p>You coded this unit with "{book.name}". In "{ws.codebook.codebook.name}":</p>
+				<ul class="my-1 pl-4">
+					{#each ws.outdated.codes as code, i (i)}
+						<li class="list-disc">
+							{#if code.becomes}
+								{code.name}
+								{code.becomes.name === code.name ? "is there" : `is now ${code.becomes.name}`}
+							{:else}
+								{code.name}
+								is not there and will be dropped
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<Button
+					variant="outline"
+					size="xs"
+					onclick={() =>
+					ws.run(() =>
+						ws.app.execute({
+							command: "set_codes",
+							units: [ws.currentUnit?.id ?? ""],
+							add: [],
+							remove: [],
+						}),
+					)}
+					>Move to "{ws.codebook.codebook.name}"</Button
+				>
+			</div>
+		{/if}
+		{#if ws.info.outdated > 0 && !otherCodebook}
+			<p class="text-xs" role="status" data-testid="outdated-count">
+				{ws.info.outdated === 1
+				? "1 of your codings made with another codebook waits for review."
+				: `${ws.info.outdated} of your codings made with another codebook wait for review.`}
+				<Button
+					variant="outline"
+					size="xs"
+					class="ml-1"
+					onclick={() => ws.setFilters([...ws.filters, { kind: "other_codebook", by: "me" }])}
+					>Show them</Button
+				>
+			</p>
+		{/if}
+	{/if}
 	<div class="min-h-0 flex-1 overflow-auto">
 		{#if ws.sideBySide}
 			<SideBySideHeader {ws} />
@@ -200,7 +280,7 @@
 					aria-selected={state === "all"}
 					data-testid="node"
 					data-node={node.id}
-					draggable="true"
+					draggable={!locked}
 					data-mine={state ?? "none"}
 					data-others={also.length}
 					class="flex items-center gap-1 rounded-md py-px {ws.sideBySide ? 'min-w-max' : ''}
@@ -253,6 +333,7 @@
 								type="button"
 								class="min-w-0 flex-1 truncate text-left text-sm"
 								data-testid="apply-code"
+								disabled={!ws.codebook.mine}
 								onclick={() => ws.toggleCode(node.id)}
 								aria-label={`${node.name}${state === "all" ? " (applied)" : state === "some" ? " (on some)" : ""}${also.length > 0 ? ` (by ${also.join(", ")})` : ""}`}
 								aria-describedby={described?.id === node.id ? "code-description" : undefined}
@@ -308,7 +389,7 @@
 							data-testid="count"
 							>{node.counts[me] ?? 0}</span
 						>
-						{#if node.kind === "group"}
+						{#if node.kind === "group" && !locked}
 							<DropdownMenu.Root>
 								<DropdownMenu.Trigger>
 									{#snippet child({ props })}
@@ -333,39 +414,41 @@
 								</DropdownMenu.Content>
 							</DropdownMenu.Root>
 						{/if}
-						<DropdownMenu.Root>
-							<DropdownMenu.Trigger>
-								{#snippet child({ props })}
-									<Button
-										{...props}
-										variant="ghost"
-										size="icon-xs"
-										aria-label={`Actions for ${node.name}`}
-										>⋯</Button
+						{#if !locked}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button
+											{...props}
+											variant="ghost"
+											size="icon-xs"
+											aria-label={`Actions for ${node.name}`}
+											>⋯</Button
+										>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content>
+									<DropdownMenu.Item onSelect={() => (dialog = { kind: "edit", id: node.id })}
+										>Edit…</DropdownMenu.Item
 									>
-								{/snippet}
-							</DropdownMenu.Trigger>
-							<DropdownMenu.Content>
-								<DropdownMenu.Item onSelect={() => (dialog = { kind: "edit", id: node.id })}
-									>Edit…</DropdownMenu.Item
-								>
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item onSelect={() => step(node, -1)}>Move up</DropdownMenu.Item>
-								<DropdownMenu.Item onSelect={() => step(node, 1)}>Move down</DropdownMenu.Item>
-								<DropdownMenu.Item onSelect={() => (dialog = { kind: "move", id: node.id })}
-									>Move to…</DropdownMenu.Item
-								>
-								{#if node.kind === "code"}
-									<DropdownMenu.Item onSelect={() => (dialog = { kind: "merge", id: node.id })}
-										>Merge into…</DropdownMenu.Item
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item onSelect={() => step(node, -1)}>Move up</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => step(node, 1)}>Move down</DropdownMenu.Item>
+									<DropdownMenu.Item onSelect={() => (dialog = { kind: "move", id: node.id })}
+										>Move to…</DropdownMenu.Item
 									>
-								{/if}
-								<DropdownMenu.Separator />
-								<DropdownMenu.Item onSelect={() => (dialog = { kind: "delete", id: node.id })}
-									>Delete…</DropdownMenu.Item
-								>
-							</DropdownMenu.Content>
-						</DropdownMenu.Root>
+									{#if node.kind === "code"}
+										<DropdownMenu.Item onSelect={() => (dialog = { kind: "merge", id: node.id })}
+											>Merge into…</DropdownMenu.Item
+										>
+									{/if}
+									<DropdownMenu.Separator />
+									<DropdownMenu.Item onSelect={() => (dialog = { kind: "delete", id: node.id })}
+										>Delete…</DropdownMenu.Item
+									>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/if}
 					</div>
 					{#if ws.sideBySide}
 						<SideBySideCells {ws} {node} />
@@ -374,7 +457,9 @@
 			{/each}
 		</ul>
 		{#if ws.codebook.tree.length === 0}
-			<p class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</p>
+			<p class="text-sm text-muted-foreground">
+				{locked ? "This codebook has no codes." : 'No codes yet. Add one with "+ Code".'}
+			</p>
 		{/if}
 
 		{#if ws.codebook.trash.length > 0 || ws.codebook.merged.length > 0}
@@ -395,6 +480,7 @@
 							<Button
 								variant="outline"
 								size="xs"
+								disabled={locked}
 								onclick={() => ws.run(() => ws.app.execute({ command: "restore_node", id: entry.top[0]?.id ?? "" }))}
 								>Restore</Button
 							>
@@ -406,6 +492,7 @@
 							<Button
 								variant="outline"
 								size="xs"
+								disabled={locked}
 								onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.code.id }))}
 								>Unmerge</Button
 							>
