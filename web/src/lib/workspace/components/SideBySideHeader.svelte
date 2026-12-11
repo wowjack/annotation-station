@@ -26,9 +26,9 @@
 	class="sticky top-0 z-10 flex min-w-max items-end gap-1 border-b bg-background pb-1 text-xs"
 	data-testid="side-by-side"
 >
-	<span class="min-w-44 flex-1 font-medium">Code</span>
+	<span class="w-0 min-w-36 flex-1 font-medium">Code</span>
 	{#each ws.columns as coder (coder.id)}
-		<span class="flex w-16 flex-col items-center gap-0.5" data-testid="side-column">
+		<span class="flex w-16 shrink-0 flex-col items-center gap-0.5" data-testid="side-column">
 			<span class="max-w-full truncate font-medium" title={coder.name}
 				>{coder.id === me ? "You" : coder.name}</span
 			>
@@ -43,8 +43,8 @@
 			>
 		</span>
 	{/each}
-	<span class="w-12 text-center font-medium">Agree</span>
-	<span class="flex w-18 flex-col items-center gap-0.5">
+	<span class="w-10 shrink-0 text-center font-medium">Agree</span>
+	<span class="flex w-18 shrink-0 flex-col items-center gap-0.5">
 		<span class="font-medium" title={unit?.consensus ? ws.setBy(unit.consensus) : undefined}
 			>Consensus</span
 		>

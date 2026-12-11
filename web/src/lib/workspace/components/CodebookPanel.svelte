@@ -23,6 +23,9 @@
 		| { kind: "edit"; id: string }
 		| { kind: "delete" | "merge" | "move"; id: string };
 	let dialog = $state<Dialog | null>(null);
+	/** How far in a row starts. Side by side, its name is that much narrower: the columns line up. */
+	const indent = (node: TreeNode) => 0.25 + node.depth;
+
 	let dragging = $state<string | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
 	/** What the last import did, until the next one. */
@@ -257,7 +260,7 @@
 					{dropAt?.id === node.id && dropAt.zone === 'before' ? 'border-t-2 border-ring' : ''}
 					{dropAt?.id === node.id && dropAt.zone === 'after' ? 'border-b-2 border-ring' : ''}
 					{dropAt?.id === node.id && dropAt.zone === 'into' ? 'bg-accent ring-2 ring-ring' : ''}"
-					style:padding-left={`${0.25 + node.depth * 1}rem`}
+					style:padding-left={`${indent(node)}rem`}
 					onpointerenter={(e) => describe(node, e.currentTarget)}
 					onpointerleave={undescribe}
 					onfocusin={(e) => {
@@ -287,9 +290,10 @@
 				}}
 				>
 					<div
-						class="flex flex-1 items-center gap-1.5 rounded-md py-px pr-1 pl-1 {ws.sideBySide ? 'w-44 min-w-44' : 'min-w-0'}
+						class="flex flex-1 items-center gap-1.5 rounded-md py-px pr-1 pl-1 {ws.sideBySide ? 'w-0' : 'min-w-0'}
 						{state === 'all' || also.length > 0 ? 'hover:brightness-95' : 'hover:bg-accent'}"
 						style={state === "all" ? solid(node.color) : also.length > 0 || state ? pale(node.color) : undefined}
+						style:min-width={ws.sideBySide ? `${Math.max(9 - indent(node), 5)}rem` : undefined}
 						data-testid="row"
 					>
 						<span
@@ -319,7 +323,8 @@
 								>{also.join(", ")}</span
 							>
 						{/if}
-						{#if state}
+						<!-- Side by side, the column says it, and the name needs the room. -->
+						{#if state && !(ws.sideBySide && state === "all")}
 							<span class="text-xs" aria-hidden="true">{state === "all" ? "✓" : "–"}</span>
 						{/if}
 						{#if node.duplicate_name}
