@@ -10,16 +10,20 @@ from playwright.sync_api import BrowserContext, Page, expect
 from helpers import (
     FIXTURES,
     add_node,
-    choose_view,
+    changed_setup,
+    choose_layout,
     code,
     coder_file,
     coder_files,
     create_project,
+    filter_by_code,
+    filter_menu,
     join_as,
     node,
     node_action,
     open_project,
     read_file,
+    shown_units,
     sync_now,
 )
 
@@ -120,7 +124,7 @@ def test_compare_scopes(team) -> None:
     compare(alex, units="units")
     count(alex, "2 of 2 units")
     assert rows(alex) == ["r3", "r6"]
-    # The current view, narrowed by the search box like the workspace.
+    # The units shown, narrowed by the search box like the workspace.
     word = next(iter(ROWS[7].values()))
     alex.get_by_label("Search").fill(word)
     expect(alex.get_by_test_id("match-count")).to_be_visible()
@@ -225,23 +229,14 @@ def test_consensus_appears_in_units_and_filters(team) -> None:
     expect(shown).to_have_text("Fear")
     expect(shown.locator("[title]")).to_have_attribute("title", re.compile("^Set by Alex, "))
 
-    def view(name: str, kind: str) -> list[str]:
-        choose_view(alex, "All units")  # a new view starts from the one shown
-        alex.get_by_role("button", name="New view").click()
-        editor = alex.get_by_role("dialog")
-        editor.get_by_label("Add a filter").select_option(kind)
-        if kind == "has_code":
-            editor.get_by_label("Code", exact=True).select_option(label="Fear")
-            editor.get_by_label("By", exact=True).select_option("consensus")
-        editor.get_by_label("Layout").select_option("list")
-        editor.get_by_label("Name", exact=True).fill(name)
-        editor.get_by_role("button", name="Save as new", exact=True).click()
-        expect(editor).to_have_count(0)
-        return alex.get_by_test_id("unit").evaluate_all("els => els.map(e => e.dataset.unit)")
-
-    assert view("Agreed Fear", "has_code") == ["r3"]
+    choose_layout(alex, "list")
+    filter_by_code(alex, "Fear", "the consensus")
+    assert shown_units(alex) == ["r3"]
     expect(alex.get_by_test_id("consensus-by")).to_contain_text("Set by Alex, ")
-    assert view("Open", "no_consensus")[:3] == ["r2", "r4", "r5"]
+    alex.get_by_role("button", name="Remove filter").click()
+    with filter_menu(alex) as menu:
+        menu.get_by_role("button", name="No consensus").click()
+    assert shown_units(alex)[:3] == ["r2", "r4", "r5"]
 
 
 RECORD_WRITES = """
@@ -267,7 +262,7 @@ def test_the_app_touches_no_file_but_the_current_coders(
     context: BrowserContext, team, app_url: str
 ) -> None:
     """SPEC §3.6, watched where the browser hands out file access, over an action of every
-    kind: coding, the codebook, views, consensus, deleting what a teammate made."""
+    kind: coding, the codebook, the setup, consensus, deleting what a teammate made."""
     alex, bo, a, b = team
     bo.close()
     alex.close()
@@ -284,9 +279,8 @@ def test_the_app_touches_no_file_but_the_current_coders(
     node_action(page, "Joy", "Delete…")
     page.get_by_role("button", name="Delete", exact=True).click()
     expect(node(page, "Joy")).to_have_count(0)
-    page.get_by_role("button", name="Edit view").click()
-    page.get_by_role("dialog").get_by_label("Layout").select_option("list")
-    page.get_by_role("dialog").get_by_role("button", name="Save as new").click()
+    with changed_setup(page) as editor:
+        editor.get_by_label("Page size").fill("20")
     compare(page)
     row(page, "r3").get_by_role("button", name="Use Bo's").click()
     expect(row(page, "r3").get_by_test_id("consensus-by")).to_contain_text("Set by Bo")

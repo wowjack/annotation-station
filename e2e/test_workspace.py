@@ -11,11 +11,14 @@ from playwright.sync_api import BrowserContext, Page, expect
 from helpers import (
     FIXTURES,
     add_node,
-    choose_view,
+    changed_setup,
+    choose_layout,
     code,
     coder_file,
     coder_files,
     create_project,
+    filter_by_code,
+    filter_menu,
     join_as,
     my_codings,
     node,
@@ -23,6 +26,7 @@ from helpers import (
     open_picker,
     read_file,
     reopen_as,
+    shown_units,
     sync_now,
     write_file,
 )
@@ -42,37 +46,8 @@ def unit(page: Page, unit_id: str):
     return page.locator(f"[data-testid=unit][data-unit='{unit_id}']")
 
 
-def shown_units(page: Page) -> list[str]:
-    return page.get_by_test_id("unit").evaluate_all("els => els.map(e => e.dataset.unit)")
-
-
 def saved(page: Page) -> None:
     expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
-
-
-def edit_view(page: Page, new: bool = False):
-    page.get_by_role("button", name="New view" if new else "Edit view").click()
-    return page.get_by_role("dialog")
-
-
-def save_view(editor, name: str | None = None, as_new: bool = True) -> None:
-    if name is not None:
-        editor.get_by_label("Name", exact=True).fill(name)
-    editor.get_by_role("button", name="Save as new" if as_new else "Save", exact=True).click()
-    expect(editor).to_have_count(0)
-
-
-def view_options(page: Page):
-    return page.locator("select[aria-label=View] option")
-
-
-def has_code_view(page: Page, name: str, code_name: str) -> None:
-    """Saves a table view of the units carrying a code in my coding, and shows it."""
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Add a filter").select_option("has_code")
-    editor.get_by_label("Code", exact=True).select_option(label=code_name)
-    editor.get_by_label("By", exact=True).select_option("me")
-    save_view(editor, name)
 
 
 # --- SPEC §4 ------------------------------------------------------------------
@@ -134,13 +109,20 @@ def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) ->
 def test_applying_a_code_to_200_selected_units_is_one_save(page: Page, app_url: str) -> None:
     me = start(page, app_url)
     add_node(page, "code", "Joy")
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Add a filter").select_option("field_is")
-    editor.get_by_label("Field", exact=True).select_option("question")
-    editor.get_by_label("Values, one per line").fill("Q1\nQ2\nQ3\nQ4\nQ5")
-    expect(editor.get_by_test_id("view-preview")).to_contain_text("200 units")
-    save_view(editor, "Q1 to Q5")
-    page.get_by_role("button", name="Select all 200 in this view").click()
+    with filter_menu(page) as menu:
+        menu.get_by_role("button", name="A column value").click()
+        menu.get_by_label("Column").select_option("question")
+        menu.get_by_label("Value").select_option(label="Q1 – 40")
+        expect(menu.get_by_test_id("filter-count")).to_have_text("40 of 240 units shown")
+    page.get_by_role("button", name="Select all 40 shown").click()
+    expect(page.get_by_test_id("selected")).to_have_text("40 selected")
+    # A selection outlives the filter it was made with.
+    page.get_by_role("button", name='Remove filter: question is "Q1"').click()
+    with filter_menu(page) as menu:
+        menu.get_by_role("button", name="No codes").click()
+    page.get_by_role("button", name="Select all 240 shown").click()
+    for i in range(2, 42):
+        page.get_by_label(f"Select unit r{i}", exact=True).click()
     expect(page.get_by_test_id("selected")).to_have_text("200 selected")
     code(page, "Joy").click()
     expect(node(page, "Joy").get_by_test_id("count")).to_have_text("200")
@@ -194,24 +176,21 @@ def test_other_coders_chips_update_within_a_cycle(context: BrowserContext, app_u
     )
 
 
-def test_the_last_view_and_position_are_restored(page: Page, app_url: str) -> None:
+def test_the_last_place_is_restored(page: Page, app_url: str) -> None:
     start(page, app_url)
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Layout").select_option("focus")
-    save_view(editor, "One at a time")
+    choose_layout(page, "focus")
     for key in ["ArrowRight", "j", "j", "j", "k", "ArrowLeft"]:
         page.keyboard.press(key)
     expect(page.get_by_test_id("position")).to_have_text(f"3 of {len(ROWS)}")
-    # Remembered as a view id and a position, never a unit id (SECURITY.md §7).
+    # Remembered as a position, never a unit id (SECURITY.md §7).
     stored = page.evaluate(
         """() => Object.entries(localStorage)
             .filter(([k]) => k.startsWith("annotation-station/workspace/"))
             .map(([, v]) => JSON.parse(v))"""
     )
-    assert stored == [{"view": stored[0]["view"], "position": 2, "sideBySide": None}]
+    assert stored == [{"position": 2, "layout": "focus", "groups": None, "sideBySide": None}]
     reopen_as(page, "responses", "Alex")
     expect(page.get_by_test_id("position")).to_have_text(f"3 of {len(ROWS)}")
-    expect(page.locator("select[aria-label=View] option:checked")).to_have_text("One at a time")
 
 
 def test_search_narrows_counts_and_highlights(page: Page, app_url: str) -> None:
@@ -335,7 +314,7 @@ def test_merged_codes_count_as_their_target_until_unmerged(page: Page, app_url: 
     code(page, "Happy").click()
     unit(page, "r3").click()
     code(page, "Joy").click()
-    has_code_view(page, "Has Joy", "Joy")
+    filter_by_code(page, "Joy", "me")
     assert shown_units(page) == ["r3"]
 
     node_action(page, "Happy", "Merge into…", mouse=True)
@@ -354,7 +333,7 @@ def test_merged_codes_count_as_their_target_until_unmerged(page: Page, app_url: 
     page.keyboard.press("Enter")
     expect(node(page, "Joy").get_by_test_id("count")).to_have_text("1")
     expect(page.get_by_test_id("unit")).to_have_count(1)
-    choose_view(page, "All units")
+    page.get_by_role("button", name="Remove filter").click()
     expect(unit(page, "r2").get_by_test_id("my-codes")).to_contain_text("Happy")
 
 
@@ -410,32 +389,26 @@ def group_headings(page: Page) -> list[str]:
     return page.get_by_test_id("group").all_inner_texts()
 
 
-def test_the_three_walks_are_built_in_the_editor(page: Page, app_url: str) -> None:
+def test_the_setup_groups_and_orders_the_units(page: Page, app_url: str) -> None:
     start(page, app_url)
     # Every answer to one question, then the next question.
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Group by", exact=True).select_option("question")
-    editor.get_by_label("Layout").select_option("list")
-    editor.get_by_label("Page size").fill("500")
-    save_view(editor, "By question")
+    with changed_setup(page) as editor:
+        editor.get_by_label("Group by", exact=True).select_option("question")
+        editor.get_by_label("Page size").fill("500")
+    choose_layout(page, "list")
     assert group_headings(page) == [f"question: Q{q}" for q in range(1, 7)]
     first = shown_units(page)[:40]
     assert {ROWS[int(u[1:]) - 2]["question"] for u in first} == {"Q1"}
-    # Everything from one participant, then the next ("P2" before "P10").
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Group by", exact=True).select_option("participant")
-    save_view(editor, "By participant")
-    assert group_headings(page)[:3] == ["participant: P1", "participant: P2", "participant: P3"]
-    assert group_headings(page).index("participant: P9") < group_headings(page).index(
-        "participant: P10"
-    )
-    # Snapshots in time order, per participant. P2's rows are not in time order in the
-    # fixture (days 18, 21, 24, 27, 2, 5), so sorting really reorders them.
-    editor = edit_view(page, new=True)
-    editor.get_by_label("Group by", exact=True).select_option("participant")
-    editor.get_by_label("Order").select_option("sorted")
-    editor.get_by_label("Sort field 1").select_option("timestamp")
-    save_view(editor, "By participant over time")
+    # Everything from one participant, then the next ("P2" before "P10"), in time order.
+    # P2's rows are not in time order in the fixture (days 18, 21, 24, 27, 2, 5), so sorting
+    # really reorders them.
+    with changed_setup(page) as editor:
+        editor.get_by_label("Group by", exact=True).select_option("participant")
+        editor.get_by_label("Order").select_option("sorted")
+        editor.get_by_label("Sort field 1").select_option("timestamp")
+    headings = group_headings(page)
+    assert headings[:3] == ["participant: P1", "participant: P2", "participant: P3"]
+    assert headings.index("participant: P9") < headings.index("participant: P10")
     p2 = [ROWS[int(u[1:]) - 2] for u in shown_units(page)[6:12]]
     assert {r["participant"] for r in p2} == {"P2"}
     stamps = [r["timestamp"] for r in p2]
@@ -443,91 +416,70 @@ def test_the_three_walks_are_built_in_the_editor(page: Page, app_url: str) -> No
     assert stamps == sorted(source) != source
 
 
-def test_a_saved_view_appears_changes_and_goes_for_another_coder(
+def test_the_setup_counts_for_everyone_and_says_who_changed_it(
     context: BrowserContext, app_url: str
 ) -> None:
     alex, bo = context.new_page(), context.new_page()
     start(alex, app_url)
     saved(alex)
+    before = read_file(alex, "project.json")
     join_as(bo, app_url, "Bo")
-    save_view(edit_view(alex, new=True), "Shared view")
-    expect(view_options(bo).filter(has_text="Shared view")).to_have_count(1, timeout=10_000)
-    # Saving changes it for everyone.
-    save_view(edit_view(alex), "Renamed view", as_new=False)
-    expect(view_options(bo).filter(has_text="Renamed view")).to_have_count(1, timeout=10_000)
-    expect(view_options(bo).filter(has_text="Shared view")).to_have_count(0)
-    # Deleting asks first.
-    editor = edit_view(alex)
-    editor.get_by_role("button", name="Delete view").click()
-    editor.get_by_role("button", name="Really delete this view for everyone").click()
-    expect(editor).to_have_count(0)
-    expect(view_options(alex).filter(has_text="Renamed view")).to_have_count(0)
-    expect(view_options(bo).filter(has_text="Renamed view")).to_have_count(0, timeout=10_000)
-
-
-def test_a_filter_naming_a_deleted_code_matches_nothing_and_is_marked(
-    page: Page, app_url: str
-) -> None:
-    start(page, app_url)
-    add_node(page, "code", "Joy")
-    unit(page, "r2").click()
-    code(page, "Joy").click()
-    has_code_view(page, "Has Joy", "Joy")
-    assert shown_units(page) == ["r2"]
-    node_action(page, "Joy", "Delete…")
-    page.get_by_role("button", name="Delete", exact=True).click()
-    expect(page.get_by_test_id("unit")).to_have_count(0)
-    editor = edit_view(page)
-    expect(editor.get_by_test_id("filter-warning")).to_contain_text(
-        "names a deleted or unknown code"
-    )
-    expect(editor.get_by_test_id("view-preview")).to_contain_text("0 units")
-
-
-def test_a_shuffled_view_has_the_same_order_for_everyone_and_after_reopening(
-    context: BrowserContext, app_url: str
-) -> None:
-    alex, bo = context.new_page(), context.new_page()
-    start(alex, app_url)
-    editor = edit_view(alex, new=True)
-    editor.get_by_label("Order").select_option("shuffled")
-    save_view(editor, "Shuffled")
-    saved(alex)
-    first = shown_units(alex)[:8]
-    assert first != [f"r{i}" for i in range(2, 10)], "really shuffled"
-    join_as(bo, app_url, "Bo")
-    choose_view(bo, "Shuffled")
-    assert shown_units(bo)[:8] == first
+    expect(bo.get_by_test_id("group-picker")).to_have_count(0)
+    with changed_setup(alex) as editor:
+        editor.get_by_label("Group by", exact=True).select_option("question")
+        editor.get_by_label("Order").select_option("shuffled")
+        # Out of the table, but still shown one at a time.
+        editor.get_by_test_id("shown-field").first.get_by_label("in tables").uncheck()
+    expect(bo.get_by_test_id("group-picker")).to_have_count(1, timeout=10_000)
+    shuffled = shown_units(alex)[:8]
+    assert shuffled != [f"r{i}" for i in range(2, 50, 6)], "really shuffled"
+    assert shown_units(bo)[:8] == shuffled
     reopen_as(alex, "responses", "Alex")
-    choose_view(alex, "Shuffled")
-    assert shown_units(alex)[:8] == first
+    assert shown_units(alex)[:8] == shuffled
+    assert read_file(alex, "project.json") == before, "the file is as it was made"
+    hidden = next(iter(ROWS[0]))
+    expect(bo.get_by_role("columnheader", name=hidden, exact=True)).to_have_count(0)
+    choose_layout(bo, "focus")
+    expect(bo.get_by_test_id("unit").get_by_text(hidden, exact=True)).to_be_visible()
+    bo.get_by_role("button", name="Project info").click()
+    expect(bo.get_by_test_id("setup")).to_contain_text("Group by: question")
+    expect(bo.get_by_text("Last changed by Alex, ")).to_be_visible()
 
 
-def test_a_view_with_an_unknown_renderer_opens_as_text_with_a_marker(
-    page: Page, app_url: str
-) -> None:
+def test_a_setup_that_cannot_be_is_refused_with_the_reason(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    page.get_by_role("button", name="Project info").click()
+    page.get_by_role("button", name="Change…").click()
+    editor = page.get_by_role("dialog")
+    editor.get_by_label("Page size").fill("5")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor.get_by_role("alert")).to_contain_text("page size")
+    editor.get_by_label("Page size").fill("20")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor).to_have_count(0)
+
+
+def test_an_unknown_renderer_is_shown_as_text_with_a_marker(page: Page, app_url: str) -> None:
     start(page, app_url)
     project = json.loads(read_file(page, "project.json"))["project"]
-    view = {
-        "name": "From a newer app",
-        "filters": [],
-        "group_by": None,
+    setup = {
+        "group_by": [],
         "order": {"kind": "source"},
+        "show": [{"field": "response", "renderer": "sparkle", "options": {}, "table": True}],
+        "codes": None,
         "layout": "list",
         "page_size": 10,
-        "fields": [{"field": "response", "renderer": "sparkle", "options": {}}],
     }
     zed = {
         "format": "annotation-station/coder",
-        "version": 1,
+        "version": 2,
         "project": project,
         "coder": "zed-0001",
         "name": {"t": 1, "v": "Zed"},
-        "views": {"v_00000000zz": {"t": 1, "v": view}},
+        "setup": {"t": 1, "v": setup},
     }
     write_file(page, "coders/zed-0001.json", json.dumps(zed))
     sync_now(page)
-    choose_view(page, "From a newer app")
     expect(page.get_by_test_id("unknown-renderer").first).to_contain_text(
         'Unknown renderer "sparkle"'
     )

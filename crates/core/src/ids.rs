@@ -107,12 +107,6 @@ prefixed_id!(
     "c_",
     "code"
 );
-prefixed_id!(
-    /// A view: `v_` + 10 characters.
-    ViewId,
-    "v_",
-    "view"
-);
 
 /// A codebook node: a code or a group. The kind is the id's prefix, so it can never
 /// change and two coders can never disagree about it.
@@ -248,6 +242,15 @@ impl CoderId {
                 let hex: String = pair.iter().map(|b| format!("{b:02x}")).collect();
                 Self(format!("{slug}-{hex}"))
             })
+            .find(|id| !taken(id))
+    }
+
+    /// The id under which a codes column (`codes_column`) is shown: the first one from
+    /// `0000` on that is not `taken`.
+    pub(crate) fn for_column(label: &str, taken: impl Fn(&CoderId) -> bool) -> Option<Self> {
+        let slug = slug(label, "codes");
+        (0..=u16::MAX)
+            .map(|n| Self(format!("{slug}-{n:04x}")))
             .find(|id| !taken(id))
     }
 
@@ -399,8 +402,8 @@ mod tests {
     fn generated_ids_parse() {
         for byte in 0..=255u8 {
             let entropy = [byte; 16];
-            let id = ViewId::generate(&entropy).to_string();
-            assert_eq!(ViewId::parse(&id).unwrap().as_str(), id);
+            let id = CodeId::generate(&entropy).to_string();
+            assert_eq!(CodeId::parse(&id).unwrap().as_str(), id);
         }
     }
 

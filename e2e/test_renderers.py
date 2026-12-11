@@ -1,16 +1,16 @@
 """The code renderers (milestone M5): `code` and `diff-prev` on the snapshot fixture, and
-Shiki loaded only when a view shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."""
+Shiki loaded only when a unit shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."""
 
 import csv
 
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers import create_project
+from helpers import changed_setup, create_project, show_one_field
 
 pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
-# Rows of e2e/fixtures/snapshots.csv are out of time order; in a view grouped by student
+# Rows of e2e/fixtures/snapshots.csv are out of time order; grouped by student
 # and sorted by timestamp they come as: S1 09:00, 09:10, 09:20; S2 10:00, 10:05; S3.
 WALK = ["r5", "r7", "r3", "r6", "r2", "r4"]
 FIRST_IN_GROUP = {"r5", "r6", "r4"}
@@ -62,23 +62,14 @@ def unit(page: Page, unit_id: str):
     return page.locator(f"[data-testid=unit][data-unit='{unit_id}']")
 
 
-def code_view(page: Page, renderer: str, language: str, field: str = "code") -> None:
-    """Saves and shows a list view of one field, grouped by student and in time order."""
-    page.get_by_role("button", name="New view").click()
-    editor = page.get_by_role("dialog")
-    editor.get_by_label("Group by", exact=True).select_option("student")
-    editor.get_by_label("Order").select_option("sorted")
-    editor.get_by_label("Sort field 1").select_option("timestamp")
-    editor.get_by_label("Layout").select_option("list")
-    fields = editor.get_by_test_id("view-field")
-    while fields.count() > 1:
-        fields.first.get_by_role("button", name="Remove").click()
-    editor.get_by_label("Field 1", exact=True).select_option(field)
-    editor.get_by_label("Renderer 1").select_option(renderer)
-    fields.get_by_label("Language").select_option(language)
-    editor.get_by_label("Name", exact=True).fill(f"{renderer} {language}")
-    editor.get_by_role("button", name="Save as new").click()
-    expect(editor).to_have_count(0)
+def show_code(page: Page, renderer: str, language: str) -> None:
+    """Shows the code of each unit in a list, grouped by student and in time order."""
+    with changed_setup(page) as editor:
+        editor.get_by_label("Group by", exact=True).select_option("student")
+        editor.get_by_label("Order").select_option("sorted")
+        editor.get_by_label("Sort field 1").select_option("timestamp")
+        editor.get_by_label("Layout").select_option("list")
+        show_one_field(editor, "code", renderer, language)
 
 
 def diff_rows(page: Page, unit_id: str) -> list[tuple[str, str]]:
@@ -95,7 +86,7 @@ def diff_rows(page: Page, unit_id: str) -> list[tuple[str, str]]:
 def test_diff_prev_shows_exactly_the_expected_changes(page: Page, app_url: str) -> None:
     requests = record_requests(page)
     create_project(page, app_url, fixture="snapshots.csv", units=6)
-    code_view(page, "diff-prev", "python")
+    show_code(page, "diff-prev", "python")
     assert page.get_by_test_id("unit").evaluate_all("els => els.map(e => e.dataset.unit)") == WALK
     for unit_id in FIRST_IN_GROUP:
         expect(unit(page, unit_id).get_by_test_id("code-note")).to_have_text(
@@ -120,13 +111,13 @@ def test_code_numbers_lines_and_colors_only_when_a_language_is_chosen(
 ) -> None:
     requests = record_requests(page)
     create_project(page, app_url, fixture="snapshots.csv", units=6)
-    code_view(page, "code", "plain")
+    show_code(page, "code", "plain")
     block = unit(page, "r3").get_by_test_id("code")
     expect(block.locator("tr")).to_have_count(5)
     expect(block.locator("tr").nth(2)).to_have_text("3 if w < 0 or h < 0:")
     expect(block).to_have_attribute("data-colored", "false")
     assert shiki(requests) == [], "plain text needs no Shiki"
-    code_view(page, "code", "python")
+    show_code(page, "code", "python")
     block = unit(page, "r3").get_by_test_id("code")
     expect(block).to_have_attribute("data-colored", "true")
     expect(block.locator("span", has_text="raise")).to_have_css("color", KEYWORD)
@@ -141,11 +132,13 @@ def test_a_text_only_project_never_requests_shiki(page: Page, app_url: str) -> N
     page.get_by_test_id("unit").first.click()
     page.get_by_test_id("apply-code").click()
     # Choosing a code renderer in the editor lists languages without loading Shiki.
-    page.get_by_role("button", name="Edit view").click()
+    page.get_by_role("button", name="Project info").click()
+    page.get_by_role("button", name="Change…").click()
     editor = page.get_by_role("dialog")
     editor.get_by_label("Renderer 1").select_option("code")
     expect(editor.get_by_label("Language")).to_be_visible()
     editor.get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name="Project info").click()
     page.keyboard.press("/")
     page.keyboard.type("week")
     expect(page.get_by_test_id("match-count")).to_be_visible()
@@ -170,7 +163,7 @@ def test_a_value_too_large_to_compare_or_color_is_shown_whole(
         w.writerow(["S1", "1", "a.py", "x = 1\n"])
         w.writerow(["S1", "2", "a.py", "x = 2\n" * 50_001])  # over the diff's line limit
     create_project(page, app_url, fixture=str(big), units=2)
-    code_view(page, "diff-prev", "python")
+    show_code(page, "diff-prev", "python")
     note = unit(page, "r3").get_by_test_id("code-note")
     expect(note).to_contain_text("Not compared with the previous unit")
     expect(note).to_contain_text("more than 50000 lines")

@@ -11,6 +11,5 @@ import type { SelectInfo } from "./SelectInfo";
 import type { SelectionInfo } from "./SelectionInfo";
 import type { SummaryInfo } from "./SummaryInfo";
 import type { ValuesInfo } from "./ValuesInfo";
-import type { ViewsInfo } from "./ViewsInfo";
 
-export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "views" } & ViewsInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo;
+export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo;

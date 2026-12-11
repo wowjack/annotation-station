@@ -13,7 +13,11 @@
 	let { ws }: { ws: WorkspaceState } = $props();
 
 	const page = $derived(ws.result.page);
-	const layout = $derived(ws.view.layout);
+	const layout = $derived(ws.layout);
+	const nothing = $derived.by(() => {
+		const reasons = [ws.filters.length > 0 && "the filters", ws.search && "the search"];
+		return `No unit matches ${reasons.filter(Boolean).join(" and ") || "what is picked"}.`;
+	});
 	const me = $derived(ws.app.coderId);
 	const noteUnit = $derived(page?.units.find((u) => u.id === ws.noteUnit) ?? null);
 
@@ -29,11 +33,11 @@
 </script>
 
 {#if ws.result.error}
-	<p class="text-destructive" role="alert">This view cannot be shown: {ws.result.error}</p>
+	<p class="text-destructive" role="alert">These units cannot be shown: {ws.result.error}</p>
 {:else if page}
 	{#if page.total === 0}
 		<p class="text-muted-foreground" data-testid="no-units">
-			No unit matches this view{ws.search ? " and search" : ""}.
+			{nothing}
 		</p>
 	{:else if layout === "focus"}
 		{@const unit = page.units[0]}
@@ -45,7 +49,7 @@
 				data-unit={unit.id}
 			>
 				<div class="flex items-center gap-3 text-sm text-muted-foreground">
-					<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={ws.page === 0}
+					<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={page.page === 0}
 						>Previous</Button
 					>
 					<span data-testid="position">{unit.position + 1} of {page.total}</span>
@@ -53,7 +57,7 @@
 						variant="outline"
 						size="sm"
 						onclick={() => ws.turn(1)}
-						disabled={ws.page >= page.pages - 1}
+						disabled={page.page >= page.pages - 1}
 						>Next</Button
 					>
 					{#if unit.group.length > 0}
@@ -77,7 +81,7 @@
 				>
 			{/if}
 			<Button variant="ghost" size="sm" onclick={() => ws.selectAll()}
-				>Select all {page.total} in this view</Button
+				>Select all {page.total} shown</Button
 			>
 		</div>
 		{#if layout === "list"}
@@ -118,7 +122,7 @@
 					<Table.Header>
 						<Table.Row>
 							<Table.Head class="w-8"><span class="sr-only">Selected</span></Table.Head>
-							{#each ws.view.fields as shown, i (i)}
+							{#each ws.tableFields as shown, i (i)}
 								<Table.Head>{shown.field}</Table.Head>
 							{/each}
 							<Table.Head>My codes</Table.Head>
@@ -132,7 +136,7 @@
 							{#if ws.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.view.fields.length + 5}
+										colspan={ws.tableFields.length + 5}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -155,7 +159,7 @@
 										onclick={(e) => check(e, unit.id)}
 									>
 								</Table.Cell>
-								{#each ws.view.fields as shown, j (j)}
+								{#each ws.tableFields as shown, j (j)}
 									<Table.Cell class="max-w-80 align-top"
 										><Field {unit} {shown} search={ws.search || null} /></Table.Cell
 									>
@@ -192,15 +196,15 @@
 			</div>
 		{/if}
 		<div class="flex items-center gap-3 text-sm" data-testid="pager">
-			<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={ws.page === 0}
+			<Button variant="outline" size="sm" onclick={() => ws.turn(-1)} disabled={page.page === 0}
 				>Previous page</Button
 			>
-			<span>Page {ws.page + 1} of {Math.max(1, page.pages)}</span>
+			<span>Page {page.page + 1} of {Math.max(1, page.pages)}</span>
 			<Button
 				variant="outline"
 				size="sm"
 				onclick={() => ws.turn(1)}
-				disabled={ws.page >= page.pages - 1}
+				disabled={page.page >= page.pages - 1}
 				>Next page</Button
 			>
 		</div>

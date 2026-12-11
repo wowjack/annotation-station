@@ -1,6 +1,7 @@
 <script lang="ts">
-	// Walking a grouped view group by group (SPEC §4.8): a picker for each field it groups
-	// by, with buttons for the previous and the next value. Only this coder's screen changes.
+	// Walking the units group by group (SPEC §4.8): a picker for each field the setup groups
+	// by, with buttons for the previous and the next value, and one to swap it with the field
+	// before it. Only this coder's screen changes.
 	import { Button } from "$lib/components/ui/button";
 	import type { ValueInfo } from "$lib/core/types/ValueInfo";
 	import { shownValue, type WorkspaceState } from "../state.svelte";
@@ -9,10 +10,10 @@
 
 	const pickers = $derived(
 		ws.groupFields.map((field) => {
-			const values = ws.values(field);
+			const values = ws.groupValues(field);
 			const chosen = ws.narrow[field];
-			// A value can leave the view while it is chosen, for example once everything with
-			// it is coded under "not coded by me".
+			// A value can go while it is chosen, for example once everything with it is coded
+			// under "no codes".
 			if (chosen !== undefined && !values.some((v) => v.value === chosen))
 				return { field, values: [{ value: chosen, units: 0 }, ...values], at: 0 };
 			return { field, values, at: values.findIndex((v) => v.value === chosen) };
@@ -24,12 +25,18 @@
 </script>
 
 {#if pickers.length > 0 && !ws.result.error}
-	<div
-		class="flex flex-wrap items-center gap-x-5 gap-y-2 border-b px-3 py-2 text-sm"
-		role="group"
-		aria-label="Show only"
-	>
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-2" role="group" aria-label="Show only">
 		{#each pickers as { field, values, at }, level (field)}
+			{#if level > 0}
+				<Button
+					variant="ghost"
+					size="xs"
+					aria-label={`Go by ${field} before ${ws.groupFields[level - 1]}`}
+					title={`Go by ${field} before ${ws.groupFields[level - 1]}`}
+					onclick={() => ws.raiseGroup(level)}
+					>⇄</Button
+				>
+			{/if}
 			<div class="flex items-center gap-1" data-testid="group-picker" data-field={field}>
 				<label for={`pick-${level}`}>{field}</label>
 				<Button

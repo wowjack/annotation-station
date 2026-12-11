@@ -65,7 +65,7 @@ pub fn project_files_with(
             }],
             units: dataset.len() as u64,
         },
-        views: Vec::new(),
+        setup: None,
     };
     (project::write(&p), units::write(&project_id(), &dataset))
 }

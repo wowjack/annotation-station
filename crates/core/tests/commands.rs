@@ -452,41 +452,22 @@ fn delete_restore_merge() {
 }
 
 #[test]
-fn views() {
+fn the_setup() {
     let (mut s, ..) = setup();
-    let def = json!({"name": "All units", "filters": [], "group_by": null, "order": {"kind": "source"},
-                     "layout": "table", "page_size": 50, "fields": [{"field": "text", "renderer": "text", "options": {}}]});
-    let mut bad = def.clone();
-    bad["fields"][0]["field"] = json!("nope");
-    assert_eq!(
-        rejected(&mut s, json!({"command": "put_view", "def": bad})),
-        ErrorCode::InvalidRequest
-    );
-    assert_eq!(
-        rejected(
-            &mut s,
-            json!({"command": "put_view", "id": "v_0000000000", "def": def})
-        ),
-        ErrorCode::InvalidRequest
-    );
-    let id = run(&mut s, 200, json!({"command": "put_view", "def": def})).created[0].clone();
-    let mut renamed = def.clone();
-    renamed["name"] = json!("Everything");
-    run(
-        &mut s,
-        201,
-        json!({"command": "put_view", "id": id, "def": renamed}),
-    );
-    assert_eq!(
-        s.effective().views.values().next().unwrap().def.name,
-        "Everything"
-    );
-    run(&mut s, 202, json!({"command": "delete_view", "id": id}));
-    assert!(s.effective().views.is_empty());
-    assert_eq!(
-        rejected(&mut s, json!({"command": "delete_view", "id": id})),
-        ErrorCode::InvalidRequest
-    );
+    let default = serde_json::to_value(s.setup().0).unwrap();
+    let mut grouped = default.clone();
+    grouped["group_by"] = json!(["text"]);
+    let mut bad = default.clone();
+    bad["group_by"] = json!(["nope"]);
+    let put = |setup: &serde_json::Value| json!({"command": "put_setup", "setup": setup});
+    assert_eq!(rejected(&mut s, put(&bad)), ErrorCode::InvalidRequest);
+    // What already counts is not written.
+    assert_eq!(run(&mut s, 200, put(&default)).affected, 0);
+    assert!(s.setup().1.is_none());
+    assert_eq!(run(&mut s, 201, put(&grouped)).affected, 1);
+    let (setup, saved) = s.setup();
+    assert_eq!(setup.group_by, ["text"]);
+    assert_eq!(saved.unwrap().t, 201);
 }
 
 #[test]

@@ -31,7 +31,13 @@
 	const result = $derived.by((): { info: CompareInfo | null; error: string | null } => {
 		try {
 			return {
-				info: ws.app.query({ query: "compare", view: ws.view, scope, show, page }),
+				info: ws.app.query({
+					query: "compare",
+					view: { ...ws.view, page_size: ws.setup.page_size },
+					scope,
+					show,
+					page,
+				}),
 				error: null,
 			};
 		} catch (e) {
@@ -43,7 +49,7 @@
 		if (!picking) return [];
 		const one = ws.app.query({
 			query: "compare",
-			view: ws.views.default_view,
+			view: ws.everything,
 			scope: { kind: "units", ids: [editing] },
 			show: "all",
 			page: 0,
@@ -133,7 +139,7 @@
 					<Table.Header>
 						<Table.Row>
 							<Table.Head><span class="sr-only">Differs</span></Table.Head>
-							{#each ws.view.fields as shown, i (i)}
+							{#each ws.tableFields as shown, i (i)}
 								<Table.Head>{shown.field}</Table.Head>
 							{/each}
 							{#each ws.coders as coder (coder.id)}
@@ -149,7 +155,7 @@
 							{#if ws.startsGroup(listed, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.view.fields.length + ws.coders.length + 2}
+										colspan={ws.tableFields.length + ws.coders.length + 2}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -168,7 +174,7 @@
 										<Badge variant="outline">Differs</Badge>
 									{/if}
 								</Table.Cell>
-								{#each ws.view.fields as shown, j (j)}
+								{#each ws.tableFields as shown, j (j)}
 									<Table.Cell class="max-w-80 align-top whitespace-normal">
 										<Field
 											{unit}

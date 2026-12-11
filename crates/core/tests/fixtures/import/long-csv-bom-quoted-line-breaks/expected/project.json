@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 2,
+  "version": 3,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -14,20 +14,16 @@
     "sources": [{"name": "snapshots.csv", "size": 85, "modified": 1796300000000}],
     "units": 2
   },
-  "views": [{
-    "id": "v_0000000000",
-    "view": {
-      "name": "All units",
-      "group_by": null,
-      "order": {"kind": "source"},
-      "filters": [],
-      "layout": "table",
-      "page_size": 50,
-      "fields": [
-        {"field": "student", "renderer": "text", "options": {}},
-        {"field": "time", "renderer": "text", "options": {}},
-        {"field": "code", "renderer": "text", "options": {}}
-      ]
-    }
-  }]
+  "setup": {
+    "group_by": [],
+    "order": {"kind": "source"},
+    "show": [
+      {"field": "student", "renderer": "text", "options": {}, "table": true},
+      {"field": "time", "renderer": "text", "options": {}, "table": true},
+      {"field": "code", "renderer": "text", "options": {}, "table": true}
+    ],
+    "codes": null,
+    "layout": "table",
+    "page_size": 50
+  }
 }

@@ -1,33 +1,43 @@
 /**
- * What the workspace shows and where the coder is (web/ARCHITECTURE.md §6.2): the view,
- * page, active unit, selection and search. None of it is saved to the project; the last
- * view and position are remembered in this browser (§6.3).
+ * What the workspace shows and where the coder is (web/ARCHITECTURE.md §6.2): the project's
+ * setup as this coder walks through it, with their filters, page, active unit, selection
+ * and search. None of it is saved to the project; the place and the layout are remembered
+ * in this browser (§6.3).
  */
 import { SvelteSet } from "svelte/reactivity";
 import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
 import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
-import type { Grouping } from "$lib/core/types/Grouping";
+import type { Filter } from "$lib/core/types/Filter";
+import type { Layout } from "$lib/core/types/Layout";
 import type { PageInfo } from "$lib/core/types/PageInfo";
 import type { PageUnit } from "$lib/core/types/PageUnit";
+import type { ProjectInfo } from "$lib/core/types/ProjectInfo";
 import type { Scope } from "$lib/core/types/Scope";
+import type { Setup } from "$lib/core/types/Setup";
+import type { ShownField } from "$lib/core/types/ShownField";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ValueInfo } from "$lib/core/types/ValueInfo";
-import type { ViewDef } from "$lib/core/types/ViewDef";
-import type { ViewsInfo } from "$lib/core/types/ViewsInfo";
+import type { View } from "$lib/core/types/View";
 import type { AppSession } from "$lib/session/app-session.svelte";
 import { type Comparison, compareCodings } from "./comparison";
 
 /**
- * Where the coder was: a view id and a position in it. Never a unit id: those can be made
- * from the data's id columns, and study data stays out of browser storage (SECURITY.md §7).
+ * Where the coder was. Never a unit id, a filter or a field: those can hold study data,
+ * which stays out of browser storage (SECURITY.md §7).
  */
 interface Remembered {
-	view: string | null;
+	/** The position among all units. */
 	position: number | null;
+	layout: Layout | null;
+	/** The order of the groups, as places in the setup's `group_by`; `null` if unchanged. */
+	groups: number[] | null;
 	/** Whether the codebook shows everyone side by side; `null` if never chosen. */
 	sideBySide: boolean | null;
 }
+
+const LAYOUTS: Layout[] = ["focus", "list", "table"];
+const isPlace = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
 const storageKey = (projectId: string) => `annotation-station/workspace/${projectId}`;
 
@@ -35,30 +45,30 @@ function remembered(projectId: string): Remembered {
 	try {
 		const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "null");
 		if (parsed && typeof parsed === "object") {
-			const { view, position, sideBySide } = parsed as Record<string, unknown>;
+			const { position, layout, groups, sideBySide } = parsed as Record<string, unknown>;
 			return {
-				view: typeof view === "string" ? view : null,
-				position:
-					Number.isSafeInteger(position) && (position as number) >= 0 ? (position as number) : null,
+				position: isPlace(position) ? position : null,
+				layout: LAYOUTS.find((l) => l === layout) ?? null,
+				groups: Array.isArray(groups) && groups.every(isPlace) ? groups : null,
 				sideBySide: typeof sideBySide === "boolean" ? sideBySide : null,
 			};
 		}
 	} catch {
 		// Unavailable or unreadable: start fresh.
 	}
-	return { view: null, position: null, sideBySide: null };
+	return { position: null, layout: null, groups: null, sideBySide: null };
 }
-
-/** The fields a view groups by, outermost first. */
-export const groupFields = (by: Grouping | null): string[] =>
-	by === null ? [] : typeof by === "string" ? [by] : by;
 
 /** A field's value where an empty one would be invisible. */
 export const shownValue = (value: string): string => (value.trim() === "" ? "(empty)" : value);
 
 export class WorkspaceState {
-	viewId = $state<string | null>(null);
 	page = $state(0);
+	/**
+	 * The units on the page when it was turned to. They stay there even if they no longer
+	 * match the filters, so that coding a unit under "no codes" does not take it away.
+	 */
+	private keep = $state<string[]>([]);
 	activeUnit = $state<string | null>(null);
 	readonly selection = new SvelteSet<string>();
 	/** Where a shift-click range starts. */
@@ -66,6 +76,12 @@ export class WorkspaceState {
 	search = $state("");
 	/** What the pickers above the units are set to: a value per field (SPEC §4.8). */
 	private chosen = $state<Record<string, string>>({});
+	/** What the filter menu is set to (SPEC §4.9). */
+	filters = $state<Filter[]>([]);
+	/** This coder's layout, once they chose one. */
+	private layoutChoice = $state<Layout | null>(null);
+	/** This coder's order of the groups, once they chose one. */
+	private groupChoice = $state<string[] | null>(null);
 	pickerOpen = $state(false);
 	private sideBySideChoice = $state<boolean | null>(null);
 	/** The unit whose note `n` edits in the table layout. */
@@ -73,15 +89,23 @@ export class WorkspaceState {
 	error = $state<string | null>(null);
 
 	readonly app: AppSession;
-	readonly views: ViewsInfo;
-	readonly view: ViewDef;
+	readonly info: ProjectInfo;
+	/** What the project says its columns are for. */
+	readonly setup: Setup;
+	/** Every unit, in the order and groups this coder walks through. */
+	readonly everything: View;
+	/** The units shown: those that match the filters, the pickers and the search. */
+	readonly view: View;
+	/** The fields units are grouped by, outermost first. */
 	readonly groupFields: string[];
-	/** The choices that count: those for fields the view groups by. */
+	/** The choices that count: those for fields that group units. */
 	readonly narrow: Record<string, string>;
 	readonly codebook: CodebookInfo;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
 	readonly coders: CoderInfo[];
 	readonly result: { page: PageInfo | null; error: string | null };
+	/** The fields shown of a unit, and those that are columns of a table. */
+	readonly tableFields: ShownField[];
 	/** The one unit that a code click applies to, if it is one and on this page. */
 	readonly currentUnit: PageUnit | null;
 	/** Everyone's codes on it. */
@@ -91,32 +115,38 @@ export class WorkspaceState {
 
 	constructor(app: AppSession) {
 		this.app = app;
-		this.views = $derived(app.query({ query: "views" }));
-		this.view = $derived(
-			this.views.views.find((v) => v.id === this.viewId)?.def ??
-				this.views.views[0]?.def ??
-				this.views.default_view,
-		);
-		this.groupFields = $derived(groupFields(this.view.group_by));
+		this.info = $derived(app.query({ query: "project" }));
+		this.setup = $derived(this.info.setup);
+		this.tableFields = $derived(this.setup.show.filter((f) => f.table));
+		this.groupFields = $derived.by(() => {
+			const all = this.setup.group_by;
+			const chosen = this.groupChoice;
+			// A choice made before the setup changed may name other fields.
+			return chosen?.length === all.length && all.every((f) => chosen.includes(f)) ? chosen : all;
+		});
 		this.narrow = $derived(
 			Object.fromEntries(
 				Object.entries(this.chosen).filter(([field]) => this.groupFields.includes(field)),
 			),
 		);
+		this.everything = $derived({
+			filters: [],
+			group_by: this.groupFields,
+			order: this.setup.order,
+			page_size: this.layout === "focus" ? 1 : this.setup.page_size,
+		});
+		this.view = $derived(this.viewWith(this.filters, this.narrow));
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
-		this.coders = $derived(app.query({ query: "project" }).coders);
+		this.coders = $derived(this.info.coders);
 		this.result = $derived.by(() => {
 			try {
-				return {
-					page: app.query({
-						query: "page",
-						view: this.view,
-						...this.narrowing,
-						page: this.page,
-					}),
-					error: null,
-				};
+				const ask = (page: number) =>
+					app.query({ query: "page", view: this.view, keep: this.keep, page });
+				const asked = ask(this.page);
+				// Units can leave while one looks at the last page.
+				const past = asked.units.length === 0 && asked.pages > 0;
+				return { page: past ? ask(asked.pages - 1) : asked, error: null };
 			} catch (e) {
 				return { page: null, error: e instanceof Error ? e.message : String(e) };
 			}
@@ -134,9 +164,11 @@ export class WorkspaceState {
 		]);
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
-		if (last.view && this.views.views.some((v) => v.id === last.view)) this.viewId = last.view;
-		else this.viewId = this.views.views[0]?.id ?? null;
-		if (last.position !== null) this.goToPosition(last.position);
+		this.layoutChoice = last.layout;
+		const places = last.groups;
+		if (places && new Set(places).size === places.length)
+			this.groupChoice = places.map((i) => this.setup.group_by[i] ?? "");
+		this.goToPosition(last.position ?? 0, last.position !== null);
 	}
 
 	/** Whether the codebook shows everyone side by side: by default, once there are others. */
@@ -148,26 +180,52 @@ export class WorkspaceState {
 		this.sideBySideChoice = on;
 	}
 
-	/** The search and the picked groups, as every query of the view takes them. */
-	private get narrowing(): { search?: string; narrow: Record<string, string> } {
-		return { search: this.search || undefined, narrow: this.narrow };
+	get layout(): Layout {
+		return this.layoutChoice ?? this.setup.layout;
+	}
+
+	set layout(layout: Layout) {
+		this.stay(() => {
+			this.layoutChoice = layout;
+		});
+	}
+
+	/** The units in this coder's order that match all of this and the search. */
+	private viewWith(filters: Filter[], picked: Record<string, string>): View {
+		const groups: Filter[] = Object.entries(picked).map(([field, value]) => ({
+			kind: "field_is",
+			field,
+			values: [value],
+		}));
+		const search: Filter[] = this.search ? [{ kind: "text", query: this.search }] : [];
+		return { ...this.everything, filters: [...filters, ...groups, ...search] };
+	}
+
+	/** The unit one is looking at: the active one, or the first on the page. */
+	private get shownUnit(): PageUnit | null {
+		const units = this.result.page?.units ?? [];
+		return units.find((u) => u.id === this.activeUnit) ?? units[0] ?? null;
+	}
+
+	private locate(unit: string, view: View): number | null {
+		return this.app.query({ query: "locate", view, unit }).position;
 	}
 
 	/**
-	 * Remembers the view and position for the next time this project opens here. A
-	 * position inside a search is not kept: the search itself is not. Nor are the picked
-	 * groups, which are study data: the position kept is the one in the whole view.
+	 * Remembers the place for the next time this project opens here: the one among all
+	 * units, whatever the filters, the search and the picked groups are, which are not kept.
 	 */
 	remember(): void {
-		const units = this.result.page?.units ?? [];
-		const shown = units.find((u) => u.id === this.activeUnit) ?? units[0];
-		const position = () =>
-			shown && Object.keys(this.narrow).length > 0
-				? this.app.query({ query: "locate", view: this.view, unit: shown.id }).position
-				: (shown?.position ?? null);
+		const groups = this.setup.group_by;
+		const shown = this.shownUnit;
 		const saved: Remembered = {
-			view: this.viewId,
-			position: this.search ? null : position(),
+			position:
+				shown && this.view.filters.length > 0
+					? this.locate(shown.id, this.everything)
+					: (shown?.position ?? null),
+			layout: this.layoutChoice,
+			groups:
+				this.groupFields === groups ? null : this.groupFields.map((field) => groups.indexOf(field)),
 			sideBySide: this.sideBySideChoice,
 		};
 		try {
@@ -177,51 +235,74 @@ export class WorkspaceState {
 		}
 	}
 
-	/** Shows the page holding the unit at `position` in the view and makes it active. */
-	goToPosition(position: number): void {
-		const size = this.result.page?.page_size;
-		if (!size) return;
-		this.page = Math.floor(position / size);
-		this.activeUnit = this.result.page?.units.find((u) => u.position === position)?.id ?? null;
+	/** Shows the page holding the unit at `position` and, if asked, makes it active. */
+	goToPosition(position: number, activate = true): void {
+		this.keep = [];
+		this.page = Math.floor(position / this.view.page_size);
+		const units = this.result.page?.units ?? [];
+		this.keep = units.map((u) => u.id);
+		this.activeUnit = (activate && units.find((u) => u.position === position)?.id) || null;
 	}
 
-	selectView(id: string | null): void {
-		this.viewId = id;
-		this.page = 0;
-		this.activeUnit = null;
-		this.selection.clear();
+	/**
+	 * Makes a change to what is shown. Stays on the current unit if it is still among the
+	 * units shown, and starts from the first one otherwise.
+	 */
+	stay(change: () => void): void {
+		const unit = this.shownUnit;
+		change();
+		const at = unit && !this.result.error ? this.locate(unit.id, this.view) : null;
+		this.goToPosition(at ?? 0, at !== null);
 	}
 
 	setSearch(text: string): void {
 		this.search = text;
-		this.page = 0;
-		this.activeUnit = null;
+		this.goToPosition(0, false);
 	}
 
-	/** The values a picker offers, given the search and the other pickers. */
-	values(field: string): ValueInfo[] {
-		return this.app.query({ query: "values", view: this.view, ...this.narrowing, field }).values;
+	setFilters(filters: Filter[]): void {
+		this.stay(() => {
+			this.filters = filters;
+		});
+	}
+
+	/** Puts a grouping field before the one it is in: person by person, not task by task. */
+	raiseGroup(level: number): void {
+		const next = [...this.groupFields];
+		const [field] = next.splice(level, 1);
+		if (field) next.splice(level - 1, 0, field);
+		this.stay(() => {
+			this.groupChoice = next;
+		});
+	}
+
+	/** The values a picker offers, given the filters, the search and the other pickers. */
+	groupValues(field: string): ValueInfo[] {
+		const { [field]: _, ...others } = this.narrow;
+		return this.values(field, this.viewWith(this.filters, others));
 	}
 
 	/**
-	 * Shows only the units with this value, or all again with `null`. Stays on the current
-	 * unit if it is still shown, and starts from the first one otherwise.
+	 * The values a filter on a field can have, with the units each would leave given
+	 * everything but the filter itself: all values with none if the rest leaves nothing.
 	 */
+	filterValues(field: string, filter: number): ValueInfo[] {
+		const others = this.filters.filter((_, i) => i !== filter);
+		const left = this.values(field, this.viewWith(others, this.narrow));
+		if (left.length > 0) return left;
+		return this.values(field, this.everything).map((v) => ({ ...v, units: 0 }));
+	}
+
+	private values(field: string, view: View): ValueInfo[] {
+		return this.app.query({ query: "values", view, field }).values;
+	}
+
+	/** Shows only the units with this value, or all again with `null`. */
 	choose(field: string, value: string | null): void {
-		const units = this.result.page?.units ?? [];
-		const unit = units.find((u) => u.id === this.activeUnit) ?? units[0];
 		const { [field]: _, ...others } = this.chosen;
-		this.chosen = value === null ? others : { ...others, [field]: value };
-		this.page = 0;
-		this.activeUnit = null;
-		if (!unit) return;
-		const at = this.app.query({
-			query: "locate",
-			view: this.view,
-			...this.narrowing,
-			unit: unit.id,
+		this.stay(() => {
+			this.chosen = value === null ? others : { ...others, [field]: value };
 		});
-		if (at.position !== null) this.goToPosition(at.position);
 	}
 
 	/** Whether a group starts with the unit at this index of a list. */
@@ -237,27 +318,19 @@ export class WorkspaceState {
 			.join(" · ");
 	}
 
-	/** The view in words, with what narrows it. */
+	/** The units shown, in words. */
 	get viewLabel(): string {
-		const picked = Object.entries(this.narrow)
-			.map(([field, value]) => `${field} is "${value}"`)
-			.join(" and ");
-		return [
-			`View "${this.view.name}"`,
-			picked && `where ${picked}`,
-			this.search && `matching "${this.search}"`,
-		]
-			.filter(Boolean)
-			.join(" ");
+		const filters = this.result.page?.filters ?? [];
+		return filters.length > 0 ? `Units where: ${filters.join("; ")}` : "Units shown (all)";
 	}
 
 	nameOf(coder: string): string {
 		return this.coders.find((c) => c.id === coder)?.name ?? coder;
 	}
 
-	/** The units a screen works on: all, those of the view as shown, or the selected ones. */
+	/** The units a screen works on: all, those shown, or the selected ones. */
 	scope(kind: Scope["kind"]): Scope {
-		if (kind === "view") return { kind, view: this.view, ...this.narrowing };
+		if (kind === "view") return { kind, view: this.view };
 		return kind === "units" ? { kind, ids: [...this.selection] } : { kind };
 	}
 
@@ -270,7 +343,7 @@ export class WorkspaceState {
 	target(): string[] {
 		const page = this.result.page;
 		if (!page) return [];
-		if (this.view.layout === "focus") return page.units.slice(0, 1).map((u) => u.id);
+		if (this.layout === "focus") return page.units.slice(0, 1).map((u) => u.id);
 		if (this.selection.size > 0) return [...this.selection];
 		return this.activeUnit ? [this.activeUnit] : [];
 	}
@@ -343,13 +416,14 @@ export class WorkspaceState {
 	}
 
 	/** Next or previous page (in focus: unit). */
-	turn(step: number): void {
-		const pages = this.result.page?.pages ?? 0;
-		const next = Math.min(Math.max(0, this.page + step), Math.max(0, pages - 1));
-		if (next !== this.page) {
-			this.page = next;
-			this.activeUnit = null;
-		}
+	turn(step: -1 | 1): void {
+		const now = this.result.page;
+		const next = (now?.page ?? 0) + step;
+		if (!now || next < 0 || next >= now.pages) return;
+		// By unit, not by number: what was coded on this page may leave it now.
+		const there = this.app.query({ query: "page", view: this.view, keep: this.keep, page: next });
+		const first = there.units[0];
+		this.goToPosition((first && this.locate(first.id, this.view)) ?? 0, false);
 	}
 
 	/** Checkbox click; with shift, selects the range from the last clicked unit. */
@@ -368,13 +442,9 @@ export class WorkspaceState {
 		this.activeUnit = unit;
 	}
 
-	/** "Select all N in this view". */
+	/** "Select all N shown". */
 	selectAll(): void {
-		const all = this.app.query({
-			query: "select",
-			view: this.view,
-			...this.narrowing,
-		});
+		const all = this.app.query({ query: "select", view: this.view, keep: this.keep });
 		for (const id of all.units) this.selection.add(id);
 	}
 }

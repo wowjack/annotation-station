@@ -7,11 +7,11 @@ use annotation_station_core::command::Command;
 use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
 use annotation_station_core::format::project::{self, ImportRecipe, ProjectJson, SourceInfo};
 use annotation_station_core::format::units;
-use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
+use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId};
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
-use annotation_station_core::view::ViewDef;
+use annotation_station_core::view::View;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// splitmix64: deterministic data.
@@ -53,7 +53,7 @@ pub struct Bench {
 #[wasm_bindgen]
 impl Bench {
     /// `units` units, `coders` coders (each coding about 90% of the units with 1–3
-    /// codes), `nodes` codebook nodes (one group per five), 10 views.
+    /// codes), `nodes` codebook nodes (one group per five).
     #[wasm_bindgen(constructor)]
     pub fn new(units: usize, coders: usize, nodes: usize) -> Result<Bench, JsError> {
         let mut rng = Rng(42);
@@ -91,7 +91,7 @@ impl Bench {
                 }],
                 units: units as u64,
             },
-            views: Vec::new(),
+            setup: None,
         };
         let mut session =
             Session::open(&project::write(&p), &units::write(&project, &dataset)).map_err(err)?;
@@ -143,11 +143,6 @@ impl Bench {
                             ..NodeRegs::default()
                         },
                     );
-                }
-                for v in 0..10 {
-                    let def: ViewDef = serde_json::from_value(serde_json::json!({"name": format!("View {v}"), "filters": [{"kind": "coded", "by": "me", "coded": false}], "group_by": "question", "order": {"kind": "shuffled", "seed": v}, "layout": "list", "page_size": 50, "fields": [{"field": "response", "renderer": "text", "options": {}}]})).map_err(err)?;
-                    doc.views
-                        .insert(ViewId::generate(&rng.bytes()), Reg::new(stamp(), Some(def)));
                 }
             }
             for u in &unit_ids {
@@ -230,33 +225,29 @@ impl Bench {
     /// A page of a view over every unit: `kind` 0 = grouped by question and sorted by
     /// participant, 1 = "uncoded by me" filter, 2 = a search. Returns the units in view.
     pub fn page(&self, kind: u8) -> Result<usize, JsError> {
-        let (filters, group, order, search) = match kind {
+        let (filters, group, order) = match kind {
             0 => (
                 serde_json::json!([]),
-                serde_json::json!("question"),
+                serde_json::json!(["question"]),
                 serde_json::json!({"kind": "sorted", "keys": [{"field": "participant", "descending": false}]}),
-                None,
             ),
             1 => (
                 serde_json::json!([{"kind": "coded", "by": "me", "coded": false}]),
-                serde_json::json!(null),
+                serde_json::json!([]),
                 serde_json::json!({"kind": "shuffled", "seed": 3}),
-                None,
             ),
             _ => (
+                serde_json::json!([{"kind": "text", "query": "hundred"}]),
                 serde_json::json!([]),
-                serde_json::json!(null),
                 serde_json::json!({"kind": "source"}),
-                Some("hundred".to_owned()),
             ),
         };
-        let view: ViewDef = serde_json::from_value(serde_json::json!({"name": "Bench", "filters": filters, "group_by": group, "order": order, "layout": "table", "page_size": 50, "fields": [{"field": "response", "renderer": "text", "options": {}}]})).map_err(err)?;
+        let view: View = serde_json::from_value(serde_json::json!({"filters": filters, "group_by": group, "order": order, "page_size": 50})).map_err(err)?;
         match self
             .session
             .query(&Query::Page {
                 view,
-                search,
-                narrow: Default::default(),
+                keep: Vec::new(),
                 page: 3,
             })
             .map_err(err)?
@@ -270,7 +261,7 @@ impl Bench {
     pub fn compare(&self) -> Result<usize, JsError> {
         let query: Query = serde_json::from_value(serde_json::json!({
             "query": "compare",
-            "view": ViewDef::default_for(self.session.dataset().fields()),
+            "view": {"filters": [], "group_by": [], "order": {"kind": "source"}, "page_size": 50},
             "scope": {"kind": "all"}, "show": "disagreements", "page": 1,
         }))
         .map_err(err)?;

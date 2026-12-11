@@ -14,12 +14,13 @@ use annotation_station_core::command::Command;
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
 use annotation_station_core::format::json::canonical;
-use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
+use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
-use annotation_station_core::view::{Scope, ViewDef};
+use annotation_station_core::setup::Setup;
+use annotation_station_core::view::Scope;
 use common::{UNITS, entropy, project_id};
 use proptest::prelude::*;
 
@@ -106,15 +107,15 @@ fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
         )
 }
 
-fn view() -> impl Strategy<Value = Option<ViewDef>> {
-    prop::option::of(text().prop_map(|name| {
-        serde_json::from_value(
-            serde_json::json!({"name": name, "filters": [], "group_by": null,
-            "order": {"kind": "source"}, "layout": "table", "page_size": 10,
-            "fields": [{"field": "text", "renderer": "text", "options": {}}]}),
-        )
-        .unwrap()
-    }))
+fn setup_with(page_size: u32) -> Setup {
+    Setup {
+        page_size,
+        ..Setup::default_for(&["text".into()])
+    }
+}
+
+fn setup() -> impl Strategy<Value = Setup> {
+    (10u32..20).prop_map(setup_with)
 }
 
 fn unit_id() -> impl Strategy<Value = UnitId> {
@@ -142,29 +143,24 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
         0..8,
     )
     .prop_map(|entries| entries.into_iter().collect::<BTreeMap<_, _>>());
-    let views = prop::collection::btree_map(
-        (1usize..4).prop_map(|i| ViewId::parse(&format!("v_{i:010}")).unwrap()),
-        reg(view()),
-        0..3,
-    );
     let consensus = prop::collection::btree_map(unit_id(), reg(codes()), 0..3);
     (
         reg(text()),
         units,
         codebook,
         prop::option::of(reg(node_list())),
-        views,
+        prop::option::of(reg(setup())),
         consensus,
     )
         .prop_map(
-            move |(name, units, codebook, root_children, views, consensus)| CoderDoc {
+            move |(name, units, codebook, root_children, setup, consensus)| CoderDoc {
                 project: project_id(),
                 coder: coder_id(c),
                 name,
                 units,
                 codebook,
                 root_children,
-                views,
+                setup,
                 consensus,
             },
         )
@@ -252,8 +248,8 @@ fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
     if let Some(r) = &doc.root_children {
         out.insert("root".into(), (r.t, canonical(&r.v)));
     }
-    for (k, r) in &doc.views {
-        out.insert(format!("views/{k}"), (r.t, canonical(&r.v)));
+    if let Some(r) = &doc.setup {
+        out.insert("setup".into(), (r.t, canonical(&r.v)));
     }
     for (k, r) in &doc.consensus {
         out.insert(format!("consensus/{k}"), (r.t, canonical(&r.v)));
@@ -274,8 +270,7 @@ enum Seed {
     Restore(u8),
     Merge(u8, u8),
     Unmerge(u8),
-    View(Option<u8>),
-    DeleteView(u8),
+    Setup(u8),
     Consensus(u8, Vec<u8>),
     AcceptCoder(u8),
     AcceptUnanimous,
@@ -296,8 +291,7 @@ fn seed() -> impl Strategy<Value = Seed> {
         i().prop_map(Seed::Restore),
         (i(), i()).prop_map(|(a, b)| Seed::Merge(a, b)),
         i().prop_map(Seed::Unmerge),
-        prop::option::of(i()).prop_map(Seed::View),
-        i().prop_map(Seed::DeleteView),
+        i().prop_map(Seed::Setup),
         (i(), list()).prop_map(|(u, c)| Seed::Consensus(u, c)),
         i().prop_map(Seed::AcceptCoder),
         Just(Seed::AcceptUnanimous),
@@ -315,13 +309,6 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
     let live = eff.displayed();
     let groups: Vec<GroupId> = live.iter().filter_map(|n| n.as_group().cloned()).collect();
     let codes: Vec<CodeId> = all.iter().filter_map(|n| n.as_code().cloned()).collect();
-    let views: Vec<ViewId> = eff.views.keys().cloned().collect();
-    let def: ViewDef = serde_json::from_value(
-        serde_json::json!({"name": "V", "filters": [], "group_by": null,
-        "order": {"kind": "shuffled", "seed": 7}, "layout": "list", "page_size": 20,
-        "fields": [{"field": "text", "renderer": "text", "options": {}}]}),
-    )
-    .unwrap();
     let many = |is: &[u8]| {
         is.iter()
             .filter_map(|i| pick(&codes, *i))
@@ -376,12 +363,8 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         Seed::Unmerge(a) => Command::UnmergeCode {
             id: pick(&codes, *a)?,
         },
-        Seed::View(v) => Command::PutView {
-            id: v.and_then(|v| pick(&views, v)),
-            def,
-        },
-        Seed::DeleteView(v) => Command::DeleteView {
-            id: pick(&views, *v)?,
+        Seed::Setup(n) => Command::PutSetup {
+            setup: setup_with(10 + u32::from(*n)),
         },
         Seed::Consensus(u, c) => Command::SetConsensus {
             units: vec![pick(&units, *u)?],
@@ -438,10 +421,10 @@ proptest! {
 
     #[test]
     fn the_merge_is_independent_of_order(a in doc(0), b in doc(1), c in doc(2)) {
-        let base = Effective::build(&[], &[&a, &b, &c]);
+        let base = Effective::build(&[&a, &b, &c]);
         check_invariants(&base);
-        prop_assert_eq!(&base, &Effective::build(&[], &[&c, &a, &b]));
-        prop_assert_eq!(&base, &Effective::build(&[], &[&b, &c, &a]));
+        prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b]));
+        prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a]));
     }
 
     #[test]

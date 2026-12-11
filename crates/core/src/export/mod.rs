@@ -18,7 +18,7 @@ use crate::merge::{Effective, Node};
 use crate::model::NodeKind;
 use crate::query::{Query, QueryResult};
 use crate::session::Session;
-use crate::view::engine::who_coder;
+use crate::view::engine::{describe, who_coder};
 use crate::view::{Scope, Who};
 
 /// What to export.
@@ -239,23 +239,14 @@ fn file_nodes(eff: &Effective) -> Vec<FileNode> {
 }
 
 /// A scope in words, for the `scope` column.
-fn scope_text(scope: &Scope) -> String {
+fn scope_text(session: &Session, scope: &Scope) -> String {
     match scope {
         Scope::All {} => "all units".into(),
-        Scope::View {
-            view,
-            search,
-            narrow,
-        } => {
-            let mut text = format!("view \"{}\"", view.name);
-            for (i, (field, value)) in narrow.iter().enumerate() {
-                let word = if i == 0 { "where" } else { "and" };
-                text.push_str(&format!(" {word} {field} is \"{value}\""));
-            }
-            if let Some(search) = search.as_deref().filter(|s| !s.is_empty()) {
-                text.push_str(&format!(" matching \"{search}\""));
-            }
-            text
+        Scope::View { view } if view.filters.is_empty() => "all units".into(),
+        Scope::View { view } => {
+            let ctx = session.view_context();
+            let filters: Vec<String> = view.filters.iter().map(|f| describe(f, &ctx)).collect();
+            format!("units where: {}", filters.join("; "))
         }
         Scope::Units { ids } => {
             let n = ids.iter().collect::<BTreeSet<_>>().len();
@@ -287,7 +278,7 @@ fn agreement_rows<'s>(
         exact_set,
     } = info;
     let about = [
-        scope_text(scope),
+        scope_text(session, scope),
         coders
             .iter()
             .map(CoderId::as_str)
@@ -410,7 +401,7 @@ fn summary_rows<'s>(
             node.name.as_str().into(),
             path.into(),
             source.clone().into(),
-            scope_text(scope).into(),
+            scope_text(session, scope).into(),
             info.in_scope.to_string().into(),
             info.coded.to_string().into(),
             count.total.to_string().into(),

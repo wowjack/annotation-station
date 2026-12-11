@@ -8,16 +8,18 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
+use crate::codes_column;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::codebook_file;
 use crate::format::coder::{CodeSet, CoderDoc};
 use crate::format::json::double_option;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId, nth};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, nth};
 use crate::merge::Effective;
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, Reg, check_text,
 };
-use crate::view::{Scope, ViewDef, engine};
+use crate::setup::{Setup, name_key};
+use crate::view::{Scope, engine};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
@@ -95,15 +97,9 @@ pub enum Command {
     UnmergeCode {
         id: CodeId,
     },
-    /// Creates (without `id`) or replaces a view.
-    PutView {
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        id: Option<ViewId>,
-        def: ViewDef,
-    },
-    DeleteView {
-        id: ViewId,
+    /// What the columns of the data are for, for everybody.
+    PutSetup {
+        setup: Setup,
     },
     /// The consensus of each unit becomes `codes`; empty clears it.
     SetConsensus {
@@ -145,7 +141,7 @@ pub enum Write {
     MergedInto(CodeId, Option<CodeId>),
     Children(GroupId, Vec<NodeId>),
     RootChildren(Vec<NodeId>),
-    View(ViewId, Option<ViewDef>),
+    Setup(Setup),
     Consensus(UnitId, CodeSet),
     Name(String),
 }
@@ -154,9 +150,9 @@ pub enum Write {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Plan {
     pub writes: Vec<Write>,
-    /// Ids of nodes or views the command creates.
+    /// Ids of nodes the command creates.
     pub created: Vec<String>,
-    /// How many units, nodes or views it changes.
+    /// How many units or nodes it changes; 1 for a name or the setup.
     pub affected: usize,
 }
 
@@ -165,6 +161,8 @@ pub struct Context<'a> {
     pub dataset: &'a Dataset,
     pub effective: &'a Effective,
     pub mine: &'a CoderDoc,
+    /// The setup that counts now.
+    pub setup: &'a Setup,
     /// See [`crate::view::engine::Context::search_text`].
     pub search_text: &'a [String],
     pub entropy: [u8; 16],
@@ -217,7 +215,7 @@ fn description(text: &str) -> Result<()> {
     check_text("A description", text, 0, MAX_TEXT, true)
 }
 
-/// A fresh id from either half of the entropy that no node or view uses yet.
+/// A fresh id from either half of the entropy that no node uses yet.
 fn fresh<T>(
     entropy: &[u8; 16],
     make: impl Fn(&[u8; 16]) -> T,
@@ -264,6 +262,25 @@ fn agree(eff: &Effective, unit: &UnitId, set: &BTreeSet<CodeId>, p: &mut Plan) {
             .push(Write::Consensus(unit.clone(), CodeSet(set.clone())));
         p.affected += 1;
     }
+}
+
+/// When a code gets another name but the codes column lists it by the old one, the setup
+/// has to say so.
+fn keep_name(ctx: &Context, id: &NodeId, old: &str) -> Option<Write> {
+    let (column, code) = (ctx.setup.codes.as_ref()?, id.as_code()?);
+    let key = name_key(old);
+    if column.names.keys().any(|name| name_key(name) == key)
+        || !codes_column::lists(column, ctx.dataset, old)
+    {
+        return None;
+    }
+    let mut setup = ctx.setup.clone();
+    setup
+        .codes
+        .as_mut()?
+        .names
+        .insert(old.to_owned(), code.clone());
+    Some(Write::Setup(setup))
 }
 
 /// The writes `command` makes, or why it is rejected.
@@ -423,6 +440,7 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
                 node_name(n)?;
                 if n != &node.name || node.placeholder {
                     p.writes.push(Write::NodeName(id.clone(), n.clone()));
+                    p.writes.extend(keep_name(ctx, id, &node.name));
                 }
             }
             if let Some(d) = desc {
@@ -549,30 +567,12 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             }
             p.affected = 1;
         }
-        Command::PutView { id, def } => {
-            def.validate(ctx.dataset.fields())?;
-            let id = match id {
-                Some(id) if eff.views.contains_key(id) => id.clone(),
-                Some(id) => {
-                    return Err(CoreError::invalid_request(format!("there is no view {id}")));
-                }
-                None => {
-                    let created = fresh(&ctx.entropy, ViewId::generate, |v| {
-                        eff.views.contains_key(v) || ctx.mine.views.contains_key(v)
-                    })?;
-                    p.created.push(created.to_string());
-                    created
-                }
-            };
-            p.writes.push(Write::View(id, Some(def.clone())));
-            p.affected = 1;
-        }
-        Command::DeleteView { id } => {
-            if !eff.views.contains_key(id) {
-                return Err(CoreError::invalid_request(format!("there is no view {id}")));
+        Command::PutSetup { setup } => {
+            setup.validate(ctx.dataset.fields())?;
+            if setup != ctx.setup {
+                p.writes.push(Write::Setup(setup.clone()));
+                p.affected = 1;
             }
-            p.writes.push(Write::View(id.clone(), None));
-            p.affected = 1;
         }
         Command::SetConsensus { units, codes } => {
             units.iter().try_for_each(|u| unit(ctx, u))?;
@@ -650,9 +650,7 @@ pub fn apply(writes: Vec<Write>, t: u64, doc: &mut CoderDoc) {
                     Some(Reg::new(t, order));
             }
             Write::RootChildren(order) => doc.root_children = Some(Reg::new(t, order)),
-            Write::View(v, def) => {
-                doc.views.insert(v, Reg::new(t, def));
-            }
+            Write::Setup(setup) => doc.setup = Some(Reg::new(t, setup)),
             Write::Consensus(u, set) => {
                 doc.consensus.insert(u, Reg::new(t, set));
             }

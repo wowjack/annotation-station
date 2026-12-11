@@ -20,11 +20,12 @@ const CSV = bytes("id,text\na,first answer\nb,second answer\n");
 function newProject(): { project: Uint8Array; units: Uint8Array } {
 	const job = new ImportJob();
 	job.addFile("answers.csv", CSV, 1_700_000_000_000);
+	const options = { id_columns: ["id"] };
 	const files = job.createProject(
 		"long-table",
-		{ id_columns: ["id"] },
+		options,
 		"Study",
-		[],
+		job.preview("long-table", options).default_setup,
 		1_800_000_000_000,
 		entropy(),
 	);

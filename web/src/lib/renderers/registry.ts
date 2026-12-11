@@ -32,10 +32,10 @@ export interface RendererProps {
 	value: string;
 	field: string;
 	unit: UnitView;
-	/** The previous and next unit in the same group, in view order. */
+	/** The previous and next unit in the same group, in the order shown. */
 	prev: Neighbor | null;
 	next: Neighbor | null;
-	/** The view's options for this field, checked against the renderer's specs. */
+	/** The setup's options for this field, checked against the renderer's specs. */
 	options: Options;
 	/** The active search text, if any. */
 	search: string | null;
@@ -43,7 +43,7 @@ export interface RendererProps {
 }
 
 export interface RendererDef {
-	/** Stored in views; never change once released. */
+	/** Stored in the setup; never change once released. */
 	id: string;
 	label: string;
 	description: string;
@@ -88,14 +88,14 @@ const diffPrev: RendererDef = {
 
 export const renderers: RendererDef[] = [text, code, diffPrev];
 
-/** The renderer a view names, or `text` (with `known: false`) for an id this build lacks. */
+/** The renderer the setup names, or `text` (with `known: false`) for an id this build lacks. */
 export function rendererFor(id: string): { def: RendererDef; known: boolean } {
 	const def = renderers.find((r) => r.id === id);
 	return def ? { def, known: true } : { def: text, known: false };
 }
 
 /**
- * A view's options for a renderer, checked against its specs. Views come from shared
+ * The setup's options for a renderer, checked against its specs. It comes from shared
  * files, so a value that is missing, of the wrong kind or not among the choices is
  * replaced by the default, and keys the renderer does not know are dropped.
  */

@@ -1,66 +1,34 @@
-//! View definitions (SPEC §6.1–§6.2), their validation, and the engine that turns a view
-//! into the units it shows (`engine`).
+//! Views (SPEC §6.2–§6.3): which units, in what order. A view is what one coder asks for
+//! right now, made from the project's setup and their own choices; it is never stored. The
+//! engine (`engine`) turns it into the units it shows.
 
 pub mod engine;
 pub mod natural;
 
-use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::format::json::{exactly, unique_map};
-use crate::ids::{CodeId, CoderId, UnitId, truncate};
-use crate::model::check_text;
-use crate::options::Options;
+use crate::ids::{CoderId, NodeId, UnitId, truncate};
 
-/// Views a project can hold (FORMATS §1.6).
-pub const MAX_VIEWS: usize = 1_000;
+/// Fields to group or to sort by.
+pub const MAX_KEYS: usize = 5;
 
-/// Which units, in what order, shown how.
+/// Which units, in what order, how many at a time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct ViewDef {
-    /// 1–80 characters.
-    pub name: String,
+pub struct View {
     /// A unit must match all of them.
     pub filters: Vec<Filter>,
-    /// `null`, a field name, or 2–5 field names.
-    #[serde(deserialize_with = "exactly")]
-    pub group_by: Option<Grouping>,
+    /// Up to five different fields, outermost first.
+    pub group_by: Vec<String>,
     pub order: Order,
-    pub layout: Layout,
-    /// 10–500; used by `list` and `table`.
+    /// 1–500.
     pub page_size: u32,
-    /// At least one.
-    pub fields: Vec<ViewField>,
 }
-
-/// The fields whose values make a group, outermost first. One field is written as a plain
-/// string, so every grouping has exactly one form on disk.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(untagged)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum Grouping {
-    One(String),
-    Nested(Vec<String>),
-}
-
-impl Grouping {
-    pub fn fields(&self) -> &[String] {
-        match self {
-            Self::One(field) => std::slice::from_ref(field),
-            Self::Nested(fields) => fields,
-        }
-    }
-}
-
-/// Show only units with these values (field → value). Unlike a filter this is not part of
-/// the shared view: it is how one coder walks through it, group by group.
-pub type Narrow = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -82,27 +50,6 @@ pub struct SortKey {
     pub descending: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum Layout {
-    Focus,
-    List,
-    Table,
-}
-
-/// A field shown by a renderer.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct ViewField {
-    pub field: String,
-    /// A renderer id. One this build does not know is drawn as text, not rejected.
-    pub renderer: String,
-    #[serde(deserialize_with = "unique_map")]
-    pub options: Options,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
@@ -111,16 +58,15 @@ pub enum Filter {
     FieldIs { field: String, values: Vec<String> },
     /// Any field contains the query (literal, case-insensitive).
     Text { query: String },
-    /// The coder (`me` or a coder id) has or has not coded the unit.
+    /// `by` has any code, or no code, on the unit.
     Coded { by: Who, coded: bool },
-    /// The code is in the coding of `by` (`me`, a coder id, `anyone` or `consensus`).
-    HasCode { code: CodeId, by: Who },
+    /// The code, or for a group any code beneath it, is (`has`) or is not among the codes
+    /// of `by` on the unit.
+    HasCode { code: NodeId, by: Who, has: bool },
     /// `by` (`me`, a coder id or `anyone`) flagged the unit for discussion.
     Discuss { by: Who },
     /// At least two coders coded the unit and their codings are not all identical.
     Disagreement {},
-    /// The unit has no consensus.
-    NoConsensus {},
 }
 
 /// The units something is done to or computed over.
@@ -131,21 +77,12 @@ pub enum Scope {
     /// Every unit of the project.
     All {},
     /// The units a view shows.
-    View {
-        view: ViewDef,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        search: Option<String>,
-        #[serde(default, deserialize_with = "unique_map")]
-        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
-        narrow: Narrow,
-    },
+    View { view: View },
     /// These units.
     Units { ids: Vec<UnitId> },
 }
 
-/// Whose work a filter looks at. `me` is whoever uses the view, so one shared view such
-/// as "Uncoded by me" works for everybody.
+/// Whose work a filter looks at. `anyone` is every coder together.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
@@ -185,109 +122,48 @@ impl fmt::Display for Who {
     }
 }
 
-impl ViewDef {
-    /// The view a new project gets (SPEC §6.6): every unit in source order, as a table of
-    /// every field drawn as text, 50 per page.
-    pub fn default_for(fields: &[String]) -> Self {
-        Self {
-            name: "All units".into(),
-            filters: Vec::new(),
-            group_by: None,
-            order: Order::Source {},
-            layout: Layout::Table,
-            page_size: 50,
-            fields: fields
-                .iter()
-                .map(|f| ViewField {
-                    field: f.clone(),
-                    renderer: "text".into(),
-                    options: Options::new(),
-                })
-                .collect(),
-        }
+/// Refuses a field the project does not have.
+pub(crate) fn check_field(name: &str, fields: &[String]) -> Result<()> {
+    if fields.iter().any(|f| f == name) {
+        Ok(())
+    } else {
+        Err(
+            CoreError::invalid_request(format!("this project has no field {:?}", truncate(name)))
+                .with("field", name),
+        )
     }
+}
 
-    /// The fields it groups by, outermost first; none without grouping.
-    pub fn group_fields(&self) -> &[String] {
-        self.group_by.as_ref().map_or(&[], Grouping::fields)
-    }
-
-    /// This view showing only the units `narrow` asks for.
-    pub fn narrowed(&self, narrow: &Narrow) -> Cow<'_, Self> {
-        if narrow.is_empty() {
-            return Cow::Borrowed(self);
-        }
-        let mut def = self.clone();
-        def.filters
-            .extend(narrow.iter().map(|(field, value)| Filter::FieldIs {
-                field: field.clone(),
-                values: vec![value.clone()],
-            }));
-        Cow::Owned(def)
-    }
-
-    /// The rules of SPEC §6.1 beyond the shape of the JSON. Filters naming unknown codes
-    /// or coders are valid: they match nothing and are marked in the editor.
+impl View {
+    /// The rules beyond the shape of the JSON. Filters naming unknown codes or coders are
+    /// valid: nobody has such a code, and an unknown coder matches nothing.
     pub fn validate(&self, fields: &[String]) -> Result<()> {
-        let field = |name: &str| -> Result<()> {
-            if fields.iter().any(|f| f == name) {
-                Ok(())
-            } else {
-                Err(CoreError::invalid_request(format!(
-                    "the view names the field {:?}, which this project does not have",
-                    truncate(name)
-                ))
-                .with("field", name))
-            }
-        };
-        check_text("A view name", &self.name, 1, 80, false)?;
-        let groups = self.group_fields();
-        for g in groups {
-            field(g)?;
-        }
-        if let Some(Grouping::Nested(nested)) = &self.group_by
-            && !(2..=5).contains(&nested.len())
+        if self.group_by.len() > MAX_KEYS
+            || self.group_by.iter().collect::<BTreeSet<_>>().len() != self.group_by.len()
         {
-            return Err(CoreError::invalid_request(
-                "a list of fields to group by has 2–5 fields",
-            ));
+            return Err(CoreError::invalid_request(format!(
+                "units are grouped by at most {MAX_KEYS} fields, each once"
+            )));
         }
-        if groups.iter().collect::<BTreeSet<_>>().len() != groups.len() {
-            return Err(CoreError::invalid_request(
-                "a view groups by each field once",
-            ));
+        for field in &self.group_by {
+            check_field(field, fields)?;
         }
         if let Order::Sorted { keys } = &self.order {
-            if keys.is_empty() || keys.len() > 5 {
-                return Err(CoreError::invalid_request("a sorted order has 1–5 keys"));
+            if !(1..=MAX_KEYS).contains(&keys.len()) {
+                return Err(CoreError::invalid_request(format!(
+                    "a sorted order has 1–{MAX_KEYS} keys"
+                )));
             }
             for key in keys {
-                field(&key.field)?;
+                check_field(&key.field, fields)?;
             }
         }
-        if !(10..=500).contains(&self.page_size) {
-            return Err(CoreError::invalid_request("the page size must be 10–500"));
-        }
-        if self.fields.is_empty() {
-            return Err(CoreError::invalid_request(
-                "a view shows at least one field",
-            ));
-        }
-        for shown in &self.fields {
-            field(&shown.field)?;
-            check_text("A renderer id", &shown.renderer, 1, 100, false)?;
+        if !(1..=500).contains(&self.page_size) {
+            return Err(CoreError::invalid_request("a page has 1–500 units"));
         }
         for filter in &self.filters {
             match filter {
-                Filter::FieldIs { field: f, .. } => field(f)?,
-                Filter::Coded {
-                    by: Who::Anyone | Who::Consensus,
-                    ..
-                } => {
-                    return Err(CoreError::invalid_request(
-                        "a \"coded\" filter names one coder or \"me\"",
-                    ));
-                }
+                Filter::FieldIs { field, .. } => check_field(field, fields)?,
                 Filter::Discuss { by: Who::Consensus } => {
                     return Err(CoreError::invalid_request(
                         "a \"discuss\" filter names a coder, \"me\" or \"anyone\"",
@@ -304,7 +180,7 @@ impl ViewDef {
 mod tests {
     use super::*;
 
-    const EXAMPLE: &str = r#"{"fields":[{"field":"response","options":{},"renderer":"text"}],"filters":[],"group_by":"question","layout":"focus","name":"By question","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50}"#;
+    const EXAMPLE: &str = r#"{"filters":[],"group_by":["question","ResponseId"],"order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50}"#;
 
     fn fields() -> Vec<String> {
         ["ResponseId", "question", "response"]
@@ -313,35 +189,16 @@ mod tests {
     }
 
     #[test]
-    fn the_documented_example_is_valid_and_canonical() {
-        let v: ViewDef = serde_json::from_str(EXAMPLE).unwrap();
-        v.validate(&fields()).unwrap();
-        assert_eq!(crate::format::json::canonical(&v), EXAMPLE);
-    }
-
-    #[test]
-    fn grouping_by_several_fields_is_valid_and_canonical() {
-        let nested = EXAMPLE.replace(
-            r#""group_by":"question""#,
-            r#""group_by":["question","ResponseId"]"#,
-        );
-        let v: ViewDef = serde_json::from_str(&nested).unwrap();
-        v.validate(&fields()).unwrap();
-        assert_eq!(v.group_fields(), ["question", "ResponseId"]);
-        assert_eq!(crate::format::json::canonical(&v), nested);
-    }
-
-    #[test]
     fn every_filter_parses() {
         let filters = r#"[
             {"kind":"field_is","field":"question","values":["Q1"]},
             {"kind":"text","query":"loop"},
             {"kind":"coded","by":"me","coded":false},
-            {"kind":"has_code","code":"c_5k2m9x1qab","by":"consensus"},
-            {"kind":"has_code","code":"c_5k2m9x1qab","by":"alex-7f3a"},
+            {"kind":"coded","by":"consensus","coded":false},
+            {"kind":"has_code","code":"c_5k2m9x1qab","by":"consensus","has":true},
+            {"kind":"has_code","code":"g_5k2m9x1qab","by":"alex-7f3a","has":false},
             {"kind":"discuss","by":"anyone"},
-            {"kind":"disagreement"},
-            {"kind":"no_consensus"}
+            {"kind":"disagreement"}
         ]"#;
         let parsed: Vec<Filter> = serde_json::from_str(filters).unwrap();
         assert_eq!(parsed.len(), 8);
@@ -351,10 +208,8 @@ mod tests {
     }
 
     #[test]
-    fn malformed_definitions_are_rejected_by_shape() {
+    fn malformed_views_are_rejected_by_shape() {
         for bad in [
-            EXAMPLE.replace(r#""group_by":"question","#, ""),
-            EXAMPLE.replace(r#""layout":"focus""#, r#""layout":"grid""#),
             EXAMPLE.replace(r#""page_size":50"#, r#""page_size":50,"x":1"#),
             EXAMPLE.replace(
                 r#""filters":[]"#,
@@ -365,60 +220,35 @@ mod tests {
                 r#""filters":[{"kind":"coded","by":"Bob","coded":true}]"#,
             ),
             EXAMPLE.replace(r#""kind":"sorted""#, r#""kind":"sorted","seed":1"#),
-            EXAMPLE.replace(r#""options":{}"#, r#""options":{"a":1,"a":2}"#),
         ] {
-            assert!(serde_json::from_str::<ViewDef>(&bad).is_err(), "{bad}");
+            assert!(serde_json::from_str::<View>(&bad).is_err(), "{bad}");
         }
     }
 
     #[test]
-    fn invalid_definitions_are_rejected_by_rule() {
-        let base: ViewDef = serde_json::from_str(EXAMPLE).unwrap();
-        let mut cases = Vec::new();
-        let mut v = base.clone();
-        v.name = String::new();
-        cases.push(v);
-        let mut v = base.clone();
-        v.group_by = Some(Grouping::One("nope".into()));
-        cases.push(v);
-        for nested in [
-            &[][..],
-            &["question"],
-            &["question", "question"],
-            &["question", "nope"],
-        ] {
+    fn invalid_views_are_rejected_by_rule() {
+        let base: View = serde_json::from_str(EXAMPLE).unwrap();
+        base.validate(&fields()).unwrap();
+        let change = |f: &dyn Fn(&mut View)| {
             let mut v = base.clone();
-            v.group_by = Some(Grouping::Nested(
-                nested.iter().map(|f| (*f).to_owned()).collect(),
-            ));
-            cases.push(v);
-        }
-        let mut v = base.clone();
-        v.page_size = 9;
-        cases.push(v);
-        let mut v = base.clone();
-        v.fields.clear();
-        cases.push(v);
-        let mut v = base.clone();
-        v.order = Order::Sorted { keys: vec![] };
-        cases.push(v);
-        let mut v = base.clone();
-        v.filters.push(Filter::FieldIs {
-            field: "nope".into(),
-            values: vec![],
-        });
-        cases.push(v);
-        let mut v = base.clone();
-        v.filters.push(Filter::Coded {
-            by: Who::Anyone,
-            coded: true,
-        });
-        cases.push(v);
-        let mut v = base;
-        v.filters.push(Filter::Discuss { by: Who::Consensus });
-        cases.push(v);
-        for v in cases {
-            assert!(v.validate(&fields()).is_err(), "{v:?}");
+            f(&mut v);
+            v
+        };
+        for bad in [
+            change(&|v| v.group_by = vec!["nope".into()]),
+            change(&|v| v.group_by = vec!["question".into(), "question".into()]),
+            change(&|v| v.page_size = 0),
+            change(&|v| v.page_size = 501),
+            change(&|v| v.order = Order::Sorted { keys: vec![] }),
+            change(&|v| {
+                v.filters.push(Filter::FieldIs {
+                    field: "nope".into(),
+                    values: vec![],
+                });
+            }),
+            change(&|v| v.filters.push(Filter::Discuss { by: Who::Consensus })),
+        ] {
+            assert!(bad.validate(&fields()).is_err(), "{bad:?}");
         }
     }
 }
