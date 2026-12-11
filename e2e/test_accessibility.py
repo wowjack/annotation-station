@@ -94,6 +94,13 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     page.get_by_role("button", name="Close project").click()
     expect(page.get_by_test_id("progress")).to_have_count(2)
     audit.check("home with both")
+    page.get_by_role("button", name="Merge two projects").click()
+    for label in ["First project (.zip)", "Second project (.zip)"]:
+        page.get_by_label(label).set_input_files(zipped_fixture())
+    page.get_by_role("button", name="Merge", exact=True).click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    audit.check("merge two projects")
+    page.keyboard.press("Escape")
     open_project(page, app_url)
     page.get_by_label("I'm new to this project").check()
     audit.check("who are you")

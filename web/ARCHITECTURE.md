@@ -88,7 +88,7 @@ web/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, save-status.ts
    └─ screens/
-      Home  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
+      Home  MergeProjects  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
       ProjectInfo  Fatal
 ```
 
@@ -339,6 +339,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 |---|---|---|
 | Home | Open a `.zip` or a folder, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them) and recent folders, each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
 | NewProject | Wizard: destination → source files → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
+| MergeProjects (dialog over Home) | Choose two `.zip` files, see who is in the merged project or why it was refused, download it. Keeps nothing | `combineProjects` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
