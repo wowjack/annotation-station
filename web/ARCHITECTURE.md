@@ -306,7 +306,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id and position per project id (`annotation-station/workspace/<project id>`; a position in the whole view, never a unit id or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; in Firefox/Safari mode, the SHA-256 of each coder's last downloaded file (§10); last view id, position and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position in the whole view, never a unit id or a picked group, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copy of projects (Firefox/Safari mode only) |
 
@@ -541,6 +541,11 @@ are the manual Safari checklist in `TESTING.md`.
 - Biome lints Svelte templates but does not see uses inside `{#snippet}` blocks. Where a
   shadcn component uses an import only there, the import carries a
   `biome-ignore lint/correctness/noUnusedImports` comment saying so.
+- In the codebook panel a code on the current unit fills its row (`solid` and `pale` in
+  `colors.ts`). `comparison.ts` works out who applied what from the unit's `codes` in the
+  `Page` result; `SideBySideHeader` and `SideBySideCells` add the columns to the same rows,
+  so there is one tree, not one per coder. `Description` is a single element for the row
+  pointed at, not a tooltip per row.
 - A code's color is applied with `style:background-color` on its chip; the chip's text is
   black or white, whichever contrasts more (WCAG relative luminance, `colors.ts`). Color is never the only carrier of meaning: chips always show
   the code's name.

@@ -69,7 +69,7 @@
 
 	$effect(() => {
 		// Remember the view and position for the next time this project opens here.
-		void [ws.viewId, ws.activeUnit, ws.page];
+		void [ws.viewId, ws.activeUnit, ws.page, ws.sideBySide];
 		ws.remember();
 	});
 
@@ -249,14 +249,14 @@
 			class="min-h-0 flex-1"
 			autoSaveId="annotation-station-workspace"
 		>
-			<Resizable.Pane defaultSize={70} minSize={30}>
+			<Resizable.Pane defaultSize={62} minSize={30}>
 				<main class="flex h-full flex-col" aria-label="Units">
 					<GroupPickers {ws} />
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
 				</main>
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />
-			<Resizable.Pane defaultSize={30} minSize={15}>
+			<Resizable.Pane defaultSize={38} minSize={15}>
 				<CodebookPanel {ws} />
 			</Resizable.Pane>
 		</Resizable.PaneGroup>

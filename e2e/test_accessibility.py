@@ -9,6 +9,7 @@ from playwright.sync_api import Page, expect
 
 from helpers import (
     FIXTURES,
+    code,
     create_project,
     node_action,
     open_picker,
@@ -130,6 +131,15 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
         if layout == "list":
             expect(page.get_by_role("group", name="Show only")).to_be_visible()
         audit.check(layout)
+
+    page.get_by_test_id("unit").first.click(position={"x": 5, "y": 5})
+    for side_by_side in [True, False]:
+        columns = page.get_by_test_id("side-by-side")
+        expect(columns).to_have_count(1 if side_by_side else 0)
+        code(page, "Frustration").hover()
+        expect(page.get_by_role("tooltip")).to_be_visible()
+        audit.check(f"a code's description, side by side: {side_by_side}")
+        page.get_by_role("button", name="Side by side").click()
 
     for screen in ["Compare", "Agreement", "Summary", "Project info"]:
         page.get_by_role("button", name=screen, exact=True).click()
