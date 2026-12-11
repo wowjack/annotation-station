@@ -266,7 +266,7 @@ Written once at project creation; never modified.
 | `units[u].discuss` | register of boolean | The "discuss" flag. |
 | `codebook` | map node id → node registers | **Shared.** Codebook edits this coder made. |
 | `root_children` | register of list of node ids | **Shared.** Order of the top-level nodes. Optional. |
-| `views` | map view id → register of view definition or `null` | **Shared.** `null` means deleted. The view definition is specified in `SPEC.md` §6. |
+| `views` | map view id → register of view definition or `null` | **Shared.** `null` means deleted. The view definition is specified in `SPEC.md` §6. Its `group_by` is a list only for two or more fields; one field is a plain string. |
 | `consensus` | map unit id → register of set of code ids | **Shared.** The team-agreed set for a unit; `[]` means cleared. |
 
 All members from `name` down are optional except `name`; absent maps are equivalent to
@@ -509,7 +509,7 @@ A workbook with two sheets. Every cell is written as a string, never as a formul
 |---|---|
 | `row` | `code`, or `mean` / `min` / `max` / `exact_set` for the overall rows. In the first three the count columns are empty; `exact_set` uses the two percent agreement columns |
 | `code`, `group_path` | For `code` rows |
-| `scope` | `all units`, `view "<name>"` (with ` matching "<search>"`) or `<n> selected units` |
+| `scope` | `all units`, `view "<name>"` (with ` where <field> is "<value>"`, ` and …` for each picked group, and ` matching "<search>"`) or `<n> selected units` |
 | `coders` | Coder ids compared, joined with `;` |
 | `units_in_scope`, `units_excluded_one_coder`, `units_excluded_no_coder` | Counts |
 | `percent_agreement`, `pa_comparisons` | Value and number of pairwise comparisons |

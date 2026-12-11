@@ -300,15 +300,16 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags, save plan |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Views` (M2) | — | list of `{ id, def, by, t }` sorted by name |
-| `Page` | `view: ViewDef`, `search?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
-| `Locate` | `view`, `search?`, `unit` | page number and position of a unit, for "jump to" |
+| `Page` | `view: ViewDef`, `search?`, `narrow?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
+| `Locate` | `view`, `search?`, `narrow?`, `unit` | page number and position of a unit, for "jump to" |
+| `Values` | `view`, `search?`, `narrow?`, `field` | the field's values among the view's units, in natural order, with counts; what `narrow` says about the field itself is left out, so a picker can offer the alternatives |
 | `Compare` | `view: ViewDef`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
 | `Agreement` | `scope`, `coders[]?` (everyone who coded a unit in scope if left out) | §9; rejected for fewer than two coders |
 | `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
 | `Diff` | `old`, `new` | §14 |
 
-`scope` = `All` \| `View { view, search? }` \| `Units { ids }`.
+`scope` = `All` \| `View { view, search?, narrow? }` \| `Units { ids }`.
 
 For the scopes `All` and `Units`, the order, groups, page size and `prev`/`next` of a
 comparison come from `view` without its filters, so `diff-prev` compares a selected unit
@@ -464,8 +465,8 @@ Turning a `ViewDef` (+ optional search text) into pages:
 1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2) and, if
    search text is present, containing it in any field value. Matching is literal,
    case-insensitive: both sides are lowercased with Rust's `str::to_lowercase`.
-2. **Group.** If `group_by` is set, the group key is that field's value. Groups are
-   ordered by natural sort of the key, the empty key last.
+2. **Group.** The group key is the unit's values of the `group_by` fields, outermost first.
+   Groups are ordered by natural sort of those values, field by field, empty ones last.
 3. **Order within a group** (or over everything when ungrouped):
    - `source`: the unit's index in `data/units.json`;
    - `sorted`: natural sort on each key field in turn (reversed when `descending`), then
