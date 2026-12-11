@@ -235,6 +235,23 @@ the result around.
 only. **Safari may delete it if you do not visit the app for seven days.** On a computer that
 is not yours, use **Remove** on the home screen when you are done.
 
+### Merge two reviewers' files
+
+When two people coded their own copies of the same project, choose **Merge two projects** on the
+home screen, select both `.zip` files, and download the merged one. It has both reviewers in it, and
+your two files stay as they are.
+
+Unlike opening a file, merging never picks a winner. If the data, the codebook, the use of the
+columns or the consensus differ in a way that would change either copy, it stops and lists every
+reason. Make the two the same in one of the copies, download it again, and merge. For this to work:
+
+- Both start from the **same project file**. Two projects made separately from the same data cannot be
+  merged.
+- Each reviewer chooses **I'm new to this project** and their own name, rather than one that is
+  already in the list.
+- Add codes freely, but not two with the same name, and agree before you rename, move or delete codes
+  that both of you have.
+
 ### Work in a shared folder
 
 In Chrome and Edge the app can work in a project folder directly: **Open project folder**, or
