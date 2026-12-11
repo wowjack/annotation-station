@@ -537,10 +537,9 @@ impl Session {
         }
     }
 
-    /// Recomputes the effective state from every document and bumps the revision.
     /// One document per coder, by coder id: the join of their files, and for the current
     /// coder what `mine` holds.
-    fn documents(&self) -> Vec<Cow<'_, CoderDoc>> {
+    pub(crate) fn documents(&self) -> Vec<Cow<'_, CoderDoc>> {
         let mut by_coder: BTreeMap<&CoderId, Cow<CoderDoc>> = BTreeMap::new();
         for doc in self.files.values().filter_map(|f| f.doc.as_ref()) {
             if Some(&doc.coder) == self.me.as_ref() {
@@ -562,6 +561,7 @@ impl Session {
         by_coder.into_values().collect()
     }
 
+    /// Recomputes the effective state from every document and bumps the revision.
     fn rebuild(&mut self) {
         let documents = self.documents();
         let mut effective =

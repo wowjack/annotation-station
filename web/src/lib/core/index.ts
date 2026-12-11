@@ -5,6 +5,7 @@
  * as fatal (§5.6): the core has trapped and must not be used again.
  */
 import init, * as wasm from "./pkg/annotation_station_wasm.js";
+import type { CombineReport } from "./types/CombineReport";
 import type { Command } from "./types/Command";
 import type { CoreError as CoreErrorData } from "./types/CoreError";
 import type { DiffLine } from "./types/DiffLine";
@@ -152,6 +153,24 @@ export interface ExportedFile {
 	name: string;
 	mime: string;
 	bytes: Uint8Array;
+}
+
+/** Two copies of a project as one, or a `CoreError` with everything in the way of that. */
+export function combineProjects(
+	first: { name: string; bytes: Uint8Array },
+	second: { name: string; bytes: Uint8Array },
+): { file: ExportedFile; report: CombineReport } {
+	return call(() => {
+		const made = wasm.combineProjects(first.name, first.bytes, second.name, second.bytes);
+		const file = made.file();
+		const out = {
+			file: { name: file.name(), mime: file.mime(), bytes: file.bytes() },
+			report: JSON.parse(made.report()) as CombineReport,
+		};
+		file.free();
+		made.free();
+		return out;
+	});
 }
 
 export class ImportJob {

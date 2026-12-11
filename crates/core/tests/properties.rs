@@ -10,8 +10,9 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use annotation_station_core::combine::{NamedBundle, combine};
 use annotation_station_core::command::Command;
-use annotation_station_core::export::bundle;
+use annotation_station_core::export::{ExportRequest, bundle};
 use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
 use annotation_station_core::format::json::canonical;
 use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
@@ -503,6 +504,62 @@ proptest! {
         mutated[i] = byte;
         s.put_file("y.json", &mutated, 1);
         check_invariants(s.effective());
+    }
+
+    /// Checked with the rows of `codes.csv`: every applied code with its name and groups.
+    #[test]
+    fn merging_two_copies_is_refused_or_keeps_every_coding(
+        shared in doc(2),
+        ann in prop::collection::vec(seed(), 1..6),
+        bob in prop::collection::vec(seed(), 1..6),
+    ) {
+        let bytes = |s: &Session, request| s.export(&request).unwrap().bytes;
+        let rows = |s: &Session| -> BTreeSet<String> {
+            let csv = String::from_utf8(bytes(s, ExportRequest::Codes {})).unwrap();
+            csv.lines().map(String::from).collect()
+        };
+        let copy = |name: &str, seeds: &[Seed], salt: u64| {
+            let mut s = session_with(&[("cat-0003.json", &shared)]);
+            s.set_identity(Identity::New { name: name.into() }, 100 + salt, entropy(salt)).unwrap();
+            for (i, seed) in seeds.iter().enumerate() {
+                if let Some(cmd) = command_for(seed, s.effective()) {
+                    // Refused commands change nothing.
+                    let _ = s.execute(cmd, 110 + salt, entropy(salt + 1 + i as u64));
+                }
+            }
+            s
+        };
+        let (a, b) = (copy("Ann", &ann, 1000), copy("Bob", &bob, 2000));
+        let (x, y) = (bytes(&a, ExportRequest::Bundle {}), bytes(&b, ExportRequest::Bundle {}));
+        let merge = |x, y| combine(NamedBundle { name: "a", bytes: x }, NamedBundle { name: "b", bytes: y });
+        let (there, back) = (merge(&x, &y), merge(&y, &x));
+        prop_assert_eq!(there.is_ok(), back.is_ok());
+        let Ok(merged) = there else { return Ok(()) };
+        let files = bundle::unpack(&merged.file.bytes).unwrap();
+        let mut s = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
+        for f in &files[2..] {
+            s.put_file(&f.path, &f.bytes, 1);
+        }
+        check_invariants(s.effective());
+        let all = rows(&s);
+        let had: BTreeSet<String> = rows(&a).union(&rows(&b)).cloned().collect();
+        // Only a code that one copy did not know can get a name, from the other.
+        for row in had.difference(&all) {
+            prop_assert!(row.contains("(unknown code)"), "{} is gone", row);
+        }
+        let count = |s: &Session| {
+            let csv = String::from_utf8(bytes(s, ExportRequest::Codes {})).unwrap();
+            let mut out: BTreeMap<String, usize> = BTreeMap::new();
+            for line in csv.lines() {
+                let of: Vec<&str> = line.split(',').take(2).collect();
+                *out.entry(of.join(",")).or_default() += 1;
+            }
+            out
+        };
+        let (in_a, in_b) = (count(&a), count(&b));
+        for (of, n) in count(&s) {
+            prop_assert_eq!(Some(&n), in_a.get(&of).max(in_b.get(&of)), "codes of {}", of);
+        }
     }
 
     #[test]

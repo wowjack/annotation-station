@@ -28,6 +28,8 @@ pub enum ErrorCode {
     NotLive,
     /// A move would put a group inside itself.
     WouldCycle,
+    /// Merging two projects would change or lose something in one of them.
+    CannotMerge,
 }
 
 /// An error: a stable code, a sentence for people, and structured context.

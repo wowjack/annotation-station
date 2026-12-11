@@ -50,6 +50,7 @@ crates/core/src/
 │  └─ codebook_file.rs codebook file       (parse, write)
 ├─ setup.rs            what the columns are for: Setup, its rules, version 2 views → setup
 ├─ codes_column.rs     the codes a column lists, as one more coder
+├─ combine.rs          two bundles of one project as one, or why not
 ├─ merge.rs            effective state from a set of coder documents
 ├─ session.rs          Session: loaded files, identity, clock, save plan, revision
 ├─ command.rs          Command enum and its application to the current coder's document
@@ -226,6 +227,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
+| `combineProjects(firstName, first, secondName, second) → CombinedProject` (`report() → string`, `file() → ExportedFile`) | `combine::combine` → `CombineReport` JSON |
 | `diffLines(old, new) → string` | `diff::lines` |
 
 `ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes
@@ -651,6 +653,19 @@ As built (M8):
 - Everything is built in memory. At the design size a release WASM build takes 10 ms for
   `codes.csv`, 124 ms for the workbook and 29 ms for the bundle.
 
+**Merging two bundles** (`combine.rs`, SPEC §3.7) does not decide register by register what
+conflicts. It unpacks both, joins everything into one session as opening them would, and then
+compares the effective state with that of each bundle: nodes, setup, consensus, and the state of
+every coder whose document was taken from it. Any difference is a reason to refuse, so a way of
+conflicting that nobody thought of is refused too. Three things are checked before:
+
+- the two `project.json` and the data agree;
+- a coder in both bundles went on in only one. Stamps rise above everything seen (§5), so if one
+  document continues the other, whatever differs is later than all of the other. What cannot be
+  told is that a coder changed only the same registers in both copies, all of them later in one:
+  that looks like one copy continuing the other, and the report names the copy taken;
+- no code or group was added to both under the same name.
+
 ## 14. Diff (`diff.rs`)
 
 `diff::lines(old, new)` returns a list of `{ tag: equal | delete | insert, old_line?,
@@ -679,7 +694,7 @@ As built (M5):
 
 - `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
   switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
-  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`; `message` is a
+  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`; `message` is a
   human-readable sentence; `detail` is a string map of structured context (`file`,
   `row`, `option`, `node`, and for coder files `problem`).
 - Bad files are **reports**, not errors (`put_file`); bad requests are errors.
@@ -752,7 +767,9 @@ Everything here runs with `cargo test` on the native target; no browser is neede
     through the unmerged code change what they count as.
   - for any state, the exported codebook imported into an empty project exports to the same
     bytes, and the unpacked bundle has the same effective state;
-  - `bundle::unpack` refuses arbitrary and mutated archives without panicking.
+  - `bundle::unpack` refuses arbitrary and mutated archives without panicking;
+  - merging two copies after random commands is refused in both orders or in neither, and the
+    merged `codes.csv` has every row of both and no more.
 - **Multi-replica simulation** (seeded, in `tests/simulation.rs`): several real
   `Session`s run random commands and their own save plans against a fake folder that
   injects delay, reordering, skipped versions, duplicated ("conflicted") files,
