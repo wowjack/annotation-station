@@ -14,9 +14,9 @@ export type PageUnit = { id: UnitId,
  */
 position: number, 
 /**
- * The group key, when the view is grouped.
+ * The group key: one value per field the view groups by, so empty without grouping.
  */
-group: string | null, 
+group: Array<string>, 
 /**
  * Every field's value.
  */

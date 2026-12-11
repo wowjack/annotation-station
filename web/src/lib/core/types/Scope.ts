@@ -5,4 +5,4 @@ import type { ViewDef } from "./ViewDef";
 /**
  * The units something is done to or computed over.
  */
-export type Scope = { "kind": "all", } | { "kind": "view", view: ViewDef, search?: string, } | { "kind": "units", ids: Array<UnitId>, };
+export type Scope = { "kind": "all", } | { "kind": "view", view: ViewDef, search?: string, narrow?: { [key in string]: string }, } | { "kind": "units", ids: Array<UnitId>, };

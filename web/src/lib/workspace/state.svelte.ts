@@ -7,9 +7,12 @@ import { SvelteSet } from "svelte/reactivity";
 import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
 import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
+import type { Grouping } from "$lib/core/types/Grouping";
 import type { PageInfo } from "$lib/core/types/PageInfo";
+import type { PageUnit } from "$lib/core/types/PageUnit";
 import type { Scope } from "$lib/core/types/Scope";
 import type { TreeNode } from "$lib/core/types/TreeNode";
+import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { ViewDef } from "$lib/core/types/ViewDef";
 import type { ViewsInfo } from "$lib/core/types/ViewsInfo";
 import type { AppSession } from "$lib/session/app-session.svelte";
@@ -42,6 +45,13 @@ function remembered(projectId: string): Remembered {
 	return { view: null, position: null };
 }
 
+/** The fields a view groups by, outermost first. */
+export const groupFields = (by: Grouping | null): string[] =>
+	by === null ? [] : typeof by === "string" ? [by] : by;
+
+/** A field's value where an empty one would be invisible. */
+export const shownValue = (value: string): string => (value.trim() === "" ? "(empty)" : value);
+
 export class WorkspaceState {
 	viewId = $state<string | null>(null);
 	page = $state(0);
@@ -50,6 +60,8 @@ export class WorkspaceState {
 	/** Where a shift-click range starts. */
 	anchor = $state<string | null>(null);
 	search = $state("");
+	/** What the pickers above the units are set to: a value per field (SPEC §4.8). */
+	private chosen = $state<Record<string, string>>({});
 	pickerOpen = $state(false);
 	/** The unit whose note `n` edits in the table layout. */
 	noteUnit = $state<string | null>(null);
@@ -58,6 +70,9 @@ export class WorkspaceState {
 	readonly app: AppSession;
 	readonly views: ViewsInfo;
 	readonly view: ViewDef;
+	readonly groupFields: string[];
+	/** The choices that count: those for fields the view groups by. */
+	readonly narrow: Record<string, string>;
 	readonly codebook: CodebookInfo;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
 	readonly coders: CoderInfo[];
@@ -71,6 +86,12 @@ export class WorkspaceState {
 				this.views.views[0]?.def ??
 				this.views.default_view,
 		);
+		this.groupFields = $derived(groupFields(this.view.group_by));
+		this.narrow = $derived(
+			Object.fromEntries(
+				Object.entries(this.chosen).filter(([field]) => this.groupFields.includes(field)),
+			),
+		);
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
 		this.coders = $derived(app.query({ query: "project" }).coders);
@@ -80,7 +101,7 @@ export class WorkspaceState {
 					page: app.query({
 						query: "page",
 						view: this.view,
-						search: this.search || undefined,
+						...this.narrowing,
 						page: this.page,
 					}),
 					error: null,
@@ -95,16 +116,26 @@ export class WorkspaceState {
 		if (last.position !== null) this.goToPosition(last.position);
 	}
 
+	/** The search and the picked groups, as every query of the view takes them. */
+	private get narrowing(): { search?: string; narrow: Record<string, string> } {
+		return { search: this.search || undefined, narrow: this.narrow };
+	}
+
 	/**
 	 * Remembers the view and position for the next time this project opens here. A
-	 * position inside a search is not kept: the search itself is not.
+	 * position inside a search is not kept: the search itself is not. Nor are the picked
+	 * groups, which are study data: the position kept is the one in the whole view.
 	 */
 	remember(): void {
 		const units = this.result.page?.units ?? [];
 		const shown = units.find((u) => u.id === this.activeUnit) ?? units[0];
+		const position = () =>
+			shown && Object.keys(this.narrow).length > 0
+				? this.app.query({ query: "locate", view: this.view, unit: shown.id }).position
+				: (shown?.position ?? null);
 		const saved: Remembered = {
 			view: this.viewId,
-			position: this.search ? null : (shown?.position ?? null),
+			position: this.search ? null : position(),
 		};
 		try {
 			localStorage.setItem(storageKey(this.app.project.projectId), JSON.stringify(saved));
@@ -134,13 +165,66 @@ export class WorkspaceState {
 		this.activeUnit = null;
 	}
 
+	/** The values a picker offers, given the search and the other pickers. */
+	values(field: string): ValueInfo[] {
+		return this.app.query({ query: "values", view: this.view, ...this.narrowing, field }).values;
+	}
+
+	/**
+	 * Shows only the units with this value, or all again with `null`. Stays on the current
+	 * unit if it is still shown, and starts from the first one otherwise.
+	 */
+	choose(field: string, value: string | null): void {
+		const units = this.result.page?.units ?? [];
+		const unit = units.find((u) => u.id === this.activeUnit) ?? units[0];
+		const { [field]: _, ...others } = this.chosen;
+		this.chosen = value === null ? others : { ...others, [field]: value };
+		this.page = 0;
+		this.activeUnit = null;
+		if (!unit) return;
+		const at = this.app.query({
+			query: "locate",
+			view: this.view,
+			...this.narrowing,
+			unit: unit.id,
+		});
+		if (at.position !== null) this.goToPosition(at.position);
+	}
+
+	/** Whether a group starts with the unit at this index of a list. */
+	startsGroup(units: PageUnit[], i: number): boolean {
+		const key = (u?: PageUnit) => JSON.stringify(u?.group);
+		return this.groupFields.length > 0 && (i === 0 || key(units[i - 1]) !== key(units[i]));
+	}
+
+	/** A unit's group in words. */
+	groupLabel(unit: PageUnit): string {
+		return this.groupFields
+			.map((field, i) => `${field}: ${shownValue(unit.group[i] ?? "")}`)
+			.join(" · ");
+	}
+
+	/** The view in words, with what narrows it. */
+	get viewLabel(): string {
+		const picked = Object.entries(this.narrow)
+			.map(([field, value]) => `${field} is "${value}"`)
+			.join(" and ");
+		return [
+			`View "${this.view.name}"`,
+			picked && `where ${picked}`,
+			this.search && `matching "${this.search}"`,
+		]
+			.filter(Boolean)
+			.join(" ");
+	}
+
 	nameOf(coder: string): string {
 		return this.coders.find((c) => c.id === coder)?.name ?? coder;
 	}
 
 	/** The units a screen works on: all, those of the view as shown, or the selected ones. */
 	scope(kind: Scope["kind"]): Scope {
-		if (kind === "view") return { kind, view: this.view, search: this.search || undefined };
+		if (kind === "view") return { kind, view: this.view, ...this.narrowing };
 		return kind === "units" ? { kind, ids: [...this.selection] } : { kind };
 	}
 
@@ -256,7 +340,7 @@ export class WorkspaceState {
 		const all = this.app.query({
 			query: "select",
 			view: this.view,
-			search: this.search || undefined,
+			...this.narrowing,
 		});
 		for (const id of all.units) this.selection.add(id);
 	}

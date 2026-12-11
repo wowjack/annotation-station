@@ -19,7 +19,7 @@
 		onchange={onChange}
 	>
 		<option value="all">All units</option>
-		<option value="view">View "{ws.view.name}"{ws.search ? ` matching "${ws.search}"` : ""}</option>
+		<option value="view">{ws.viewLabel}</option>
 		<option value="units" disabled={ws.selection.size === 0}>
 			Selected units ({ws.selection.size})
 		</option>

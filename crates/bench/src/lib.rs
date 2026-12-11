@@ -255,6 +255,7 @@ impl Bench {
             .query(&Query::Page {
                 view,
                 search,
+                narrow: Default::default(),
                 page: 3,
             })
             .map_err(err)?

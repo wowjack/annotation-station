@@ -4,6 +4,8 @@
 pub mod engine;
 pub mod natural;
 
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -26,9 +28,9 @@ pub struct ViewDef {
     pub name: String,
     /// A unit must match all of them.
     pub filters: Vec<Filter>,
-    /// A field name, or `null`.
+    /// `null`, a field name, or 2–5 field names.
     #[serde(deserialize_with = "exactly")]
-    pub group_by: Option<String>,
+    pub group_by: Option<Grouping>,
     pub order: Order,
     pub layout: Layout,
     /// 10–500; used by `list` and `table`.
@@ -36,6 +38,29 @@ pub struct ViewDef {
     /// At least one.
     pub fields: Vec<ViewField>,
 }
+
+/// The fields whose values make a group, outermost first. One field is written as a plain
+/// string, so every grouping has exactly one form on disk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum Grouping {
+    One(String),
+    Nested(Vec<String>),
+}
+
+impl Grouping {
+    pub fn fields(&self) -> &[String] {
+        match self {
+            Self::One(field) => std::slice::from_ref(field),
+            Self::Nested(fields) => fields,
+        }
+    }
+}
+
+/// Show only units with these values (field → value). Unlike a filter this is not part of
+/// the shared view: it is how one coder walks through it, group by group.
+pub type Narrow = BTreeMap<String, String>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -111,6 +136,9 @@ pub enum Scope {
         #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         search: Option<String>,
+        #[serde(default, deserialize_with = "unique_map")]
+        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
+        narrow: Narrow,
     },
     /// These units.
     Units { ids: Vec<UnitId> },
@@ -179,6 +207,25 @@ impl ViewDef {
         }
     }
 
+    /// The fields it groups by, outermost first; none without grouping.
+    pub fn group_fields(&self) -> &[String] {
+        self.group_by.as_ref().map_or(&[], Grouping::fields)
+    }
+
+    /// This view showing only the units `narrow` asks for.
+    pub fn narrowed(&self, narrow: &Narrow) -> Cow<'_, Self> {
+        if narrow.is_empty() {
+            return Cow::Borrowed(self);
+        }
+        let mut def = self.clone();
+        def.filters
+            .extend(narrow.iter().map(|(field, value)| Filter::FieldIs {
+                field: field.clone(),
+                values: vec![value.clone()],
+            }));
+        Cow::Owned(def)
+    }
+
     /// The rules of SPEC §6.1 beyond the shape of the JSON. Filters naming unknown codes
     /// or coders are valid: they match nothing and are marked in the editor.
     pub fn validate(&self, fields: &[String]) -> Result<()> {
@@ -194,8 +241,21 @@ impl ViewDef {
             }
         };
         check_text("A view name", &self.name, 1, 80, false)?;
-        if let Some(g) = &self.group_by {
+        let groups = self.group_fields();
+        for g in groups {
             field(g)?;
+        }
+        if let Some(Grouping::Nested(nested)) = &self.group_by
+            && !(2..=5).contains(&nested.len())
+        {
+            return Err(CoreError::invalid_request(
+                "a list of fields to group by has 2–5 fields",
+            ));
+        }
+        if groups.iter().collect::<BTreeSet<_>>().len() != groups.len() {
+            return Err(CoreError::invalid_request(
+                "a view groups by each field once",
+            ));
         }
         if let Order::Sorted { keys } = &self.order {
             if keys.is_empty() || keys.len() > 5 {
@@ -260,6 +320,18 @@ mod tests {
     }
 
     #[test]
+    fn grouping_by_several_fields_is_valid_and_canonical() {
+        let nested = EXAMPLE.replace(
+            r#""group_by":"question""#,
+            r#""group_by":["question","ResponseId"]"#,
+        );
+        let v: ViewDef = serde_json::from_str(&nested).unwrap();
+        v.validate(&fields()).unwrap();
+        assert_eq!(v.group_fields(), ["question", "ResponseId"]);
+        assert_eq!(crate::format::json::canonical(&v), nested);
+    }
+
+    #[test]
     fn every_filter_parses() {
         let filters = r#"[
             {"kind":"field_is","field":"question","values":["Q1"]},
@@ -307,8 +379,20 @@ mod tests {
         v.name = String::new();
         cases.push(v);
         let mut v = base.clone();
-        v.group_by = Some("nope".into());
+        v.group_by = Some(Grouping::One("nope".into()));
         cases.push(v);
+        for nested in [
+            &[][..],
+            &["question"],
+            &["question", "question"],
+            &["question", "nope"],
+        ] {
+            let mut v = base.clone();
+            v.group_by = Some(Grouping::Nested(
+                nested.iter().map(|f| (*f).to_owned()).collect(),
+            ));
+            cases.push(v);
+        }
         let mut v = base.clone();
         v.page_size = 9;
         cases.push(v);

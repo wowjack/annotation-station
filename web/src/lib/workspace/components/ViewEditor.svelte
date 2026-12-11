@@ -10,7 +10,7 @@
 	import type { Filter } from "$lib/core/types/Filter";
 	import type { ViewDef } from "$lib/core/types/ViewDef";
 	import { rendererFor, renderers, resolveOptions } from "$lib/renderers/registry";
-	import type { WorkspaceState } from "../state.svelte";
+	import { groupFields, shownValue, type WorkspaceState } from "../state.svelte";
 
 	type Mode = { kind: "edit"; id: string | null } | { kind: "new" };
 	let { ws, mode, onClose }: { ws: WorkspaceState; mode: Mode; onClose: () => void } = $props();
@@ -69,6 +69,20 @@
 
 	function reshuffle() {
 		draft.order = { kind: "shuffled", seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 1 };
+	}
+
+	const MAX_GROUPS = 5;
+	const groups = $derived(groupFields(draft.group_by));
+
+	/**
+	 * Sets the field grouped by at one level; without one, that level goes away. A field
+	 * already used at another level changes places with this one.
+	 */
+	function setGroup(level: number, field: string) {
+		const old = groups[level];
+		const next = groups.map((f) => (f === field && old !== undefined ? old : f));
+		next.splice(level, 1, ...(field ? [field] : []));
+		draft.group_by = next.length > 1 ? next : (next[0] ?? null);
 	}
 
 	function setOrder(kind: string) {
@@ -223,17 +237,21 @@
 			<div class="flex flex-wrap gap-4">
 				<div class="flex flex-col gap-1.5">
 					<Label for="view-group">Group by</Label>
-					<select
-						id="view-group"
-						class={selectClass}
-						value={draft.group_by ?? ""}
-						onchange={(e) => (draft.group_by = e.currentTarget.value || null)}
-					>
-						<option value="">No grouping</option>
-						{#each fields as f (f)}
-							<option value={f}>{f}</option>
-						{/each}
-					</select>
+					<!-- One more than there are, to add the next. -->
+					{#each [...groups, ""].slice(0, MAX_GROUPS) as group, i (i)}
+						<select
+							id={i === 0 ? "view-group" : undefined}
+							aria-label={i === 0 ? undefined : `Then group by ${i + 1}`}
+							class={selectClass}
+							value={group}
+							onchange={(e) => setGroup(i, e.currentTarget.value)}
+						>
+							<option value="">{i === 0 ? "No grouping" : "then by…"}</option>
+							{#each fields.filter((f) => group !== "" || !groups.includes(f)) as f (f)}
+								<option value={f}>{f}</option>
+							{/each}
+						</select>
+					{/each}
 				</div>
 				<div class="flex flex-col gap-1.5">
 					<Label for="view-order">Order</Label>
@@ -393,8 +411,10 @@
 					<ol class="list-inside list-decimal text-xs">
 						{#each preview.page.units.slice(0, 5) as unit (unit.id)}
 							<li class="truncate">
-								{#if unit.group !== null}
-									<span class="text-muted-foreground">[{unit.group}]</span>
+								{#if unit.group.length > 0}
+									<span class="text-muted-foreground"
+										>[{unit.group.map(shownValue).join(" · ")}]</span
+									>
 								{/if}
 								{unit.fields[draft.fields[0]?.field ?? ""] ?? unit.id}
 							</li>

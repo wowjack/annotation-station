@@ -36,11 +36,12 @@ pub fn search_text(dataset: &Dataset) -> Vec<String> {
         .collect()
 }
 
-/// A unit in view order: its index in the dataset and its group key.
+/// A unit in view order: its index in the dataset and its group key, one value per field
+/// the view groups by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed<'a> {
     pub index: usize,
-    pub group: Option<&'a str>,
+    pub group: Vec<&'a str>,
 }
 
 /// Units per page: one in `focus`, `page_size` otherwise.
@@ -147,7 +148,11 @@ pub fn natural_groups<'a>(values: impl Iterator<Item = &'a str>) -> Vec<&'a str>
 /// `text` filter.
 pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<Placed<'a>> {
     let search = search.filter(|s| !s.is_empty());
-    let group_field = def.group_by.as_deref().and_then(|g| field_index(ctx, g));
+    let group_fields: Vec<usize> = def
+        .group_fields()
+        .iter()
+        .filter_map(|g| field_index(ctx, g))
+        .collect();
     let keys: Vec<(usize, bool)> = match &def.order {
         Order::Sorted { keys } => keys
             .iter()
@@ -156,14 +161,14 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
         _ => Vec::new(),
     };
 
-    let mut kept: Vec<(usize, Option<&'a str>, OrderKey)> = Vec::new();
+    let mut kept: Vec<(usize, Vec<&'a str>, OrderKey)> = Vec::new();
     for unit in 0..ctx.dataset.len() {
         if !def.filters.iter().all(|f| matches(f, unit, ctx))
             || search.is_some_and(|q| !contains(ctx, unit, q))
         {
             continue;
         }
-        let group = group_field.map(|f| value(ctx, unit, f));
+        let group = group_fields.iter().map(|f| value(ctx, unit, *f)).collect();
         let key = match &def.order {
             Order::Source {} => OrderKey::Source,
             Order::Sorted { .. } => OrderKey::Sorted(
@@ -181,20 +186,28 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
         kept.push((unit, group, key));
     }
 
-    // Groups in natural order of their key, the empty key last.
-    let mut ranks: BTreeMap<&str, usize> = BTreeMap::new();
-    if group_field.is_some() {
-        ranks = natural_groups(kept.iter().filter_map(|(_, g, _)| *g))
-            .into_iter()
-            .enumerate()
-            .map(|(rank, g)| (g, rank))
-            .collect();
-    }
-    let rank = |g: &Option<&str>| g.and_then(|g| ranks.get(g).copied()).unwrap_or(0);
+    // Groups in natural order of their values, field by field, empty values last.
+    let ranks: Vec<BTreeMap<&str, usize>> = (0..group_fields.len())
+        .map(|level| {
+            natural_groups(kept.iter().filter_map(|(_, g, _)| g.get(level).copied()))
+                .into_iter()
+                .enumerate()
+                .map(|(rank, g)| (g, rank))
+                .collect()
+        })
+        .collect();
+    let by_group = |a: &[&str], b: &[&str]| {
+        a.iter()
+            .zip(b)
+            .zip(&ranks)
+            .map(|((a, b), ranks)| ranks.get(a).cmp(&ranks.get(b)))
+            .find(|o| *o != Ordering::Equal)
+            .unwrap_or(Ordering::Equal)
+    };
     let id = |unit: usize| ctx.dataset.units().get(unit).map_or("", |u| u.id.as_str());
 
     kept.sort_by(|(ua, ga, ka), (ub, gb, kb)| {
-        rank(ga).cmp(&rank(gb)).then_with(|| match (ka, kb) {
+        by_group(ga, gb).then_with(|| match (ka, kb) {
             (OrderKey::Sorted(a), OrderKey::Sorted(b)) => a
                 .iter()
                 .zip(b)
@@ -218,9 +231,14 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
 pub fn scope_units(scope: &Scope, ctx: &Context) -> Result<BTreeSet<usize>> {
     match scope {
         Scope::All {} => Ok((0..ctx.dataset.len()).collect()),
-        Scope::View { view, search } => {
+        Scope::View {
+            view,
+            search,
+            narrow,
+        } => {
+            let view = view.narrowed(narrow);
             view.validate(ctx.dataset.fields())?;
-            Ok(walk(view, search.as_deref(), ctx)
+            Ok(walk(&view, search.as_deref(), ctx)
                 .into_iter()
                 .map(|p| p.index)
                 .collect())
@@ -247,7 +265,7 @@ mod tests {
     use super::*;
     use crate::ids::UnitId;
     use crate::model::Unit;
-    use crate::view::{SortKey, ViewField};
+    use crate::view::{Grouping, SortKey, ViewField};
 
     fn dataset() -> Dataset {
         let rows = [
@@ -275,7 +293,7 @@ mod tests {
         ViewDef {
             name: "v".into(),
             filters: vec![],
-            group_by: group_by.map(String::from),
+            group_by: group_by.map(|g| Grouping::One(g.into())),
             order,
             layout: Layout::List,
             page_size: 10,
@@ -326,6 +344,41 @@ mod tests {
             Vec::<String>::new(),
             "no match across fields"
         );
+    }
+
+    #[test]
+    fn groups_within_groups() {
+        let (d, eff) = (dataset(), Effective::default());
+        let nested = |fields: [&str; 2]| {
+            let mut def = view(Order::Source {}, None);
+            def.group_by = Some(Grouping::Nested(fields.map(String::from).to_vec()));
+            def
+        };
+        // Q1: P2, P10. Q2: P2, P10, then the one without a participant.
+        let by_question = nested(["question", "participant"]);
+        assert_eq!(
+            ids(&by_question, None, &d, &eff),
+            ["u2", "u1", "u3", "u5", "u4"]
+        );
+        assert_eq!(
+            ids(&nested(["participant", "question"]), None, &d, &eff),
+            ["u2", "u3", "u1", "u5", "u4"]
+        );
+        let narrow = |pairs: &[(&str, &str)]| {
+            let narrow = pairs
+                .iter()
+                .map(|(f, v)| ((*f).into(), (*v).into()))
+                .collect();
+            ids(&by_question.narrowed(&narrow), None, &d, &eff)
+        };
+        assert_eq!(narrow(&[]), ["u2", "u1", "u3", "u5", "u4"]);
+        assert_eq!(narrow(&[("question", "Q2")]), ["u3", "u5", "u4"]);
+        assert_eq!(narrow(&[("participant", "P10")]), ["u1", "u5"]);
+        assert_eq!(
+            narrow(&[("participant", "P10"), ("question", "Q2")]),
+            ["u5"]
+        );
+        assert_eq!(narrow(&[("participant", "")]), ["u4"]);
     }
 
     #[test]

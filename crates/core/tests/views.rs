@@ -27,6 +27,7 @@ fn ids(s: &Session, filters: Value) -> Vec<String> {
         .query(&Query::Select {
             view: view(filters),
             search: None,
+            narrow: Default::default(),
         })
         .unwrap()
     {
@@ -226,6 +227,7 @@ fn pages_neighbors_and_locate() {
         .query(&Query::Page {
             view: focus.clone(),
             search: None,
+            narrow: Default::default(),
             page: 2,
         })
         .unwrap()
@@ -247,6 +249,7 @@ fn pages_neighbors_and_locate() {
         .query(&Query::Page {
             view: view(json!([])),
             search: Some("u2".into()),
+            narrow: Default::default(),
             page: 0,
         })
         .unwrap()
@@ -263,6 +266,7 @@ fn pages_neighbors_and_locate() {
         .query(&Query::Locate {
             view: focus,
             search: None,
+            narrow: Default::default(),
             unit: unit.clone(),
         })
         .unwrap()
@@ -274,6 +278,7 @@ fn pages_neighbors_and_locate() {
         .query(&Query::Locate {
             view: view(json!([])),
             search: Some("u1".into()),
+            narrow: Default::default(),
             unit,
         })
         .unwrap()
@@ -283,11 +288,12 @@ fn pages_neighbors_and_locate() {
     assert_eq!(l.page, None);
 
     let mut bad = view(json!([]));
-    bad.group_by = Some("nope".into());
+    bad.group_by = Some(annotation_station_core::view::Grouping::One("nope".into()));
     assert!(
         alex.query(&Query::Page {
             view: bad,
             search: None,
+            narrow: Default::default(),
             page: 0
         })
         .is_err()
@@ -643,4 +649,126 @@ fn the_later_consensus_wins_as_a_whole() {
     }
     // Setting what is already agreed writes nothing, so the author stays.
     assert_eq!(set(&mut alex, 220, &fear).affected, 0);
+}
+
+/// Two people's attempts at two tasks, the rows out of order.
+fn attempts() -> Session {
+    let rows = [
+        ("a", "P10", "1", "0"),
+        ("b", "P2", "1", "10"),
+        ("c", "P2", "2", "0"),
+        ("d", "P2", "1", "9"),
+        ("e", "P10", "1", "1"),
+    ];
+    let rows = rows.iter().map(|(id, p, t, n)| {
+        (
+            (*id).to_owned(),
+            [p, t, n].map(|v| (*v).to_owned()).to_vec(),
+        )
+    });
+    let (project, units) = common::project_files_with(&["person", "task", "try"], rows);
+    Session::open(&project, &units).unwrap()
+}
+
+fn ask(s: &Session, query: Value) -> Value {
+    let query: Query = serde_json::from_value(query).unwrap();
+    serde_json::to_value(s.query(&query).unwrap()).unwrap()
+}
+
+#[test]
+fn walking_group_by_group() {
+    let s = attempts();
+    let view = json!({"name": "Attempts", "filters": [], "group_by": ["task", "person"],
+        "order": {"kind": "sorted", "keys": [{"field": "try", "descending": false}]},
+        "layout": "list", "page_size": 10,
+        "fields": [{"field": "try", "renderer": "text", "options": {}}]});
+    // Each unit with the one before it in its group.
+    let walk = |narrow: Value| -> Vec<(String, Option<String>)> {
+        let page = ask(
+            &s,
+            json!({"query": "page", "view": view, "narrow": narrow, "page": 0}),
+        );
+        page["units"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|u| {
+                let id = |v: &Value| v["id"].as_str().map(String::from);
+                (id(u).unwrap(), id(&u["prev"]))
+            })
+            .collect()
+    };
+    let expect = |units: &[(&str, Option<&str>)]| -> Vec<(String, Option<String>)> {
+        units
+            .iter()
+            .map(|(u, p)| ((*u).into(), p.map(String::from)))
+            .collect()
+    };
+    // Nothing carries over from one person, or from one task, to the next.
+    assert_eq!(
+        walk(json!({})),
+        expect(&[
+            ("d", None),
+            ("b", Some("d")),
+            ("a", None),
+            ("e", Some("a")),
+            ("c", None)
+        ])
+    );
+    // Everyone on a task; a person's tasks; one person on one task.
+    assert_eq!(
+        walk(json!({"task": "1"})),
+        expect(&[("d", None), ("b", Some("d")), ("a", None), ("e", Some("a"))])
+    );
+    assert_eq!(
+        walk(json!({"person": "P2"})),
+        expect(&[("d", None), ("b", Some("d")), ("c", None)])
+    );
+    assert_eq!(
+        walk(json!({"person": "P10", "task": "1"})),
+        expect(&[("a", None), ("e", Some("a"))])
+    );
+
+    // What there is to choose: the field's own choice does not count, the others do.
+    let values = |field: &str, narrow: Value, search: &str| {
+        let answer = ask(
+            &s,
+            json!({"query": "values", "view": view, "field": field, "narrow": narrow,
+                "search": search}),
+        );
+        answer["values"].clone()
+    };
+    assert_eq!(
+        values("person", json!({"person": "P10"}), ""),
+        json!([{"value": "P2", "units": 3}, {"value": "P10", "units": 2}])
+    );
+    assert_eq!(
+        values("person", json!({"task": "2", "person": "P2"}), ""),
+        json!([{"value": "P2", "units": 1}])
+    );
+    assert_eq!(
+        values("task", json!({}), "p10"),
+        json!([{"value": "1", "units": 2}])
+    );
+
+    // The same units for "select all", and the unit's place in both walks.
+    let narrow = json!({"person": "P10"});
+    assert_eq!(
+        ask(
+            &s,
+            json!({"query": "select", "view": view, "narrow": narrow})
+        )["units"],
+        json!(["a", "e"])
+    );
+    for (narrow, position) in [(json!({}), 3), (narrow, 1)] {
+        let found = ask(
+            &s,
+            json!({"query": "locate", "view": view, "narrow": narrow, "unit": "e"}),
+        );
+        assert_eq!(found["position"], position);
+    }
+    let unknown: Query =
+        serde_json::from_value(json!({"query": "select", "view": view, "narrow": {"nope": "x"}}))
+            .unwrap();
+    assert!(s.query(&unknown).is_err());
 }

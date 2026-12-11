@@ -8,7 +8,6 @@
 	import * as Table from "$lib/components/ui/table";
 	import type { Command } from "$lib/core/types/Command";
 	import type { CompareInfo } from "$lib/core/types/CompareInfo";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { Show } from "$lib/core/types/Show";
 	import Chips from "$lib/workspace/components/Chips.svelte";
@@ -54,7 +53,6 @@
 
 	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
 	const units = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
-	const groupLabel = (g: string | null) => (g?.trim() ? g : "(empty)");
 	const sameCodes = (a: string[], b: string[] | undefined) =>
 		b !== undefined && a.length === b.length && a.every((c) => b.includes(c));
 
@@ -80,12 +78,6 @@
 			accepted = ws.app.execute({ command: "accept_unanimous", scope }).affected;
 		});
 		confirming = false;
-	}
-
-	function headingBefore(rows: { unit: PageUnit }[], i: number): boolean {
-		return (
-			ws.view.group_by !== null && (i === 0 || rows[i - 1]?.unit.group !== rows[i]?.unit.group)
-		);
 	}
 </script>
 
@@ -126,6 +118,7 @@
 		<p class="text-destructive" role="alert">These units cannot be compared: {result.error}</p>
 	{:else if result.info}
 		{@const info = result.info}
+		{@const listed = info.units.map((row) => row.unit)}
 		{#if info.total === 0}
 			<p class="text-muted-foreground" data-testid="no-rows">
 				{info.in_scope === 0
@@ -153,14 +146,14 @@
 					</Table.Header>
 					<Table.Body>
 						{#each info.units as { unit, disagreement }, i (unit.id)}
-							{#if headingBefore(info.units, i)}
+							{#if ws.startsGroup(listed, i)}
 								<Table.Row>
 									<Table.Cell
 										colspan={ws.view.fields.length + ws.coders.length + 2}
 										class="font-semibold"
 										data-testid="group"
 									>
-										{ws.view.group_by}: {groupLabel(unit.group)}
+										{ws.groupLabel(unit)}
 									</Table.Cell>
 								</Table.Row>
 							{/if}

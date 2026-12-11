@@ -122,11 +122,13 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
         editor.get_by_label("Layout").select_option(layout)
         editor.get_by_label("Order").select_option("sorted")
         if layout == "list":
-            editor.get_by_label("Group by").select_option("condition")
+            editor.get_by_label("Group by", exact=True).select_option("condition")
             editor.get_by_label("Add a filter").select_option("coded")
             audit.check("view editor")
         save_view(editor, layout)
         expect(editor).to_have_count(0)
+        if layout == "list":
+            expect(page.get_by_role("group", name="Show only")).to_be_visible()
         audit.check(layout)
 
     for screen in ["Compare", "Agreement", "Summary", "Project info"]:
