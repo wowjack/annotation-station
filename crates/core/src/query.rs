@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
+use crate::codebooks::{self, Change, Conflict, MergeChoice};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::json::unique_map;
 use crate::format::project::ImportRecipe;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId};
-use crate::merge::StateFlag;
+use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, ProjectId, UnitId};
+use crate::merge::{Book, Effective, StateFlag, coding_codebook};
 use crate::model::{Color, NodeKind};
 use crate::session::{FileReport, SavePlan, Session};
 use crate::setup::Setup;
@@ -117,6 +118,25 @@ pub enum Query {
     Impact {
         id: NodeId,
     },
+    /// Every codebook of the project.
+    Codebooks {},
+    /// What changed from codebook `old` to codebook `new`.
+    CompareCodebooks {
+        old: CodebookId,
+        new: CodebookId,
+    },
+    /// What merging two codebooks takes from each, and what is still to be chosen.
+    MergeCodebooks {
+        a: CodebookId,
+        b: CodebookId,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Vec<MergeChoice>>"))]
+        choices: Vec<MergeChoice>,
+    },
+    /// My codes of a unit that I coded with another codebook, and what each becomes in mine.
+    Outdated {
+        unit: UnitId,
+    },
 }
 
 /// Which units of its scope a comparison lists.
@@ -149,6 +169,92 @@ pub enum QueryResult {
     Summary(SummaryInfo),
     Selection(SelectionInfo),
     Impact(ImpactInfo),
+    Codebooks(CodebooksInfo),
+    CompareCodebooks(CodebookChanges),
+    MergeCodebooks(MergePreview),
+    Outdated(OutdatedInfo),
+}
+
+/// A codebook by id and name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct BookRef {
+    pub id: CodebookId,
+    pub name: String,
+}
+
+/// One codebook (SPEC §5.7).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct BookInfo {
+    pub id: CodebookId,
+    pub name: String,
+    /// What it was made from: nothing, the codebook it is a copy of, or the two it merges.
+    pub from: Vec<BookRef>,
+    /// When and by whom it was made; `null` for the original codebook.
+    pub made_t: Option<u64>,
+    pub made_by: Option<CoderId>,
+    pub locked: bool,
+    /// The last time somebody locked or unlocked it, and who.
+    pub lock_t: Option<u64>,
+    pub lock_by: Option<CoderId>,
+    /// Codes in it.
+    pub codes: usize,
+    /// Coders who code with it.
+    pub users: Vec<CoderId>,
+    /// Codings made with it: units, counted once per coder.
+    pub codings: usize,
+    /// Used, but defined in no available file.
+    pub unknown: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct CodebooksInfo {
+    /// Oldest first, the original one first of all.
+    pub books: Vec<BookInfo>,
+    /// The one I code with.
+    pub mine: CodebookId,
+    /// The one the state is seen through now.
+    pub viewing: CodebookId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct CodebookChanges {
+    pub changes: Vec<Change>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct MergePreview {
+    /// Where both changed the same thing in different ways and nothing was chosen yet.
+    pub conflicts: Vec<Conflict>,
+    /// Codes and groups in the result.
+    pub nodes: usize,
+    /// Codes and groups only one side has (added there, or deleted on the other).
+    pub only_a: usize,
+    pub only_b: usize,
+    /// Changes that only one side made.
+    pub changed_a: usize,
+    pub changed_b: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct OutdatedInfo {
+    /// The codebook my codes of the unit were written with; `null` if it is the one I code
+    /// with (or I have not coded the unit).
+    pub codebook: Option<BookRef>,
+    pub codes: Vec<OutdatedCode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct OutdatedCode {
+    pub name: String,
+    /// What it is in the codebook I code with; `null` if that one does not have it.
+    pub becomes: Option<NodeRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -297,8 +403,15 @@ pub struct ProjectInfo {
     pub fields: Vec<String>,
     pub units: usize,
     pub coders: Vec<CoderInfo>,
-    /// Units that at least one coder has coded.
+    /// Units that at least one coder has coded, with any codebook.
     pub units_coded: usize,
+    /// The codebook the state is seen through, and the one I code with.
+    pub codebook: BookRef,
+    pub my_codebook: CodebookId,
+    /// Codings made with other codebooks than this one, which it leaves out.
+    pub left_out: usize,
+    /// My codings made with another codebook than the one I code with.
+    pub outdated: usize,
     /// Codes in the codebook.
     pub codes: usize,
     pub me: Option<CoderId>,
@@ -321,14 +434,20 @@ pub struct CoderInfo {
     pub name: String,
     /// For the codes column (SPEC §6.5), its field: nobody can be this coder.
     pub column: Option<String>,
-    /// Units with at least one code.
+    /// Units with at least one code, with any codebook.
     pub units_coded: usize,
+    /// The codebook this coder codes with.
+    pub uses: CodebookId,
 }
 
 /// The displayed codebook and its "Deleted / merged" list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct CodebookInfo {
+    pub codebook: BookRef,
+    pub locked: bool,
+    /// Whether I code with it.
+    pub mine: bool,
     /// Every live node, depth first in display order.
     pub tree: Vec<TreeNode>,
     /// Restorable deletions, newest first.
@@ -460,6 +579,145 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         }
         Query::Selection { units } => QueryResult::Selection(selection(session, units)),
         Query::Impact { id } => QueryResult::Impact(impact(session, id)?),
+        Query::Codebooks {} => QueryResult::Codebooks(books(session)),
+        Query::CompareCodebooks { old, new } => {
+            let (old, new) = (state(session, old)?, state(session, new)?);
+            QueryResult::CompareCodebooks(CodebookChanges {
+                changes: codebooks::compare(&old, &new),
+            })
+        }
+        Query::MergeCodebooks { a, b, choices } => {
+            let since = codebooks::parted(&session.effective().books, a, b);
+            let (x, y) = (state(session, a)?, state(session, b)?);
+            let merged = codebooks::merge(&x, &y, since, choices)?;
+            QueryResult::MergeCodebooks(MergePreview {
+                nodes: merged.nodes.len(),
+                conflicts: merged.conflicts,
+                only_a: merged.only_a,
+                only_b: merged.only_b,
+                changed_a: merged.changed_a,
+                changed_b: merged.changed_b,
+            })
+        }
+        Query::Outdated { unit } => QueryResult::Outdated(outdated(session, unit)?),
+    })
+}
+
+/// The state seen through one of the project's codebooks.
+fn state<'s>(session: &'s Session, id: &CodebookId) -> Result<std::borrow::Cow<'s, Effective>> {
+    let eff = session.effective();
+    if !eff.books.get(id).is_some_and(|b| !b.unknown) {
+        return Err(
+            CoreError::invalid_request(format!("there is no codebook {id}")).with("codebook", id),
+        );
+    }
+    Ok(if &eff.codebook == id {
+        std::borrow::Cow::Borrowed(eff)
+    } else {
+        std::borrow::Cow::Owned(session.effective_of(id))
+    })
+}
+
+fn book_ref(eff: &Effective, id: &CodebookId) -> BookRef {
+    BookRef {
+        id: id.clone(),
+        name: eff
+            .books
+            .get(id)
+            .map_or_else(String::new, |b| b.name.clone()),
+    }
+}
+
+fn books(session: &Session) -> CodebooksInfo {
+    let eff = session.effective();
+    let mut codings: BTreeMap<&CodebookId, usize> = BTreeMap::new();
+    for state in eff.coders.values() {
+        *codings.entry(&eff.codebook).or_default() += state.codes.len();
+        for book in state.elsewhere.values() {
+            *codings.entry(book).or_default() += 1;
+        }
+    }
+    let mut list: Vec<&Book> = eff.books.values().collect();
+    list.sort_by_key(|b| (b.made_at(), b.id.clone()));
+    let books = list
+        .into_iter()
+        .map(|b| {
+            let codes = |e: &Effective| {
+                (e.displayed().iter())
+                    .filter(|id| matches!(id, NodeId::Code(_)))
+                    .count()
+            };
+            BookInfo {
+                id: b.id.clone(),
+                name: b.name.clone(),
+                from: b.from.iter().map(|f| book_ref(eff, f)).collect(),
+                made_t: b.made.as_ref().map(|m| m.0),
+                made_by: b.made.as_ref().map(|m| m.1.clone()),
+                locked: b.locked(),
+                lock_t: b.lock.as_ref().map(|l| l.1),
+                lock_by: b.lock.as_ref().map(|l| l.2.clone()),
+                codes: if b.id == eff.codebook {
+                    codes(eff)
+                } else {
+                    codes(&session.effective_of(&b.id))
+                },
+                users: (eff.coders.iter())
+                    .filter(|(id, c)| {
+                        c.uses == b.id && eff.column.as_ref().is_none_or(|col| &col.coder != *id)
+                    })
+                    .map(|(id, _)| id.clone())
+                    .collect(),
+                codings: codings.get(&b.id).copied().unwrap_or(0),
+                unknown: b.unknown,
+            }
+        })
+        .collect();
+    CodebooksInfo {
+        books,
+        mine: session.my_codebook(),
+        viewing: eff.codebook.clone(),
+    }
+}
+
+fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo> {
+    if session.dataset().unit(unit).is_none() {
+        return Err(CoreError::unknown_unit(unit));
+    }
+    let mine = session.my_codebook();
+    let regs = session.own_document().and_then(|d| d.units.get(unit));
+    let stored = regs.and_then(|r| r.codes.as_ref()).map(|r| &r.v.0);
+    let written = regs.map(coding_codebook).unwrap_or_default();
+    let (Some(stored), false) = (stored.filter(|c| !c.is_empty()), written == mine) else {
+        return Ok(OutdatedInfo {
+            codebook: None,
+            codes: Vec::new(),
+        });
+    };
+    let from = session.effective_of(&written);
+    let to = state(session, &mine)?;
+    let mut codes = Vec::new();
+    for code in stored {
+        let Some(shown) = from.resolve(code) else {
+            continue;
+        };
+        let name = |eff: &Effective, c: &CodeId| {
+            eff.node(&NodeId::Code(c.clone()))
+                .map_or_else(String::new, |n| n.name.clone())
+        };
+        codes.push(OutdatedCode {
+            name: name(&from, shown),
+            becomes: to
+                .resolve(shown)
+                .filter(|c| to.is_live_code(c))
+                .map(|c| NodeRef {
+                    id: NodeId::Code(c.clone()),
+                    name: name(&to, c),
+                }),
+        });
+    }
+    Ok(OutdatedInfo {
+        codebook: Some(book_ref(&from, &written)),
+        codes,
     })
 }
 
@@ -773,15 +1031,26 @@ fn project(session: &Session) -> ProjectInfo {
                     .filter(|column| column.coder == *id)
                     .and(setup.codes.as_ref())
                     .map(|codes| codes.field.clone()),
-                units_coded: c.codes.len(),
+                units_coded: c.codes.len() + c.elsewhere.len(),
+                uses: c.uses.clone(),
             })
             .collect(),
         units_coded: eff
             .coders
             .values()
-            .flat_map(|c| c.codes.keys())
+            .flat_map(|c| c.codes.keys().chain(c.elsewhere.keys()))
             .collect::<BTreeSet<_>>()
             .len(),
+        codebook: book_ref(eff, &eff.codebook),
+        my_codebook: session.my_codebook(),
+        left_out: eff.coders.values().map(|c| c.elsewhere.len()).sum(),
+        outdated: session.own_document().map_or(0, |doc| {
+            let mine = doc.uses();
+            (doc.units.values())
+                .filter(|u| u.codes.as_ref().is_some_and(|c| !c.v.0.is_empty()))
+                .filter(|u| coding_codebook(u) != mine)
+                .count()
+        }),
         codes: eff
             .displayed()
             .iter()
@@ -898,6 +1167,9 @@ fn codebook(session: &Session) -> CodebookInfo {
         })
         .collect();
     CodebookInfo {
+        codebook: book_ref(eff, &eff.codebook),
+        locked: eff.book().is_some_and(Book::locked),
+        mine: eff.codebook == session.my_codebook(),
         tree,
         trash,
         merged,

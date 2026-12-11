@@ -179,6 +179,19 @@ where
     deserializer.deserialize_map(UniqueMap(PhantomData))
 }
 
+/// As [`unique_map`], for `#[serde(default, deserialize_with = "present_unique_map")]` on a
+/// member whose presence matters: absent is `None`.
+pub(crate) fn present_unique_map<'de, D, K, V>(
+    deserializer: D,
+) -> Result<Option<BTreeMap<K, V>>, D::Error>
+where
+    D: Deserializer<'de>,
+    K: Deserialize<'de> + Ord + fmt::Display,
+    V: Deserialize<'de>,
+{
+    unique_map(deserializer).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

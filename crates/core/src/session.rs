@@ -12,7 +12,7 @@ use crate::export::{self, ExportRequest, Exported};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
 use crate::format::{ProjectFile, units};
-use crate::ids::CoderId;
+use crate::ids::{CodebookId, CoderId};
 use crate::merge::{Effective, SetupEntry, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
 use crate::query::{self, Query, QueryResult};
@@ -122,6 +122,8 @@ pub struct Session {
     /// and every valid document of theirs read in it. It only grows, so nothing is ever
     /// dropped because a file changed on disk.
     mine: Option<CoderDoc>,
+    /// The codebook the state is seen through, if not the one I code with.
+    viewing: Option<CodebookId>,
     effective: Effective,
     /// The highest stamp seen in a valid document or issued (FORMATS §1.4).
     clock: u64,
@@ -168,6 +170,7 @@ impl Session {
             files: BTreeMap::new(),
             me: None,
             mine: None,
+            viewing: None,
             clock: 0,
             revision: 0,
         };
@@ -338,6 +341,7 @@ impl Session {
         let mine = self.mine.as_ref().ok_or_else(|| {
             CoreError::invalid_request("choose who you are first (or your file cannot be read)")
         })?;
+        let through = |id: &CodebookId| self.effective_of(id);
         let ctx = Context {
             dataset: &self.dataset,
             effective: &self.effective,
@@ -345,19 +349,20 @@ impl Session {
             setup: self.setup().0,
             search_text: &self.search_text,
             entropy,
+            through: &through,
         };
         let plan = command::plan(&command, &ctx)?;
         // Only creating things can take a file past the limits: never write one that
         // could not be read back. The stamp does not matter here, only its length.
         if !plan.created.is_empty() {
             let mut next = mine.clone();
-            command::apply(plan.writes.clone(), MAX_TIME_MS, &mut next);
+            command::apply(plan.writes.clone(), &plan.codebook, MAX_TIME_MS, &mut next);
             coder::check_limits(&next)?;
         }
         if !plan.writes.is_empty() {
             let t = self.next_stamp(now_ms)?;
             if let Some(mine) = self.mine.as_mut() {
-                command::apply(plan.writes, t, mine);
+                command::apply(plan.writes, &plan.codebook, t, mine);
             }
             self.rebuild();
         }
@@ -561,16 +566,51 @@ impl Session {
         by_coder.into_values().collect()
     }
 
-    /// Recomputes the effective state from every document and bumps the revision.
-    fn rebuild(&mut self) {
+    /// The current coder's document: everything they wrote.
+    pub fn own_document(&self) -> Option<&CoderDoc> {
+        self.mine.as_ref()
+    }
+
+    /// The codebook the current coder codes with: the original one before an identity is
+    /// chosen.
+    pub fn my_codebook(&self) -> CodebookId {
+        self.mine.as_ref().map(CoderDoc::uses).unwrap_or_default()
+    }
+
+    /// Sees the state through another codebook (for comparing, agreement and summaries), or
+    /// with `None` through the one I code with again.
+    pub fn set_viewing(&mut self, codebook: Option<CodebookId>) -> Result<()> {
+        if let Some(id) = &codebook
+            && !self.effective.books.get(id).is_some_and(|b| !b.unknown)
+        {
+            return Err(
+                CoreError::invalid_request(format!("there is no codebook {id}"))
+                    .with("codebook", id),
+            );
+        }
+        self.viewing = codebook;
+        self.rebuild();
+        Ok(())
+    }
+
+    /// The effective state seen through `codebook`, computed afresh.
+    pub fn effective_of(&self, codebook: &CodebookId) -> Effective {
         let documents = self.documents();
-        let mut effective =
-            Effective::build(&documents.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        let mut effective = Effective::build(
+            &documents.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+            codebook,
+        );
         let setup = effective.setup.as_ref().map_or(&self.setup, |e| &e.setup);
         if let Some(column) = setup.codes.clone() {
             codes_column::add(&column, &self.dataset, &mut effective);
         }
-        self.effective = effective;
+        effective
+    }
+
+    /// Recomputes the effective state from every document and bumps the revision.
+    fn rebuild(&mut self) {
+        let codebook = self.viewing.clone().unwrap_or_else(|| self.my_codebook());
+        self.effective = self.effective_of(&codebook);
         self.revision += 1;
     }
 }

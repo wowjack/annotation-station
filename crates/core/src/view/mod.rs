@@ -68,6 +68,9 @@ pub enum Filter {
     Discuss { by: Who },
     /// At least two coders coded the unit and their codings are not all identical.
     Disagreement {},
+    /// `by` (`me`, a coder id or `anyone`) coded the unit with another codebook than the
+    /// one the state is seen through.
+    OtherCodebook { by: Who },
 }
 
 /// The units something is done to or computed over.

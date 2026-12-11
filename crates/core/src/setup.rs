@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
 use crate::format::json::{exactly, unique_map};
-use crate::ids::CodeId;
+use crate::ids::{CodeId, CodebookId};
 use crate::model::{MAX_CODER_NAME, check_text};
 use crate::options::Options;
 use crate::view::{Order, View, check_field};
@@ -74,6 +74,17 @@ pub struct CodesColumn {
     #[serde(deserialize_with = "unique_map")]
     #[cfg_attr(feature = "typegen", ts(as = "BTreeMap<String, CodeId>"))]
     pub names: BTreeMap<String, CodeId>,
+    /// The codebook whose codes the names are; the original one if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typegen", ts(optional))]
+    pub codebook: Option<CodebookId>,
+}
+
+impl CodesColumn {
+    /// The codebook whose codes the names are.
+    pub fn codebook(&self) -> CodebookId {
+        self.codebook.clone().unwrap_or_default()
+    }
 }
 
 impl Setup {
@@ -258,6 +269,7 @@ mod tests {
             separator: ",".into(),
             label: "Suggested".into(),
             names: BTreeMap::new(),
+            codebook: None,
         });
         base.validate(&fields()).unwrap();
         fn codes(s: &mut Setup) -> &mut CodesColumn {
@@ -289,6 +301,7 @@ mod tests {
             separator: ",".into(),
             label: "Suggested".into(),
             names: BTreeMap::new(),
+            codebook: None,
         };
         let names =
             |c: &CodesColumn, v| c.split(v).into_iter().map(String::from).collect::<Vec<_>>();

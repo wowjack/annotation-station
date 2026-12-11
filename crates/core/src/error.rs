@@ -30,6 +30,8 @@ pub enum ErrorCode {
     WouldCycle,
     /// Merging two projects would change or lose something in one of them.
     CannotMerge,
+    /// A command would change a locked codebook.
+    Locked,
 }
 
 /// An error: a stable code, a sentence for people, and structured context.

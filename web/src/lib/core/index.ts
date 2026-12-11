@@ -245,6 +245,11 @@ export class Session {
 		return JSON.parse(call(() => this.inner.execute(JSON.stringify(command), nowMs, entropy)));
 	}
 
+	/** Sees the state through another codebook; `null`: the one I code with. */
+	setViewing(codebook: string | null): void {
+		call(() => this.inner.setViewing(codebook ?? ""));
+	}
+
 	query<Q extends Query>(query: Q): ResultOf<Q> {
 		return JSON.parse(call(() => this.inner.query(JSON.stringify(query))));
 	}

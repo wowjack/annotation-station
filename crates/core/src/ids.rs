@@ -107,6 +107,26 @@ prefixed_id!(
     "c_",
     "code"
 );
+prefixed_id!(
+    /// A codebook: `b_` + 10 characters.
+    CodebookId,
+    "b_",
+    "codebook"
+);
+
+impl Default for CodebookId {
+    fn default() -> Self {
+        Self::original()
+    }
+}
+
+impl CodebookId {
+    /// The codebook every project starts with (FORMATS §4.6). Generated ids are random, so
+    /// none is ever this one.
+    pub fn original() -> Self {
+        Self("b_0000000000".to_owned())
+    }
+}
 
 /// A codebook node: a code or a group. The kind is the id's prefix, so it can never
 /// change and two coders can never disagree about it.
