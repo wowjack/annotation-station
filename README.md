@@ -11,7 +11,9 @@ A local web tool for qualitative coding. No data leaves your machine.
   them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
   everything without a code or with a certain one. Source code can have syntax colors or show the changes since the previous snapshot.
 - Applies codes by mouse or keyboard, one unit at a time or many, with notes and flags.
-- Keeps one codebook for the team: groups, colors, moving, merging, deleting and restoring.
+- Keeps the team's codebooks: groups, colors, moving, merging, deleting and restoring; new
+  versions as copies, what changed between two, switching your codings over, locking, and
+  merging two codebooks into one.
 - Compares coders, records a consensus, and computes percent agreement, Cohen's and Fleiss'
   κ, Krippendorff's α and code frequencies.
 - Exports codes, a workbook, the codebook, the figures, and the whole project.

@@ -1,4 +1,3 @@
-1. Iterative codebook support. Multiple named codebooks for one project. Reviewers can make their own codebook (empty or copy another one), compare codebooks, see what was added, deleted, changed, etc. This means codes should probably reference the codebook they come from, and make it easy to updatee codes to a newer codebook. Perhaps some kind of git-esque system for codebook version management. Not too complex, all I need is sequential codebooks and merging.
 1. Desktop app (Tauri). `ProjectStore` is the only platform-specific interface; the web build is reused as is
 1. Span coding. Reserved `spans` member and the three guarantees in `FORMATS.md` §10
 1. Undo / redo. Commands are explicit values; an inverse can be computed from the state before a command

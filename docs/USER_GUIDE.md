@@ -100,7 +100,7 @@ Everybody sees everybody's codes all the time; the app cannot hide them.
 **Filled rows** are the codes on the unit you are reading: solid if you applied them, pale if
 only others did. **Point at a code** to read its description.
 
-There is one codebook per project, and everyone can edit it at any time. **Groups** organize;
+A project starts with one codebook, and everyone can edit it at any time. **Groups** organize;
 only **codes** are applied. Each entry's "⋯" menu has Edit, Move, Merge and Delete; you can
 also drag entries.
 
@@ -112,6 +112,29 @@ also drag entries.
 - To split a code: create a group, move the code into it, and add the new codes beside it.
 
 Two people can edit at once. If both change the same thing, the later change wins.
+
+### Several codebooks
+
+For a new round of coding, make a new version of the codebook instead of changing the one
+everyone coded with. **Codebooks**, in the top bar, lists them all.
+
+- **New codebook…** or **Copy…** makes one, empty or a copy. The panel names the codebook you
+  code with.
+- **Edit** shows another codebook in the panel to change it, without coding with it. **Back to
+  your codebook** returns.
+- **Code with this** switches. Your codings move with you if every code in them is still in the
+  new codebook (renamed, moved or merged codes count). The others wait: the panel says how
+  many, **Show them** finds them, and on each such unit the panel lists what becomes of each
+  code. **Move** takes it over; codes that are gone are dropped only then.
+- **Lock** a codebook that is done: you can still code with it and copy it, but nobody can
+  change it until someone unlocks it. The list says who locked or unlocked it last.
+- **What changed** lists what was added, deleted, renamed, moved, merged and so on between two
+  codebooks.
+- **Merge two codebooks** makes a new one with what each of them changed. Where both changed the
+  same thing, choose a side or write the name or description yourself.
+
+Compare, Agreement and Summary count with one codebook, yours unless you choose another, and say
+how many codings made with other codebooks they leave out.
 
 ## Find your way through the units
 

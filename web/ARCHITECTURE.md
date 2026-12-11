@@ -81,15 +81,15 @@ web/
    │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
    │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
-   │  │                            ScopePicker, NavigationBar (Stepper, FilterMenu),
-   │  │                            ExportDialog
+   │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
+   │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, Settings, save-status.ts
    └─ screens/
       Home  MergeProjects  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
-      ProjectInfo  Fatal
+      Codebooks  ProjectInfo  Fatal
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -281,6 +281,9 @@ class AppSession {
 }
 ```
 
+`AppSession.view(codebook)` sees the state through another codebook (`setViewing`, core §5.2)
+and bumps the revision; `viewing` is `null` for the one I code with.
+
 Components declare what they show as `$derived(app.query({ … }))`. When anything changes
 (a command, a teammate's file arriving), `revision` increases and the visible queries
 re-run. Queries are page-sized, so re-running all visible ones is cheap; there is no
@@ -346,12 +349,22 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 | Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
 | Summary | Code frequencies | `Summary`, `export` |
+| Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
 | ProjectInfo | What the columns are for, names in the data without a code, import recipe, coders, files, warnings | `Project`, `CreateNode` |
 
-**Compare**, **Agreement**, **Summary** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
+**Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
 (its `shown` state), under the same top bar, so the filters, page, search and selection are
-still there on return. Compare's own choices (scope, what to show, page) last until it is
+still there on return.
+
+**Which codebook is viewed** is decided in `Workspace.svelte` alone. Compare, Agreement and
+Summary have a `CodebookPicker` (shown once there are several codebooks) that calls
+`app.view`, and say how many codings it leaves out. Every other screen shows the codebook being
+edited: mine, or the one **Edit** on the Codebooks screen chose, until "Back to your codebook" in
+the panel or until Codebooks is opened again. `CodebookPanel` names the codebook, hides its
+editing controls when it is locked, and for codings made with another codebook shows the
+current unit's `Outdated` answer with a button that moves it, and the count with a button that
+adds the "Another codebook" filter. Compare's own choices (scope, what to show, page) last until it is
 closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
 URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
@@ -639,6 +652,8 @@ Scenarios (Chromium):
 - create a project from each fixture source file and importer;
 - code units in each layout; bulk apply; notes and flags; search and highlighting;
 - codebook: create, rename, recolor, move, reorder, delete, restore, merge, unmerge;
+- codebooks: copy, edit a copy, switch to it and review what waits, lock and unlock, what
+  changed, merge two copies with a conflict (`test_codebooks.py`);
 - two coders: an edit by one appears for the other within a cycle;
 - a duplicated own file is folded in; a truncated teammate file raises the banner and
   recovers; a truncated own file blocks saving and its bytes are left untouched; a
