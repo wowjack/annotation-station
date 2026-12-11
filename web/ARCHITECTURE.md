@@ -86,7 +86,7 @@ web/
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, save-status.ts
+   │     └─ …                      OptionsForm, Banners, Settings, save-status.ts
    └─ screens/
       Home  MergeProjects  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
       ProjectInfo  Fatal
@@ -329,7 +329,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); the theme, if one was chosen (`annotation-station/theme`) |
+| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
 | IndexedDB | recent-project directory handles (folder mode) |
 | OPFS | the working copies of projects kept in the browser (§10) |
 
@@ -543,7 +543,7 @@ are the manual Safari checklist in `TESTING.md`.
 - Every size is in `rem`. The root font size (`app.css`) is 125% of the browser's, which makes
   text and controls that much larger and follows the user's own setting.
 - Tailwind v4 through its Vite plugin; design tokens as CSS custom properties; light and
-  dark themes following the system setting with a manual override.
+  dark following the system setting with a manual override.
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
   set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
   dropdown-menu, context-menu, command, tabs, badge, table, separator, scroll-area,
@@ -552,13 +552,20 @@ are the manual Safari checklist in `TESTING.md`.
   whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
   `@internationalized/date` (M0 spike S5); all were checked against the
   Content-Security-Policy (SECURITY.md §6.1).
-- The theme (`lib/theme.ts`) is the `dark` class on the root element, set before the app is
-  mounted; the switch is on the home screen and in Project info. It does not use mode-watcher's
-  `<ModeWatcher>` component, which emits an inline `<script>` that the
-  Content-Security-Policy blocks.
-- Text meets WCAG AA contrast in both themes, also on tinted rows: `--muted-foreground` and
-  `--destructive` are darker than shadcn's defaults in the light theme. axe-core (a
-  development dependency without dependencies of its own) checks every screen end to end.
+- Every color comes from five: four theme colors and an accent. `tokens()` in `lib/palette.ts`
+  works out the value of each token in `app.css` from them. The four are sorted by luminance: in
+  the dark the darkest is the page and the lightest the text, in the light the reverse; the two
+  between are surfaces, borders and quiet text. The accent is for main buttons, focus, checked and
+  pressed controls and progress. To add a theme, add four colors to `THEMES` in `lib/theme.ts`.
+- `tokens()` moves a color toward black or white only as far as text needs to meet WCAG AA, on every
+  surface it is used on. `palette.test.ts` checks this for each theme and accent and for thousands of
+  random palettes. So components use tokens (`text-warning`, `bg-code`), not fixed colors that only
+  suit one background. Code is shown on white or a near-black page, which Shiki's colors are made for.
+- `lib/theme.ts` sets the tokens and the `dark` class on the root element before the app is mounted,
+  and follows the system setting and other tabs. `Settings` (on the home screen and in the workspace's
+  top bar) is where they are chosen. It does not use mode-watcher's `<ModeWatcher>` component, which
+  emits an inline `<script>` that the Content-Security-Policy blocks.
+- axe-core (a development dependency without dependencies of its own) checks every screen end to end.
 - The codebook tree (nesting, drag to reorder and re-parent) is written for this app; no
   kit provides one. It is an ARIA `tree` of rows; each row's actions are in a dropdown
   menu (and a group's "+"), so everything dragging does is also reachable by keyboard
@@ -576,7 +583,7 @@ are the manual Safari checklist in `TESTING.md`.
   so there is one tree, not one per coder. `Description` is a single element for the row
   pointed at, not a tooltip per row.
 - A code's color is applied with `style:background-color` on its chip; the chip's text is
-  black or white, whichever contrasts more (WCAG relative luminance, `colors.ts`). Color is never the only carrier of meaning: chips always show
+  black or white, whichever contrasts more (`textOn` in `palette.ts`). Color is never the only carrier of meaning: chips always show
   the code's name.
 - Lists and tables are paginated by the core (`page_size`), so no virtual-scrolling
   library is needed.

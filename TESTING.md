@@ -190,7 +190,7 @@ files; the Safari checklist below does.
 
 `e2e/test_accessibility.py` runs axe-core (WCAG 2.1 A and AA and its best practices) on
 every screen and dialog in the light and the dark theme, checks that the "Saving is blocked"
-message keeps the keyboard focus, and covers the theme switch. When you add a screen, add a
+message keeps the keyboard focus, and covers the settings and every theme. When you add a screen, add a
 `check` for it.
 
 `e2e/test_security.py` tries to break the Content-Security-Policy in all three browsers: a
@@ -235,6 +235,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Others' chips update; last place | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_place_is_restored` |
 | §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
 | §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
+| §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |

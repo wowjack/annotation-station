@@ -14,6 +14,7 @@ coded, agree on a consensus, and measure agreement.
 - [Agreement and summaries](#agreement-and-summaries)
 - [Export](#export)
 - [Share a project](#share-a-project)
+- [Change how it looks](#change-how-it-looks)
 - [When something goes wrong](#when-something-goes-wrong)
 - [What it does not do](#what-it-does-not-do)
 
@@ -263,6 +264,12 @@ no files to send.
 - Someone with Firefox or Safari opens the folder with **Open project folder** too, but only gets
   a copy. They then put **Export → My coder file** into the project's `coders/` folder, in place
   of the old one, and open the folder again for newer work.
+
+## Change how it looks
+
+Click the gear (**Settings**) to choose light or dark, a theme and an accent color. A theme is just
+four colors: pick one from the list, or paste any four, for example `#222831 #393E46 #948979 #DFD0B8`.
+Text stays readable whatever you choose. The settings are yours, in this browser only.
 
 ## When something goes wrong
 
