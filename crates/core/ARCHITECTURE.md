@@ -305,7 +305,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, file reports, state flags, save plan |
+| `Project` (M2) | — | name, import recipe, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, file reports, state flags, save plan |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `unit` | page number and position of a unit, or none if it does not match |

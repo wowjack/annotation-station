@@ -408,7 +408,6 @@ fn only_the_paths_of_a_project_are_accepted() {
         "project.json/",
         "Project.json",
         "notes.txt",
-        "__MACOSX/._project.json",
         "coders/readme.txt",
         "coders/ana.json",
         "coders/sub/ana-0001.json",
@@ -421,7 +420,7 @@ fn only_the_paths_of_a_project_are_accepted() {
         let e = bundle::unpack(&zip(&with)).unwrap_err();
         assert_eq!(e.code, ErrorCode::InvalidFile, "{path}: {}", e.message);
     }
-    for directory in ["data/", "coders/", "../"] {
+    for directory in ["notes/", "data/old/", "../"] {
         let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
         zip.add_directory(directory, SimpleFileOptions::default())
             .unwrap();
@@ -445,6 +444,58 @@ fn only_the_paths_of_a_project_are_accepted() {
     .unwrap();
     let e = bundle::unpack(&zip.finish().unwrap().into_inner()).unwrap_err();
     assert!(e.message.contains("not a file"), "{}", e.message);
+}
+
+#[test]
+fn a_project_folder_zipped_by_hand_is_a_bundle() {
+    let files = folder();
+    for around in ["", "study/", "Café notes/"] {
+        let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+        let options = SimpleFileOptions::default();
+        for directory in ["", "data/", "coders/"] {
+            let path = format!("{around}{directory}");
+            if !path.is_empty() {
+                zip.add_directory(path, options).unwrap();
+            }
+        }
+        for litter in [
+            "__MACOSX/study/._project.json",
+            "__MACOSX/project.json",
+            &format!("{around}.DS_Store"),
+            &format!("{around}coders/desktop.ini"),
+        ] {
+            zip.start_file(litter, options).unwrap();
+            zip.write_all(b"not ours").unwrap();
+        }
+        for f in &files {
+            zip.start_file(format!("{around}{}", f.path), options)
+                .unwrap();
+            zip.write_all(&f.bytes).unwrap();
+        }
+        let bytes = zip.finish().unwrap().into_inner();
+        assert_eq!(bundle::unpack(&bytes).unwrap(), files, "in {around:?}");
+    }
+
+    // One folder, and nothing beside it.
+    let all = |around: &str| -> Vec<(String, &[u8])> {
+        files
+            .iter()
+            .map(|f| (format!("{around}{}", f.path), f.bytes.as_slice()))
+            .collect()
+    };
+    let units = files[1].bytes.as_slice();
+    let refused = [
+        all("a/b/"),
+        all("../study/"),
+        [all("study/"), all("other/")].concat(),
+        [all("study/"), vec![("data/units.json".to_owned(), units)]].concat(),
+        [all("study/"), vec![("notes.txt".to_owned(), units)]].concat(),
+    ];
+    for entries in refused {
+        let entries: Vec<(&str, &[u8])> = entries.iter().map(|(p, b)| (p.as_str(), *b)).collect();
+        let e = bundle::unpack(&zip(&entries)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidFile, "{}", e.message);
+    }
 }
 
 #[test]
