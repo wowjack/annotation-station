@@ -219,6 +219,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Every stop names the file, sheet, row or column | `import.rs` (`expected/error.json` of each refused case), unit tests in `src/import/` |
 | | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
 | | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
+| | The project comes with the views described in the wizard | `import.rs::a_project_is_created_with_the_views_it_is_given`, `test_projects.py::test_a_project_says_itself_what_to_look_at` |
 | §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `test_projects.py::test_two_coders_see_each_other_within_10_seconds`, `test_workspace.py::test_two_coders_adding_codes_to_one_group_both_keep_them` |
 | | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
 | | Truncated teammate's file; truncated own file | `test_projects.py::test_a_truncated_teammate_file_…`, `test_a_damaged_own_file_…` |
@@ -232,6 +233,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
 | | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
 | §6.7 | The three walks; shared, shuffled and unknown-renderer views | `test_workspace.py` (the view tests) |
+| | The project's own views come first, and coders can change them | `views.rs::a_projects_own_views_come_first_and_coders_can_change_them`, `test_projects.py` |
 | | `diff-prev` shows exactly the expected lines | `test_renderers.py::test_diff_prev_…` |
 | §7.3 | Consensus never changes codings; "Accept unanimous" is exact; it appears everywhere | `test_compare.py`, `views.rs`, `test_agreement.py`, `export.rs` |
 | §8.4 | Published values; scope and coders; merged and deleted codes | `agreement.rs`, `test_agreement.py` |

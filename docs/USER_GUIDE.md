@@ -43,7 +43,11 @@ directly. Firefox and Safari work too, with [a few extra steps](#firefox-and-saf
    and stable. Survey exports often have a second header row with the question texts; give
    it as the label row.
 5. **Preview.** Check the number of units, the fields, and what was skipped and why.
-6. **Names.** The project's name and your own.
+6. **What to look at.** Which fields matter and how to show them (source code with syntax
+   colors, for example), which fields group the units, and which put them in order. This is
+   kept in the project itself, as one or more [views](#views). Everybody who opens the
+   project starts with the first one.
+7. **Names.** The project's name and your own.
 
 The data is imported once and cannot be changed or added to afterwards. For new data, start
 a new project; you can [carry the codebook over](#export).
@@ -100,8 +104,10 @@ Two people can edit at once. If both change the same thing, the later change win
 
 ## Views
 
-A view decides which units you see, in which order, and how. Views are shared: if you change
-one, it changes for everyone ("Save as new" makes your own).
+A view decides which units you see, in which order, and how. A project comes with the views
+described when it was created; they are listed first. Views are shared: if you change one, it
+changes for everyone ("Save as new" makes another). Such changes are kept in your own file,
+so the project's original description in `project.json` stays as it was.
 
 | You want to | Set |
 |---|---|

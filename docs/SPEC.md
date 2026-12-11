@@ -55,8 +55,13 @@ results.
    (choosing a sheet determines the column choices).
 5. **Preview.** The first 20 units as they will appear, the total count, the field list,
    how many rows were skipped and why, and any warnings.
-6. **Name and create.** Enter a project name, then your own name. The project files are
-   written, the project opens, and a default view is created (§6.6).
+6. **What to look at.** Which fields are shown and how, which ones group the units and
+   which put them in order: one or more views (§6), described with the controls of the view
+   editor except filters. It starts with the default view (§6.6). The views become part of
+   the project itself, not of anyone's work; the first one is where everybody starts. If a
+   change above gives the data other fields, this step starts over.
+7. **Name and create.** Enter a project name, then your own name. The project files are
+   written and the project opens.
 
 Import happens once. Version 1 has no re-import: a newer source file means a new
 project (the codebook can be carried over, §10).
@@ -363,6 +368,11 @@ A view answers "which units, in what order, shown how?". Views are shared: every
 sees the same list and may edit any of them. The view you are on and your position in it
 are yours alone.
 
+A project comes with the views described when it was created (§2.1 step 6): they are in
+`project.json` and say what matters in the data. They are listed first, in that order. Views
+made later, and changes to the project's own ones, are part of the work of whoever saves
+them, like codebook edits: they count for everyone, and `project.json` stays as it was.
+
 ### 6.1 Definition
 
 ```ts
@@ -447,12 +457,16 @@ copy; deleting asks for confirmation.
 
 ### 6.6 Default view
 
-A new project gets one view, **All units**: no filters, no grouping, source order,
-`table` layout, page size 50, every field with the `text` renderer.
+The wizard starts from one view, **All units**: no filters, no grouping, source order,
+`table` layout, page size 50, every field with the `text` renderer. A project without any
+view shows its units this way too.
 
 ### 6.7 AC
 
 - The three walks in §6.3 can be built in the editor without writing anything by hand.
+- Views described in the wizard are in `project.json` and in no coder file; a new coder
+  starts with the first one. Changing one in the app leaves `project.json` as it was and
+  counts for everyone.
 - A view saved by one coder appears for another within 10 seconds.
 - A shuffled view shows the same order to two coders and after reopening.
 - A view naming a renderer this build does not know still opens, drawn as text with a
