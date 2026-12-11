@@ -9,7 +9,7 @@ coded, agree on a consensus, and measure agreement.
 - [Open a project](#open-a-project)
 - [Code](#code)
 - [The codebook](#the-codebook)
-- [Views](#views)
+- [Find your way through the units](#find-your-way-through-the-units)
 - [Compare and agree](#compare-and-agree)
 - [Agreement and summaries](#agreement-and-summaries)
 - [Export](#export)
@@ -43,10 +43,10 @@ directly. Firefox and Safari work too, with [a few extra steps](#firefox-and-saf
    and stable. Survey exports often have a second header row with the question texts; give
    it as the label row.
 5. **Preview.** Check the number of units, the fields, and what was skipped and why.
-6. **What to look at.** Which fields matter and how to show them (source code with syntax
-   colors, for example), which fields group the units, and which put them in order. This is
-   kept in the project itself, as one or more [views](#views). Everybody who opens the
-   project starts with the first one.
+6. **What the columns are for.** Which ones [group the units](#find-your-way-through-the-units),
+   which put them in order, which to show and how (source code with syntax colors, for
+   example), and whether one [already holds codes](#codes-that-came-with-the-data). This is
+   kept in the project itself, for everybody who opens it.
 7. **Names.** The project's name and your own.
 
 The data is imported once and cannot be changed or added to afterwards. For new data, start
@@ -67,7 +67,7 @@ by themselves within seconds of reaching the folder.
 Click a code in the **Codebook** panel to apply it, and again to take it off.
 
 - In a table or list, tick one or more units first, or click into one. Shift-click ticks a
-  range. "Select all in this view" ticks every page.
+  range. "Select all … shown" ticks every page.
 - With several units ticked, a click adds the code to all of them, or removes it if they
   all have it.
 
@@ -105,36 +105,67 @@ also drag entries.
 
 Two people can edit at once. If both change the same thing, the later change wins.
 
-## Views
+## Find your way through the units
 
-A view decides which units you see, in which order, and how. A project comes with the views
-described when it was created; they are listed first. Views are shared: if you change one, it
-changes for everyone ("Save as new" makes another). Such changes are kept in your own file,
-so the project's original description in `project.json` stays as it was.
-
-| You want to | Set |
-|---|---|
-| Read all answers to one question, then the next | Group by the question field |
-| Read one participant after another | Group by the participant field |
-| Follow participants' submissions, task by task | Group by the task field, *then by* the participant field, order by the submission number, and show the code field with "Changes since previous" |
-| Follow a student's code over time | Group by student, order by the timestamp field, and show the code field with "Changes since previous" |
-| See only what you still have to code | Filter "Coded / not coded by", me, not coded |
-| Avoid order effects | Order "Shuffled": random, but the same for everyone |
-
-**Going through groups.** In a grouped view there is a picker for each field it groups by,
-above the units. With the task and the participant as groups:
+**Going through groups.** The project says which columns group the units and put them in
+order. Above the units is a picker for each grouping column. With the task and the participant
+as groups:
 
 - pick a **task** to go through all participants' code for it;
 - pick a **participant** to go through their tasks;
 - pick **both** to go through that participant's submissions for that task.
 
-`‹` and `›` go to the previous or next task or participant. The pickers only change what *you*
-see. Compare, Agreement and Summary follow them when their units are "the view".
+`‹` and `›` go to the previous or next task or participant. **⇄** swaps the two: one
+participant after another, instead of one task after another.
 
-The layout is a **table** (overview, bulk work), a **list** of cards, or **focus** (one unit
-at a time). Fields with source code can be shown with syntax colors or as changes since the
-previous unit of the group. Filters and the search decide what "previous" is: with units
+**Layout.** At the right end of the same row: **one at a time**, a **list** of cards, or a
+**table** (overview, bulk work).
+
+All of this, like the filters and the search, changes only what *you* see. Compare, Agreement
+and Summary follow it when their units are "Units where …".
+
+### Filters
+
+**Filter** opens a menu. Units must match every filter in it.
+
+| You want to see | Add |
+|---|---|
+| What you still have to code | "No codes", from me |
+| Everything with a certain code | "A specific code"; a group means any of its codes |
+| Where a code is missing | "A specific code", does not have the code |
+| What somebody else coded | "No codes", changed to *any code*, from that person |
+| Only units that failed to build, for example | "A column value" |
+| What to talk about | "A discussion flag", "Disagreement" or "No consensus" |
+
+Beside the button you see which filters are on; "×" removes one. While you code under "no
+codes", the unit in front of you stays until you go on, so you can give it more than one code.
+The filters are gone when you close the project.
+
+### What the columns are for
+
+**Project info → What the columns are for → Change…** changes the project's description: the
+groups, the order, the fields shown, the layout everybody starts with, and the column with
+codes. This is shared: it changes for everyone.
+
+| You want to | Set |
+|---|---|
+| Read all answers to one question, then the next | Group by the question field |
+| Follow participants' submissions, task by task | Group by the task field, *then by* the participant field, order by the submission number, and show the code field with "Changes since previous" |
+| Avoid order effects | Order "Shuffled": random, but the same for everyone |
+| Keep long texts out of the table | Untick "in tables" for that field |
+
+With "Changes since previous", filters and the search decide what "previous" is: with units
 filtered out, the comparison is with the last one still shown.
+
+### Codes that came with the data
+
+If a column lists codes by name, for example suggestions from a script, choose it under
+**Codes in the data**. They are then shown beside the codebook like one more person's codes,
+under the name you give ("Suggested"). They never count as yours, but they do count as one
+more coder in Agreement, in "Disagreement" and in "Accept unanimous".
+
+Names that are not in the codebook are listed in **Project info**, where you can add them. If
+you rename a code, its suggestions stay with it.
 
 ## Compare and agree
 
@@ -142,7 +173,7 @@ filtered out, the comparison is with the last one still shown.
 a column per coder, and under "Agree" how many of those who coded the unit applied each code.
 Show only the codes "Where coders differ" to discuss them. In the **Consensus** column, click
 a code to put it in or take it out, or click **Use** under a name to start from that person's
-codes. To go through the units you differ on, use a view with the filter "Coders disagree".
+codes. To go through the units you differ on, use the [filter](#filters) "Disagreement".
 
 **Compare** puts everyone's codes side by side and marks units where you differ. Show
 only the **disagreements**, or everything still **unresolved**.
@@ -155,7 +186,7 @@ a different consensus, it is replaced; the app says how many before you confirm.
 ## Agreement and summaries
 
 **Agreement** computes percent agreement, Cohen's κ, Fleiss' κ and Krippendorff's α for each
-code, over all units, the current view or the ticked units, and for the coders you choose.
+code, over all units, the units shown or the ticked units, and for the coders you choose.
 
 - Only units that at least two of the chosen coders have coded can be compared. The header
   says how many were left out.

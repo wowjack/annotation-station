@@ -587,6 +587,20 @@ Product decisions to confirm; the app does what is described until then:
 
 ---
 
+## After 1.0.0
+
+- **Codebook**: filled rows for what is on the unit, descriptions on pointing, everyone's codes
+  side by side with the consensus (SPEC §5.4, §5.6).
+- **One setup instead of named views** (SPEC §6): the project says what its columns are for,
+  including one that holds codes; coders pick and swap groups (§4.8) and filter in a menu
+  (§4.9). What the milestones above say about views is what was built then.
+
+Open problem 8: a value of more than 50 000 lines, shown with "Changes since previous" in the
+**table** layout, freezes the page for most of a minute (45 s measured; 1 s in a list). The
+note above the code is what makes the browser slow there.
+
+---
+
 ## Later
 
 Consciously not in version 1. Each has a note on what the current design already does

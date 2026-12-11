@@ -37,7 +37,7 @@ These decide most questions before they are asked.
 5. **A pure core.** All domain logic is a Rust library with no I/O, no clock and no
    randomness of its own. The UI and the storage layer are replaceable shells around it.
 6. **The tool fits the data.** Two narrow plugin points — *importers* (how files become
-   units) and *renderers* (how a field is drawn) — plus saved *views* (how you walk
+   units) and *renderers* (how a field is drawn) — plus a *setup* (what the columns are for: how you walk
    through units) carry all the flexibility. Nothing else is pluggable.
 7. **Loud failures.** A file that cannot be read, a statistic that is undefined, units
    left out of a comparison: each is reported, never silently skipped or defaulted.
@@ -86,9 +86,9 @@ These decide most questions before they are asked.
 1. The user picks a destination folder and one or more source files.
 2. The web app hands the files' bytes to an `ImportJob` in the core, asks the chosen
    importer for its options form, and re-asks after each change. The core returns a
-   preview (first units, counts, warnings). The user describes what to look at: the views
-   the project comes with.
-3. On confirmation the core returns the bytes of `project.json`, with those views, and
+   preview (first units, counts, warnings). The user describes what the columns are for: the
+   project's setup.
+3. On confirmation the core returns the bytes of `project.json`, with that setup, and
    `data/units.json`; the storage layer writes them. They are never written again.
 4. The project opens (below).
 
@@ -263,7 +263,7 @@ a reload always fetches the current app. There is no service worker in version 1
 |---|---|---|
 | a data layout | write an importer module | `crates/core/src/import/` only (`crates/core/ARCHITECTURE.md` §11.4) |
 | a way to display a field | write a renderer component | `web/src/lib/renderers/` only (`web/ARCHITECTURE.md` §8.4) |
-| a way to walk through data | describe a view when creating the project, or create one in the app | no code |
+| a way to walk through data | change what the columns are for, when creating the project or in Project info | no code |
 | a storage back end (desktop shell) | implement `ProjectStore` | `web/src/lib/storage/` only |
 
 ## 12. Key decisions and their consequences
@@ -283,8 +283,10 @@ Decisions that are easy to forget the reason for.
   excluded for this reason.
 - **Other coders' codes are always visible.** Chosen for convenience; it means agreement
   figures do not measure fully independent coding.
-- **Views are shared.** They live in coder files and merge like the codebook, because
-  `project.json` is written once.
+- **The setup is shared, filters are not.** What the columns are for is a fact about the data,
+  the same for everybody. A change to it lives in a coder file and merges like the codebook,
+  because `project.json` is written once. What a coder looks at right now (groups picked,
+  filters, search, layout) is theirs, so there are no saved views to manage.
 - **Node kind is fixed by id.** A code cannot become a group; make a group and move the
   code into it.
 - **No undo in version 1.** Code toggles are self-inverse; deletions and merges are

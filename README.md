@@ -17,8 +17,9 @@ server; a project is a folder of plain JSON files that the team shares however i
 ## What it does
 
 - Imports CSV, TSV and XLSX files in three layouts.
-- Shows the units in shared views: filters, grouping, order, and a table, list or focus
-  layout. Source code can have syntax colors or show the changes since the previous snapshot.
+- Walks through the units as the project describes them (which columns group, order and show
+  them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
+  everything without a code or with a certain one. Source code can have syntax colors or show the changes since the previous snapshot.
 - Applies codes by mouse or keyboard, one unit at a time or many, with notes and flags.
 - Keeps one codebook for the team: groups, colors, moving, merging, deleting and restoring.
 - Compares coders, records a consensus, and computes percent agreement, Cohen's and Fleiss'

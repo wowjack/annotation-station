@@ -10,7 +10,7 @@
 
 `annotation-station-core` is a Rust library that owns **all domain logic**: parsing
 source files, the in-memory project, merging coder files, applying user commands,
-computing view pages, agreement statistics, summaries and exports.
+computing pages of units, agreement statistics, summaries and exports.
 
 It does **no I/O**. Bytes come in, bytes and data structures go out. Whoever embeds the
 core (today the web app through `crates/wasm`; later a Tauri shell or a command-line
@@ -48,11 +48,16 @@ crates/core/src/
 │  ├─ units.rs         data/units.json     (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
 │  └─ codebook_file.rs codebook file       (parse, write)
+├─ setup.rs            what the columns are for: Setup, its rules, version 2 views → setup
+├─ codes_column.rs     the codes a column lists, as one more coder
 ├─ merge.rs            effective state from a set of coder documents
 ├─ session.rs          Session: loaded files, identity, clock, save plan, revision
 ├─ command.rs          Command enum and its application to the current coder's document
 ├─ query.rs            Query enum and handlers
-├─ view.rs             view definitions, filters, natural sort, shuffle, paging
+├─ view/
+│  ├─ mod.rs           View, filters, orders, scopes and their rules
+│  ├─ engine.rs        filtering, grouping, sorting, paging, filters in words
+│  └─ natural.rs       natural sort
 ├─ agreement.rs        percent agreement, Cohen, Fleiss, Krippendorff
 ├─ summary.rs          code frequencies with group roll-ups
 ├─ diff.rs             line diff
@@ -78,8 +83,9 @@ Dependency direction is one way: `format` and `model` know nothing of `session`;
 depends on `session`, `view`, `agreement`, `summary`; `export` is like `query` and uses it,
 so that a file holds the figures the screen shows. `import` depends only on `model`,
 `format` and `options`. `options` depends
-only on `error`, so `format` (which records import options) and, later, views (renderer
-options) can use it.
+only on `error`, so `format` (which records import options) and `setup`
+(renderer options) can use it. `codes_column` depends on `merge` and `setup`; the session adds
+its coder after each rebuild.
 
 ## 4. Core data types
 
@@ -94,7 +100,7 @@ pub struct CoderDoc {                                          // one coder file
     pub units: BTreeMap<UnitId, UnitRegs>,
     pub codebook: BTreeMap<NodeId, NodeRegs>,
     pub root_children: Option<Reg<Vec<NodeId>>>,
-    pub views: BTreeMap<ViewId, Reg<Option<ViewDef>>>,
+    pub setup: Option<Reg<Setup>>,
     pub consensus: BTreeMap<UnitId, Reg<BTreeSet<CodeId>>>,
 }
 pub struct UnitRegs { pub codes: Option<Reg<BTreeSet<CodeId>>>, pub note: Option<Reg<String>>,
@@ -109,13 +115,15 @@ pub struct Effective {                                         // FORMATS §5, r
     pub tree: Tree,                                            // live nodes, displayed parents, order, colors
     pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
     pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
-    pub views: BTreeMap<ViewId, ViewDef>,                      // project.json's, with coders' registers over them
+    pub setup: Option<SetupEntry>,                             // the winning register, who wrote it and when
+    pub column: Option<ColumnState>,                           // the codes column's coder, and names without a code
     pub consensus: BTreeMap<UnitId, BTreeSet<CodeId>>,         // resolved
     pub flags: Vec<StateFlag>,                                 // cycles, unknown codes, clock warnings …
 }
 ```
 
-`ViewDef` and its `Filter` type are specified in `SPEC.md` §6.
+`Setup` and `Filter` are specified in `SPEC.md` §6. A `View` is what one coder looks at:
+`{ filters, group_by, order, page_size }`. It is only ever part of a query, never stored.
 
 ## 5. Session
 
@@ -215,7 +223,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.projectFiles() → ProjectFiles` | `project_files`: the two project files as loaded and one joined, canonical file per coder. Importing into a browser-private working copy puts both sides' files into a session and writes what this returns |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
-| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, viewsJson, nowMs, entropy) → ProjectFiles` | `import::*` |
+| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
 | `diffLines(old, new) → string` | `diff::lines` |
 
@@ -248,17 +256,16 @@ returns an error and changes nothing.
 | `SetNote` | `unit`, `text` | unknown unit; too long | `note` |
 | `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
 | `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |
-| `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers |
+| `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers. If a code gets a new name and the codes column lists the old one, also `setup`, with the old name in `codes.names` |
 | `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last, whenever that differs from the displayed order **or `parent` is written** (unlisted siblings are ordered by their `parent` stamp, which the write changes). If the node's old link was part of a cycle whose newest link was cancelled, that cancelled node is pinned with `parent := null` (and the top-level order) so it does not move (see below). |
 | `DeleteNode` | `id` | node not live | `deleted := true` on the node, on every node beneath it in the displayed tree, and on every code merged into any of them |
 | `RestoreNode` | `id` | node not deleted | `deleted := false` on every node whose winning `deleted` register is `true` with the same `(stamp, coder)` as this node's |
 | `MergeCode` | `from`, `into` | either is not a live code; same code | `from.merged_into := into` |
 | `UnmergeCode` | `id` | no accepted merge link | `merged_into := null`; a code whose merge in the same cycle was cancelled gets `merged_into := null` too (see below) |
-| `PutView` | `id?`, `def` | invalid definition; unknown field | the view register (fresh id if none given). Returns the id. |
-| `DeleteView` | `id` | unknown view | the view register := `null` |
+| `PutSetup` | `setup` | invalid setup; unknown field | the `setup` register, if it differs |
 | `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]` clears) |
 | `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
-| `AcceptUnanimous` | `scope` | invalid view or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
+| `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
 | `ImportCodebook` | `file`: the codebook file's text | invalid file | For every node `name`, `parent` (and `color`, `description` if it has them) on a fresh id; `children` of every group that has some; `root_children` := the displayed top level plus the new nodes. Returns the ids. |
 
@@ -297,29 +304,29 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags, save plan |
+| `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, file reports, state flags, save plan |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
-| `Views` (M2) | — | list of `{ id, def, by, t }`: the project's own in the order of `project.json`, then the others by name; `by` and `t` are `null` while nobody has changed one of the project's own. Also the default view |
-| `Page` | `view: ViewDef`, `search?`, `narrow?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
-| `Locate` | `view`, `search?`, `narrow?`, `unit` | page number and position of a unit, for "jump to" |
-| `Values` | `view`, `search?`, `narrow?`, `field` | the field's values among the view's units, in natural order, with counts; what `narrow` says about the field itself is left out, so a picker can offer the alternatives |
-| `Compare` | `view: ViewDef`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
+| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group; the filters in words |
+| `Locate` | `view`, `unit` | page number and position of a unit, or none if it does not match |
+| `Select` | `view`, `keep[]?` | the ids of all units shown, for "Select all" |
+| `Values` | `view`, `field` | the field's values among the view's units, in natural order, with counts. To offer the alternatives to a filter, the caller leaves that filter out |
+| `Compare` | `view`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
 | `Agreement` | `scope`, `coders[]?` (everyone who coded a unit in scope if left out) | §9; rejected for fewer than two coders |
 | `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
 | `Diff` | `old`, `new` | §14 |
 
-`scope` = `All` \| `View { view, search?, narrow? }` \| `Units { ids }`.
+`scope` = `All` \| `View { view }` \| `Units { ids }`.
 
 For the scopes `All` and `Units`, the order, groups, page size and `prev`/`next` of a
 comparison come from `view` without its filters, so `diff-prev` compares a selected unit
-with its real predecessor, selected or not. A `View` scope brings its own view and
-search, and shows what that view shows. `Compare` always pages by `page_size`, whatever
-the layout, and a page past the end gives the last one (rows leave the list as they are
+with its real predecessor, selected or not. A `View` scope brings its own
+view, and shows what that view shows. `Compare` pages by its `view`'s
+`page_size`, and a page past the end gives the last one (rows leave the list as they are
 resolved). Scopes are evaluated in one place, `view::engine::scope_units`.
 
-Queries take a full `ViewDef` rather than a view id so that the UI can preview a view
-while it is being edited.
+`keep` names units that are shown whether or not they match: those on the screen, so that
+coding one does not take it away (SPEC §4.9). They keep their place in the order.
 
 ## 8. Effective state (`merge.rs`)
 
@@ -458,13 +465,12 @@ implementation, the R package `irr`; its answers are stored beside the fixtures
 them with the `irr` pinned by `flake.nix`, in a development shell of its own. The README
 there describes a bug in `irr`'s α that this comparison uncovered, and how it is avoided.
 
-## 10. View engine (`view.rs`)
+## 10. View engine (`view/`)
 
-Turning a `ViewDef` (+ optional search text) into pages:
+Turning a `View` into pages:
 
-1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2) and, if
-   search text is present, containing it in any field value. Matching is literal,
-   case-insensitive: both sides are lowercased with Rust's `str::to_lowercase`.
+1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2), and those
+   the query says to `keep`. The `text` filter is literal and case-insensitive: both sides are lowercased with Rust's `str::to_lowercase`.
 2. **Group.** The group key is the unit's values of the `group_by` fields, outermost first.
    Groups are ordered by natural sort of those values, field by field, empty ones last.
 3. **Order within a group** (or over everything when ungrouped):
@@ -473,8 +479,8 @@ Turning a `ViewDef` (+ optional search text) into pages:
      source index;
    - `shuffled`: ascending `fnv1a64(seed as 8 little-endian bytes ‖ unit id UTF-8)`,
      then unit id. The same seed gives everyone the same order, forever.
-4. **Paginate.** Units flow through pages in that sequence. `focus` uses a page size of
-   1; `list` and `table` use `page_size`. A page reports the group key of each unit so
+4. **Paginate.** Units flow through pages of `page_size` in that sequence (the UI asks for 1 in
+   the layout `focus`). A page reports the group key of each unit so
    the UI can draw group headers.
 5. **Neighbors.** `prev` and `next` of a unit are the adjacent units **within its
    group**, independent of page breaks; they are `null` at the edges of a group.

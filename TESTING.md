@@ -146,7 +146,8 @@ which triggers a sync cycle the way regaining focus does.
 
 `e2e/test_workspace.py` covers the workspace (SPEC §4–§6: keyboard coding, bulk apply,
 search, the codebook panel by mouse and keyboard, delete/restore and merge/unmerge with
-two coders, the view editor, shared and shuffled views). It uses
+two coders, the shared setup and its editor). `e2e/test_groups.py` walks through groups, and
+`e2e/test_filters.py` covers the filter menu and codes in the data. The first uses
 `e2e/fixtures/responses.csv`: 240 answers, 40 participants × 6 questions, with
 timestamps that are out of order for some participants.
 
@@ -219,23 +220,25 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Every stop names the file, sheet, row or column | `import.rs` (`expected/error.json` of each refused case), unit tests in `src/import/` |
 | | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
 | | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
-| | The project comes with the views described in the wizard | `import.rs::a_project_is_created_with_the_views_it_is_given`, `test_projects.py::test_a_project_says_itself_what_to_look_at` |
+| | The project comes with the setup described in the wizard | `import.rs`, `test_projects.py::test_a_project_says_itself_what_its_columns_are_for` |
 | §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `test_projects.py::test_two_coders_see_each_other_within_10_seconds`, `test_workspace.py::test_two_coders_adding_codes_to_one_group_both_keep_them` |
 | | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
 | | Truncated teammate's file; truncated own file | `test_projects.py::test_a_truncated_teammate_file_…`, `test_a_damaged_own_file_…` |
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
-| | Others' chips update; last view and position | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_view_…` |
-| §4.8 | The three walks by picking groups; nobody else's view changes | `test_groups.py`, `views.rs::walking_group_by_group` |
+| | Others' chips update; last place | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_place_is_restored` |
+| §4.8 | The three walks by picking groups; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group` |
+| §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
 | | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side; the consensus made there | `test_side_by_side.py`, `web/tests/comparison.test.ts` |
-| §6.7 | The three walks; shared, shuffled and unknown-renderer views | `test_workspace.py` (the view tests) |
-| | The project's own views come first, and coders can change them | `views.rs::a_projects_own_views_come_first_and_coders_can_change_them`, `test_projects.py` |
+| §6.7 | The walks; a shared setup, shuffled order, unknown renderers | `test_workspace.py` (the setup tests), `test_groups.py` |
+| | The project's own setup, and changing it | `views.rs::coders_can_change_the_projects_setup`, `test_projects.py` |
+| | Codes in the data | `views.rs::a_column_of_codes_is_shown_as_one_more_coder`, `test_filters.py::test_codes_in_the_data_…` |
 | | `diff-prev` shows exactly the expected lines | `test_renderers.py::test_diff_prev_…` |
 | §7.3 | Consensus never changes codings; "Accept unanimous" is exact; it appears everywhere | `test_compare.py`, `views.rs`, `test_agreement.py`, `export.rs` |
 | §8.4 | Published values; scope and coders; merged and deleted codes | `agreement.rs`, `test_agreement.py` |
