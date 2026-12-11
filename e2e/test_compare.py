@@ -205,7 +205,8 @@ def test_accept_unanimous_reports_and_sets_exactly_its_units(team) -> None:
     saved(alex)
     doc = coder_file(alex, a)
     joy = doc["units"]["r2"]["codes"]["v"]
-    assert {u: r["v"] for u, r in doc["consensus"].items()} == {"r2": joy, "r5": joy}
+    agreed = doc["codebooks"]["b_0000000000"]["consensus"]
+    assert {u: r["v"] for u, r in agreed.items()} == {"r2": joy, "r5": joy}
     assert [coder_file(alex, c)["units"] for c in (a, b)] == before
 
 
