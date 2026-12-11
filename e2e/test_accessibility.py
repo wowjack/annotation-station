@@ -2,10 +2,11 @@
 (labels, roles, names, contrast) and works by keyboard (milestone M10). Automated rules find
 only part of what can be wrong; TESTING.md says what else to try by hand."""
 
+import re
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from helpers import (
     FIXTURES,
@@ -218,11 +219,24 @@ def test_code_renderers(audit: Audit, page: Page, app_url: str) -> None:
         audit.check(renderer)
 
 
-def test_the_theme_can_be_chosen_and_is_remembered(page: Page, app_url: str) -> None:
+def settings(page: Page) -> Locator:
+    page.get_by_role("button", name="Settings").click()
+    dialog = page.get_by_role("dialog", name="Settings")
+    expect(dialog).to_be_visible()
+    return dialog
+
+
+def token(page: Page, name: str) -> str:
+    return page.evaluate(
+        "(name) => getComputedStyle(document.documentElement).getPropertyValue(name)", f"--{name}"
+    )
+
+
+def test_light_or_dark_can_be_chosen_and_is_remembered(page: Page, app_url: str) -> None:
     dark = "document.documentElement.classList.contains('dark')"
     page.emulate_media(color_scheme="light")
     page.goto(app_url)
-    choice = page.get_by_label("Appearance")
+    choice = settings(page).get_by_label("Appearance")
     expect(choice).to_have_value("system")
     assert page.evaluate(dark) is False
     page.emulate_media(color_scheme="dark")
@@ -230,7 +244,65 @@ def test_the_theme_can_be_chosen_and_is_remembered(page: Page, app_url: str) -> 
     choice.select_option("light")
     assert page.evaluate(dark) is False
     page.reload()
-    expect(choice).to_have_value("light")
+    expect(settings(page).get_by_label("Appearance")).to_have_value("light")
     assert page.evaluate(dark) is False
     choice.select_option("system")
     assert page.evaluate(dark) is True
+
+
+def test_the_colors_can_be_chosen_and_are_remembered(page: Page, app_url: str) -> None:
+    page.emulate_media(color_scheme="dark")
+    page.goto(app_url)
+    expect(page.locator("body")).to_have_css("background-color", "rgb(34, 40, 49)")
+    dialog = settings(page)
+    sand = dialog.get_by_role("button", name="Slate and sand")
+    expect(sand).to_have_attribute("aria-pressed", "true")
+    dialog.get_by_role("button", name="Neutral").click()
+    expect(sand).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("body")).to_have_css("background-color", "rgb(10, 10, 10)")
+    dialog.get_by_role("button", name="Orange").click()
+    done = dialog.get_by_role("button", name="Done")
+    expect(done).to_have_css("background-color", "rgb(249, 115, 22)")
+
+    # One's own: nothing changes until there are four colors.
+    own = dialog.get_by_label("Or any four colors")
+    own.fill("#DBE2EF, #112D4E")
+    expect(dialog).to_contain_text("Four colors are needed")
+    assert token(page, "background") == "#0a0a0a"
+    own.fill("#DBE2EF, #112D4E, #3F72AF, #F9F7F7")
+    expect(dialog).not_to_contain_text("Four colors are needed")
+    assert token(page, "background") == "#112d4e"
+    dialog.get_by_label("Any color").fill("#ffcc00")
+    expect(done).to_have_css("background-color", "rgb(255, 204, 0)")
+    done.click()
+
+    # Remembered, and followed by other tabs.
+    page.reload()
+    assert (token(page, "background"), token(page, "primary")) == ("#112d4e", "#ffcc00")
+    other = page.context.new_page()
+    other.goto(app_url)
+    settings(other).get_by_role("button", name="Plum").click()
+    expect(page.locator("html")).to_have_attribute("style", re.compile("--background: #352f44"))
+
+
+def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
+    """What the other tests show in the usual colors, at its busiest, in all the others."""
+    page.goto(app_url)
+    expect(page.get_by_role("button", name="Open project folder")).to_be_visible()
+    for path in FILES:
+        write_file(page, path, (PROJECT / path).read_text())
+    open_project(page, app_url)
+    page.get_by_label("Ana").check()
+    page.get_by_role("button", name="Continue").click()
+    page.get_by_test_id("unit").first.click(position={"x": 5, "y": 5})
+    for theme in ["Slate and sand", "Neutral", "Forest", "Ocean", "Plum"]:
+        dialog = settings(page)
+        dialog.get_by_role("button", name=theme).click()
+        audit.check(f"{theme}: settings")
+        dialog.get_by_role("button", name="Done").click()
+        expect(dialog).to_have_count(0)
+        audit.check(f"{theme}: workspace")
+        for screen in ["Compare", "Project info"]:
+            page.get_by_role("button", name=screen, exact=True).click()
+            audit.check(f"{theme}: {screen}")
+            page.get_by_role("button", name=screen, exact=True).click()

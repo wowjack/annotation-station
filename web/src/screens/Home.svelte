@@ -3,7 +3,7 @@
 	// web/ARCHITECTURE.md §7). Project files (.zip) come first; browsers that can work in a
 	// folder offer that too.
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
-	import ThemeSelect from "$lib/components/ThemeSelect.svelte";
+	import Settings from "$lib/components/Settings.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
@@ -224,6 +224,6 @@
 
 	<footer class="mt-auto flex items-center gap-2 text-sm text-muted-foreground">
 		Version <Badge variant="secondary" data-testid="core-version">{coreVersion()}</Badge>
-		<span class="ml-auto"><ThemeSelect /></span>
+		<span class="ml-auto"><Settings /></span>
 	</footer>
 </main>

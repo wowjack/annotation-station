@@ -276,28 +276,28 @@
 						{/if}
 						{#if node.duplicate_name}
 							<span
-								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								class="rounded-sm bg-background px-0.5 text-xs text-warning"
 								title="Another node has this name"
 								>duplicate</span
 							>
 						{/if}
 						{#if node.unknown}
 							<span
-								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								class="rounded-sm bg-background px-0.5 text-xs text-warning"
 								title="Used, but defined in no available coder file"
 								>unknown</span
 							>
 						{/if}
 						{#if node.cycle_cancelled}
 							<span
-								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								class="rounded-sm bg-background px-0.5 text-xs text-warning"
 								title="Two people moved groups into each other; this move was undone. Moving it anywhere clears this."
 								>moved back</span
 							>
 						{/if}
 						{#if node.missing_parent}
 							<span
-								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								class="rounded-sm bg-background px-0.5 text-xs text-warning"
 								title="Its group is defined in no available coder file"
 								>no group</span
 							>

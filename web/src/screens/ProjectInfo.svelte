@@ -1,6 +1,5 @@
 <script lang="ts">
 	// The import recipe, the coders and every file in coders/ (SPEC §3.5).
-	import ThemeSelect from "$lib/components/ThemeSelect.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
@@ -71,10 +70,7 @@
 			<p>Shown: {setup.show.map((f) => f.field).join(", ")}</p>
 			<p>Codes: {setup.codes ? `${setup.codes.field}, as "${setup.codes.label}"` : "none"}</p>
 			{#if info.unmatched_codes.length > 0}
-				<div
-					class="flex flex-col items-start gap-1 text-amber-700 dark:text-amber-400"
-					data-testid="unmatched"
-				>
+				<div class="flex flex-col items-start gap-1 text-warning" data-testid="unmatched">
 					<p>In the data, but no code is called that: {info.unmatched_codes.join(", ")}.</p>
 					<Button variant="outline" size="xs" onclick={addUnmatched}
 						>Add them to the codebook</Button
@@ -138,14 +134,6 @@
 			{/each}
 			<p>Created {new Date(info.created).toLocaleString()} with version {info.app}.</p>
 		</Card.Content>
-	</Card.Root>
-
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>This browser</h2></Card.Title>
-			<Card.Description>For you only; not part of the project.</Card.Description>
-		</Card.Header>
-		<Card.Content><ThemeSelect /></Card.Content>
 	</Card.Root>
 </div>
 

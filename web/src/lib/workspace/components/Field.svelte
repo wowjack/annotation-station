@@ -10,7 +10,7 @@
 </script>
 
 {#if !r.known}
-	<div class="text-xs text-amber-700 dark:text-amber-400" data-testid="unknown-renderer">
+	<div class="text-xs text-warning" data-testid="unknown-renderer">
 		Unknown renderer "{shown.renderer}" (from a newer version?): shown as text.
 	</div>
 {/if}
