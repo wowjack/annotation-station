@@ -4,8 +4,12 @@ import type { OptionValue } from "./OptionValue";
 /**
  * A field shown by a renderer.
  */
-export type ViewField = { field: string, 
+export type ShownField = { field: string, 
 /**
  * A renderer id. One this build does not know is drawn as text, not rejected.
  */
-renderer: string, options: { [key in string]: OptionValue }, };
+renderer: string, options: { [key in string]: OptionValue }, 
+/**
+ * Also a column of tables, where long values are in the way.
+ */
+table: boolean, };

@@ -8,33 +8,25 @@ mod common;
 use std::collections::BTreeMap;
 
 use annotation_station_core::error::ErrorCode;
-use annotation_station_core::format::project::{self, ProjectView};
-use annotation_station_core::ids::{CoderId, NodeId, ViewId};
+use annotation_station_core::format::project;
+use annotation_station_core::ids::{CoderId, NodeId, UnitId};
 use annotation_station_core::model::PALETTE;
 use annotation_station_core::query::{CompareInfo, Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
-use annotation_station_core::view::ViewDef;
+use annotation_station_core::setup::{CodesColumn, Layout, Setup};
+use annotation_station_core::view::View;
 use common::{Folder, coder, command, create, entropy, run};
 use serde_json::{Value, json};
 
-fn view(filters: Value) -> ViewDef {
-    serde_json::from_value(json!({"name": "V", "filters": filters, "group_by": null, "order": {"kind": "source"},
-        "layout": "list", "page_size": 10, "fields": [{"field": "text", "renderer": "text", "options": {}}]}))
+fn view(filters: Value) -> View {
+    serde_json::from_value(json!({"filters": filters, "group_by": [],
+        "order": {"kind": "source"}, "page_size": 10}))
     .unwrap()
 }
 
 fn ids(s: &Session, filters: Value) -> Vec<String> {
-    match s
-        .query(&Query::Select {
-            view: view(filters),
-            search: None,
-            narrow: Default::default(),
-        })
-        .unwrap()
-    {
-        QueryResult::Select(r) => r.units.iter().map(ToString::to_string).collect(),
-        other => panic!("{other:?}"),
-    }
+    let answer = ask(s, json!({"query": "select", "view": view(filters)}));
+    serde_json::from_value(answer["units"].clone()).unwrap()
 }
 
 /// Alex codes u1 with Joy and u2 with Joy+Fear and flags u3; Bo codes u2 with Joy only and
@@ -114,21 +106,21 @@ fn every_filter() {
     assert_eq!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": fear, "by": "me"}])
+            json!([{"kind": "has_code", "code": fear, "by": "me", "has": true}])
         ),
         ["u2"]
     );
     assert_eq!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": joy, "by": "anyone"}])
+            json!([{"kind": "has_code", "code": joy, "by": "anyone", "has": true}])
         ),
         ["u1", "u2"]
     );
     assert_eq!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": joy, "by": "consensus"}])
+            json!([{"kind": "has_code", "code": joy, "by": "consensus", "has": true}])
         ),
         ["u1"]
     );
@@ -143,14 +135,59 @@ fn every_filter() {
         "Alex {{Joy, Fear}} vs Bo {{Joy}}"
     );
     assert_eq!(
-        ids(&alex, json!([{"kind": "no_consensus"}])),
+        ids(
+            &alex,
+            json!([{"kind": "coded", "by": "consensus", "coded": false}])
+        ),
         ["u2", "u3", "u4"]
     );
+    // Units nobody coded, or lacking a code, whoever it is from.
+    for (filter, expected) in [
+        (
+            json!({"kind": "coded", "by": "anyone", "coded": false}),
+            &["u3", "u4"][..],
+        ),
+        (
+            json!({"kind": "coded", "by": "anyone", "coded": true}),
+            &["u1", "u2"],
+        ),
+        (
+            json!({"kind": "coded", "by": "consensus", "coded": true}),
+            &["u1"],
+        ),
+        (
+            json!({"kind": "has_code", "code": fear, "by": "me", "has": false}),
+            &["u1", "u3", "u4"],
+        ),
+        (
+            json!({"kind": "has_code", "code": joy, "by": "anyone", "has": false}),
+            &["u3", "u4"],
+        ),
+        (
+            json!({"kind": "has_code", "code": joy, "by": "consensus", "has": false}),
+            &["u2", "u3", "u4"],
+        ),
+        // Nobody has an unknown code; what an unknown coder lacks is not known.
+        (
+            json!({"kind": "has_code", "code": "c_0000000000", "by": "me", "has": false}),
+            &["u1", "u2", "u3", "u4"],
+        ),
+        (
+            json!({"kind": "coded", "by": "zed-0000", "coded": false}),
+            &[],
+        ),
+        (
+            json!({"kind": "has_code", "code": joy, "by": "zed-0000", "has": false}),
+            &[],
+        ),
+    ] {
+        assert_eq!(ids(&alex, json!([filter])), expected, "{filter}");
+    }
     // Filters combine with "and"; an unknown coder or code matches nothing.
     assert_eq!(
         ids(
             &alex,
-            json!([{"kind": "coded", "by": "me", "coded": true}, {"kind": "no_consensus"}])
+            json!([{"kind": "coded", "by": "me", "coded": true}, {"kind": "coded", "by": "consensus", "coded": false}])
         ),
         ["u2"]
     );
@@ -164,7 +201,7 @@ fn every_filter() {
     assert!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": "c_0000000000", "by": "anyone"}])
+            json!([{"kind": "has_code", "code": "c_0000000000", "by": "anyone", "has": true}])
         )
         .is_empty()
     );
@@ -191,7 +228,7 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
     assert_eq!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": fear, "by": "me"}])
+            json!([{"kind": "has_code", "code": fear, "by": "me", "has": true}])
         ),
         ["u1", "u2"]
     );
@@ -208,7 +245,7 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
     assert!(
         ids(
             &alex,
-            json!([{"kind": "has_code", "code": fear, "by": "anyone"}])
+            json!([{"kind": "has_code", "code": fear, "by": "anyone", "has": true}])
         )
         .is_empty()
     );
@@ -220,21 +257,74 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
 }
 
 #[test]
+fn a_group_stands_for_the_codes_beneath_it() {
+    let (mut alex, joy, fear, ..) = two_coders();
+    let outer = create(&mut alex, 300, "group", "Feelings", None);
+    let inner = create(&mut alex, 301, "group", "Bad ones", Some(&outer));
+    run(
+        &mut alex,
+        302,
+        json!({"command": "move_node", "id": fear, "parent": inner}),
+    );
+    let has = |s: &Session, code: &NodeId, has: bool| {
+        ids(
+            s,
+            json!([{"kind": "has_code", "code": code, "by": "me", "has": has}]),
+        )
+    };
+    assert_eq!(has(&alex, &outer, true), ["u2"]);
+    assert_eq!(has(&alex, &outer, false), ["u1", "u3", "u4"]);
+    run(
+        &mut alex,
+        303,
+        json!({"command": "move_node", "id": joy, "parent": outer}),
+    );
+    assert_eq!(has(&alex, &outer, true), ["u1", "u2"]);
+    assert_eq!(has(&alex, &inner, true), ["u2"]);
+}
+
+#[test]
+fn units_on_the_screen_stay_until_one_moves_on() {
+    let (mut alex, joy, ..) = two_coders();
+    let uncoded = json!({"filters": [{"kind": "coded", "by": "me", "coded": false}],
+        "group_by": [], "order": {"kind": "source"}, "page_size": 1});
+    let shown = |s: &Session, keep: Value| {
+        let page = ask(
+            s,
+            json!({"query": "page", "view": uncoded, "keep": keep, "page": 0}),
+        );
+        (page["units"][0]["id"].clone(), page["total"].clone())
+    };
+    assert_eq!(shown(&alex, json!([])), (json!("u3"), json!(2)));
+    run(
+        &mut alex,
+        300,
+        json!({"command": "set_codes", "units": ["u3"], "add": [joy]}),
+    );
+    assert_eq!(shown(&alex, json!(["u3"])), (json!("u3"), json!(2)));
+    assert_eq!(shown(&alex, json!([])), (json!("u4"), json!(1)));
+    let all = ask(
+        &alex,
+        json!({"query": "select", "view": uncoded, "keep": ["u3"]}),
+    );
+    assert_eq!(all["units"], json!(["u3", "u4"]));
+}
+
+#[test]
 fn pages_neighbors_and_locate() {
     let (alex, ..) = two_coders();
-    let mut focus = view(json!([]));
-    focus.layout = annotation_station_core::view::Layout::Focus;
-    let QueryResult::Page(p) = alex
-        .query(&Query::Page {
-            view: focus.clone(),
-            search: None,
-            narrow: Default::default(),
-            page: 2,
-        })
-        .unwrap()
-    else {
-        panic!()
+    let page = |view: &View, page: usize| {
+        let view = view.clone();
+        let keep = Vec::new();
+        match alex.query(&Query::Page { view, keep, page }) {
+            Ok(QueryResult::Page(p)) => Ok(p),
+            Ok(other) => panic!("{other:?}"),
+            Err(e) => Err(e),
+        }
     };
+    let mut focus = view(json!([]));
+    focus.page_size = 1;
+    let p = page(&focus, 2).unwrap();
     assert_eq!((p.total, p.pages, p.page_size, p.units.len()), (4, 4, 1, 1));
     let u = &p.units[0];
     assert_eq!((u.id.as_str(), u.position), ("u3", 2));
@@ -246,59 +336,29 @@ fn pages_neighbors_and_locate() {
     assert_eq!(u.next.as_ref().unwrap().fields["text"], "text of u4");
     assert_eq!(u.discuss.len(), 1);
 
-    let QueryResult::Page(p) = alex
-        .query(&Query::Page {
-            view: view(json!([])),
-            search: Some("u2".into()),
-            narrow: Default::default(),
-            page: 0,
-        })
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(p.total, 1);
+    let searched = |q: &str| view(json!([{"kind": "text", "query": q}]));
+    let p = page(&searched("u2"), 0).unwrap();
+    assert_eq!(
+        (p.total, &p.filters[..]),
+        (1, &["contains \"u2\"".to_owned()][..])
+    );
     let u2 = &p.units[0];
     assert_eq!(u2.codes.len(), 2, "both coders' codes");
     assert!(u2.prev.is_none() && u2.next.is_none());
 
-    let unit = annotation_station_core::ids::UnitId::parse("u4").unwrap();
-    let QueryResult::Locate(l) = alex
-        .query(&Query::Locate {
-            view: focus,
-            search: None,
-            narrow: Default::default(),
-            unit: unit.clone(),
-        })
-        .unwrap()
-    else {
-        panic!()
+    let locate = |view: View| {
+        let unit = UnitId::parse("u4").unwrap();
+        match alex.query(&Query::Locate { view, unit }).unwrap() {
+            QueryResult::Locate(l) => (l.page, l.position, l.total),
+            other => panic!("{other:?}"),
+        }
     };
-    assert_eq!((l.page, l.position, l.total), (Some(3), Some(3), 4));
-    let QueryResult::Locate(l) = alex
-        .query(&Query::Locate {
-            view: view(json!([])),
-            search: Some("u1".into()),
-            narrow: Default::default(),
-            unit,
-        })
-        .unwrap()
-    else {
-        panic!()
-    };
-    assert_eq!(l.page, None);
+    assert_eq!(locate(focus), (Some(3), Some(3), 4));
+    assert_eq!(locate(searched("u1")).0, None);
 
     let mut bad = view(json!([]));
-    bad.group_by = Some(annotation_station_core::view::Grouping::One("nope".into()));
-    assert!(
-        alex.query(&Query::Page {
-            view: bad,
-            search: None,
-            narrow: Default::default(),
-            page: 0
-        })
-        .is_err()
-    );
+    bad.group_by = vec!["nope".into()];
+    assert!(page(&bad, 0).is_err());
 }
 
 #[test]
@@ -368,58 +428,43 @@ fn new_top_level_nodes_get_the_next_unused_palette_color() {
     );
 }
 
-#[test]
-fn the_default_view_shows_every_field() {
-    let s = common::open();
-    let QueryResult::Views(v) = s.query(&Query::Views {}).unwrap() else {
-        panic!()
-    };
-    assert!(v.views.is_empty());
-    assert_eq!(v.default_view.name, "All units");
-    assert_eq!(v.default_view.fields.len(), 1);
-    v.default_view.validate(s.dataset().fields()).unwrap();
-}
-
-/// The names of the views in the order the app lists them, and who saved each.
-fn listed_views(s: &Session) -> Vec<(String, Option<String>)> {
-    let QueryResult::Views(v) = s.query(&Query::Views {}).unwrap() else {
-        panic!()
-    };
-    v.views
-        .into_iter()
-        .map(|v| (v.def.name, v.by.map(|c| c.to_string())))
-        .collect()
-}
-
-#[test]
-fn a_projects_own_views_come_first_and_coders_can_change_them() {
+/// The project of `common` with this setup in `project.json`, and its other file.
+fn files_with(setup: Setup) -> (Vec<u8>, Vec<u8>) {
     let (project, units) = common::project_files();
     let mut project = project::parse(&project).unwrap();
-    let named = |name: &str| ViewDef {
-        name: name.into(),
-        ..view(json!([]))
+    project.setup = Some(setup);
+    (project::write(&project), units)
+}
+
+#[test]
+fn coders_can_change_the_projects_setup() {
+    let grouped = |page_size| Setup {
+        group_by: vec!["text".into()],
+        layout: Layout::Focus,
+        page_size,
+        ..Setup::default_for(&["text".into()])
     };
-    project.views = [("v_0000000002", "Walk"), ("v_0000000001", "Overview")]
-        .map(|(id, name)| ProjectView {
-            id: ViewId::parse(id).unwrap(),
-            view: named(name),
-        })
-        .to_vec();
-    let bytes = project::write(&project);
+    let (bytes, units) = files_with(grouped(50));
     let open = |folder: &Folder| {
         let mut s = Session::open(&bytes, &units).unwrap();
         folder.load(&mut s, 100);
         s
     };
-    let own = |name: &str| (name.to_owned(), None);
+    let info = |s: &Session| match s.query(&Query::Project {}).unwrap() {
+        QueryResult::Project(p) => (p.setup, p.setup_by.map(|c| c.to_string()), p.setup_t),
+        other => panic!("{other:?}"),
+    };
 
-    // Before anybody has joined, in the order of the file.
+    // Before anybody has joined it is the project's; without one, the default.
     let mut folder = Folder::default();
     let mut alex = open(&folder);
-    assert_eq!(listed_views(&alex), [own("Walk"), own("Overview")]);
+    assert_eq!(info(&alex), (grouped(50), None, None));
+    assert_eq!(
+        info(&common::open()),
+        (Setup::default_for(&["text".into()]), None, None)
+    );
 
-    // A view made in the app comes after them; a changed one keeps its place. Neither
-    // touches `project.json`, and the change counts however old its stamp is.
+    // A change counts for everybody, however old its stamp is, and leaves `project.json`.
     let new = Identity::New {
         name: "Alex".into(),
     };
@@ -427,55 +472,181 @@ fn a_projects_own_views_come_first_and_coders_can_change_them() {
     run(
         &mut alex,
         2,
-        json!({"command": "put_view", "def": named("A")}),
+        json!({"command": "put_setup", "setup": grouped(20)}),
     );
-    run(
-        &mut alex,
-        3,
-        json!({"command": "put_view", "id": "v_0000000002", "def": named("Walk 2")}),
-    );
-    folder.sync(&mut alex, 4);
-    let by_alex = |name: &str| (name.to_owned(), Some(a.clone()));
-    let expected = [by_alex("Walk 2"), own("Overview"), by_alex("A")];
-    assert_eq!(listed_views(&alex), expected);
-    assert_eq!(listed_views(&open(&folder)), expected);
+    folder.sync(&mut alex, 3);
+    assert_eq!(info(&open(&folder)), (grouped(20), Some(a), Some(2)));
     assert_eq!(alex.project_files()[0].bytes, bytes);
-
-    // Deleting one hides it for everybody; without Alex's file, the project's are back.
-    run(
-        &mut alex,
-        5,
-        json!({"command": "delete_view", "id": "v_0000000001"}),
-    );
-    folder.sync(&mut alex, 6);
-    assert_eq!(
-        listed_views(&open(&folder)),
-        [by_alex("Walk 2"), by_alex("A")]
-    );
-    assert_eq!(
-        listed_views(&open(&Folder::default())),
-        [own("Walk"), own("Overview")]
-    );
+    // Without Alex's file, the project's is back.
+    assert_eq!(info(&open(&Folder::default())).0, grouped(50));
 }
 
 #[test]
-fn a_project_whose_views_do_not_fit_its_data_is_refused() {
-    let (project, units) = common::project_files();
-    let mut project = project::parse(&project).unwrap();
-    let mut def = view(json!([]));
-    def.fields[0].field = "nope".into();
-    project.views = vec![ProjectView {
-        id: ViewId::parse("v_0000000001").unwrap(),
-        view: def,
-    }];
-    let err = Session::open(&project::write(&project), &units).unwrap_err();
+fn a_project_whose_setup_does_not_fit_its_data_is_refused() {
+    let (project, units) = files_with(Setup {
+        group_by: vec!["nope".into()],
+        ..Setup::default_for(&["text".into()])
+    });
+    let err = Session::open(&project, &units).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidFile);
     assert_eq!(err.detail["file"], "project.json");
-    assert!(
-        err.message.contains("v_0000000001") && err.message.contains("nope"),
-        "{}",
-        err.message
+    assert!(err.message.contains("nope"), "{}", err.message);
+}
+
+/// Units with a column that lists codes, opened by Alex.
+fn with_codes_column() -> Session {
+    let rows = [
+        ("u1", "Joy, fear"),
+        ("u2", "Joy"),
+        ("u3", "Gone, Joy"),
+        ("u4", ""),
+    ];
+    let rows = rows
+        .iter()
+        .map(|(id, labels)| ((*id).to_owned(), vec![(*labels).to_owned()]));
+    let (project, units) = common::project_files_with(&["labels"], rows);
+    let mut project = project::parse(&project).unwrap();
+    project.setup = Some(Setup {
+        codes: Some(CodesColumn {
+            field: "labels".into(),
+            separator: ",".into(),
+            label: "Suggested".into(),
+            names: BTreeMap::new(),
+        }),
+        ..Setup::default_for(&["labels".into()])
+    });
+    let mut s = Session::open(&project::write(&project), &units).unwrap();
+    let new = Identity::New {
+        name: "Alex".into(),
+    };
+    s.set_identity(new, 1, entropy(1)).unwrap();
+    s
+}
+
+const SUGGESTED: &str = "suggested-0000";
+
+/// The names of the codes the column gives each unit, and those that match nothing.
+fn suggested(s: &Session) -> (Vec<(String, Vec<String>)>, Vec<String>) {
+    let eff = s.effective();
+    let state = &eff.coders[&CoderId::parse(SUGGESTED).unwrap()];
+    assert_eq!(state.name, "Suggested");
+    let units = state.codes.iter().map(|(u, set)| {
+        let name = |c: &_| {
+            eff.node(&NodeId::Code(Clone::clone(c)))
+                .unwrap()
+                .name
+                .clone()
+        };
+        (u.to_string(), set.iter().map(name).collect())
+    });
+    (
+        units.collect(),
+        eff.column.as_ref().unwrap().unmatched.clone(),
+    )
+}
+
+#[test]
+fn a_column_of_codes_is_shown_as_one_more_coder() {
+    let mut s = with_codes_column();
+    assert_eq!(
+        suggested(&s),
+        (vec![], ["Gone", "Joy", "fear"].map(String::from).to_vec())
     );
+    let joy = create(&mut s, 10, "code", "Joy", None);
+    let fear = create(&mut s, 11, "code", "Fear", None);
+    let named = |rows: &[(&str, &[&str])]| -> Vec<(String, Vec<String>)> {
+        rows.iter()
+            .map(|(u, names)| ((*u).into(), names.iter().map(|n| (*n).into()).collect()))
+            .collect()
+    };
+    let (units, unmatched) = suggested(&s);
+    assert_eq!(units[1..], named(&[("u2", &["Joy"]), ("u3", &["Joy"])]));
+    assert_eq!(units[0].1.len(), 2, "whatever the case of the name");
+    assert_eq!(unmatched, ["Gone"]);
+
+    // Filters, comparisons and the codebook treat it like a coder; it is in no file.
+    assert_eq!(
+        ids(
+            &s,
+            json!([{"kind": "has_code", "code": fear, "by": SUGGESTED, "has": true}])
+        ),
+        ["u1"]
+    );
+    run(
+        &mut s,
+        12,
+        json!({"command": "set_codes", "units": ["u1", "u2"], "add": [joy]}),
+    );
+    assert_eq!(ids(&s, json!([{"kind": "disagreement"}])), ["u1"]);
+    let info = ask(&s, json!({"query": "project"}));
+    assert_eq!(info["coders"][1]["id"], SUGGESTED);
+    assert_eq!(info["coders"][1]["column"], "labels");
+    assert_eq!(info["coders"][0]["column"], Value::Null);
+    assert_eq!(info["unmatched_codes"], json!(["Gone"]));
+    assert_eq!(s.project_files().len(), 3);
+    assert!(
+        !String::from_utf8(s.own_file_bytes())
+            .unwrap()
+            .contains(SUGGESTED)
+    );
+
+    // A renamed code is still the one the data means, even if another takes its old name.
+    run(
+        &mut s,
+        13,
+        json!({"command": "edit_node", "id": joy, "name": "Delight"}),
+    );
+    create(&mut s, 14, "code", "Joy", None);
+    assert_eq!(
+        suggested(&s).0[1..],
+        named(&[("u2", &["Delight"]), ("u3", &["Delight"])])
+    );
+    assert_eq!(s.setup().0.codes.as_ref().unwrap().names.len(), 1);
+    // A name that is not in the data needs no note.
+    run(
+        &mut s,
+        15,
+        json!({"command": "edit_node", "id": joy, "name": "Bliss"}),
+    );
+    assert_eq!(s.setup().0.codes.as_ref().unwrap().names.len(), 1);
+
+    // A merged code counts as its target, a deleted one not at all.
+    run(
+        &mut s,
+        16,
+        json!({"command": "merge_code", "from": joy, "into": fear}),
+    );
+    assert_eq!(
+        suggested(&s).0[1..],
+        named(&[("u2", &["Fear"]), ("u3", &["Fear"])])
+    );
+    run(&mut s, 17, json!({"command": "delete_node", "id": fear}));
+    assert_eq!(suggested(&s), (vec![], vec!["Gone".into()]));
+}
+
+#[test]
+fn nobody_can_be_the_codes_column() {
+    let (mut s, mut again) = (with_codes_column(), with_codes_column());
+    let bytes = s.own_file_bytes();
+    s = Session::open(&s.project_files()[0].bytes, &s.project_files()[1].bytes).unwrap();
+    s.put_file("alex.json", &bytes, 1);
+    let who = Identity::Existing {
+        coder: CoderId::parse(SUGGESTED).unwrap(),
+    };
+    assert!(s.set_identity(who, 2, entropy(2)).is_err());
+    // A coder file with that id keeps it: the column gets the next one.
+    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
+    doc["coder"] = json!(SUGGESTED);
+    doc["name"]["v"] = json!("Sue");
+    again.put_file("suggested-0000.json", &serde_json::to_vec(&doc).unwrap(), 3);
+    let names: BTreeMap<&str, &str> = again
+        .effective()
+        .coders
+        .iter()
+        .map(|(id, c)| (id.as_str(), c.name.as_str()))
+        .collect();
+    assert_eq!(names[SUGGESTED], "Sue");
+    assert_eq!(names["suggested-0001"], "Suggested");
 }
 
 /// Three coders. u1: Alex and Bo agree on Joy. u2: they differ. u3: all three agree on
@@ -518,7 +689,7 @@ fn three_coders() -> (Session, [String; 3], String, String) {
 }
 
 fn compare(s: &Session, scope: Value, show: &str, page: usize) -> CompareInfo {
-    let query = json!({"query": "compare", "view": view(json!([{"kind": "no_consensus"}])),
+    let query = json!({"query": "compare", "view": view(json!([{"kind": "coded", "by": "consensus", "coded": false}])),
         "scope": scope, "show": show, "page": page});
     match s.query(&serde_json::from_value(query).unwrap()).unwrap() {
         QueryResult::Compare(c) => c,
@@ -589,16 +760,13 @@ fn compare_scopes_neighbors_and_pages() {
         "u1",
         "a selected unit keeps its neighbors outside the selection"
     );
-    let filtered = view(json!([{"kind": "has_code", "code": fear, "by": "anyone"}]));
+    let filtered = view(json!([{"kind": "has_code", "code": fear, "by": "anyone", "has": true}]));
     let by_view = compare(&s, json!({"kind": "view", "view": filtered}), "all", 0);
     assert_eq!(listed(&by_view), [("u2", true), ("u3", false)]);
     assert!(by_view.units[0].unit.prev.is_none(), "as the view shows it");
-    let searched = compare(
-        &s,
-        json!({"kind": "view", "view": filtered, "search": "u3"}),
-        "all",
-        0,
-    );
+    let mut narrower = filtered;
+    (narrower.filters).extend(view(json!([{"kind": "text", "query": "u3"}])).filters);
+    let searched = compare(&s, json!({"kind": "view", "view": narrower}), "all", 0);
     assert_eq!(listed(&searched), [("u3", false)]);
     assert_eq!(
         compare(&s, json!({"kind": "all"}), "all", 7).page,
@@ -652,7 +820,7 @@ fn accept_unanimous_sets_exactly_the_units_meeting_its_rule() {
         &mut s,
         201,
         json!({"command": "accept_unanimous", "scope": {"kind": "view",
-            "view": view(json!([{"kind": "no_consensus"}]))}}),
+            "view": view(json!([{"kind": "coded", "by": "consensus", "coded": false}]))}}),
     );
     assert_eq!(done.affected, 1);
     assert!(done.revision > revision);
@@ -777,16 +945,21 @@ fn ask(s: &Session, query: Value) -> Value {
 #[test]
 fn walking_group_by_group() {
     let s = attempts();
-    let view = json!({"name": "Attempts", "filters": [], "group_by": ["task", "person"],
-        "order": {"kind": "sorted", "keys": [{"field": "try", "descending": false}]},
-        "layout": "list", "page_size": 10,
-        "fields": [{"field": "try", "renderer": "text", "options": {}}]});
+    // The setup's grouping, with the groups picked and what is searched as filters.
+    let view = |groups: [&str; 2], picked: &[(&str, &str)], search: &str| {
+        let mut filters: Vec<Value> = picked
+            .iter()
+            .map(|(f, v)| json!({"kind": "field_is", "field": f, "values": [v]}))
+            .collect();
+        filters.push(json!({"kind": "text", "query": search}));
+        json!({"filters": filters, "group_by": groups, "page_size": 10,
+            "order": {"kind": "sorted", "keys": [{"field": "try", "descending": false}]}})
+    };
+    let by_task = ["task", "person"];
     // Each unit with the one before it in its group.
-    let walk = |narrow: Value| -> Vec<(String, Option<String>)> {
-        let page = ask(
-            &s,
-            json!({"query": "page", "view": view, "narrow": narrow, "page": 0}),
-        );
+    let walk = |groups, picked: &[(&str, &str)]| -> Vec<(String, Option<String>)> {
+        let view = view(groups, picked, "");
+        let page = ask(&s, json!({"query": "page", "view": view, "page": 0}));
         page["units"]
             .as_array()
             .unwrap()
@@ -805,7 +978,7 @@ fn walking_group_by_group() {
     };
     // Nothing carries over from one person, or from one task, to the next.
     assert_eq!(
-        walk(json!({})),
+        walk(by_task, &[]),
         expect(&[
             ("d", None),
             ("b", Some("d")),
@@ -814,60 +987,59 @@ fn walking_group_by_group() {
             ("c", None)
         ])
     );
+    // The same groups, person by person.
+    assert_eq!(
+        walk(["person", "task"], &[]),
+        expect(&[
+            ("d", None),
+            ("b", Some("d")),
+            ("c", None),
+            ("a", None),
+            ("e", Some("a"))
+        ])
+    );
     // Everyone on a task; a person's tasks; one person on one task.
     assert_eq!(
-        walk(json!({"task": "1"})),
+        walk(by_task, &[("task", "1")]),
         expect(&[("d", None), ("b", Some("d")), ("a", None), ("e", Some("a"))])
     );
     assert_eq!(
-        walk(json!({"person": "P2"})),
+        walk(by_task, &[("person", "P2")]),
         expect(&[("d", None), ("b", Some("d")), ("c", None)])
     );
     assert_eq!(
-        walk(json!({"person": "P10", "task": "1"})),
+        walk(by_task, &[("person", "P10"), ("task", "1")]),
         expect(&[("a", None), ("e", Some("a"))])
     );
 
-    // What there is to choose: the field's own choice does not count, the others do.
-    let values = |field: &str, narrow: Value, search: &str| {
-        let answer = ask(
-            &s,
-            json!({"query": "values", "view": view, "field": field, "narrow": narrow,
-                "search": search}),
-        );
-        answer["values"].clone()
+    // What there is to choose, and how many units each has.
+    let values = |field: &str, picked: &[(&str, &str)], search: &str| {
+        let view = view(by_task, picked, search);
+        ask(&s, json!({"query": "values", "view": view, "field": field}))["values"].clone()
     };
     assert_eq!(
-        values("person", json!({"person": "P10"}), ""),
+        values("person", &[], ""),
         json!([{"value": "P2", "units": 3}, {"value": "P10", "units": 2}])
     );
     assert_eq!(
-        values("person", json!({"task": "2", "person": "P2"}), ""),
+        values("person", &[("task", "2")], ""),
         json!([{"value": "P2", "units": 1}])
     );
     assert_eq!(
-        values("task", json!({}), "p10"),
+        values("task", &[], "p10"),
         json!([{"value": "1", "units": 2}])
     );
 
     // The same units for "select all", and the unit's place in both walks.
-    let narrow = json!({"person": "P10"});
-    assert_eq!(
-        ask(
-            &s,
-            json!({"query": "select", "view": view, "narrow": narrow})
-        )["units"],
-        json!(["a", "e"])
-    );
-    for (narrow, position) in [(json!({}), 3), (narrow, 1)] {
-        let found = ask(
-            &s,
-            json!({"query": "locate", "view": view, "narrow": narrow, "unit": "e"}),
-        );
+    let picked = view(by_task, &[("person", "P10")], "");
+    let all = ask(&s, json!({"query": "select", "view": picked}));
+    assert_eq!(all["units"], json!(["a", "e"]));
+    for (view, position) in [(view(by_task, &[], ""), 3), (picked, 1)] {
+        let found = ask(&s, json!({"query": "locate", "view": view, "unit": "e"}));
         assert_eq!(found["position"], position);
     }
+    let unknown = view(by_task, &[("nope", "x")], "");
     let unknown: Query =
-        serde_json::from_value(json!({"query": "select", "view": view, "narrow": {"nope": "x"}}))
-            .unwrap();
+        serde_json::from_value(json!({"query": "select", "view": unknown})).unwrap();
     assert!(s.query(&unknown).is_err());
 }

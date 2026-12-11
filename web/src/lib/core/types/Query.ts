@@ -5,15 +5,24 @@ import type { NodeId } from "./NodeId";
 import type { Scope } from "./Scope";
 import type { Show } from "./Show";
 import type { UnitId } from "./UnitId";
-import type { ViewDef } from "./ViewDef";
+import type { View } from "./View";
 import type { Who } from "./Who";
 
-export type Query = { "query": "project", } | { "query": "codebook", } | { "query": "views", } | { "query": "page", view: ViewDef, search?: string, narrow?: { [key in string]: string }, page: number, } | { "query": "locate", view: ViewDef, search?: string, narrow?: { [key in string]: string }, unit: UnitId, } | { "query": "select", view: ViewDef, search?: string, narrow?: { [key in string]: string }, } | { "query": "values", view: ViewDef, search?: string, narrow?: { [key in string]: string }, field: string, } | { "query": "compare", 
+export type Query = { "query": "project", } | { "query": "codebook", } | { "query": "page", view: View, 
 /**
- * Order, groups and page size for a scope that is not itself a view. Its filters
- * are ignored.
+ * Units of the view that stay in it even if they no longer match its filters: the
+ * ones on the screen, so that coding a unit does not take it away.
  */
-view: ViewDef, scope: Scope, show: Show, page: number, } | { "query": "agreement", scope: Scope, 
+keep?: Array<UnitId>, page: number, } | { "query": "locate", view: View, unit: UnitId, } | { "query": "select", view: View, 
+/**
+ * As for `page`.
+ */
+keep?: Array<UnitId>, } | { "query": "values", view: View, field: string, } | { "query": "compare", 
+/**
+ * The page size, and the order and groups for a scope that is not itself a view.
+ * Its filters are ignored.
+ */
+view: View, scope: Scope, show: Show, page: number, } | { "query": "agreement", scope: Scope, 
 /**
  * At least two; everyone who coded a unit in scope if left out.
  */

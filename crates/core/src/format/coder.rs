@@ -3,16 +3,21 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::json::{canonical, present, push_string, unique_map};
-use super::{VERSION, parse_strict};
+use super::parse_strict;
 use crate::error::{CoreError, Result};
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId, truncate};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, truncate};
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text,
 };
-use crate::view::{MAX_VIEWS, ViewDef};
+use crate::setup::Setup;
+
+/// The version this build writes; it also reads version 1, which had views instead of a
+/// setup. Nothing of them is kept (FORMATS §4.1).
+pub const VERSION: u64 = 2;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -129,8 +134,8 @@ pub struct CoderDoc {
     pub codebook: BTreeMap<NodeId, NodeRegs>,
     /// Shared: order of the top-level nodes.
     pub root_children: Option<Reg<Vec<NodeId>>>,
-    /// Shared: `None` means deleted.
-    pub views: BTreeMap<ViewId, Reg<Option<ViewDef>>>,
+    /// Shared: what the columns of the data are for.
+    pub setup: Option<Reg<Setup>>,
     /// Shared: the team-agreed set for a unit; empty means cleared.
     pub consensus: BTreeMap<UnitId, Reg<CodeSet>>,
 }
@@ -140,7 +145,6 @@ pub struct CoderDoc {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    #[allow(dead_code)]
     version: u64,
     project: ProjectId,
     coder: CoderId,
@@ -151,8 +155,10 @@ struct Raw {
     codebook: BTreeMap<NodeId, NodeRegs>,
     #[serde(default, deserialize_with = "present")]
     root_children: Option<Reg<Vec<NodeId>>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    views: BTreeMap<ViewId, Reg<Option<ViewDef>>>,
+    #[serde(default, deserialize_with = "present")]
+    views: Option<IgnoredAny>,
+    #[serde(default, deserialize_with = "present")]
+    setup: Option<Reg<Setup>>,
     #[serde(default, deserialize_with = "unique_map")]
     consensus: BTreeMap<UnitId, Reg<CodeSet>>,
 }
@@ -167,7 +173,7 @@ impl CoderDoc {
             units: BTreeMap::new(),
             codebook: BTreeMap::new(),
             root_children: None,
-            views: BTreeMap::new(),
+            setup: None,
             consensus: BTreeMap::new(),
         }
     }
@@ -185,7 +191,7 @@ impl CoderDoc {
             for_each_stamp(n, &mut see);
         }
         self.root_children.iter().for_each(|r| see(r.t));
-        self.views.values().for_each(|r| see(r.t));
+        self.setup.iter().for_each(|r| see(r.t));
         self.consensus.values().for_each(|r| see(r.t));
         max
     }
@@ -205,11 +211,6 @@ fn check_counts(doc: &CoderDoc) -> Result<()> {
     if doc.codebook.len() > MAX_NODES {
         return Err(CoreError::limit(format!(
             "the codebook has more than {MAX_NODES} nodes"
-        )));
-    }
-    if doc.views.len() > MAX_VIEWS {
-        return Err(CoreError::limit(format!(
-            "there are more than {MAX_VIEWS} views"
         )));
     }
     Ok(())
@@ -244,6 +245,17 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         };
         e.with("problem", p)
     })?;
+    let foreign = match raw.version {
+        1 => raw.setup.is_some().then_some("setup"),
+        _ => raw.views.is_some().then_some("views"),
+    };
+    if let Some(member) = foreign {
+        return Err(CoreError::invalid_file(format!(
+            "unknown field `{member}` in version {} of this file",
+            raw.version
+        ))
+        .with("problem", "invalid"));
+    }
     if &raw.project != project {
         return Err(CoreError::invalid_file(format!(
             "the file belongs to project {}, not {project}",
@@ -258,7 +270,7 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         units: raw.units,
         codebook: raw.codebook,
         root_children: raw.root_children,
-        views: raw.views,
+        setup: raw.setup,
         consensus: raw.consensus,
     };
     validate(&doc, dataset)
@@ -365,12 +377,10 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
         stamp("\"root_children\"", root.t)?;
         distinct("\"root_children\"", &root.v)?;
     }
-    for (id, view) in &doc.views {
-        stamp(&format!("view {id}"), view.t)?;
-        if let Some(def) = &view.v {
-            def.validate(dataset.fields())
-                .map_err(|e| CoreError::invalid_file(format!("view {id}: {}", e.message)))?;
-        }
+    if let Some(setup) = &doc.setup {
+        stamp("\"setup\"", setup.t)?;
+        (setup.v.validate(dataset.fields()))
+            .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
     }
     for (id, set) in &doc.consensus {
         unit(id)?;
@@ -395,7 +405,7 @@ pub fn peek_coder(bytes: &[u8]) -> Option<CoderId> {
 /// The canonical bytes of a document (FORMATS §1.5, laid out as in §4.1): members one per
 /// line in the order of §4.1, each map entry on its own line, everything else compact
 /// with object members in byte order. Empty maps are written as `{}`; an absent
-/// `root_children` is left out.
+/// `root_children` or `setup` is left out.
 pub fn write(doc: &CoderDoc) -> Vec<u8> {
     let mut out = String::with_capacity(64 * (doc.units.len() + doc.codebook.len() + 8));
     out.push_str("{\n\"format\": \"annotation-station/coder\",\n");
@@ -423,12 +433,11 @@ pub fn write(doc: &CoderDoc) -> Vec<u8> {
         out.push_str(&canonical(root));
         out.push_str(",\n");
     }
-    push_map(
-        &mut out,
-        "views",
-        doc.views.iter().map(|(k, v)| (k.as_str(), canonical(v))),
-    );
-    out.push_str(",\n");
+    if let Some(setup) = &doc.setup {
+        out.push_str("\"setup\": ");
+        out.push_str(&canonical(setup));
+        out.push_str(",\n");
+    }
     push_map(
         &mut out,
         "consensus",
@@ -516,7 +525,7 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
             parent: join_opt(&x.parent, &y.parent),
         }),
         root_children: join_opt(&a.root_children, &b.root_children),
-        views: join_maps(&a.views, &b.views, later),
+        setup: join_opt(&a.setup, &b.setup),
         consensus: join_maps(&a.consensus, &b.consensus, later),
     })
 }
@@ -545,7 +554,7 @@ pub(crate) mod tests {
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": 1,
+"version": 2,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -559,10 +568,7 @@ pub(crate) mod tests {
 "g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
 "root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
-"views": {
-"v_1a2b3c4d5e": {"t":1796400300000,"v":null},
-"v_9m2x4k7pqq": {"t":1796400200000,"v":{"fields":[{"field":"response","options":{},"renderer":"text"}],"filters":[],"group_by":"question","layout":"focus","name":"By question","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50}}
-},
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "consensus": {
 "R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
 }
@@ -596,11 +602,36 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 1,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebook\": {},\n\"views\": {},\n\"consensus\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 2,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebook\": {},\n\"consensus\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
         assert_eq!(parse(bare.as_bytes(), &project(), &dataset()).unwrap(), doc);
+    }
+
+    #[test]
+    fn version_1_is_read_without_its_views() {
+        let old = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"},"views":{"v_1a2b3c4d5e":{"t":9,"v":null}}}"#;
+        let read = |text: &str| parse(text.as_bytes(), &project(), &dataset());
+        let doc = read(old).unwrap();
+        assert!(doc.setup.is_none());
+        assert_eq!(doc.max_stamp(), 5);
+        assert_eq!(
+            read(std::str::from_utf8(&write(&doc)).unwrap()).unwrap(),
+            doc
+        );
+        // Each version has its own member.
+        for (bad, member) in [
+            (old.replace("\"version\":1", "\"version\":2"), "`views`"),
+            (
+                EXAMPLE.replace("\"version\": 2", "\"version\": 1"),
+                "`setup`",
+            ),
+        ] {
+            let err = read(&bad).unwrap_err();
+            assert_eq!(err.detail["problem"], "invalid");
+            assert!(err.message.contains(member), "{}", err.message);
+        }
     }
 
     /// FORMATS §4.4: every rule has a rejecting case (the example is the accepting one).
@@ -608,8 +639,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": 1,"#,
-                r#""version": 1, "extra": 0,"#,
+                r#""version": 2,"#,
+                r#""version": 2, "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -712,11 +743,7 @@ pub(crate) mod tests {
                 "must be 1–80",
             ),
             (r#""v":"Joy""#, r#""v":"J\toy""#, "control characters"),
-            (
-                r#""field":"response""#,
-                r#""field":"nope""#,
-                "does not have",
-            ),
+            (r#""field":"response""#, r#""field":"nope""#, "has no field"),
             (r#""page_size":50"#, r#""page_size":5"#, "page size"),
             (
                 r#""units": {"#,
@@ -753,7 +780,7 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": 1"#, r#""version": 2"#);
+        let newer = EXAMPLE.replace(r#""version": 2"#, r#""version": 3"#);
         let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
         assert_eq!(err.detail["problem"], "newer_version");
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");

@@ -14,9 +14,8 @@
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
-	import GroupPickers from "$lib/workspace/components/GroupPickers.svelte";
 	import Units from "$lib/workspace/components/Units.svelte";
-	import ViewEditor from "$lib/workspace/components/ViewEditor.svelte";
+	import UnitsBar from "$lib/workspace/components/UnitsBar.svelte";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
 	import Agreement from "./Agreement.svelte";
 	import Compare from "./Compare.svelte";
@@ -49,7 +48,6 @@
 	const toggleShown = (screen: Panel) => {
 		shown = shown === screen ? "units" : screen;
 	};
-	let editor = $state<{ kind: "edit"; id: string | null } | { kind: "new" } | null>(null);
 	let exporting = $state(false);
 	/** A new project that is only in this browser has to be downloaded to be shared. */
 	let offering = $state(untrack(() => created && app.private));
@@ -68,8 +66,7 @@
 	};
 
 	$effect(() => {
-		// Remember the view and position for the next time this project opens here.
-		void [ws.viewId, ws.activeUnit, ws.page, ws.sideBySide];
+		// Remember the place for the next time this project opens here.
 		ws.remember();
 	});
 
@@ -81,13 +78,13 @@
 
 	/** The single unit `n` and `d` act on: the shown unit in focus, else the active one. */
 	function current(): string | null {
-		return ws.view.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
+		return ws.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
 	}
 
 	function editNote() {
 		const unit = current();
 		if (!unit) return;
-		if (ws.view.layout === "table") ws.noteUnit = unit;
+		if (ws.layout === "table") ws.noteUnit = unit;
 		else document.getElementById(`note-${unit}`)?.focus();
 	}
 
@@ -116,7 +113,7 @@
 			return;
 		}
 		if (typing || dialogOpen) return;
-		const focus = ws.view.layout === "focus";
+		const focus = ws.layout === "focus";
 		switch (e.key) {
 			case "ArrowRight":
 			case "j":
@@ -162,23 +159,6 @@
 <div class="flex h-screen flex-col">
 	<header class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
 		<h1 class="font-semibold" data-testid="project-name">{info.name}</h1>
-		<select
-			class="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
-			aria-label="View"
-			value={ws.viewId ?? ""}
-			onchange={(e) => ws.selectView(e.currentTarget.value || null)}
-		>
-			{#each ws.views.views as v (v.id)}
-				<option value={v.id}>{v.def.name}</option>
-			{/each}
-			{#if ws.views.views.length === 0}
-				<option value="">{ws.views.default_view.name} (not saved)</option>
-			{/if}
-		</select>
-		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "edit", id: ws.viewId })}
-			>Edit view</Button
-		>
-		<Button variant="ghost" size="sm" onclick={() => (editor = { kind: "new" })}>New view</Button>
 		{#each panels as panel (panel.id)}
 			<Button
 				variant={shown === panel.id ? "secondary" : "ghost"}
@@ -236,7 +216,7 @@
 	</div>
 
 	{#if shown === "info"}
-		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} /></main>
+		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} {ws} /></main>
 	{:else if shown === "compare"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Compare {ws} /></main>
 	{:else if shown === "agreement"}
@@ -251,7 +231,7 @@
 		>
 			<Resizable.Pane defaultSize={62} minSize={30}>
 				<main class="flex h-full flex-col" aria-label="Units">
-					<GroupPickers {ws} />
+					<UnitsBar {ws} />
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
 				</main>
 			</Resizable.Pane>
@@ -271,9 +251,6 @@
 		states={ws.pickerOpen ? ws.codeStates() : new Map()}
 		onToggle={(code) => ws.toggleCode(code)}
 	/>
-	{#if editor}
-		<ViewEditor {ws} mode={editor} onClose={() => (editor = null)} />
-	{/if}
 	{#if offering}
 		<Dialog.Root
 			open={true}

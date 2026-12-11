@@ -21,7 +21,7 @@ use annotation_station_core::import::{ImportJob, MAX_SOURCE_BYTES};
 use annotation_station_core::model::MAX_UNITS;
 use annotation_station_core::options::Options;
 use annotation_station_core::session::Session;
-use annotation_station_core::view::{Grouping, ViewDef};
+use annotation_station_core::setup::Setup;
 use rust_xlsxwriter::{DocProperties, ExcelDateTime, Format, Formula, Workbook};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -126,16 +126,15 @@ fn run_case(dir: &Path) -> Vec<(&'static str, Vec<u8>)> {
         Err(e) => json!({"error": error_json(&e)}),
     };
     let mut out = vec![("options.json", pretty(&options))];
-    // As the wizard does it: the project starts with the default view.
-    let views: Vec<ViewDef> = job
+    // As the wizard does it: the project starts with the default setup.
+    let setup = job
         .preview(&case.importer, &case.options)
-        .map(|p| vec![p.default_view])
-        .unwrap_or_default();
+        .map_or_else(|_| Setup::default_for(&[]), |p| p.default_setup);
     match job.create_project(
         &case.importer,
         &case.options,
         "Fixture",
-        &views,
+        &setup,
         NOW,
         [0; 16],
     ) {
@@ -285,8 +284,9 @@ fn version_1_importers_read_exactly_one_file() {
 fn project_names_and_times_are_checked() {
     let mut job = ImportJob::new();
     job.add_file("a.csv", b"x\n1\n".to_vec(), MODIFIED).unwrap();
+    let setup = Setup::default_for(&["x".into()]);
     let create = |name: &str, now| {
-        job.create_project("long-table", &Options::new(), name, &[], now, [0; 16])
+        job.create_project("long-table", &Options::new(), name, &setup, now, [0; 16])
     };
     assert!(create("  ", NOW).is_err());
     assert!(create(&"x".repeat(201), NOW).is_err());
@@ -298,37 +298,21 @@ fn project_names_and_times_are_checked() {
 }
 
 #[test]
-fn a_project_is_created_with_the_views_it_is_given() {
+fn a_project_is_created_with_the_setup_it_is_given() {
     let mut job = ImportJob::new();
     job.add_file("a.csv", b"who,text\nP1,hi\nP2,ho\n".to_vec(), MODIFIED)
         .unwrap();
     let none = Options::new();
-    let first = job.preview("long-table", &none).unwrap().default_view;
-    let second = ViewDef {
-        name: "By person".into(),
-        group_by: Some(Grouping::One("who".into())),
-        ..first.clone()
-    };
+    let mut setup = job.preview("long-table", &none).unwrap().default_setup;
+    setup.group_by = vec!["who".into()];
     let create =
-        |views: &[ViewDef]| job.create_project("long-table", &none, "Study", views, NOW, [7; 16]);
+        |setup: &Setup| job.create_project("long-table", &none, "Study", setup, NOW, [7; 16]);
 
-    let files = create(&[second.clone(), first.clone()]).unwrap();
+    let files = create(&setup).unwrap();
     let session = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
-    let views = &session.project().views;
-    assert_eq!(
-        views.iter().map(|v| &v.view).collect::<Vec<_>>(),
-        [&second, &first]
-    );
-    assert_ne!(views[0].id, views[1].id);
+    assert_eq!(session.setup(), (&setup, None));
 
-    let bad = ViewDef {
-        group_by: Some(Grouping::One("nobody".into())),
-        ..second
-    };
-    let err = create(&[first, bad]).unwrap_err();
-    assert!(
-        err.message.starts_with("the view \"By person\": ") && err.message.contains("nobody"),
-        "{}",
-        err.message
-    );
+    setup.group_by = vec!["nobody".into()];
+    let err = create(&setup).unwrap_err();
+    assert!(err.message.contains("nobody"), "{}", err.message);
 }

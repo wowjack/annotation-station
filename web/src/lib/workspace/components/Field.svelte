@@ -1,10 +1,10 @@
 <script lang="ts">
-	// One field of one unit, drawn by the renderer the view names.
+	// One field of one unit, drawn by the renderer the setup names.
 	import type { PageUnit } from "$lib/core/types/PageUnit";
-	import type { ViewField } from "$lib/core/types/ViewField";
+	import type { ShownField } from "$lib/core/types/ShownField";
 	import { rendererCore, rendererFor, resolveOptions } from "$lib/renderers/registry";
 
-	let { unit, shown, search }: { unit: PageUnit; shown: ViewField; search: string | null } =
+	let { unit, shown, search }: { unit: PageUnit; shown: ShownField; search: string | null } =
 		$props();
 	const r = $derived(rendererFor(shown.renderer));
 </script>

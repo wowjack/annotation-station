@@ -6,15 +6,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::format::json::unique_map;
 use crate::format::project::ImportRecipe;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId, ViewId};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId};
 use crate::merge::StateFlag;
 use crate::model::{Color, NodeKind};
 use crate::session::{FileReport, SavePlan, Session};
+use crate::setup::Setup;
 use crate::summary::{SummaryInfo, summarize};
-use crate::view::engine::{Placed, page_size, scope_units, walk};
-use crate::view::{Grouping, Narrow, Order, Scope, ViewDef, Who};
+use crate::view::engine::{Placed, describe, scope_units, walk};
+use crate::view::{Order, Scope, View, Who};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "query", rename_all = "snake_case", deny_unknown_fields)]
@@ -22,58 +22,40 @@ use crate::view::{Grouping, Narrow, Order, Scope, ViewDef, Who};
 pub enum Query {
     Project {},
     Codebook {},
-    Views {},
-    /// One page of a view (0-based). Takes a full definition, so a view can be previewed
-    /// while it is edited.
+    /// One page of a view (0-based).
     Page {
-        view: ViewDef,
+        view: View,
+        /// Units of the view that stay in it even if they no longer match its filters: the
+        /// ones on the screen, so that coding a unit does not take it away.
         #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        search: Option<String>,
-        #[serde(default, deserialize_with = "unique_map")]
-        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
-        narrow: Narrow,
+        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Vec<UnitId>>"))]
+        keep: Vec<UnitId>,
         page: usize,
     },
     /// Where a unit is in a view.
     Locate {
-        view: ViewDef,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        search: Option<String>,
-        #[serde(default, deserialize_with = "unique_map")]
-        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
-        narrow: Narrow,
+        view: View,
         unit: UnitId,
     },
     /// Every unit of a view, in order ("Select all N in this view").
     Select {
-        view: ViewDef,
+        view: View,
+        /// As for `page`.
         #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        search: Option<String>,
-        #[serde(default, deserialize_with = "unique_map")]
-        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
-        narrow: Narrow,
+        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Vec<UnitId>>"))]
+        keep: Vec<UnitId>,
     },
-    /// The values of a field among the units of a view, to choose what to narrow it to.
-    /// What `narrow` says about the field itself does not count.
+    /// The values of a field among the units of a view, to choose from.
     Values {
-        view: ViewDef,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
-        search: Option<String>,
-        #[serde(default, deserialize_with = "unique_map")]
-        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Narrow>"))]
-        narrow: Narrow,
+        view: View,
         field: String,
     },
     /// One page (0-based) of the units in scope with everyone's coding and the consensus.
     /// A page past the end gives the last one: rows leave the list as they are resolved.
     Compare {
-        /// Order, groups and page size for a scope that is not itself a view. Its filters
-        /// are ignored.
-        view: ViewDef,
+        /// The page size, and the order and groups for a scope that is not itself a view.
+        /// Its filters are ignored.
+        view: View,
         scope: Scope,
         show: Show,
         page: usize,
@@ -132,7 +114,6 @@ pub enum Show {
 pub enum QueryResult {
     Project(Box<ProjectInfo>),
     Codebook(CodebookInfo),
-    Views(ViewsInfo),
     Page(PageInfo),
     Locate(LocateInfo),
     Select(SelectInfo),
@@ -148,6 +129,8 @@ pub enum QueryResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct PageInfo {
+    /// The view's filters in words.
+    pub filters: Vec<String>,
     /// Units in the view.
     pub total: usize,
     pub pages: usize,
@@ -290,6 +273,13 @@ pub struct ProjectInfo {
     pub units: usize,
     pub coders: Vec<CoderInfo>,
     pub me: Option<CoderId>,
+    /// What the columns are for.
+    pub setup: Setup,
+    /// Who saved that, and when; `null` if it is what `project.json` says.
+    pub setup_by: Option<CoderId>,
+    pub setup_t: Option<u64>,
+    /// Names in the codes column that no code has.
+    pub unmatched_codes: Vec<String>,
     pub files: Vec<FileReport>,
     pub flags: Vec<StateFlag>,
     pub save: SavePlan,
@@ -300,6 +290,8 @@ pub struct ProjectInfo {
 pub struct CoderInfo {
     pub id: CoderId,
     pub name: String,
+    /// For the codes column (SPEC §6.5), its field: nobody can be this coder.
+    pub column: Option<String>,
     /// Units with at least one code.
     pub units_coded: usize,
 }
@@ -370,66 +362,15 @@ pub struct MergedEntry {
     pub into: NodeRef,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct ViewsInfo {
-    /// The project's own views in the order of `project.json`, then the others by name,
-    /// then id.
-    pub views: Vec<ViewInfo>,
-    /// What to show if there is no view (SPEC §6.6), for this project's fields.
-    pub default_view: ViewDef,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct ViewInfo {
-    pub id: ViewId,
-    pub def: ViewDef,
-    /// Who saved the current definition, and when; `null` if it is the one in
-    /// `project.json`.
-    pub by: Option<CoderId>,
-    pub t: Option<u64>,
-}
-
 pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
     Ok(match query {
         Query::Project {} => QueryResult::Project(Box::new(project(session))),
         Query::Codebook {} => QueryResult::Codebook(codebook(session)),
-        Query::Views {} => QueryResult::Views(views(session)),
-        Query::Page {
-            view,
-            search,
-            narrow,
-            page,
-        } => QueryResult::Page(page_of(
-            session,
-            &view.narrowed(narrow),
-            search.as_deref(),
-            *page,
-        )?),
-        Query::Locate {
-            view,
-            search,
-            narrow,
-            unit,
-        } => QueryResult::Locate(locate(
-            session,
-            &view.narrowed(narrow),
-            search.as_deref(),
-            unit,
-        )?),
-        Query::Values {
-            view,
-            search,
-            narrow,
-            field,
-        } => QueryResult::Values(values(session, view, search.as_deref(), narrow, field)?),
-        Query::Select {
-            view,
-            search,
-            narrow,
-        } => QueryResult::Select(SelectInfo {
-            units: placed(session, &view.narrowed(narrow), search.as_deref())?
+        Query::Page { view, keep, page } => QueryResult::Page(page_of(session, view, keep, *page)?),
+        Query::Locate { view, unit } => QueryResult::Locate(locate(session, view, unit)?),
+        Query::Values { view, field } => QueryResult::Values(values(session, view, field)?),
+        Query::Select { view, keep } => QueryResult::Select(SelectInfo {
+            units: placed(session, view, keep)?
                 .into_iter()
                 .filter_map(|p| session.dataset().units().get(p.index).map(|u| u.id.clone()))
                 .collect(),
@@ -472,14 +413,10 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
     })
 }
 
-/// The units a view shows, after checking the definition.
-fn placed<'s>(
-    session: &'s Session,
-    view: &ViewDef,
-    search: Option<&str>,
-) -> Result<Vec<Placed<'s>>> {
+/// The units a view shows, after checking it.
+fn placed<'s>(session: &'s Session, view: &View, keep: &[UnitId]) -> Result<Vec<Placed<'s>>> {
     view.validate(session.dataset().fields())?;
-    Ok(walk(view, search, &session.view_context()))
+    Ok(walk(view, keep, &session.view_context()))
 }
 
 fn fields_of(session: &Session, index: usize) -> BTreeMap<String, String> {
@@ -549,19 +486,16 @@ fn page_unit(session: &Session, all: &[Placed], position: usize) -> Option<PageU
     })
 }
 
-fn page_of(
-    session: &Session,
-    view: &ViewDef,
-    search: Option<&str>,
-    page: usize,
-) -> Result<PageInfo> {
-    let all = placed(session, view, search)?;
-    let size = page_size(view);
+fn page_of(session: &Session, view: &View, keep: &[UnitId], page: usize) -> Result<PageInfo> {
+    let all = placed(session, view, keep)?;
+    let size = view.page_size as usize;
+    let ctx = session.view_context();
     let units = (page.saturating_mul(size)..all.len())
         .take(size)
         .filter_map(|position| page_unit(session, &all, position))
         .collect();
     Ok(PageInfo {
+        filters: view.filters.iter().map(|f| describe(f, &ctx)).collect(),
         total: all.len(),
         pages: all.len().div_ceil(size.max(1)),
         page,
@@ -572,31 +506,24 @@ fn page_of(
 
 fn compare(
     session: &Session,
-    view: &ViewDef,
+    view: &View,
     scope: &Scope,
     show: Show,
     page: usize,
 ) -> Result<CompareInfo> {
     let eff = session.effective();
     let in_scope = scope_units(scope, &session.view_context())?;
-    let (all, size) = match scope {
-        Scope::View {
-            view,
-            search,
-            narrow,
-        } => (
-            placed(session, &view.narrowed(narrow), search.as_deref())?,
-            view.page_size,
-        ),
+    let all = match scope {
+        Scope::View { view } => placed(session, view, &[])?,
         Scope::All {} | Scope::Units { .. } => {
-            let unfiltered = ViewDef {
+            let unfiltered = View {
                 filters: Vec::new(),
                 ..view.clone()
             };
-            (placed(session, &unfiltered, None)?, view.page_size)
+            placed(session, &unfiltered, &[])?
         }
     };
-    let size = (size as usize).max(1);
+    let size = (view.page_size as usize).max(1);
 
     let mut listed = Vec::new();
     let (mut unanimous, mut unanimous_replacing) = (0, 0);
@@ -678,13 +605,8 @@ fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>) -> Result
     Ok(Tally::new(eff, &coders, units()))
 }
 
-fn locate(
-    session: &Session,
-    view: &ViewDef,
-    search: Option<&str>,
-    unit: &UnitId,
-) -> Result<LocateInfo> {
-    let all = placed(session, view, search)?;
+fn locate(session: &Session, view: &View, unit: &UnitId) -> Result<LocateInfo> {
+    let all = placed(session, view, &[])?;
     let position = all.iter().position(|p| {
         session
             .dataset()
@@ -693,32 +615,21 @@ fn locate(
             .is_some_and(|u| &u.id == unit)
     });
     Ok(LocateInfo {
-        page: position.map(|p| p / page_size(view).max(1)),
+        page: position.map(|p| p / (view.page_size as usize).max(1)),
         position,
         total: all.len(),
     })
 }
 
-fn values(
-    session: &Session,
-    view: &ViewDef,
-    search: Option<&str>,
-    narrow: &Narrow,
-    field: &str,
-) -> Result<ValuesInfo> {
-    let others: Narrow = narrow
-        .iter()
-        .filter(|(f, _)| *f != field)
-        .map(|(f, v)| (f.clone(), v.clone()))
-        .collect();
+fn values(session: &Session, view: &View, field: &str) -> Result<ValuesInfo> {
     // Grouped by the field alone, its values come in order and equal ones together.
-    let by_field = ViewDef {
-        group_by: Some(Grouping::One(field.to_owned())),
+    let by_field = View {
+        group_by: vec![field.to_owned()],
         order: Order::Source {},
-        ..view.narrowed(&others).into_owned()
+        ..view.clone()
     };
     let mut values: Vec<ValueInfo> = Vec::new();
-    for p in placed(session, &by_field, search)? {
+    for p in placed(session, &by_field, &[])? {
         let value = p.group.first().copied().unwrap_or_default();
         match values.last_mut() {
             Some(last) if last.value == value => last.units += 1,
@@ -787,6 +698,7 @@ fn impact(session: &Session, id: &NodeId) -> Result<ImpactInfo> {
 
 fn project(session: &Session) -> ProjectInfo {
     let p = session.project();
+    let (setup, saved) = session.setup();
     let eff = session.effective();
     let mut flags = eff.flags.clone();
     flags.extend(session.file_flags());
@@ -805,10 +717,24 @@ fn project(session: &Session) -> ProjectInfo {
             .map(|(id, c)| CoderInfo {
                 id: id.clone(),
                 name: c.name.clone(),
+                column: eff
+                    .column
+                    .as_ref()
+                    .filter(|column| column.coder == *id)
+                    .and(setup.codes.as_ref())
+                    .map(|codes| codes.field.clone()),
                 units_coded: c.codes.len(),
             })
             .collect(),
         me: session.identity().cloned(),
+        setup: setup.clone(),
+        setup_by: saved.map(|s| s.by.clone()),
+        setup_t: saved.map(|s| s.t),
+        unmatched_codes: eff
+            .column
+            .as_ref()
+            .map(|c| c.unmatched.clone())
+            .unwrap_or_default(),
         files: session.file_reports(),
         flags,
         save: session.save_plan(),
@@ -918,31 +844,5 @@ fn codebook(session: &Session) -> CodebookInfo {
             .iter()
             .map(|c| (*c).to_owned())
             .collect(),
-    }
-}
-
-fn views(session: &Session) -> ViewsInfo {
-    let mut views: Vec<ViewInfo> = session
-        .effective()
-        .views
-        .iter()
-        .map(|(id, v)| ViewInfo {
-            id: id.clone(),
-            def: v.def.clone(),
-            by: v.by.as_ref().map(|(coder, _)| coder.clone()),
-            t: v.by.as_ref().map(|(_, t)| *t),
-        })
-        .collect();
-    let project = &session.project().views;
-    let place = |id: &ViewId| {
-        project
-            .iter()
-            .position(|v| v.id == *id)
-            .unwrap_or(usize::MAX)
-    };
-    views.sort_by_cached_key(|v| (place(&v.id), v.def.name.clone(), v.id.clone()));
-    ViewsInfo {
-        views,
-        default_view: ViewDef::default_for(session.dataset().fields()),
     }
 }

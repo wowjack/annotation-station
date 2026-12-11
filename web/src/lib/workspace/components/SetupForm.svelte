@@ -1,25 +1,24 @@
 <script lang="ts">
-	// How a view walks through the units and what it shows of each: grouping, order, layout
-	// and fields (SPEC §6.1). Used by the view editor and the new-project wizard; filters
-	// are the editor's, since a new project has no codes or coders to filter by.
+	// What each column of the data is for (SPEC §6.1): which ones group and order the units,
+	// which are shown and how, and which one holds codes. Used by the new-project wizard and
+	// by Project info.
 	import OptionsForm from "$lib/components/OptionsForm.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
-	import type { ViewDef } from "$lib/core/types/ViewDef";
+	import type { Setup } from "$lib/core/types/Setup";
 	import { rendererFor, renderers, resolveOptions } from "$lib/renderers/registry";
-	import { groupFields } from "../state.svelte";
 
-	let { view = $bindable(), fields }: { view: ViewDef; fields: string[] } = $props();
+	let { setup = $bindable(), fields }: { setup: Setup; fields: string[] } = $props();
 
 	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
 
 	function reshuffle() {
-		view.order = { kind: "shuffled", seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 1 };
+		setup.order = { kind: "shuffled", seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 1 };
 	}
 
 	const MAX_GROUPS = 5;
-	const groups = $derived(groupFields(view.group_by));
+	const groups = $derived(setup.group_by);
 
 	/**
 	 * Sets the field grouped by at one level; without one, that level goes away. A field
@@ -29,18 +28,24 @@
 		const old = groups[level];
 		const next = groups.map((f) => (f === field && old !== undefined ? old : f));
 		next.splice(level, 1, ...(field ? [field] : []));
-		view.group_by = next.length > 1 ? next : (next[0] ?? null);
+		setup.group_by = next;
 	}
 
 	function setOrder(kind: string) {
-		if (kind === "source") view.order = { kind: "source" };
+		if (kind === "source") setup.order = { kind: "source" };
 		else if (kind === "sorted")
-			view.order = { kind: "sorted", keys: [{ field: fields[0] ?? "", descending: false }] };
+			setup.order = { kind: "sorted", keys: [{ field: fields[0] ?? "", descending: false }] };
 		else reshuffle();
 	}
 
+	/** Which field holds codes, or none with "". */
+	function setCodes(field: string) {
+		const { separator = ",", label = "Suggested", names = {} } = setup.codes ?? {};
+		setup.codes = field ? { field, separator, label, names } : null;
+	}
+
 	function moveField(i: number, by: number) {
-		const list = view.fields;
+		const list = setup.show;
 		const [item] = list.splice(i, 1);
 		if (item) list.splice(Math.max(0, Math.min(list.length, i + by)), 0, item);
 	}
@@ -48,11 +53,11 @@
 
 <div class="flex flex-wrap gap-4">
 	<div class="flex flex-col gap-1.5">
-		<Label for="view-group">Group by</Label>
+		<Label for="setup-group">Group by</Label>
 		<!-- One more than there are, to add the next. -->
 		{#each [...groups, ""].slice(0, MAX_GROUPS) as group, i (i)}
 			<select
-				id={i === 0 ? "view-group" : undefined}
+				id={i === 0 ? "setup-group" : undefined}
 				aria-label={i === 0 ? undefined : `Then group by ${i + 1}`}
 				class={selectClass}
 				value={group}
@@ -66,11 +71,11 @@
 		{/each}
 	</div>
 	<div class="flex flex-col gap-1.5">
-		<Label for="view-order">Order</Label>
+		<Label for="setup-order">Order</Label>
 		<select
-			id="view-order"
+			id="setup-order"
 			class={selectClass}
-			value={view.order.kind}
+			value={setup.order.kind}
 			onchange={(e) => setOrder(e.currentTarget.value)}
 		>
 			<option value="source">As imported</option>
@@ -79,28 +84,28 @@
 		</select>
 	</div>
 	<div class="flex flex-col gap-1.5">
-		<Label for="view-layout">Layout</Label>
-		<select id="view-layout" class={selectClass} bind:value={view.layout}>
+		<Label for="setup-layout">Layout</Label>
+		<select id="setup-layout" class={selectClass} bind:value={setup.layout}>
 			<option value="focus">Focus (one at a time)</option>
 			<option value="list">List</option>
 			<option value="table">Table</option>
 		</select>
 	</div>
 	<div class="flex flex-col gap-1.5">
-		<Label for="view-page-size">Page size</Label>
+		<Label for="setup-page-size">Page size</Label>
 		<Input
-			id="view-page-size"
+			id="setup-page-size"
 			type="number"
 			min={10}
 			max={500}
 			class="h-8 w-24"
-			bind:value={view.page_size}
+			bind:value={setup.page_size}
 		/>
 	</div>
 </div>
 
-{#if view.order.kind === "sorted"}
-	{@const keys = view.order.keys}
+{#if setup.order.kind === "sorted"}
+	{@const keys = setup.order.keys}
 	<fieldset class="flex flex-col gap-2">
 		<legend class="font-medium">Sort by</legend>
 		{#each keys as key, i (i)}
@@ -133,18 +138,18 @@
 			>
 		{/if}
 	</fieldset>
-{:else if view.order.kind === "shuffled"}
+{:else if setup.order.kind === "shuffled"}
 	<div class="flex items-center gap-2">
-		<span>Seed {view.order.seed}</span>
+		<span>Seed {setup.order.seed}</span>
 		<Button variant="outline" size="xs" onclick={reshuffle}>Reshuffle</Button>
 	</div>
 {/if}
 
 <fieldset class="flex flex-col gap-2">
 	<legend class="font-medium">Fields shown</legend>
-	{#each view.fields as shown, i (i)}
+	{#each setup.show as shown, i (i)}
 		{@const r = rendererFor(shown.renderer)}
-		<div class="flex flex-col gap-2 rounded-lg border p-2" data-testid="view-field">
+		<div class="flex flex-col gap-2 rounded-lg border p-2" data-testid="shown-field">
 			<div class="flex flex-wrap items-center gap-2">
 				<select class={selectClass} aria-label={`Field ${i + 1}`} bind:value={shown.field}>
 					{#each fields as f (f)}
@@ -168,6 +173,10 @@
 						<option value={def.id}>{def.label}</option>
 					{/each}
 				</select>
+				<label class="flex items-center gap-1"
+					><input type="checkbox" bind:checked={shown.table}>
+					in tables</label
+				>
 				<Button
 					variant="ghost"
 					size="xs"
@@ -180,15 +189,15 @@
 					variant="ghost"
 					size="xs"
 					onclick={() => moveField(i, 1)}
-					disabled={i === view.fields.length - 1}
+					disabled={i === setup.show.length - 1}
 					aria-label="Move down"
 					>↓</Button
 				>
 				<Button
 					variant="ghost"
 					size="xs"
-					onclick={() => view.fields.splice(i, 1)}
-					disabled={view.fields.length === 1}
+					onclick={() => setup.show.splice(i, 1)}
+					disabled={setup.show.length === 1}
 					>Remove</Button
 				>
 			</div>
@@ -201,7 +210,45 @@
 		variant="outline"
 		size="xs"
 		class="w-fit"
-		onclick={() => view.fields.push({ field: fields[0] ?? "", renderer: "text", options: {} })}
+		onclick={() => setup.show.push({ field: fields[0] ?? "", renderer: "text", options: {}, table: true })}
 		>Add a field</Button
 	>
 </fieldset>
+
+<div class="flex flex-wrap gap-4">
+	<div class="flex flex-col gap-1.5">
+		<Label for="setup-codes">Codes in the data</Label>
+		<select
+			id="setup-codes"
+			class={selectClass}
+			value={setup.codes?.field ?? ""}
+			onchange={(e) => setCodes(e.currentTarget.value)}
+		>
+			<option value="">No field holds codes</option>
+			{#each fields as f (f)}
+				<option value={f}>{f}</option>
+			{/each}
+		</select>
+	</div>
+	{#if setup.codes}
+		<div class="flex flex-col gap-1.5">
+			<Label for="setup-separator">Between two codes</Label>
+			<Input
+				id="setup-separator"
+				class="h-8 w-24"
+				maxlength={10}
+				bind:value={setup.codes.separator}
+			/>
+		</div>
+		<div class="flex flex-col gap-1.5">
+			<Label for="setup-label">Shown as the codes of</Label>
+			<Input id="setup-label" class="h-8 w-40" maxlength={80} bind:value={setup.codes.label} />
+		</div>
+	{/if}
+</div>
+{#if setup.codes}
+	<p class="text-xs text-muted-foreground">
+		The field lists codes by name. They are shown next to the codebook like one more coder's, and
+		never count as your own.
+	</p>
+{/if}

@@ -2,6 +2,7 @@
 //! own. See `crates/core/ARCHITECTURE.md`.
 
 pub mod agreement;
+pub mod codes_column;
 pub mod command;
 pub mod diff;
 pub mod error;
@@ -14,6 +15,7 @@ pub mod model;
 pub mod options;
 pub mod query;
 pub mod session;
+pub mod setup;
 pub mod summary;
 pub mod view;
 

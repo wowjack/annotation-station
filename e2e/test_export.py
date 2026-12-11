@@ -152,7 +152,9 @@ def test_agreement_csv_has_the_numbers_shown(project: Page) -> None:
     page.get_by_label("Units", exact=True).select_option("view")
     _, content = download(page, "Download CSV")
     view = page.get_by_label("Units", exact=True).locator("option:checked").inner_text()
-    assert {r["scope"] for r in rows(content)} == {view.replace("View", "view", 1)}
+    assert {r["scope"] for r in rows(content)} == {
+        view.replace("Units shown (all)", "all units").replace("Units", "units", 1)
+    }
     # No answer, no file.
     page.get_by_label("Bo", exact=True).uncheck()
     expect(page.get_by_role("button", name="Download CSV")).to_be_disabled()

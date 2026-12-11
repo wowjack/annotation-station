@@ -25,7 +25,7 @@ use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
 use annotation_station_core::merge::Effective;
 use annotation_station_core::model::{Color, NodeKind};
 use annotation_station_core::session::{FileStatus, Identity, Session};
-use annotation_station_core::view::ViewDef;
+use annotation_station_core::setup::Setup;
 use common::{UNITS, entropy, project_id};
 use proptest::prelude::*;
 
@@ -330,27 +330,12 @@ fn random_command(eff: &Effective, rng: &mut Rng) -> Command {
             rng.pick(&merged)
                 .map_or_else(fallback, |id| Command::UnmergeCode { id })
         }
-        12 => {
-            let def: ViewDef = serde_json::from_value(serde_json::json!({"name": rng.pick(&["A", "B"]).unwrap(),
-                "filters": [], "group_by": null, "order": {"kind": "source"}, "layout": "table", "page_size": 50,
-                "fields": [{"field": "text", "renderer": "text", "options": {}}]}))
-            .unwrap();
-            let existing: Vec<_> = eff.views.keys().cloned().collect();
-            if rng.chance(30) && !existing.is_empty() {
-                Command::DeleteView {
-                    id: rng.pick(&existing).unwrap(),
-                }
-            } else {
-                Command::PutView {
-                    id: if rng.chance(50) {
-                        rng.pick(&existing)
-                    } else {
-                        None
-                    },
-                    def,
-                }
-            }
-        }
+        12 => Command::PutSetup {
+            setup: Setup {
+                page_size: rng.pick(&[10, 20, 30]).unwrap(),
+                ..Setup::default_for(&["text".into()])
+            },
+        },
         _ => Command::SetConsensus {
             units: vec![unit],
             codes: some_codes(rng, &codes),
@@ -511,7 +496,7 @@ fn simulate(seed: u64) -> Stats {
     }
     let docs: Vec<&CoderDoc> = joined.values().collect();
     assert_eq!(
-        Effective::build(&[], &docs),
+        Effective::build(&docs),
         reference,
         "seed {seed}: the state is not the join of everything written"
     );

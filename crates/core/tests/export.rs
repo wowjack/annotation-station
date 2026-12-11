@@ -90,12 +90,12 @@ fn expect_golden(name: &str, actual: &[u8]) {
 #[test]
 fn csv_and_codebook_exports_equal_their_golden_files() {
     let s = ana();
-    let view = json!({"kind": "view", "search": "n", "view": {
-        "name": "Treatment", "filters": [
-            {"kind": "field_is", "field": "condition", "values": ["treatment"]}
+    let view = json!({"kind": "view", "view": {
+        "filters": [
+            {"kind": "field_is", "field": "condition", "values": ["treatment"]},
+            {"kind": "text", "query": "n"}
         ],
-        "group_by": null, "order": {"kind": "source"}, "layout": "list", "page_size": 10,
-        "fields": [{"field": "text", "renderer": "text", "options": {}}]
+        "group_by": [], "order": {"kind": "source"}, "page_size": 10
     }});
     for (golden, name, mime, request) in [
         (
@@ -492,7 +492,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": 1", "\"version\": 2"),
+            text(3).replace("\"version\": 2", "\"version\": 3"),
             ErrorCode::NewerVersion,
             "newer version",
         ),
@@ -545,26 +545,58 @@ fn damaged_bundles_are_errors() {
 }
 
 #[test]
-fn the_scope_column_names_what_a_view_was_narrowed_to() {
-    let view = json!({"name": "V", "filters": [], "group_by": "condition",
-        "order": {"kind": "source"}, "layout": "list", "page_size": 10,
-        "fields": [{"field": "text", "renderer": "text", "options": {}}]});
-    let request = json!({"export": "summary", "source": "me", "scope": {"kind": "view",
-        "view": view, "search": "n", "narrow": {"condition": "treatment"}}});
-    let file = ana()
-        .export(&serde_json::from_value(request).unwrap())
+fn the_scope_column_says_which_units_count() {
+    let scope = |filters: serde_json::Value| {
+        let view = json!({"filters": filters, "group_by": ["condition"],
+            "order": {"kind": "source"}, "page_size": 10});
+        let request = json!({"export": "summary", "source": "me",
+            "scope": {"kind": "view", "view": view}});
+        let request = serde_json::from_value(request).unwrap();
+        let file = ana().export(&request).unwrap();
+        let mut rows = csv::Reader::from_reader(&file.bytes[..]);
+        let headers = rows.headers().unwrap().clone();
+        let at = headers.iter().position(|h| h == "scope").unwrap();
+        rows.records().next().unwrap().unwrap()[at].to_owned()
+    };
+    assert_eq!(scope(json!([])), "all units");
+    let code = ana()
+        .effective()
+        .displayed()
+        .into_iter()
+        .find(|n| n.as_code().is_some())
         .unwrap();
-    let mut rows = csv::Reader::from_reader(&file.bytes[..]);
-    let at = rows
-        .headers()
+    let name = ana().effective().node(&code).unwrap().name.clone();
+    let me = ana()
+        .effective()
+        .coders
+        .values()
+        .next()
         .unwrap()
-        .iter()
-        .position(|h| h == "scope")
-        .unwrap();
-    for row in rows.records() {
-        assert_eq!(
-            &row.unwrap()[at],
-            r#"view "V" where condition is "treatment" matching "n""#
-        );
-    }
+        .name
+        .clone();
+    assert_eq!(
+        scope(json!([
+            {"kind": "field_is", "field": "condition", "values": ["treatment", "control"]},
+            {"kind": "text", "query": "n"},
+            {"kind": "coded", "by": "me", "coded": true},
+            {"kind": "coded", "by": "anyone", "coded": false},
+            {"kind": "coded", "by": "consensus", "coded": false},
+            {"kind": "has_code", "code": code, "by": "me", "has": false},
+            {"kind": "has_code", "code": "c_0000000000", "by": "consensus", "has": true},
+            {"kind": "discuss", "by": "zed-0009"},
+            {"kind": "disagreement"}
+        ])),
+        [
+            r#"units where: condition is "treatment" or "control""#,
+            r#"contains "n""#,
+            &format!("has codes from {me}"),
+            "no codes from anyone",
+            "no consensus",
+            &format!(r#"does not have "{name}" from {me}"#),
+            r#"has "c_0000000000" in the consensus"#,
+            "flagged by zed-0009",
+            "coders disagree",
+        ]
+        .join("; ")
+    );
 }

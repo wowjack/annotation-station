@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::codes_column;
 use crate::command::{self, Command, Context};
 use crate::error::{CoreError, Result};
 use crate::export::{self, ExportRequest, Exported};
@@ -12,9 +13,10 @@ use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
 use crate::format::{ProjectFile, units};
 use crate::ids::CoderId;
-use crate::merge::{Effective, StateFlag};
+use crate::merge::{Effective, SetupEntry, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
 use crate::query::{self, Query, QueryResult};
+use crate::setup::Setup;
 
 /// A stamp this far ahead of the loading machine's clock is reported (5 minutes).
 pub const CLOCK_AHEAD_MS: u64 = 5 * 60 * 1000;
@@ -82,9 +84,9 @@ pub enum SaveBlock {
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct Executed {
     pub revision: u64,
-    /// Ids of nodes or views created.
+    /// Ids of nodes created.
     pub created: Vec<String>,
-    /// Units, nodes or views changed.
+    /// Units or nodes changed; 1 for a name or the setup.
     pub affected: usize,
 }
 
@@ -109,6 +111,8 @@ pub struct Session {
     project_json: Vec<u8>,
     units_json: Vec<u8>,
     project: ProjectJson,
+    /// What `project.json` says the columns are for, or the default.
+    setup: Setup,
     dataset: Dataset,
     /// Lowercased field values per unit, for search (`view::engine::search_text`).
     search_text: Vec<String>,
@@ -147,13 +151,18 @@ impl Session {
             )));
         }
         project
-            .validate_views(units.dataset.fields())
+            .validate_setup(units.dataset.fields())
             .map_err(|e| e.with("file", "project.json"))?;
-        Ok(Self {
+        let setup = match &project.setup {
+            Some(setup) => setup.clone(),
+            None => Setup::default_for(units.dataset.fields()),
+        };
+        let mut session = Self {
             project_json: project_json.to_vec(),
             units_json: units_json.to_vec(),
-            effective: Effective::build(&project.views, &[]),
+            effective: Effective::default(),
             project,
+            setup,
             search_text: crate::view::engine::search_text(&units.dataset),
             dataset: units.dataset,
             files: BTreeMap::new(),
@@ -161,7 +170,10 @@ impl Session {
             mine: None,
             clock: 0,
             revision: 0,
-        })
+        };
+        session.rebuild();
+        session.revision = 0;
+        Ok(session)
     }
 
     /// A file in `coders/` was read. Never fails: the outcome is in the report. If the
@@ -285,7 +297,8 @@ impl Session {
             Identity::New { name } => {
                 check_text("A coder name", &name, 1, MAX_CODER_NAME, false)?;
                 let id = CoderId::generate(&name, &entropy, |id| {
-                    self.files.contains_key(&id.file_name())
+                    self.effective.coders.contains_key(id)
+                        || self.files.contains_key(&id.file_name())
                         || self.files.values().any(|f| f.coder.as_ref() == Some(id))
                 })
                 .ok_or_else(|| {
@@ -329,6 +342,7 @@ impl Session {
             dataset: &self.dataset,
             effective: &self.effective,
             mine,
+            setup: self.setup().0,
             search_text: &self.search_text,
             entropy,
         };
@@ -467,6 +481,12 @@ impl Session {
         &self.project
     }
 
+    /// What the columns are for, and the entry that says so if a coder saved it.
+    pub fn setup(&self) -> (&Setup, Option<&SetupEntry>) {
+        let saved = self.effective.setup.as_ref();
+        (saved.map_or(&self.setup, |e| &e.setup), saved)
+    }
+
     /// The highest stamp seen or issued.
     pub fn clock(&self) -> u64 {
         self.clock
@@ -544,10 +564,12 @@ impl Session {
 
     fn rebuild(&mut self) {
         let documents = self.documents();
-        let effective = Effective::build(
-            &self.project.views,
-            &documents.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
-        );
+        let mut effective =
+            Effective::build(&documents.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        let setup = effective.setup.as_ref().map_or(&self.setup, |e| &e.setup);
+        if let Some(column) = setup.codes.clone() {
+            codes_column::add(&column, &self.dataset, &mut effective);
+        }
         self.effective = effective;
         self.revision += 1;
     }

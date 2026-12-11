@@ -2,10 +2,10 @@
 
 export type Executed = { revision: number, 
 /**
- * Ids of nodes or views created.
+ * Ids of nodes created.
  */
 created: Array<string>, 
 /**
- * Units, nodes or views changed.
+ * Units or nodes changed; 1 for a name or the setup.
  */
 affected: number, };

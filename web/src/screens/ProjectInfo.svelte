@@ -2,13 +2,34 @@
 	// The import recipe, the coders and every file in coders/ (SPEC §3.5).
 	import ThemeSelect from "$lib/components/ThemeSelect.svelte";
 	import { Badge } from "$lib/components/ui/badge";
+	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Table from "$lib/components/ui/table";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import SetupEditor from "$lib/workspace/components/SetupEditor.svelte";
+	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
-	let { app }: { app: AppSession } = $props();
+	let { app, ws }: { app: AppSession; ws: WorkspaceState } = $props();
 	const info = $derived(app.query({ query: "project" }));
 	const options = $derived(Object.entries(info.import.options));
+	const setup = $derived(info.setup);
+	let editing = $state(false);
+
+	const order = $derived(
+		setup.order.kind === "sorted"
+			? setup.order.keys.map((k) => `${k.field}${k.descending ? " (descending)" : ""}`).join(", ")
+			: setup.order.kind === "shuffled"
+				? "shuffled"
+				: "as imported",
+	);
+
+	/** Makes a code, at the top level, for every name in the data that no code has. */
+	function addUnmatched() {
+		ws.run(() => {
+			for (const name of info.unmatched_codes)
+				app.execute({ command: "create_node", kind: "code", name });
+		});
+	}
 </script>
 
 <div class="flex flex-col gap-6">
@@ -25,12 +46,47 @@
 				<Table.Body>
 					{#each info.coders as coder (coder.id)}
 						<Table.Row>
-							<Table.Cell>{coder.name}{coder.id === app.coderId ? " (you)" : ""}</Table.Cell>
+							<Table.Cell
+								>{coder.name}{coder.id === app.coderId ? " (you)" : ""}
+								{coder.column === null ? "" : ` (from the column ${coder.column})`}</Table.Cell
+							>
 							<Table.Cell>{coder.units_coded}</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
 			</Table.Root>
+		</Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
+			<Card.Title><h2>What the columns are for</h2></Card.Title>
+			<Card.Description>
+				Part of the project, the same for everybody.
+				{#if info.setup_by && info.setup_t}
+					Last changed by {ws.nameOf(info.setup_by)}, {new Date(info.setup_t).toLocaleString()}.
+				{/if}
+			</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-1 text-sm" data-testid="setup">
+			<p>Group by: {setup.group_by.join(", then ") || "nothing"}</p>
+			<p>Order: {order}</p>
+			<p>Shown: {setup.show.map((f) => f.field).join(", ")}</p>
+			<p>Codes: {setup.codes ? `${setup.codes.field}, as "${setup.codes.label}"` : "none"}</p>
+			{#if info.unmatched_codes.length > 0}
+				<div
+					class="flex flex-col items-start gap-1 text-amber-700 dark:text-amber-400"
+					data-testid="unmatched"
+				>
+					<p>In the data, but no code is called that: {info.unmatched_codes.join(", ")}.</p>
+					<Button variant="outline" size="xs" onclick={addUnmatched}
+						>Add them to the codebook</Button
+					>
+				</div>
+			{/if}
+			<Button class="mt-2 w-fit" variant="outline" size="sm" onclick={() => (editing = true)}
+				>Change…</Button
+			>
 		</Card.Content>
 	</Card.Root>
 
@@ -95,3 +151,7 @@
 		<Card.Content><ThemeSelect /></Card.Content>
 	</Card.Root>
 </div>
+
+{#if editing}
+	<SetupEditor {ws} onClose={() => (editing = false)} />
+{/if}

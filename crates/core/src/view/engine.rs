@@ -4,9 +4,9 @@ use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::natural::{NaturalKey, fnv1a64};
-use super::{Filter, Layout, Order, Scope, ViewDef, Who};
+use super::{Filter, Order, Scope, View, Who};
 use crate::error::{CoreError, Result};
-use crate::ids::{CoderId, UnitId};
+use crate::ids::{CodeId, CoderId, NodeId, UnitId};
 use crate::merge::Effective;
 use crate::model::Dataset;
 
@@ -44,15 +44,6 @@ pub struct Placed<'a> {
     pub group: Vec<&'a str>,
 }
 
-/// Units per page: one in `focus`, `page_size` otherwise.
-pub fn page_size(def: &ViewDef) -> usize {
-    if def.layout == Layout::Focus {
-        1
-    } else {
-        def.page_size as usize
-    }
-}
-
 fn value<'a>(ctx: &Context<'a>, unit: usize, field: usize) -> &'a str {
     ctx.dataset
         .units()
@@ -74,37 +65,66 @@ pub fn who_coder<'a>(ctx: &Context<'a>, who: &'a Who) -> Option<&'a CoderId> {
     }
 }
 
-fn matches(filter: &Filter, unit: usize, ctx: &Context) -> bool {
+/// A filter with what is the same for every unit looked up once.
+struct Prepared<'a> {
+    filter: &'a Filter,
+    /// For `has_code`: the codes that count, a merged one as its target.
+    codes: BTreeSet<CodeId>,
+}
+
+fn prepare<'a>(filter: &'a Filter, eff: &Effective) -> Prepared<'a> {
+    let codes = match filter {
+        Filter::HasCode { code, .. } => match code {
+            NodeId::Code(c) => eff.resolve(c).cloned().into_iter().collect(),
+            NodeId::Group(_) => eff
+                .beneath(code)
+                .iter()
+                .filter_map(|n| n.as_code().cloned())
+                .collect(),
+        },
+        _ => BTreeSet::new(),
+    };
+    Prepared { filter, codes }
+}
+
+/// Whether one of the codings of `by` on a unit passes `test`; `None` if there is no such
+/// coder.
+fn any_coding(
+    ctx: &Context,
+    by: &Who,
+    unit: &UnitId,
+    test: impl Fn(&BTreeSet<CodeId>) -> bool,
+) -> Option<bool> {
+    let eff = ctx.effective;
+    Some(match by {
+        Who::Anyone => eff
+            .coders
+            .values()
+            .any(|s| s.codes.get(unit).is_some_and(&test)),
+        Who::Consensus => eff.consensus.get(unit).is_some_and(|c| test(&c.codes)),
+        Who::Me | Who::Coder(_) => eff
+            .coders
+            .get(who_coder(ctx, by)?)?
+            .codes
+            .get(unit)
+            .is_some_and(test),
+    })
+}
+
+fn matches(prepared: &Prepared, unit: usize, ctx: &Context) -> bool {
     let Some(id) = ctx.dataset.units().get(unit).map(|u| &u.id) else {
         return false;
     };
     let eff = ctx.effective;
-    match filter {
+    match prepared.filter {
         Filter::FieldIs { field, values } => {
             field_index(ctx, field).is_some_and(|f| values.iter().any(|v| v == value(ctx, unit, f)))
         }
         Filter::Text { query } => contains(ctx, unit, query),
-        Filter::Coded { by, coded } => who_coder(ctx, by)
-            .and_then(|c| eff.coders.get(c))
-            .is_some_and(|state| state.codes.contains_key(id) == *coded),
-        Filter::HasCode { code, by } => {
-            // A merged code stands for its target; a deleted or unknown one matches nothing.
-            let Some(target) = eff.resolve(code) else {
-                return false;
-            };
-            match by {
-                Who::Anyone => eff
-                    .coders
-                    .values()
-                    .any(|s| s.codes.get(id).is_some_and(|c| c.contains(target))),
-                Who::Consensus => eff
-                    .consensus
-                    .get(id)
-                    .is_some_and(|c| c.codes.contains(target)),
-                _ => who_coder(ctx, by)
-                    .and_then(|c| eff.coders.get(c))
-                    .is_some_and(|s| s.codes.get(id).is_some_and(|c| c.contains(target))),
-            }
+        // What a coder has is never empty (`merge`).
+        Filter::Coded { by, coded } => any_coding(ctx, by, id, |_| true) == Some(*coded),
+        Filter::HasCode { by, has, .. } => {
+            any_coding(ctx, by, id, |set| !set.is_disjoint(&prepared.codes)) == Some(*has)
         }
         Filter::Discuss { by } => match by {
             Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
@@ -113,7 +133,49 @@ fn matches(filter: &Filter, unit: usize, ctx: &Context) -> bool {
                 .is_some_and(|s| s.discuss.contains(id)),
         },
         Filter::Disagreement {} => eff.disagreement(id),
-        Filter::NoConsensus {} => !eff.consensus.contains_key(id),
+    }
+}
+
+/// A filter in words, for people and for exports.
+pub fn describe(filter: &Filter, ctx: &Context) -> String {
+    let name = |by: &Who| match who_coder(ctx, by) {
+        Some(c) => ctx
+            .effective
+            .coders
+            .get(c)
+            .map_or_else(|| c.to_string(), |s| s.name.clone()),
+        None => by.to_string(),
+    };
+    match filter {
+        Filter::FieldIs { field, values } => {
+            let values: Vec<String> = values.iter().map(|v| format!("\"{v}\"")).collect();
+            format!("{field} is {}", values.join(" or "))
+        }
+        Filter::Text { query } => format!("contains \"{query}\""),
+        Filter::Coded {
+            by: Who::Consensus,
+            coded,
+        } => if *coded {
+            "has a consensus"
+        } else {
+            "no consensus"
+        }
+        .into(),
+        Filter::Coded { by, coded } => {
+            let what = if *coded { "has codes" } else { "no codes" };
+            format!("{what} from {}", name(by))
+        }
+        Filter::HasCode { code, by, has } => {
+            let node = ctx.effective.node(code);
+            let code = node.map_or_else(|| code.to_string(), |n| n.name.clone());
+            let what = if *has { "has" } else { "does not have" };
+            match by {
+                Who::Consensus => format!("{what} \"{code}\" in the consensus"),
+                _ => format!("{what} \"{code}\" from {}", name(by)),
+            }
+        }
+        Filter::Discuss { by } => format!("flagged by {}", name(by)),
+        Filter::Disagreement {} => "coders disagree".into(),
     }
 }
 
@@ -144,16 +206,25 @@ pub fn natural_groups<'a>(values: impl Iterator<Item = &'a str>) -> Vec<&'a str>
     keyed.into_iter().map(|(_, _, v)| v).collect()
 }
 
-/// Every unit the view shows, in order, with its group key. `search` narrows it like a
-/// `text` filter.
-pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<Placed<'a>> {
-    let search = search.filter(|s| !s.is_empty());
-    let group_fields: Vec<usize> = def
-        .group_fields()
+/// Every unit the view shows, in order, with its group key. The units in `keep` stay even
+/// if they do not match the filters any more.
+pub fn walk<'a>(view: &View, keep: &[UnitId], ctx: &Context<'a>) -> Vec<Placed<'a>> {
+    let filters: Vec<Prepared> = view
+        .filters
+        .iter()
+        .map(|f| prepare(f, ctx.effective))
+        .collect();
+    let keep: BTreeSet<&UnitId> = keep.iter().collect();
+    let kept_back = |unit: usize| {
+        let id = ctx.dataset.units().get(unit).map(|u| &u.id);
+        id.is_some_and(|id| keep.contains(id))
+    };
+    let group_fields: Vec<usize> = view
+        .group_by
         .iter()
         .filter_map(|g| field_index(ctx, g))
         .collect();
-    let keys: Vec<(usize, bool)> = match &def.order {
+    let keys: Vec<(usize, bool)> = match &view.order {
         Order::Sorted { keys } => keys
             .iter()
             .filter_map(|k| field_index(ctx, &k.field).map(|f| (f, k.descending)))
@@ -163,13 +234,11 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
 
     let mut kept: Vec<(usize, Vec<&'a str>, OrderKey)> = Vec::new();
     for unit in 0..ctx.dataset.len() {
-        if !def.filters.iter().all(|f| matches(f, unit, ctx))
-            || search.is_some_and(|q| !contains(ctx, unit, q))
-        {
+        if !filters.iter().all(|f| matches(f, unit, ctx)) && !kept_back(unit) {
             continue;
         }
         let group = group_fields.iter().map(|f| value(ctx, unit, *f)).collect();
-        let key = match &def.order {
+        let key = match &view.order {
             Order::Source {} => OrderKey::Source,
             Order::Sorted { .. } => OrderKey::Sorted(
                 keys.iter()
@@ -231,17 +300,9 @@ pub fn walk<'a>(def: &ViewDef, search: Option<&str>, ctx: &Context<'a>) -> Vec<P
 pub fn scope_units(scope: &Scope, ctx: &Context) -> Result<BTreeSet<usize>> {
     match scope {
         Scope::All {} => Ok((0..ctx.dataset.len()).collect()),
-        Scope::View {
-            view,
-            search,
-            narrow,
-        } => {
-            let view = view.narrowed(narrow);
+        Scope::View { view } => {
             view.validate(ctx.dataset.fields())?;
-            Ok(walk(&view, search.as_deref(), ctx)
-                .into_iter()
-                .map(|p| p.index)
-                .collect())
+            Ok(walk(view, &[], ctx).into_iter().map(|p| p.index).collect())
         }
         Scope::Units { ids } => {
             let wanted: BTreeSet<&UnitId> = ids.iter().collect();
@@ -265,7 +326,7 @@ mod tests {
     use super::*;
     use crate::ids::UnitId;
     use crate::model::Unit;
-    use crate::view::{Grouping, SortKey, ViewField};
+    use crate::view::SortKey;
 
     fn dataset() -> Dataset {
         let rows = [
@@ -289,23 +350,16 @@ mod tests {
         .unwrap()
     }
 
-    fn view(order: Order, group_by: Option<&str>) -> ViewDef {
-        ViewDef {
-            name: "v".into(),
+    fn view(order: Order, group_by: Option<&str>) -> View {
+        View {
             filters: vec![],
-            group_by: group_by.map(|g| Grouping::One(g.into())),
+            group_by: group_by.map(String::from).into_iter().collect(),
             order,
-            layout: Layout::List,
             page_size: 10,
-            fields: vec![ViewField {
-                field: "response".into(),
-                renderer: "text".into(),
-                options: Default::default(),
-            }],
         }
     }
 
-    fn ids(def: &ViewDef, search: Option<&str>, d: &Dataset, eff: &Effective) -> Vec<String> {
+    fn ids(view: &View, search: Option<&str>, d: &Dataset, eff: &Effective) -> Vec<String> {
         let text = search_text(d);
         let ctx = Context {
             dataset: d,
@@ -313,7 +367,10 @@ mod tests {
             me: None,
             search_text: &text,
         };
-        walk(def, search, &ctx)
+        let mut view = view.clone();
+        view.filters
+            .extend(search.map(|q| Filter::Text { query: q.into() }));
+        walk(&view, &[], &ctx)
             .iter()
             .map(|p| d.units()[p.index].id.to_string())
             .collect()
@@ -351,7 +408,7 @@ mod tests {
         let (d, eff) = (dataset(), Effective::default());
         let nested = |fields: [&str; 2]| {
             let mut def = view(Order::Source {}, None);
-            def.group_by = Some(Grouping::Nested(fields.map(String::from).to_vec()));
+            def.group_by = fields.map(String::from).to_vec();
             def
         };
         // Q1: P2, P10. Q2: P2, P10, then the one without a participant.
@@ -365,11 +422,13 @@ mod tests {
             ["u2", "u3", "u1", "u5", "u4"]
         );
         let narrow = |pairs: &[(&str, &str)]| {
-            let narrow = pairs
-                .iter()
-                .map(|(f, v)| ((*f).into(), (*v).into()))
-                .collect();
-            ids(&by_question.narrowed(&narrow), None, &d, &eff)
+            let mut view = by_question.clone();
+            view.filters
+                .extend(pairs.iter().map(|(f, v)| Filter::FieldIs {
+                    field: (*f).into(),
+                    values: vec![(*v).into()],
+                }));
+            ids(&view, None, &d, &eff)
         };
         assert_eq!(narrow(&[]), ["u2", "u1", "u3", "u5", "u4"]);
         assert_eq!(narrow(&[("question", "Q2")]), ["u3", "u5", "u4"]);
@@ -422,13 +481,5 @@ mod tests {
             .map(|s| ids(&view(Order::Shuffled { seed: s }, None), None, &d, &eff))
             .collect();
         assert!(seeds.len() > 5, "different seeds give different orders");
-    }
-
-    #[test]
-    fn focus_shows_one_unit_per_page() {
-        let mut v = view(Order::Source {}, None);
-        assert_eq!(page_size(&v), 10);
-        v.layout = Layout::Focus;
-        assert_eq!(page_size(&v), 1);
     }
 }

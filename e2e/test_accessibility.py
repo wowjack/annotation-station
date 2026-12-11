@@ -9,16 +9,17 @@ from playwright.sync_api import Page, expect
 
 from helpers import (
     FIXTURES,
+    choose_layout,
     code,
     create_project,
+    filter_menu,
     node_action,
     open_picker,
     open_project,
     sync_now,
     write_file,
 )
-from test_renderers import code_view
-from test_workspace import save_view
+from test_renderers import show_code
 
 pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
@@ -117,20 +118,30 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     audit.check("code menu", "region")  # a menu floats outside the page's landmarks
     page.keyboard.press("Escape")
 
+    page.get_by_role("button", name="Project info").click()
+    page.get_by_role("button", name="Change…").click()
+    editor = page.get_by_role("dialog")
+    editor.get_by_label("Order").select_option("sorted")
+    editor.get_by_label("Group by", exact=True).select_option("condition")
+    editor.get_by_label("Codes in the data").select_option("condition")
+    audit.check("setup editor")
+    editor.get_by_label("Codes in the data").select_option("")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor).to_have_count(0)
+    page.get_by_role("button", name="Project info").click()
+    expect(page.get_by_role("group", name="Show only")).to_be_visible()
     for layout in ["focus", "list"]:
-        page.get_by_role("button", name="Edit view").click()
-        editor = page.get_by_role("dialog")
-        editor.get_by_label("Layout").select_option(layout)
-        editor.get_by_label("Order").select_option("sorted")
-        if layout == "list":
-            editor.get_by_label("Group by", exact=True).select_option("condition")
-            editor.get_by_label("Add a filter").select_option("coded")
-            audit.check("view editor")
-        save_view(editor, layout)
-        expect(editor).to_have_count(0)
-        if layout == "list":
-            expect(page.get_by_role("group", name="Show only")).to_be_visible()
+        choose_layout(page, layout)
         audit.check(layout)
+    with filter_menu(page) as menu:
+        audit.check("filter menu, empty", "region")  # like a menu, outside the landmarks
+        for button in ["A specific code", "A column value", "A discussion flag", "Disagreement"]:
+            menu.get_by_role("button", name=button).click()
+        audit.check("filter menu", "region")
+        menu.get_by_role("button", name="Clear all").click()
+        menu.get_by_role("button", name="No consensus").click()
+    audit.check("filtered")
+    page.get_by_role("button", name="Remove filter").click()
 
     page.get_by_test_id("unit").first.click(position={"x": 5, "y": 5})
     for side_by_side in [True, False]:
@@ -175,7 +186,7 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
 def test_code_renderers(audit: Audit, page: Page, app_url: str) -> None:
     create_project(page, app_url, fixture="snapshots.csv", units=6)
     for renderer in ["code", "diff-prev"]:
-        code_view(page, renderer, "python")
+        show_code(page, renderer, "python")
         expect(page.get_by_test_id("unit").locator("span[style*=--light]").first).to_be_visible()
         audit.check(renderer)
 

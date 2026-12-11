@@ -5,11 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
+use crate::codes_column::ColumnState;
 use crate::format::coder::{CodeSet, CoderDoc};
-use crate::format::project::ProjectView;
-use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
+use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
-use crate::view::ViewDef;
+use crate::setup::Setup;
 
 /// Name of a node nobody named (FORMATS §4.3).
 pub const UNNAMED: &str = "(unnamed)";
@@ -30,7 +30,10 @@ pub struct Effective {
     pub trash: Vec<DeletionEvent>,
     /// Accepted merge links (rule 6).
     pub merged: BTreeMap<CodeId, CodeId>,
-    pub views: BTreeMap<ViewId, ViewEntry>,
+    /// The setup a coder saved last; `None` if the project's own one counts.
+    pub setup: Option<SetupEntry>,
+    /// The codes column, once added (`codes_column`).
+    pub column: Option<ColumnState>,
     /// Non-empty resolved consensus sets.
     pub consensus: BTreeMap<UnitId, ConsensusEntry>,
     pub flags: Vec<StateFlag>,
@@ -81,10 +84,10 @@ pub struct Node {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ViewEntry {
-    pub def: ViewDef,
-    /// Who saved this definition, and when; `None` if it is the one in `project.json`.
-    pub by: Option<(CoderId, u64)>,
+pub struct SetupEntry {
+    pub setup: Setup,
+    pub by: CoderId,
+    pub t: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -199,12 +202,12 @@ fn cycle_breakers<K: Ord + Clone, R: Ord>(
 }
 
 impl Effective {
-    /// The effective state of a project's own views and documents with distinct coders
-    /// (join several documents of one coder first). Independent of the order of `docs`.
-    pub fn build(project_views: &[ProjectView], docs: &[&CoderDoc]) -> Self {
+    /// The effective state of documents with distinct coders (join several documents of one
+    /// coder first). Independent of their order.
+    pub fn build(docs: &[&CoderDoc]) -> Self {
         let mut wins: BTreeMap<NodeId, NodeWins> = BTreeMap::new();
         let mut root_children: Option<Win<Vec<NodeId>>> = None;
-        let mut views: BTreeMap<&ViewId, Option<Win<Option<ViewDef>>>> = BTreeMap::new();
+        let mut setup: Option<Win<Setup>> = None;
         let mut consensus: BTreeMap<&UnitId, Option<Win<CodeSet>>> = BTreeMap::new();
         for doc in docs {
             let c = &doc.coder;
@@ -222,9 +225,7 @@ impl Effective {
                 take(&mut w.children, regs.children.as_ref(), c);
             }
             take(&mut root_children, doc.root_children.as_ref(), c);
-            for (id, reg) in &doc.views {
-                take(views.entry(id).or_default(), Some(reg), c);
-            }
+            take(&mut setup, doc.setup.as_ref(), c);
             for (id, reg) in &doc.consensus {
                 take(consensus.entry(id).or_default(), Some(reg), c);
             }
@@ -520,27 +521,6 @@ impl Effective {
                 })
             })
             .collect();
-        // What any coder wrote about a view counts over the project's own definition.
-        let mut effective_views: BTreeMap<ViewId, ViewEntry> = project_views
-            .iter()
-            .filter(|v| !views.contains_key(&v.id))
-            .map(|v| {
-                let entry = ViewEntry {
-                    def: v.view.clone(),
-                    by: None,
-                };
-                (v.id.clone(), entry)
-            })
-            .collect();
-        effective_views.extend(views.into_iter().filter_map(|(id, w)| {
-            let w = w?;
-            let entry = ViewEntry {
-                def: w.v.clone()?,
-                by: Some((w.coder.clone(), w.t)),
-            };
-            Some((id.clone(), entry))
-        }));
-
         // The trash: deleted nodes grouped by the stamp and author of their deletion.
         let mut events: BTreeMap<(u64, CoderId), Vec<NodeId>> = BTreeMap::new();
         for (id, node) in &nodes {
@@ -598,7 +578,12 @@ impl Effective {
             resolved,
             trash,
             merged: merge_links,
-            views: effective_views,
+            setup: setup.map(|w| SetupEntry {
+                setup: w.v.clone(),
+                by: w.coder.clone(),
+                t: w.t,
+            }),
+            column: None,
             consensus,
             flags,
         }

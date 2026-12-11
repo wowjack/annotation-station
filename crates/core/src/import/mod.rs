@@ -10,14 +10,12 @@ mod wide_table;
 use serde::Serialize;
 
 use crate::error::{CoreError, Result};
-use crate::format::project::{
-    self, ImportRecipe, MAX_TIME_MS, ProjectJson, ProjectView, SourceInfo,
-};
+use crate::format::project::{self, ImportRecipe, MAX_TIME_MS, ProjectJson, SourceInfo};
 use crate::format::{ProjectFile, units};
-use crate::ids::{ProjectId, ViewId, nth};
+use crate::ids::ProjectId;
 use crate::model::Dataset;
 use crate::options::{OptionSpec, Options};
-use crate::view::ViewDef;
+use crate::setup::Setup;
 
 pub use table::MAX_VALUES;
 
@@ -125,8 +123,8 @@ pub struct Preview {
     pub total: usize,
     pub skipped: Vec<Skipped>,
     pub warnings: Vec<String>,
-    /// A view to start from when saying what the project shows (SPEC §6.6).
-    pub default_view: ViewDef,
+    /// What to start from when saying what the columns are for (SPEC §6.6).
+    pub default_setup: Setup,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -215,7 +213,7 @@ impl ImportJob {
         let imported = importer.import(&self.sources(importer)?, chosen)?;
         let dataset = &imported.dataset;
         Ok(Preview {
-            default_view: ViewDef::default_for(dataset.fields()),
+            default_setup: Setup::default_for(dataset.fields()),
             fields: dataset.fields().to_vec(),
             units: dataset
                 .units()
@@ -232,14 +230,14 @@ impl ImportJob {
         })
     }
 
-    /// The bytes of `project.json` and `data/units.json` for a new project that comes with
-    /// these views, in this order. The name is stored without surrounding whitespace.
+    /// The bytes of `project.json` and `data/units.json` for a new project whose columns
+    /// are for what `setup` says. The name is stored without surrounding whitespace.
     pub fn create_project(
         &self,
         importer: &str,
         chosen: &Options,
         name: &str,
-        views: &[ViewDef],
+        setup: &Setup,
         now_ms: u64,
         entropy: [u8; 16],
     ) -> Result<Vec<ProjectFile>> {
@@ -253,12 +251,7 @@ impl ImportJob {
         let importer_ref = self::importer(importer)?;
         let sources = self.sources(importer_ref)?;
         let imported = importer_ref.import(&sources, chosen)?;
-        for view in views {
-            view.validate(imported.dataset.fields()).map_err(|e| {
-                let message = format!("the view {:?}: {}", view.name, e.message);
-                CoreError { message, ..e }
-            })?;
-        }
+        setup.validate(imported.dataset.fields())?;
         let project = ProjectJson {
             project: ProjectId::generate(&entropy),
             name: name.to_owned(),
@@ -277,13 +270,7 @@ impl ImportJob {
                     .collect(),
                 units: imported.dataset.len() as u64,
             },
-            views: (0..)
-                .zip(views)
-                .map(|(n, view)| ProjectView {
-                    id: ViewId::generate(&nth(&entropy, n)),
-                    view: view.clone(),
-                })
-                .collect(),
+            setup: Some(setup.clone()),
         };
         project.validate()?;
         Ok(vec![

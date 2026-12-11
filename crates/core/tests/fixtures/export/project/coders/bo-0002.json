@@ -1,6 +1,6 @@
 {
 "format": "annotation-station/coder",
-"version": 1,
+"version": 2,
 "project": "p_0000000001",
 "coder": "bo-0002",
 "name": {"t":1796400002000,"v":"Bo"},
@@ -11,7 +11,6 @@
 "r4": {"codes":{"t":1796400002000,"v":["c_0000000004","c_0000000009"]}}
 },
 "codebook": {},
-"views": {},
 "consensus": {
 "r,3": {"t":1796400002000,"v":["c_0000000002"]}
 }

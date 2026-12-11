@@ -1,12 +1,19 @@
-"""Walking a view group by group (SPEC §4.8): everyone on a task, one person's tasks, one
+"""Walking the units group by group (SPEC §4.8): everyone on a task, one person's tasks, one
 person's attempts at one task."""
-
-import json
 
 import pytest
 from playwright.sync_api import Page, expect
 
-from helpers import create_project, join_as, read_file, reopen_as
+from helpers import (
+    changed_setup,
+    choose_layout,
+    create_project,
+    join_as,
+    read_file,
+    reopen_as,
+    show_one_field,
+    shown_units,
+)
 
 pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
@@ -18,27 +25,20 @@ def saved(page: Page) -> None:
     expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
-def attempts_view(page: Page, name: str, groups: list[str], layout: str = "focus") -> None:
-    page.get_by_role("button", name="New view").click()
-    editor = page.get_by_role("dialog")
-    editor.get_by_label("Name", exact=True).fill(name)
-    editor.get_by_label("Group by", exact=True).select_option(groups[0])
-    editor.get_by_label("Then group by 2").select_option(groups[1])
-    editor.get_by_label("Order").select_option("sorted")
-    editor.get_by_label("Sort field 1").select_option("try")
-    editor.get_by_label("Layout").select_option(layout)
-    fields = editor.get_by_test_id("view-field")
-    while fields.count() > 1:
-        fields.last.get_by_role("button", name="Remove").click()
-    editor.get_by_label("Field 1", exact=True).select_option("code")
-    editor.get_by_label("Renderer 1").select_option("diff-prev")
-    editor.get_by_role("button", name="Save as new").click()
-    expect(editor).to_have_count(0)
-
-
 def start(page: Page, app_url: str) -> str:
     coder = create_project(page, app_url, fixture="attempts.csv", units=9)
-    attempts_view(page, "By task", ["task", "person"])
+    with changed_setup(page) as editor:
+        editor.get_by_label("Group by", exact=True).select_option("task")
+        editor.get_by_label("Then group by 2").select_option("person")
+        editor.get_by_label("Order").select_option("sorted")
+        editor.get_by_label("Sort field 1").select_option("try")
+        editor.get_by_label("Layout").select_option("focus")
+        show_one_field(editor, "code", "diff-prev")
+    # Still on the first unit of the file, which is the second in the new order.
+    expect(page.get_by_test_id("position")).to_have_text("2 of 9")
+    page.get_by_test_id("position").click()
+    page.keyboard.press("ArrowLeft")
+    expect(page.get_by_test_id("position")).to_have_text("1 of 9")
     return coder
 
 
@@ -118,14 +118,10 @@ def test_changes_are_never_shown_against_another_person_or_task(page: Page, app_
         page.keyboard.press("ArrowRight")
 
 
-def test_picking_keeps_the_unit_and_never_changes_the_shared_view(
-    page: Page, app_url: str, context
-) -> None:
+def test_picking_keeps_the_unit_and_never_changes_the_project(page: Page, app_url: str) -> None:
     coder = start(page, app_url)
     saved(page)
     before = read_file(page, f"coders/{coder}.json")
-    view = [v["v"] for v in json.loads(before)["views"].values() if v["v"]["name"] == "By task"]
-    assert view[0]["group_by"] == ["task", "person"]
     page.get_by_test_id("position").click()
     for _ in range(5):
         page.keyboard.press("ArrowRight")
@@ -133,37 +129,58 @@ def test_picking_keeps_the_unit_and_never_changes_the_shared_view(
     pick(page, "person", "P10")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r4")
     expect(page.get_by_test_id("position")).to_have_text("2 of 4")
-    # A study value is not left behind in the browser; the place in the view is.
+    # A study value is not left behind in the browser; the place among all units is.
     stored = page.evaluate("JSON.stringify(localStorage)")
     assert "P10" not in stored
     reopen_as(page, "attempts", "Alex")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r4")
     expect(page.get_by_test_id("position")).to_have_text("6 of 9")
     assert read_file(page, f"coders/{coder}.json") == before
-    # Someone else sees the whole view.
-    bo = context.new_page()
-    join_as(bo, app_url, "Bo")
-    bo.get_by_label("View", exact=True).select_option(label="By task")
-    expect(bo.get_by_test_id("position")).to_have_text("1 of 9")
+    # Someone else, in another browser, starts with everything from the beginning.
+    page.get_by_role("button", name="Close project").click()
+    page.evaluate("localStorage.clear()")
+    join_as(page, app_url, "Bo")
+    expect(page.get_by_test_id("position")).to_have_text("1 of 9")
+
+
+def test_which_group_comes_first_is_each_coders_choice(page: Page, app_url: str) -> None:
+    coder = start(page, app_url)
+    saved(page)
+    before = read_file(page, f"coders/{coder}.json")
+    # Person by person instead of task by task, staying on the unit.
+    page.get_by_test_id("position").click()
+    page.keyboard.press("ArrowRight")
+    expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
+    page.get_by_role("button", name="Go by person before task").click()
+    assert group(page) == "person: P2 · task: 1"
+    expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
+    assert walk(page) == ["r6", "r2", "r7", "r3", "r10", "r8", "r4", "r9", "r5"]
+    # It is remembered, as places and not as names, and the project does not change.
+    stored = page.evaluate("JSON.stringify(localStorage)")
+    assert "person" not in stored
+    reopen_as(page, "attempts", "Alex")
+    assert group(page).startswith("person: ")
+    assert read_file(page, f"coders/{coder}.json") == before
+    page.get_by_role("button", name="Go by task before person").click()
+    assert walk(page) == BY_TASK
 
 
 def test_a_picked_group_is_the_scope_elsewhere_and_outlives_its_last_unit(
     page: Page, app_url: str
 ) -> None:
     start(page, app_url)
-    attempts_view(page, "By person", ["person", "task"], layout="list")
+    choose_layout(page, "list")
     pick(page, "person", "P3")
-    expect(page.get_by_test_id("group")).to_have_text("person: P3 · task: 1")
-    expect(page.get_by_role("button", name="Select all 1 in this view")).to_be_visible()
+    expect(page.get_by_test_id("group")).to_have_text("task: 1 · person: P3")
+    expect(page.get_by_role("button", name="Select all 1 shown")).to_be_visible()
     page.get_by_role("button", name="Compare", exact=True).click()
     page.get_by_label("Units", exact=True).select_option("view")
     expect(page.get_by_test_id("compare-count")).to_have_text("1 of 1 unit")
     expect(page.get_by_label("Units", exact=True).locator("option:checked")).to_have_text(
-        'View "By person" where person is "P3"'
+        'Units where: person is "P3"'
     )
     page.get_by_role("button", name="Compare", exact=True).click()
-    # The choice carries over to a view that groups by the same field.
-    page.get_by_label("View", exact=True).select_option(label="By task")
+    choose_layout(page, "focus")
     expect(page.get_by_test_id("position")).to_have_text("1 of 1")
     # When a search leaves nothing of the group, it can still be left.
     page.get_by_label("Search").fill("swap")
@@ -174,21 +191,27 @@ def test_a_picked_group_is_the_scope_elsewhere_and_outlives_its_last_unit(
     assert group(page) == "task: 2 · person: P2"
 
 
+def test_the_layout_is_each_coders_choice(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    choose_layout(page, "table")
+    assert shown_units(page) == BY_TASK
+    reopen_as(page, "attempts", "Alex")
+    expect(page.get_by_label("Layout", exact=True)).to_have_value("table")
+    assert shown_units(page) == BY_TASK
+
+
 def test_grouping_fields_swap_and_go_away_in_the_editor(page: Page, app_url: str) -> None:
     start(page, app_url)
-    page.get_by_role("button", name="Edit view").click()
-    editor = page.get_by_role("dialog")
-    first, second = (
-        editor.get_by_label("Group by", exact=True),
-        editor.get_by_label("Then group by 2"),
-    )
-    first.select_option("person")
-    expect(second).to_have_value("task")
-    expect(first).to_have_value("person")
-    first.select_option("")
-    expect(first).to_have_value("task")
-    expect(second).to_have_value("")
-    editor.get_by_role("button", name="Save", exact=True).click()
-    expect(editor).to_have_count(0)
+    with changed_setup(page) as editor:
+        first, second = (
+            editor.get_by_label("Group by", exact=True),
+            editor.get_by_label("Then group by 2"),
+        )
+        first.select_option("person")
+        expect(second).to_have_value("task")
+        expect(first).to_have_value("person")
+        first.select_option("")
+        expect(first).to_have_value("task")
+        expect(second).to_have_value("")
     assert choices(page, "task")[0] == "All (2)"
     expect(page.get_by_test_id("group-picker")).to_have_count(1)

@@ -3,6 +3,10 @@ import type { PageUnit } from "./PageUnit";
 
 export type PageInfo = { 
 /**
+ * The view's filters in words.
+ */
+filters: Array<string>, 
+/**
  * Units in the view.
  */
 total: number, pages: number, 

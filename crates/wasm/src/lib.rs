@@ -127,14 +127,14 @@ impl ImportJob {
         )
     }
 
-    /// `views_json` is a `ViewDef[]`: what the project shows, the view to start with first.
+    /// `setup_json` is a `Setup`: what the columns of the data are for.
     #[wasm_bindgen(js_name = createProject)]
     pub fn create_project(
         &self,
         importer: &str,
         chosen_json: &str,
         name: &str,
-        views_json: &str,
+        setup_json: &str,
         now_ms: f64,
         entropy_bytes: &[u8],
     ) -> Result<ProjectFiles, JsError> {
@@ -144,7 +144,7 @@ impl ImportJob {
                 importer,
                 &request(chosen_json)?,
                 name,
-                &request::<Vec<_>>(views_json)?,
+                &request(setup_json)?,
                 time(now_ms)?,
                 entropy(entropy_bytes)?,
             )

@@ -5,9 +5,22 @@ import type { FileReport } from "./FileReport";
 import type { ImportRecipe } from "./ImportRecipe";
 import type { ProjectId } from "./ProjectId";
 import type { SavePlan } from "./SavePlan";
+import type { Setup } from "./Setup";
 import type { StateFlag } from "./StateFlag";
 
 /**
  * The project, its coders, its files and anything that needs attention.
  */
-export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, me: CoderId | null, files: Array<FileReport>, flags: Array<StateFlag>, save: SavePlan, };
+export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, me: CoderId | null, 
+/**
+ * What the columns are for.
+ */
+setup: Setup, 
+/**
+ * Who saved that, and when; `null` if it is what `project.json` says.
+ */
+setup_by: CoderId | null, setup_t: number | null, 
+/**
+ * Names in the codes column that no code has.
+ */
+unmatched_codes: Array<string>, files: Array<FileReport>, flags: Array<StateFlag>, save: SavePlan, };

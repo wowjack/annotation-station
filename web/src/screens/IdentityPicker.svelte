@@ -20,7 +20,10 @@
 	}: { project: OpenedProject; onChosen: (app: AppSession) => void; onCancel: () => void } =
 		$props();
 
-	const coders = $derived(project.session.query({ query: "project" }).coders);
+	// Nobody is the codes column.
+	const coders = $derived(
+		project.session.query({ query: "project" }).coders.filter((c) => c.column === null),
+	);
 	// The preselection is taken once, when the picker opens.
 	let choice = $state<string>(
 		untrack(() => {

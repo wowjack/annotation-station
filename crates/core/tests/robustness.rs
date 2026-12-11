@@ -19,8 +19,11 @@ fn exercise(name: &str, bytes: Vec<u8>, options: &Options) {
     job.add_file(name, bytes, 1).unwrap();
     for importer in IMPORTERS {
         let _ = job.options(importer, options);
-        let _ = job.preview(importer, options);
-        let _ = job.create_project(importer, options, "p", &[], 1, [7; 16]);
+        if let Ok(preview) = job.preview(importer, options) {
+            let setup = preview.default_setup;
+            job.create_project(importer, options, "p", &setup, 1, [7; 16])
+                .unwrap();
+        }
     }
 }
 
@@ -135,7 +138,7 @@ fn the_unmutated_workbook_imports() {
 }
 
 /// The files of the export fixture: one of each kind a project folder can hold (its
-/// `project.json` is of version 1), an exported codebook, and a `project.json` with views.
+/// `project.json` is of version 1), an exported codebook, and a `project.json` with a setup.
 const FILES: [(&str, &[u8]); 5] = [
     (
         "project.json",
@@ -154,7 +157,7 @@ const FILES: [(&str, &[u8]); 5] = [
         include_bytes!("fixtures/export/expected/codebook.json"),
     ),
     (
-        "project.json with views",
+        "project.json with a setup",
         include_bytes!("fixtures/import/long-csv-basic/expected/project.json"),
     ),
 ];

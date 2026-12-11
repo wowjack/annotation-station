@@ -3,6 +3,10 @@ import type { CoderId } from "./CoderId";
 
 export type CoderInfo = { id: CoderId, name: string, 
 /**
+ * For the codes column (SPEC §6.5), its field: nobody can be this coder.
+ */
+column: string | null, 
+/**
  * Units with at least one code.
  */
 units_coded: number, };

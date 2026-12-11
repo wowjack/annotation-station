@@ -2,9 +2,12 @@
 and reading or changing files in the fake project folder as other programs would."""
 
 import json
+import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 FIXTURES = Path(__file__).parent / "fixtures"
 FOLDER = "e2e-project"  # the OPFS directory the fake picker returns (conftest.py)
@@ -180,11 +183,64 @@ def reopen_as(page: Page, project: str, coder: str) -> None:
     expect(page.get_by_test_id("save-status")).to_have_text("Saved")
 
 
-def choose_view(page: Page, name: str) -> None:
-    """Chooses a view once it is listed (it may still be arriving from a teammate)."""
-    option = page.locator("select[aria-label=View] option", has_text=name)
-    expect(option).to_have_count(1, timeout=10_000)
-    page.get_by_label("View", exact=True).select_option(label=name)
+@contextmanager
+def changed_setup(page: Page) -> Iterator[Locator]:
+    """Opens the editor of the project's setup, and saves it and goes back to the units."""
+    page.get_by_role("button", name="Project info").click()
+    page.get_by_role("button", name="Change…").click()
+    editor = page.get_by_role("dialog")
+    yield editor
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(editor).to_have_count(0)
+    page.get_by_role("button", name="Project info").click()
+    expect(page.get_by_label("Layout", exact=True)).to_be_visible()
+
+
+def show_one_field(form: Page | Locator, field: str, renderer: str, language: str = "") -> None:
+    """Makes a setup form show one field only."""
+    fields = form.get_by_test_id("shown-field")
+    while fields.count() > 1:
+        fields.last.get_by_role("button", name="Remove").click()
+    form.get_by_label("Field 1", exact=True).select_option(field)
+    form.get_by_label("Renderer 1").select_option(renderer)
+    if language:
+        fields.get_by_label("Language").select_option(language)
+
+
+def choose_layout(page: Page, layout: str) -> None:
+    page.get_by_label("Layout", exact=True).select_option(layout)
+
+
+@contextmanager
+def filter_menu(page: Page) -> Iterator[Locator]:
+    """Opens the filter menu, and closes it again."""
+    page.get_by_role("button", name=re.compile(r"^Filter( \(\d+\))?$")).click()
+    menu = page.get_by_role("dialog", name="Filter")
+    expect(menu).to_be_visible()
+    yield menu
+    page.keyboard.press("Escape")
+    expect(menu).to_have_count(0)
+
+
+def choose_code(menu: Locator, name: str) -> None:
+    """Chooses a code or group in a filter; their names are indented by depth."""
+    select = menu.get_by_label("Code", exact=True).last
+    option = select.locator("option").filter(has_text=re.compile(rf"^\s*{re.escape(name)}$"))
+    select.select_option(option.get_attribute("value"))
+
+
+def filter_by_code(page: Page, name: str, by: str, has: bool = True) -> None:
+    """Adds a filter on a code in the coding of `by`, as the menu calls them."""
+    with filter_menu(page) as menu:
+        menu.get_by_role("button", name="A specific code").click()
+        row = menu.get_by_test_id("filter").last
+        choose_code(row, name)
+        row.get_by_label("From").select_option(label=by)
+        row.get_by_label("Codes").select_option("has" if has else "lacks")
+
+
+def shown_units(page: Page) -> list[str]:
+    return page.get_by_test_id("unit").evaluate_all("els => els.map(e => e.dataset.unit)")
 
 
 def my_codings(page: Page, coder: str) -> dict[str, dict]:
