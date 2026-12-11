@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -17,5 +17,24 @@
     },
     "sources": [{"name": "survey.csv", "size": 511, "modified": 1796300000000}],
     "units": 7
-  }
+  },
+  "views": [{
+    "id": "v_0000000000",
+    "view": {
+      "name": "All units",
+      "group_by": null,
+      "order": {"kind": "source"},
+      "filters": [],
+      "layout": "table",
+      "page_size": 50,
+      "fields": [
+        {"field": "ResponseId", "renderer": "text", "options": {}},
+        {"field": "StartDate", "renderer": "text", "options": {}},
+        {"field": "condition", "renderer": "text", "options": {}},
+        {"field": "question", "renderer": "text", "options": {}},
+        {"field": "question_label", "renderer": "text", "options": {}},
+        {"field": "response", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }

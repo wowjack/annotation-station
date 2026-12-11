@@ -109,7 +109,7 @@ pub struct Effective {                                         // FORMATS §5, r
     pub tree: Tree,                                            // live nodes, displayed parents, order, colors
     pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
     pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
-    pub views: BTreeMap<ViewId, ViewDef>,
+    pub views: BTreeMap<ViewId, ViewDef>,                      // project.json's, with coders' registers over them
     pub consensus: BTreeMap<UnitId, BTreeSet<CodeId>>,         // resolved
     pub flags: Vec<StateFlag>,                                 // cycles, unknown codes, clock warnings …
 }
@@ -215,7 +215,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.projectFiles() → ProjectFiles` | `project_files`: the two project files as loaded and one joined, canonical file per coder. Importing into a browser-private working copy puts both sides' files into a session and writes what this returns |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
-| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, nowMs, entropy) → ProjectFiles` | `import::*` |
+| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, viewsJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
 | `diffLines(old, new) → string` | `diff::lines` |
 
@@ -299,7 +299,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 |---|---|---|
 | `Project` (M2) | — | name, import recipe, fields, unit count, coders (id, name, units coded), current identity, file reports, state flags, save plan |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
-| `Views` (M2) | — | list of `{ id, def, by, t }` sorted by name |
+| `Views` (M2) | — | list of `{ id, def, by, t }`: the project's own in the order of `project.json`, then the others by name; `by` and `t` are `null` while nobody has changed one of the project's own. Also the default view |
 | `Page` | `view: ViewDef`, `search?`, `narrow?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group |
 | `Locate` | `view`, `search?`, `narrow?`, `unit` | page number and position of a unit, for "jump to" |
 | `Values` | `view`, `search?`, `narrow?`, `field` | the field's values among the view's units, in natural order, with counts; what `narrow` says about the field itself is left out, so a picker can offer the alternatives |

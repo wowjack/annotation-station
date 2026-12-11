@@ -146,16 +146,19 @@ impl Session {
                 units.project, project.project
             )));
         }
+        project
+            .validate_views(units.dataset.fields())
+            .map_err(|e| e.with("file", "project.json"))?;
         Ok(Self {
             project_json: project_json.to_vec(),
             units_json: units_json.to_vec(),
+            effective: Effective::build(&project.views, &[]),
             project,
             search_text: crate::view::engine::search_text(&units.dataset),
             dataset: units.dataset,
             files: BTreeMap::new(),
             me: None,
             mine: None,
-            effective: Effective::default(),
             clock: 0,
             revision: 0,
         })
@@ -541,7 +544,10 @@ impl Session {
 
     fn rebuild(&mut self) {
         let documents = self.documents();
-        let effective = Effective::build(&documents.iter().map(AsRef::as_ref).collect::<Vec<_>>());
+        let effective = Effective::build(
+            &self.project.views,
+            &documents.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+        );
         self.effective = effective;
         self.revision += 1;
     }

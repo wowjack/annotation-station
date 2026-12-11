@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::format::coder::{CodeSet, CoderDoc};
+use crate::format::project::ProjectView;
 use crate::ids::{CodeId, CoderId, GroupId, NodeId, UnitId, ViewId};
 use crate::model::{Color, Reg};
 use crate::view::ViewDef;
@@ -82,8 +83,8 @@ pub struct Node {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewEntry {
     pub def: ViewDef,
-    pub by: CoderId,
-    pub t: u64,
+    /// Who saved this definition, and when; `None` if it is the one in `project.json`.
+    pub by: Option<(CoderId, u64)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -198,9 +199,9 @@ fn cycle_breakers<K: Ord + Clone, R: Ord>(
 }
 
 impl Effective {
-    /// The effective state of documents with distinct coders (join several documents of
-    /// one coder first). Independent of the order of `docs`.
-    pub fn build(docs: &[&CoderDoc]) -> Self {
+    /// The effective state of a project's own views and documents with distinct coders
+    /// (join several documents of one coder first). Independent of the order of `docs`.
+    pub fn build(project_views: &[ProjectView], docs: &[&CoderDoc]) -> Self {
         let mut wins: BTreeMap<NodeId, NodeWins> = BTreeMap::new();
         let mut root_children: Option<Win<Vec<NodeId>>> = None;
         let mut views: BTreeMap<&ViewId, Option<Win<Option<ViewDef>>>> = BTreeMap::new();
@@ -519,22 +520,26 @@ impl Effective {
                 })
             })
             .collect();
-        let views = views
-            .into_iter()
-            .filter_map(|(id, w)| {
-                let w = w?;
-                w.v.as_ref().map(|def| {
-                    (
-                        id.clone(),
-                        ViewEntry {
-                            def: def.clone(),
-                            by: w.coder.clone(),
-                            t: w.t,
-                        },
-                    )
-                })
+        // What any coder wrote about a view counts over the project's own definition.
+        let mut effective_views: BTreeMap<ViewId, ViewEntry> = project_views
+            .iter()
+            .filter(|v| !views.contains_key(&v.id))
+            .map(|v| {
+                let entry = ViewEntry {
+                    def: v.view.clone(),
+                    by: None,
+                };
+                (v.id.clone(), entry)
             })
             .collect();
+        effective_views.extend(views.into_iter().filter_map(|(id, w)| {
+            let w = w?;
+            let entry = ViewEntry {
+                def: w.v.clone()?,
+                by: Some((w.coder.clone(), w.t)),
+            };
+            Some((id.clone(), entry))
+        }));
 
         // The trash: deleted nodes grouped by the stamp and author of their deletion.
         let mut events: BTreeMap<(u64, CoderId), Vec<NodeId>> = BTreeMap::new();
@@ -593,7 +598,7 @@ impl Effective {
             resolved,
             trash,
             merged: merge_links,
-            views,
+            views: effective_views,
             consensus,
             flags,
         }

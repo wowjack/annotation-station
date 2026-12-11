@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -13,5 +13,24 @@
     },
     "sources": [{"name": "messy.csv", "size": 50, "modified": 1796300000000}],
     "units": 3
-  }
+  },
+  "views": [{
+    "id": "v_0000000000",
+    "view": {
+      "name": "All units",
+      "group_by": null,
+      "order": {"kind": "source"},
+      "filters": [],
+      "layout": "table",
+      "page_size": 50,
+      "fields": [
+        {"field": "Q1", "renderer": "text", "options": {}},
+        {"field": "column_2", "renderer": "text", "options": {}},
+        {"field": "Q1_3", "renderer": "text", "options": {}},
+        {"field": "Q1_2", "renderer": "text", "options": {}},
+        {"field": "column_5", "renderer": "text", "options": {}},
+        {"field": "column_6", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }

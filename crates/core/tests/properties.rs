@@ -438,10 +438,10 @@ proptest! {
 
     #[test]
     fn the_merge_is_independent_of_order(a in doc(0), b in doc(1), c in doc(2)) {
-        let base = Effective::build(&[&a, &b, &c]);
+        let base = Effective::build(&[], &[&a, &b, &c]);
         check_invariants(&base);
-        prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b]));
-        prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a]));
+        prop_assert_eq!(&base, &Effective::build(&[], &[&c, &a, &b]));
+        prop_assert_eq!(&base, &Effective::build(&[], &[&b, &c, &a]));
     }
 
     #[test]

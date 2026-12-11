@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -15,5 +15,21 @@
     },
     "sources": [{"name": "groups.xlsx", "size": 6480, "modified": 1796300000000}],
     "units": 3
-  }
+  },
+  "views": [{
+    "id": "v_0000000000",
+    "view": {
+      "name": "All units",
+      "group_by": null,
+      "order": {"kind": "source"},
+      "filters": [],
+      "layout": "table",
+      "page_size": 50,
+      "fields": [
+        {"field": "group", "renderer": "text", "options": {}},
+        {"field": "n", "renderer": "text", "options": {}},
+        {"field": "text", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }

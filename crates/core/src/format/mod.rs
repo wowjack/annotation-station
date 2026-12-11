@@ -11,7 +11,8 @@ use serde::Deserialize;
 
 use crate::error::{CoreError, ErrorCode, Result};
 
-/// The format version this build reads and writes.
+/// The version of every format that has not changed since the first one. `project.json`
+/// has its own ([`project::VERSION`]).
 pub const VERSION: u64 = 1;
 
 /// A file of a project and where it goes: a path relative to the project folder.
@@ -21,8 +22,9 @@ pub struct ProjectFile {
     pub bytes: Vec<u8>,
 }
 
-/// Checks `format` and `version` before anything else (FORMATS §1.2).
-pub(crate) fn check_header(bytes: &[u8], kind: &str) -> Result<()> {
+/// Checks `format` and `version` before anything else (FORMATS §1.2). `newest` is the
+/// highest version of this kind of file that this build reads.
+pub(crate) fn check_header(bytes: &[u8], kind: &str, newest: u64) -> Result<()> {
     #[derive(Deserialize)]
     struct Header {
         format: Option<serde_json::Value>,
@@ -48,8 +50,8 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str) -> Result<()> {
         _ => return Err(CoreError::invalid_file("not an Annotation Station file")),
     }
     match header.version.as_ref().and_then(|v| v.as_u64()) {
-        Some(v) if (1..=VERSION).contains(&v) => Ok(()),
-        Some(v) if v > VERSION => Err(CoreError::new(
+        Some(v) if (1..=newest).contains(&v) => Ok(()),
+        Some(v) if v > newest => Err(CoreError::new(
             ErrorCode::NewerVersion,
             format!("written by a newer version of the app (format version {v}); reload the app"),
         )),
@@ -60,8 +62,12 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str) -> Result<()> {
 }
 
 /// Parses `bytes` as `T` after the header check, mapping errors to `invalid_file`.
-pub(crate) fn parse_strict<'a, T: Deserialize<'a>>(bytes: &'a [u8], kind: &str) -> Result<T> {
-    check_header(bytes, kind)?;
+pub(crate) fn parse_strict<'a, T: Deserialize<'a>>(
+    bytes: &'a [u8],
+    kind: &str,
+    newest: u64,
+) -> Result<T> {
+    check_header(bytes, kind, newest)?;
     serde_json::from_slice(bytes).map_err(|e| CoreError::invalid_file(e.to_string()))
 }
 
@@ -72,7 +78,7 @@ mod tests {
     #[test]
     fn header_is_checked_first() {
         let ok = br#"{"format":"annotation-station/units","version":1}"#;
-        assert!(check_header(ok, "units").is_ok());
+        assert!(check_header(ok, "units", VERSION).is_ok());
 
         let cases: [(&[u8], ErrorCode, &str); 7] = [
             (b"{", ErrorCode::InvalidFile, "not valid JSON"),
@@ -108,7 +114,7 @@ mod tests {
             ),
         ];
         for (bytes, code, text) in cases {
-            let err = check_header(bytes, "units").unwrap_err();
+            let err = check_header(bytes, "units", VERSION).unwrap_err();
             assert_eq!(err.code, code, "{}", String::from_utf8_lossy(bytes));
             assert!(
                 err.message.contains(text),

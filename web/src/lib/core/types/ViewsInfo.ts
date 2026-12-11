@@ -4,10 +4,11 @@ import type { ViewInfo } from "./ViewInfo";
 
 export type ViewsInfo = { 
 /**
- * By name, then id.
+ * The project's own views in the order of `project.json`, then the others by name,
+ * then id.
  */
 views: Array<ViewInfo>, 
 /**
- * The definition a new project gets (SPEC §6.6), for this project's fields.
+ * What to show if there is no view (SPEC §6.6), for this project's fields.
  */
 default_view: ViewDef, };

@@ -511,7 +511,7 @@ fn simulate(seed: u64) -> Stats {
     }
     let docs: Vec<&CoderDoc> = joined.values().collect();
     assert_eq!(
-        Effective::build(&docs),
+        Effective::build(&[], &docs),
         reference,
         "seed {seed}: the state is not the join of everything written"
     );

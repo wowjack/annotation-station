@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import BrowserContext, Page, expect
 
 from helpers import (
+    FIXTURES,
     coder_file,
     create_project,
     join_as,
@@ -57,6 +58,88 @@ def test_create_a_project_from_a_fixture(page: Page, app_url: str) -> None:
     page.get_by_role("button", name="Project info").click()
     expect(page.get_by_text("3 units")).to_be_visible()
     expect(page.get_by_test_id("files")).to_contain_text(f"{me}.json")
+
+
+def describe_view(page: Page, name: str, groups: list[str], layout: str) -> None:
+    """Fills in the wizard's view that is shown: attempts in order, as Python code."""
+    page.get_by_label("View name").fill(name)
+    page.get_by_label("Group by", exact=True).select_option(groups[0])
+    if len(groups) > 1:
+        page.get_by_label("Then group by 2").select_option(groups[1])
+    page.get_by_label("Order").select_option("sorted")
+    page.get_by_label("Sort field 1").select_option("try")
+    page.get_by_label("Layout").select_option(layout)
+    fields = page.get_by_test_id("view-field")
+    while fields.count() > 1:
+        fields.last.get_by_role("button", name="Remove").click()
+    page.get_by_label("Field 1", exact=True).select_option("code")
+    page.get_by_label("Renderer 1").select_option("code")
+
+
+def test_a_project_says_itself_what_to_look_at(page: Page, app_url: str) -> None:
+    page.goto(app_url)
+    page.get_by_role("button", name="New project").click()
+    page.get_by_role("button", name="Choose an empty folder").click()
+    page.set_input_files("#source-file", FIXTURES / "attempts.csv")
+    expect(page.get_by_label("View name")).to_have_value("All units")
+    describe_view(page, "Walk", ["task", "person"], "focus")
+    page.get_by_role("button", name="Add a view").click()
+    expect(page.get_by_label("View name")).to_have_value("Walk (copy)")
+    describe_view(page, "By person", ["person"], "list")
+    page.get_by_label("Then group by 2").select_option("")
+    page.get_by_role("button", name="Add a view").click()
+    page.get_by_role("button", name="Remove this view").click()
+    # Other unit ids, with none that work on the way: the fields are the same, so the views stay.
+    for column in ["person", "task", "try"]:
+        page.get_by_label(column, exact=True).check()
+    expect(page.get_by_test_id("preview-total")).to_contain_text("9 units")
+    expect(page.get_by_label("View", exact=True).locator("option")).to_have_text(
+        ["1. Walk", "2. By person"]
+    )
+    page.get_by_label("Your name").fill("Alex")
+    page.get_by_role("button", name="Create project").click()
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+
+    # They are in the project, not in the file of the person who made it.
+    before = read_file(page, "project.json")
+    views = [v["view"] for v in json.loads(before)["views"]]
+    assert [(v["name"], v["group_by"], v["layout"]) for v in views] == [
+        ("Walk", ["task", "person"], "focus"),
+        ("By person", "person", "list"),
+    ]
+    assert views[0]["order"] == {"kind": "sorted", "keys": [{"field": "try", "descending": False}]}
+    assert [(f["field"], f["renderer"]) for f in views[0]["fields"]] == [("code", "code")]
+    (alex,) = [n for n in list_dir(page, "coders") if n.startswith("alex-")]
+    assert json.loads(read_file(page, f"coders/{alex}"))["views"] == {}
+
+    # Everybody starts with the first one, also without Alex's file.
+    shown = page.get_by_label("View", exact=True)
+    expect(shown.locator("option:checked")).to_have_text("Walk")
+    expect(page.get_by_test_id("position")).to_have_text("1 of 9")
+    page.get_by_role("button", name="Close project").click()
+    page.evaluate("localStorage.clear()")
+    join_as(page, app_url, "Bo")
+    expect(shown.locator("option:checked")).to_have_text("Walk")
+    expect(page.get_by_test_id("group")).to_contain_text("person")
+
+    # Changing a view in the app leaves the project file alone; the change counts.
+    page.get_by_role("button", name="Edit view").click()
+    editor = page.get_by_role("dialog")
+    editor.get_by_label("Name", exact=True).fill("Bo's walk")
+    editor.get_by_role("button", name="Save", exact=True).click()
+    expect(shown.locator("option")).to_have_text(["Bo's walk", "By person"])
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+    assert read_file(page, "project.json") == before
+
+
+def test_views_start_over_when_the_data_has_other_fields(page: Page, app_url: str) -> None:
+    page.goto(app_url)
+    page.get_by_role("button", name="New project").click()
+    page.set_input_files("#source-file", FIXTURES / "attempts.csv")
+    describe_view(page, "Walk", ["task"], "focus")
+    page.set_input_files("#source-file", FIXTURES / "reflections.csv")
+    expect(page.get_by_label("View name")).to_have_value("All units")
+    expect(page.get_by_test_id("view-field")).to_have_count(3)
 
 
 def test_the_new_project_is_remembered(page: Page, app_url: str) -> None:

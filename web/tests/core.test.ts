@@ -24,6 +24,7 @@ function newProject(): { project: Uint8Array; units: Uint8Array } {
 		"long-table",
 		{ id_columns: ["id"] },
 		"Study",
+		[],
 		1_800_000_000_000,
 		entropy(),
 	);

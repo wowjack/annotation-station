@@ -73,7 +73,7 @@ afterEach(() => vi.unstubAllGlobals());
 function newProject(csv = "text\none\ntwo\n"): ProjectFile[] {
 	const job = new ImportJob();
 	job.addFile("a.csv", bytes(csv), 1);
-	const files = job.createProject("long-table", {}, "Study", T, entropy(9));
+	const files = job.createProject("long-table", {}, "Study", [], T, entropy(9));
 	job.free();
 	return files;
 }

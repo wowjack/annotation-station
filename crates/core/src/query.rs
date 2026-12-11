@@ -373,9 +373,10 @@ pub struct MergedEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct ViewsInfo {
-    /// By name, then id.
+    /// The project's own views in the order of `project.json`, then the others by name,
+    /// then id.
     pub views: Vec<ViewInfo>,
-    /// The definition a new project gets (SPEC §6.6), for this project's fields.
+    /// What to show if there is no view (SPEC §6.6), for this project's fields.
     pub default_view: ViewDef,
 }
 
@@ -384,9 +385,10 @@ pub struct ViewsInfo {
 pub struct ViewInfo {
     pub id: ViewId,
     pub def: ViewDef,
-    /// Who saved the current definition, and when.
-    pub by: CoderId,
-    pub t: u64,
+    /// Who saved the current definition, and when; `null` if it is the one in
+    /// `project.json`.
+    pub by: Option<CoderId>,
+    pub t: Option<u64>,
 }
 
 pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
@@ -927,11 +929,18 @@ fn views(session: &Session) -> ViewsInfo {
         .map(|(id, v)| ViewInfo {
             id: id.clone(),
             def: v.def.clone(),
-            by: v.by.clone(),
-            t: v.t,
+            by: v.by.as_ref().map(|(coder, _)| coder.clone()),
+            t: v.by.as_ref().map(|(_, t)| *t),
         })
         .collect();
-    views.sort_by(|a, b| (&a.def.name, &a.id).cmp(&(&b.def.name, &b.id)));
+    let project = &session.project().views;
+    let place = |id: &ViewId| {
+        project
+            .iter()
+            .position(|v| v.id == *id)
+            .unwrap_or(usize::MAX)
+    };
+    views.sort_by_cached_key(|v| (place(&v.id), v.def.name.clone(), v.id.clone()));
     ViewsInfo {
         views,
         default_view: ViewDef::default_for(session.dataset().fields()),

@@ -43,7 +43,7 @@ struct RawUnit {
 /// Strict parse: unknown members, repeated keys, missing or extra field values, repeated
 /// unit ids and invalid ids are all errors.
 pub fn parse(bytes: &[u8]) -> Result<UnitsJson> {
-    let raw: Raw = parse_strict(bytes, "units")?;
+    let raw: Raw = parse_strict(bytes, "units", VERSION)?;
     check_fields(&raw.fields)?;
     let mut units = Vec::with_capacity(raw.units.len());
     for mut unit in raw.units {

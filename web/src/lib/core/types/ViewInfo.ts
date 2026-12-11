@@ -5,6 +5,7 @@ import type { ViewId } from "./ViewId";
 
 export type ViewInfo = { id: ViewId, def: ViewDef, 
 /**
- * Who saved the current definition, and when.
+ * Who saved the current definition, and when; `null` if it is the one in
+ * `project.json`.
  */
-by: CoderId, t: number, };
+by: CoderId | null, t: number | null, };
