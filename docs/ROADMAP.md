@@ -592,8 +592,10 @@ Product decisions to confirm; the app does what is described until then:
 - **Codebook**: filled rows for what is on the unit, descriptions on pointing, everyone's codes
   side by side with the consensus (SPEC §5.4, §5.6).
 - **One setup instead of named views** (SPEC §6): the project says what its columns are for,
-  including one that holds codes; coders pick and swap groups (§4.8) and filter in a menu
-  (§4.9). What the milestones above say about views is what was built then.
+  including one that holds codes; coders filter in a menu (§4.9). What the milestones above say about views is what was built then.
+- **Navigation bar** below the units (SPEC §4.8): going on by each grouping column, lists with
+  progress, staying within a group, next uncoded. In Firefox and Safari the downloads moved from
+  a banner into Export, and opening a folder takes over a changed `project.json` (§11).
 
 Open problem 8: a value of more than 50 000 lines, shown with "Changes since previous" in the
 **table** layout, freezes the page for most of a minute (45 s measured; 1 s in a list). The

@@ -75,6 +75,9 @@ Click a code in the **Codebook** panel to apply it, and again to take it off.
 |---|---|
 | `c` | Find a code by typing; Enter applies it and keeps the list open |
 | `→` `←` or `j` `k` | Next or previous unit (focus layout) or page (list, table) |
+| `]` `[` | Next or previous value of the inner grouping column, such as the participant |
+| `}` `{` | Next or previous value of the outer one, such as the task |
+| `u` | Next unit you have not coded |
 | `↓` `↑` | Next or previous unit on the page |
 | `x` | Tick the current unit |
 | `n` | Write a note |
@@ -108,17 +111,19 @@ Two people can edit at once. If both change the same thing, the later change win
 ## Find your way through the units
 
 **Going through groups.** The project says which columns group the units and put them in
-order. Above the units is a picker for each grouping column. With the task and the participant
-as groups:
+order. The bar at the bottom has a box for each of these columns, and one for the unit. With
+the task and the participant as groups:
 
-- pick a **task** to go through all participants' code for it;
-- pick a **participant** to go through their tasks;
-- pick **both** to go through that participant's submissions for that task.
+- `‹` and `›` in a box go to the previous or next **task**, **participant** or **submission**.
+  The next task opens on the same participant, if they did it.
+- **Click the value** in a box to choose from a list, which also shows how much of each you
+  have coded. Type to find one.
+- **Only** keeps you within a value: only this participant, for example. Their tasks and
+  submissions are then all there is, until you click it again.
+- **⇄** swaps two columns: one participant after another, instead of one task after another.
+- **Next uncoded** goes to the next unit you have not coded.
 
-`‹` and `›` go to the previous or next task or participant. **⇄** swaps the two: one
-participant after another, instead of one task after another.
-
-**Layout.** At the right end of the same row: **one at a time**, a **list** of cards, or a
+**Layout.** At the right end of the bar: **one at a time**, a **list** of cards, or a
 **table** (overview, bulk work).
 
 All of this, like the filters and the search, changes only what *you* see. Compare, Agreement
@@ -137,7 +142,8 @@ and Summary follow it when their units are "Units where …".
 | Only units that failed to build, for example | "A column value" |
 | What to talk about | "A discussion flag", "Disagreement" or "No consensus" |
 
-Beside the button you see which filters are on; "×" removes one. While you code under "no
+Above the bar you see which filters are on; "×" removes one, **Show all** removes everything.
+While you code under "no
 codes", the unit in front of you stays until you go on, so you can give it more than one code.
 The filters are gone when you close the project.
 
@@ -222,11 +228,11 @@ the browser.
 1. **Open project folder** (or a bundle). The folder is only read. The browser may call this
    an upload; nothing leaves your computer.
 2. Code as usual.
-3. **Download my coder file**, and put it into the project's `coders/` folder in place of the
-   old one. **Do this at the end of every session.** The banner says whether there is
-   anything you have not downloaded.
-4. To see your teammates' newer work, close the project and open its folder again. Nothing
-   you did is lost by that.
+3. **Export → My coder file → Download**, and put the file into the project's `coders/` folder
+   in place of the old one. **Do this at the end of every session.** A dot on the Export button
+   means there is something you have not downloaded.
+4. To see your teammates' newer work, or a change to what the columns are for, close the
+   project and open its folder again. Nothing you did is lost by that.
 
 **Safari may delete the copy if you do not visit the app for seven days.** On a computer that
 is not yours, use **Remove from this browser** when you are done.

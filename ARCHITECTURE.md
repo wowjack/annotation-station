@@ -301,7 +301,7 @@ Decisions that are easy to forget the reason for.
 | `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike S1: both work; rust_xlsxwriter needs its `wasm` feature (`crates/core/ARCHITECTURE.md` §16) | M0, done |
 | Real-disk behavior of `createWritable` (swap files, crash leftovers, error names, permission persistence) differs from the documentation | Manual checklist on a local disk | M3 |
 | OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10), so Safari needs the manual checklist in `TESTING.md` | M0 and M9, done; Safari check open |
-| Safari deletes browser-private storage after seven days without use | Documented; banner; download prompt | M9 |
+| Safari deletes browser-private storage after seven days without use | Documented; warning in the Export dialog; download prompt | M9 |
 | Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
 | A sync client mishandles swap files or replacements | Manual checklist for that client | when the lab picks one |
 | Wrong identity chosen on a shared machine | Picker at every open, name always visible | M3 |

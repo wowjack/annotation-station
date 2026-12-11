@@ -216,9 +216,10 @@ Only `.xlsx` files are accepted.
 
 ## 4. Workspace
 
-The workspace has a top bar (project, search, coder, save status, menu),
-the unit area, and the codebook panel (§5) on the right. Panels are resizable. Above the
-units are the group pickers (§4.8), the filters (§4.9) and the layout.
+The workspace has a top bar (project, coder, save status, export, menu), the unit area, and
+the codebook panel (§5) on the right. Panels are resizable. Below both is the navigation bar:
+going on by group and unit (§4.8), the search (§4.5), the filters (§4.9) and the layout.
+Compare, Agreement and Summary keep the search and the filters of it.
 
 ### 4.1 Layouts
 
@@ -274,6 +275,9 @@ and a page indicator.
 |---|---|
 | `→` / `j`, `←` / `k` | Next / previous unit (`focus`); next / previous page otherwise |
 | `↓`, `↑` | Next / previous active unit (`list`, `table`) |
+| `]`, `[` | Next / previous value of the innermost grouping field (§4.8) |
+| `}`, `{` | Next / previous value of the outermost grouping field |
+| `u` | Next unit I have not coded |
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
 | `n` | Edit my note |
@@ -292,25 +296,39 @@ version 1.
 - The last place, layout and order of the groups are restored when the project is reopened in the same
   browser.
 
-### 4.8 Group pickers
+### 4.8 Going from group to group
 
-Above the units is a picker for each field the setup groups by (§6.1). It narrows the units to
-one value of that field; "All" widens them again. With units grouped by task and then
-participant, the same two pickers give three walks: a task's participants, a participant's
-tasks, and one participant's submissions for one task.
+The navigation bar has a stepper for each field the setup groups by (§6.1), outermost first,
+and one for the unit itself. Each shows the value one is at and its place ("2/3"), and has:
 
-- Each picker has buttons for the previous and the next value. It offers only values that
-  still have units under the filters, the search and the other pickers, with how many.
-- The "⇄" between two pickers puts the second field before the first: person by person
+- **‹ and ›**: the previous and the next value. After the last participant of a task comes the
+  first one of the next task. Going to another value of an outer field stays with the same
+  inner one where it can: the next task, same participant.
+- **A list** of the values beside it, opened by clicking the value, with how many units of
+  each the coder has coded. Typing finds one; at most 200 are listed at a time.
+- **Only** (not for units): stay within this value. ‹ and › of the other steppers then do not
+  leave it; its own go to the next value and stay within that one.
+
+With units grouped by task and then participant, this gives the walks through a task's
+participants, a participant's tasks, and one participant's submissions for one task.
+
+- The "⇄" between two steppers puts the second field before the first: person by person
   instead of task by task. The browser remembers this order for the coder.
-- Picking and swapping stay on the current unit if it is still shown, and start from the
-  first one otherwise.
-- Choices are the coder's own, like the search, and never saved to the project.
+- **Next uncoded** goes to the next unit the coder has not coded, from the start again after
+  the last one. Beside it are the position among the units shown and how many are coded.
+- In the list and table layouts the steppers move the active unit, and there are buttons for
+  the pages.
+- Filters and the search (§4.9, §4.5) decide what there is to go to.
+- "Only" and "⇄" stay on the current unit if it is still shown, and start from the first one
+  otherwise.
+- These choices are the coder's own, like the search, and never saved to the project.
 - Where "the units shown" are a scope (Compare, Agreement, Summary), they are those left by
-  the pickers, the filters and the search, and the screen and the CSV say so.
+  the groups one stays in, the filters and the search, and the screen and the CSV say so.
+- If the setup groups by nothing, the bar offers to choose a column.
 
-AC: the three walks above show exactly the expected units in order; a coder's choice changes
-neither the project nor what others see.
+AC: the three walks above show exactly the expected units in order; each stepper, the lists
+and the keys lead to the expected unit; a coder's choice changes neither the project nor what
+others see.
 
 ### 4.9 Filters
 
@@ -326,7 +344,8 @@ of them. Each takes effect at once, and the menu says how many units are left.
 | Disagreement | Units whose coders differ |
 | No consensus | Units without a consensus |
 
-- Beside the button, each filter is told in words, with a "×" to remove it.
+- Above the bar, each filter, and each group the coder stays in, is told in words, with a "×"
+  to remove it. "Show all" removes them all, and the search.
 - **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
   "no codes", a second code can so be applied to the same unit, and going to the next unit
   skips none.
@@ -471,7 +490,7 @@ type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus
 | `discuss` | that coder (or anyone) flagged it |
 | `disagreement` | at least two coders have coded it and their codings are not all identical |
 
-The group pickers are `field_is` filters and the search is a `text` filter. A filter that names
+The groups a coder stays in (§4.8) are `field_is` filters and the search is a `text` filter. A filter that names
 a deleted code or an unknown coder matches nothing.
 
 ### 6.3 Grouping and order
@@ -666,15 +685,17 @@ Firefox and Safari cannot open a folder in place. In those browsers:
 
 - The project is kept in a private working copy inside the browser.
 - **Open**: choose the project folder (it is read, not modified) or a project bundle.
-  Opening again later brings in other coders' newer files; nothing already in the
-  working copy is ever lost by doing so.
-- **Share your work**: "Download my coder file", then put that file into the project's
-  `coders/` folder. "Download project" gives a bundle of everything.
-- A banner always states that your work is stored in this browser until you download
-  it, and whether there are changes since your last download. Closing the tab with
+  Opening again later brings in other coders' newer files; no coding already in the
+  working copy is ever lost by doing so. What the folder's `project.json` says about the
+  project replaces what the copy says, unless it is in an older format version. A folder with
+  other units under the same project id is refused.
+- **Share your work**: in **Export**, download "My coder file", then put that file into the
+  project's `coders/` folder. "Project bundle" holds everything.
+- A dot on the Export button shows that there are changes since your last download; the
+  dialog says so in words, and that your work is kept in this browser. Closing the tab with
   undownloaded changes asks for confirmation.
 - **Safari may delete a site's stored data after seven days without use.** In Safari the
-  banner says so. Download your coder file at the end of every session.
+  Export dialog says so. Download your coder file at the end of every session.
 - Creating a project works the same way and ends by offering the bundle.
 - **Remove from this browser** deletes the working copy (after warning about
   undownloaded changes). Use it on computers that are not yours.
