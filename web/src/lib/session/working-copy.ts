@@ -3,7 +3,7 @@
  * project folder or bundle holds is joined into the working copy by the core, so
  * importing never loses anything that is already there.
  */
-import { type ProjectFile, Session, unpackBundle } from "$lib/core";
+import { combineProjects, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
 import {
 	coderOfPath,
@@ -44,6 +44,17 @@ export async function filesOfFolder(chosen: Iterable<File>): Promise<ProjectFile
 
 export async function filesOfBundle(file: File): Promise<ProjectFile[]> {
 	return unpackBundle(await read(file));
+}
+
+/** Merges two project files into a third. Reads the two and keeps nothing (SPEC §3.7). */
+export async function combineBundles(
+	first: File,
+	second: File,
+): Promise<ReturnType<typeof combineProjects>> {
+	return combineProjects(
+		{ name: first.name, bytes: await read(first) },
+		{ name: second.name, bytes: await read(second) },
+	);
 }
 
 const same = (a: Uint8Array, b: Uint8Array) =>
