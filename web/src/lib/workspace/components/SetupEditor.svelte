@@ -31,7 +31,11 @@
 			<Sheet.Description>This is shared: saving changes it for everyone.</Sheet.Description>
 		</Sheet.Header>
 		<div class="flex flex-col gap-5 px-4 pb-4 text-sm">
-			<SetupForm bind:setup={draft} fields={ws.info.fields} />
+			<SetupForm
+				bind:setup={draft}
+				fields={ws.info.fields}
+				codebooks={ws.books.filter((b) => !b.unknown)}
+			/>
 			{#if error}
 				<p class="text-destructive" role="alert">{error}</p>
 			{/if}

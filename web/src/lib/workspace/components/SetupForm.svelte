@@ -6,10 +6,20 @@
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
+	import type { BookRef } from "$lib/core/types/BookRef";
 	import type { Setup } from "$lib/core/types/Setup";
 	import { rendererFor, renderers, resolveOptions } from "$lib/renderers/registry";
 
-	let { setup = $bindable(), fields }: { setup: Setup; fields: string[] } = $props();
+	let {
+		setup = $bindable(),
+		fields,
+		codebooks = [],
+	}: {
+		setup: Setup;
+		fields: string[];
+		/** The project's codebooks, the original one first; a choice only if there are several. */
+		codebooks?: BookRef[];
+	} = $props();
 
 	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
 
@@ -40,8 +50,8 @@
 
 	/** Which field holds codes, or none with "". */
 	function setCodes(field: string) {
-		const { separator = ",", label = "Suggested", names = {} } = setup.codes ?? {};
-		setup.codes = field ? { field, separator, label, names } : null;
+		const { separator = ",", label = "Suggested", names = {}, codebook } = setup.codes ?? {};
+		setup.codes = field ? { field, separator, label, names, codebook } : null;
 	}
 
 	function moveField(i: number, by: number) {
@@ -244,6 +254,25 @@
 			<Label for="setup-label">Shown as the codes of</Label>
 			<Input id="setup-label" class="h-8 w-40" maxlength={80} bind:value={setup.codes.label} />
 		</div>
+		{#if codebooks.length > 1}
+			{@const original = codebooks[0]?.id}
+			<div class="flex flex-col gap-1.5">
+				<Label for="setup-codebook">Names of codes in</Label>
+				<select
+					id="setup-codebook"
+					class={selectClass}
+					value={setup.codes.codebook ?? original}
+					onchange={(e) => {
+						const id = e.currentTarget.value;
+						if (setup.codes) setup.codes.codebook = id === original ? undefined : id;
+					}}
+				>
+					{#each codebooks as book (book.id)}
+						<option value={book.id}>{book.name}</option>
+					{/each}
+				</select>
+			</div>
+		{/if}
 	{/if}
 </div>
 {#if setup.codes}

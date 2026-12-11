@@ -11,6 +11,7 @@
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { Show } from "$lib/core/types/Show";
 	import Chips from "$lib/workspace/components/Chips.svelte";
+	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
@@ -91,6 +92,7 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<h2 class="text-base font-semibold">Compare</h2>
 		<ScopePicker {ws} bind:kind={scopeKind} onChange={() => (page = 0)} />
+		<CodebookPicker {ws} onChange={() => (page = 0)} />
 		<div class="flex items-center gap-1.5">
 			<label for="compare-show">Show</label>
 			<select id="compare-show" class={selectClass} bind:value={show} onchange={() => (page = 0)}>

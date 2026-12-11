@@ -10,6 +10,7 @@
 	import type { Spread } from "$lib/core/types/Spread";
 	import type { Stat } from "$lib/core/types/Stat";
 	import type { Undefined } from "$lib/core/types/Undefined";
+	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
@@ -100,6 +101,7 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<h2 class="text-base font-semibold">Agreement</h2>
 		<ScopePicker {ws} bind:kind={scopeKind} />
+		<CodebookPicker {ws} onChange={() => (pairsOf = null)} />
 		<fieldset class="flex flex-wrap items-center gap-3">
 			<legend class="sr-only">Coders compared</legend>
 			{#each ws.coders as coder (coder.id)}

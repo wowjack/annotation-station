@@ -5,11 +5,13 @@
  * in this browser (§6.3).
  */
 import { SvelteSet } from "svelte/reactivity";
+import type { BookInfo } from "$lib/core/types/BookInfo";
 import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
 import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
 import type { Filter } from "$lib/core/types/Filter";
 import type { Layout } from "$lib/core/types/Layout";
+import type { OutdatedInfo } from "$lib/core/types/OutdatedInfo";
 import type { PageInfo } from "$lib/core/types/PageInfo";
 import type { PageUnit } from "$lib/core/types/PageUnit";
 import type { PlaceInfo } from "$lib/core/types/PlaceInfo";
@@ -104,6 +106,10 @@ export class WorkspaceState {
 	/** Where the unit one looks at is in the groups, and where one can go from there. */
 	readonly place: PlaceInfo | null;
 	readonly codebook: CodebookInfo;
+	/** Every codebook of the project, oldest first. */
+	readonly books: BookInfo[];
+	/** My codes of the current unit if I coded it with another codebook than mine. */
+	readonly outdated: OutdatedInfo | null;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
 	readonly coders: CoderInfo[];
 	readonly result: { page: PageInfo | null; error: string | null };
@@ -140,6 +146,7 @@ export class WorkspaceState {
 		});
 		this.view = $derived(this.viewWith(this.filters, this.within));
 		this.codebook = $derived(app.query({ query: "codebook" }));
+		this.books = $derived(app.query({ query: "codebooks" }).books);
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
 		this.coders = $derived(this.info.coders);
 		this.result = $derived.by(() => {
@@ -163,6 +170,12 @@ export class WorkspaceState {
 			return target.length === 1
 				? (this.result.page?.units.find((u) => u.id === target[0]) ?? null)
 				: null;
+		});
+		this.outdated = $derived.by(() => {
+			const unit = this.currentUnit?.id;
+			if (!unit || this.info.outdated === 0) return null;
+			const found = app.query({ query: "outdated", unit });
+			return found.codebook ? found : null;
 		});
 		this.appliedBy = $derived.by(() => {
 			const by = new Map<string, string[]>();
