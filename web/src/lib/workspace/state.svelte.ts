@@ -22,7 +22,6 @@ import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { View } from "$lib/core/types/View";
 import type { AppSession } from "$lib/session/app-session.svelte";
-import { type Comparison, compareCodings } from "./comparison";
 
 /**
  * Where the coder was. Never a unit id, a filter or a field: those can hold study data,
@@ -112,8 +111,8 @@ export class WorkspaceState {
 	readonly tableFields: ShownField[];
 	/** The one unit that a code click applies to, if it is one and on this page. */
 	readonly currentUnit: PageUnit | null;
-	/** Everyone's codes on it. */
-	readonly comparison: Comparison;
+	/** For each code on it, who applied it. */
+	readonly appliedBy: Map<string, string[]>;
 	/** The columns of the side-by-side codebook: me, then the others. */
 	readonly columns: CoderInfo[];
 
@@ -165,7 +164,12 @@ export class WorkspaceState {
 				? (this.result.page?.units.find((u) => u.id === target[0]) ?? null)
 				: null;
 		});
-		this.comparison = $derived(compareCodings(this.currentUnit?.codes ?? {}));
+		this.appliedBy = $derived.by(() => {
+			const by = new Map<string, string[]>();
+			for (const [coder, codes] of Object.entries(this.currentUnit?.codes ?? {}))
+				for (const code of codes ?? []) by.set(code, [...(by.get(code) ?? []), coder]);
+			return by;
+		});
 		this.columns = $derived([
 			...this.coders.filter((c) => c.id === app.coderId),
 			...this.coders.filter((c) => c.id !== app.coderId),

@@ -227,7 +227,7 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     # Names the codebook does not have are told, and can be added.
     page.get_by_role("button", name="Project info").click()
     expect(page.get_by_test_id("unmatched")).to_contain_text("Calm, Surprise")
-    expect(page.get_by_text("Suggested (from the column codes)")).to_be_visible()
+    expect(page.get_by_test_id("coders")).to_contain_text("Suggested")
     page.get_by_role("button", name="Add them to the codebook").click()
     expect(page.get_by_test_id("unmatched")).to_have_count(0)
     page.get_by_role("button", name="Project info").click()
@@ -235,12 +235,10 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     # Next to the codebook, and to filter by. Upper and lower case are the same name.
     first = page.get_by_test_id("unit").first
     first.click(position={"x": 60, "y": 5})
-    expect(page.get_by_test_id("side-column")).to_have_text(
-        [re.compile("^You"), re.compile("^Suggested")]
-    )
+    expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Suggested"])
     suggested = page.locator("[data-testid=side-cell][data-coder='suggested-0000']")
-    applied = suggested.evaluate_all("els => els.map(e => e.dataset.applied)")
-    assert sorted(applied) == ["false", "false", "true", "true"]
+    expect(suggested).to_have_count(4)
+    expect(suggested.get_by_role("img", name="Applied by Suggested")).to_have_count(2)
     units = shown_units(page)
     filter_by_code(page, "Joy", "Suggested")
     assert shown_units(page) == [units[0], units[3]]
@@ -257,10 +255,13 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
         menu.get_by_label("From").select_option(label="Suggested")
     assert shown_units(page) == [units[2]]
 
-    # It is nobody: it has no file, and one cannot be it.
+    # On the home screen it is one of the coders. It has no file, so one cannot be it.
     saved(page)
     assert coder_files(page) == files
     page.get_by_role("button", name="Close project").click()
+    coders = page.get_by_role("list", name="Coders of suggestions").get_by_role("listitem")
+    expect(coders).to_contain_text(["Alex", "Suggested"])
+    expect(page.get_by_test_id("progress")).to_contain_text("3 of 4 units")
     page.get_by_role("button", name="Open suggestions").click()
     expect(page.get_by_label("Alex")).to_be_visible()
     expect(page.get_by_label("Suggested")).to_have_count(0)
