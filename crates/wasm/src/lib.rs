@@ -2,6 +2,7 @@
 //! at the boundary and nothing else: structured values cross as JSON strings, file
 //! contents as byte arrays, and every error as the JSON of a `CoreError`.
 
+use annotation_station_core::combine;
 use annotation_station_core::error::CoreError;
 use annotation_station_core::export;
 use annotation_station_core::format::ProjectFile;
@@ -208,6 +209,37 @@ impl ExportedFile {
     pub fn bytes(&self) -> Vec<u8> {
         self.0.bytes.clone()
     }
+}
+
+/// Two copies of a project as one.
+#[wasm_bindgen]
+pub struct CombinedProject(combine::Combined);
+
+#[wasm_bindgen]
+impl CombinedProject {
+    /// JSON `CombineReport`.
+    pub fn report(&self) -> Result<String, JsError> {
+        json(&self.0.report)
+    }
+
+    /// The merged project's `.zip`.
+    pub fn file(&self) -> ExportedFile {
+        ExportedFile(self.0.file.clone())
+    }
+}
+
+/// Merges two project bundles, or says everything that stands in the way.
+#[wasm_bindgen(js_name = combineProjects)]
+pub fn combine_projects(
+    first_name: &str,
+    first: &[u8],
+    second_name: &str,
+    second: &[u8],
+) -> Result<CombinedProject, JsError> {
+    let named = |name, bytes| combine::NamedBundle { name, bytes };
+    combine::combine(named(first_name, first), named(second_name, second))
+        .map(CombinedProject)
+        .map_err(error)
 }
 
 /// One opened project as seen by one coder.

@@ -3,6 +3,7 @@
 
 pub mod agreement;
 pub mod codes_column;
+pub mod combine;
 pub mod command;
 pub mod diff;
 pub mod error;
