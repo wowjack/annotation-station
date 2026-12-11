@@ -232,6 +232,8 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
 | | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
+| §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
+| §5.6 | Everyone's codes side by side; the consensus made there | `test_side_by_side.py`, `web/tests/comparison.test.ts` |
 | §6.7 | The three walks; shared, shuffled and unknown-renderer views | `test_workspace.py` (the view tests) |
 | | The project's own views come first, and coders can change them | `views.rs::a_projects_own_views_come_first_and_coders_can_change_them`, `test_projects.py` |
 | | `diff-prev` shows exactly the expected lines | `test_renderers.py::test_diff_prev_…` |

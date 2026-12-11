@@ -89,6 +89,9 @@ Everybody sees everybody's codes all the time; the app cannot hide them.
 
 ## The codebook
 
+**Filled rows** are the codes on the unit you are reading: solid if you applied them, pale if
+only others did. **Point at a code** to read its description.
+
 There is one codebook per project, and everyone can edit it at any time. **Groups** organize;
 only **codes** are applied. Each entry's "⋯" menu has Edit, Move, Merge and Delete; you can
 also drag entries.
@@ -134,6 +137,12 @@ previous unit of the group. Filters and the search decide what "previous" is: wi
 filtered out, the comparison is with the last one still shown.
 
 ## Compare and agree
+
+**Side by side**, in the codebook panel, shows everyone's codes for the unit you are reading:
+a column per coder, and under "Agree" how many of those who coded the unit applied each code.
+Show only the codes "Where coders differ" to discuss them. In the **Consensus** column, click
+a code to put it in or take it out, or click **Use** under a name to start from that person's
+codes. To go through the units you differ on, use a view with the filter "Coders disagree".
 
 **Compare** puts everyone's codes side by side and marks units where you differ. Show
 only the **disagreements**, or everything still **unresolved**.
