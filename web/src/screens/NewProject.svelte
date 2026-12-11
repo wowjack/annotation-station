@@ -22,7 +22,7 @@
 		writeNewProject,
 	} from "$lib/session/project";
 	import { importProject } from "$lib/session/working-copy";
-	import { canOpenFolders } from "$lib/storage/capabilities";
+	import { canKeepWorkingCopies, canOpenFolders } from "$lib/storage/capabilities";
 	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
 	import { rememberRecent } from "$lib/storage/recent";
 	import SetupForm from "$lib/workspace/components/SetupForm.svelte";
@@ -37,8 +37,14 @@
 		onCancel: () => void;
 	} = $props();
 
-	/** Without folder access the project goes into a private working copy (SPEC §11). */
+	/** Where the project is kept: in this browser, or in a folder if the browser can (SPEC §11). */
 	const folders = canOpenFolders();
+	let keeps = $state(true);
+	let place = $state<"browser" | "folder">("browser");
+	void canKeepWorkingCopies().then((able) => {
+		keeps = able;
+		if (!able) place = "folder";
+	});
 	const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const extension = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 
@@ -92,7 +98,7 @@
 	});
 
 	const ready = $derived(
-		(destination !== null || !folders) &&
+		(place === "browser" || destination !== null) &&
 			preview.result !== null &&
 			projectName.trim() !== "" &&
 			yourName.trim() !== "" &&
@@ -157,7 +163,7 @@
 
 	/** Puts the new project's files where the project lives, and opens it. */
 	async function store(files: ProjectFile[]): Promise<OpenedProject> {
-		if (!folders) return importProject(files);
+		if (place === "browser") return importProject(files);
 		if (!destination) throw new FolderError("Choose a folder first.");
 		await writeNewProject(destination, files);
 		const project = await openProject(destination);
@@ -206,31 +212,58 @@
 		<Card.Header>
 			<Card.Title>1. Destination</Card.Title>
 			<Card.Description>
-				{#if folders}
+				{#if folders && keeps}
+					Where the project is kept. This can be changed later by opening its .zip or its folder.
+				{:else if folders}
 					An empty folder for the project. It is shared with your team however you like.
 				{:else}
-					The project is kept in this browser. When it is created, you can download it as one file
-					to share with your team.
+					The project is kept in this browser. When it is created, you can download it as one .zip
+					file to share with your team.
 				{/if}
 			</Card.Description>
 		</Card.Header>
 		{#if folders}
 			<Card.Content class="flex flex-col gap-3">
-				<div class="flex items-center gap-3">
-					<Button variant="outline" onclick={chooseDestination}>Choose an empty folder</Button>
-					{#if destination}
-						<span data-testid="destination">{destination.handle.name}</span>
-					{/if}
-				</div>
-				{#if destinationError}
-					<Alert.Root variant="destructive" role="alert">
-						<Alert.Description>{destinationError.message}</Alert.Description>
-						{#if destinationError.isProject}
-							<Button variant="outline" size="sm" class="mt-2 w-fit" onclick={openInstead}
-								>Open it instead</Button
-							>
+				{#if keeps}
+					<fieldset class="flex flex-col gap-3" aria-label="Destination">
+						<label class="flex items-start gap-3">
+							<input type="radio" name="place" value="browser" bind:group={place} class="mt-1">
+							<span>
+								<span class="font-medium">In this browser</span>
+								<span class="block text-sm text-muted-foreground"
+									>You share it with your team as one .zip file.</span
+								>
+							</span>
+						</label>
+						<label class="flex items-start gap-3">
+							<input type="radio" name="place" value="folder" bind:group={place} class="mt-1">
+							<span>
+								<span class="font-medium">In a folder</span>
+								<span class="block text-sm text-muted-foreground"
+									>For a folder your team shares, such as a synced one: everyone's work appears by
+									itself.</span
+								>
+							</span>
+						</label>
+					</fieldset>
+				{/if}
+				{#if place === "folder"}
+					<div class="flex items-center gap-3">
+						<Button variant="outline" onclick={chooseDestination}>Choose an empty folder</Button>
+						{#if destination}
+							<span data-testid="destination">{destination.handle.name}</span>
 						{/if}
-					</Alert.Root>
+					</div>
+					{#if destinationError}
+						<Alert.Root variant="destructive" role="alert">
+							<Alert.Description>{destinationError.message}</Alert.Description>
+							{#if destinationError.isProject}
+								<Button variant="outline" size="sm" class="mt-2 w-fit" onclick={openInstead}
+									>Open it instead</Button
+								>
+							{/if}
+						</Alert.Root>
+					{/if}
 				{/if}
 			</Card.Content>
 		{/if}

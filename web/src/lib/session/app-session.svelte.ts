@@ -10,8 +10,8 @@ import type { ExportRequest } from "$lib/core/types/ExportRequest";
 import type { Query } from "$lib/core/types/Query";
 import type { QueryResult } from "$lib/core/types/QueryResult";
 import { download } from "$lib/download";
-import { coderOfPath, narrow } from "$lib/storage/store";
-import { isDownloaded, recordDownloaded } from "./downloads";
+import { narrow } from "$lib/storage/store";
+import { isDownloaded, recordProjectDownloaded } from "./downloads";
 import { Driver, type DriverState } from "./driver";
 import { entropy, now } from "./entropy";
 import type { OpenedProject } from "./project";
@@ -51,7 +51,7 @@ export class AppSession {
 		this.compareWithDownload();
 	}
 
-	/** Whether the project lives only in this browser (Firefox/Safari mode). */
+	/** Whether the project lives in this browser, and not in a folder (SPEC §11). */
 	get private(): boolean {
 		return this.project.store.kind === "opfs";
 	}
@@ -71,10 +71,7 @@ export class AppSession {
 	}
 
 	private async downloaded(files: ProjectFile[]): Promise<void> {
-		for (const { path, bytes } of files) {
-			const coderId = coderOfPath(path);
-			if (coderId !== null) await recordDownloaded(this.project.projectId, coderId, bytes);
-		}
+		await recordProjectDownloaded(this.project.projectId, files);
 		this.compareWithDownload();
 	}
 

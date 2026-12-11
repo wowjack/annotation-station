@@ -30,12 +30,6 @@
 			about: "Groups, codes, descriptions and colors, to import into another project.",
 			request: () => ({ export: "codebook" }),
 		},
-		{
-			label: "Project bundle",
-			file: ".zip",
-			about: "The whole project folder in one file, for backup or handing over.",
-			request: () => ({ export: "bundle" }),
-		},
 	];
 	const unreadable = $derived(
 		ws.app
@@ -60,51 +54,53 @@
 		<Dialog.Header>
 			<Dialog.Title>Export</Dialog.Title>
 			<Dialog.Description>
-				Codes, workbook and codebook hold what counts now: merged codes as the code they were merged
-				into, deleted codes left out. The bundle holds everything. Keep these files as safe as the
-				project folder.
+				The project file holds everything. The others hold what counts now: merged codes as the code
+				they were merged into, deleted codes left out. They all contain study data: keep them safe.
 			</Dialog.Description>
 		</Dialog.Header>
 		{#if error}
 			<p class="text-sm text-destructive" role="alert">{error}</p>
 		{/if}
-		{#if ws.app.private}
-			<!-- Firefox/Safari mode (SPEC §11): the work is in this browser until it is downloaded. -->
-			<section
-				class="flex items-start gap-3 rounded-lg border p-3 text-sm"
-				aria-label="Share your work"
-				data-testid="working-copy"
-			>
-				<div class="flex-1">
-					<span class="font-medium">My coder file</span>
-					<span class="text-muted-foreground">({ws.app.coderId}.json)</span>
-					<span class="block" data-testid="download-status" role="status"
+		<section
+			class="flex items-start gap-3 rounded-lg border p-3 text-sm"
+			aria-label="The whole project"
+		>
+			<div class="flex flex-1 flex-col gap-1">
+				<span
+					><span class="font-medium">Project</span>
+					<span class="text-muted-foreground">(.zip)</span></span
+				>
+				<span class="text-muted-foreground">
+					Everything in one file: the data, the codebook and everyone's work. Keep it as a backup,
+					or send it to your teammates. They open it on their home screen.
+				</span>
+				{#if ws.app.private}
+					<!-- The work is only in this browser until it is downloaded (SPEC §11). -->
+					<span class="text-muted-foreground" data-testid="working-copy">
+						Your work is kept in this browser. When a teammate sends you their file, close the
+						project and open the file on the home screen: their work is added to yours.
+					</span>
+					<span class="font-medium" data-testid="download-status" role="status"
 						>{ws.app.undownloaded
 							? "You have changes that are not downloaded."
 							: "Nothing of yours has changed since your last download."}</span
 					>
-					<span class="block text-muted-foreground">
-						Your work is kept in this browser. To share it, put this file into the project's
-						<code>coders/</code>
-						folder, replacing the one there. To see your teammates' newer work, close the project
-						and open its folder again; nothing you did here is lost by that.
-					</span>
 					{#if mayDeleteStoredData()}
-						<span class="block font-medium" data-testid="eviction"
-							>Safari may delete this site's stored data after seven days without use: download your
-							coder file at the end of every session.</span
+						<span class="font-medium" data-testid="eviction"
+							>Safari may delete this site's stored data after seven days without use: download the
+							project at the end of every session.</span
 						>
 					{/if}
-				</div>
-				<Button
-					variant={ws.app.undownloaded ? "default" : "outline"}
-					size="sm"
-					aria-label="Download my coder file"
-					onclick={() => attempt(() => ws.app.downloadOwnFile())}
-					>Download</Button
-				>
-			</section>
-		{/if}
+				{/if}
+			</div>
+			<Button
+				variant={!ws.app.private || ws.app.undownloaded ? "default" : "outline"}
+				size="sm"
+				aria-label="Download project"
+				onclick={() => attempt(() => ws.app.download({ export: "bundle" }))}
+				>Download</Button
+			>
+		</section>
 		<ul class="flex flex-col gap-3">
 			{#each exports as item (item.label)}
 				<li class="flex items-start gap-3">
@@ -122,6 +118,25 @@
 					>
 				</li>
 			{/each}
+			{#if ws.app.private}
+				<li class="flex items-start gap-3">
+					<div class="flex-1 text-sm">
+						<span class="font-medium">My coder file</span>
+						<span class="text-muted-foreground">({ws.app.coderId}.json)</span>
+						<span class="block text-muted-foreground"
+							>Only your own work, for a team that shares a project folder: put it into the folder's
+							<code>coders/</code>, in place of the one there.</span
+						>
+					</div>
+					<Button
+						variant="outline"
+						size="sm"
+						aria-label="Download my coder file"
+						onclick={() => attempt(() => ws.app.downloadOwnFile())}
+						>Download</Button
+					>
+				</li>
+			{/if}
 		</ul>
 		{#if unreadable.length > 0}
 			<p

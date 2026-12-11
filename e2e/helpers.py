@@ -1,8 +1,10 @@
 """Steps shared by the end-to-end tests: creating and opening projects through the UI,
 and reading or changing files in the fake project folder as other programs would."""
 
+import io
 import json
 import re
+import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -63,6 +65,12 @@ def sync_now(page: Page) -> None:
     page.evaluate("window.dispatchEvent(new Event('focus'))")
 
 
+def choose_folder(page: Page) -> None:
+    """In the wizard: the project goes into the fake folder, not into the browser."""
+    page.get_by_label("In a folder").check()
+    page.get_by_role("button", name="Choose an empty folder").click()
+
+
 def create_project(
     page: Page,
     app_url: str,
@@ -73,7 +81,7 @@ def create_project(
     """Creates a project from a fixture through the wizard; returns the coder id."""
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
-    page.get_by_role("button", name="Choose an empty folder").click()
+    choose_folder(page)
     expect(page.get_by_test_id("destination")).to_have_text(FOLDER)
     page.set_input_files("#source-file", FIXTURES / fixture)
     expect(page.get_by_test_id("preview-total")).to_contain_text(f"{units} units")
@@ -177,7 +185,7 @@ def open_picker(page: Page) -> None:
 def reopen_as(page: Page, project: str, coder: str) -> None:
     """Closes the project and opens it again from the home screen as `coder`."""
     page.get_by_role("button", name="Close project").click()
-    page.get_by_role("button", name=project, exact=True).click()
+    page.get_by_role("button", name=f"Open {project}", exact=True).click()
     page.get_by_label(coder).check()
     page.get_by_role("button", name="Continue").click()
     expect(page.get_by_test_id("save-status")).to_have_text("Saved")
@@ -222,6 +230,17 @@ def expect_here(page: Page, **values: str) -> None:
     assert names == [*values, "unit"]
     for name, value in values.items():
         expect(stepper(page, name).get_by_test_id("here")).to_have_text(value)
+
+
+def zipped_fixture(around: str = "") -> dict:
+    """The export fixture as a project file, or as a folder of this name zipped by hand."""
+    root = Path(__file__).parents[1] / "crates/core/tests/fixtures/export/project"
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as z:
+        for path in sorted(root.rglob("*")):
+            if path.is_file() or around:
+                z.write(path, f"{around}{path.relative_to(root)}")
+    return {"name": "study.zip", "mimeType": "application/zip", "buffer": made.getvalue()}
 
 
 @contextmanager

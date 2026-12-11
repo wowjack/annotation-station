@@ -3,6 +3,7 @@
  * of their file as last downloaded, or as last found in an imported project. Only the
  * digest is kept, in `localStorage`.
  */
+import type { ProjectFile } from "$lib/core";
 import { coderOfPath, type ProjectStore } from "$lib/storage/store";
 
 const key = (projectId: string, coderId: string) =>
@@ -24,6 +25,17 @@ export async function recordDownloaded(
 		localStorage.setItem(key(projectId, coderId), value);
 	} catch {
 		// Storage refused: the app keeps asking to download, which is the safe side.
+	}
+}
+
+/** A whole project, with the coder files among these, is now outside this browser. */
+export async function recordProjectDownloaded(
+	projectId: string,
+	files: ProjectFile[],
+): Promise<void> {
+	for (const { path, bytes } of files) {
+		const coderId = coderOfPath(path);
+		if (coderId !== null) await recordDownloaded(projectId, coderId, bytes);
 	}
 }
 

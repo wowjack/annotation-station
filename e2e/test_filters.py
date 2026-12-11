@@ -261,6 +261,6 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     saved(page)
     assert coder_files(page) == files
     page.get_by_role("button", name="Close project").click()
-    page.get_by_role("button", name="suggestions", exact=True).click()
+    page.get_by_role("button", name="Open suggestions").click()
     expect(page.get_by_label("Alex")).to_be_visible()
     expect(page.get_by_label("Suggested")).to_have_count(0)

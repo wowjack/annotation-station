@@ -234,13 +234,13 @@
 			class="min-h-0 flex-1"
 			autoSaveId="annotation-station-workspace"
 		>
-			<Resizable.Pane defaultSize={62} minSize={30}>
+			<Resizable.Pane defaultSize={58} minSize={30}>
 				<main class="flex h-full flex-col" aria-label="Units">
 					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
 				</main>
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />
-			<Resizable.Pane defaultSize={38} minSize={15}>
+			<Resizable.Pane defaultSize={42} minSize={15}>
 				<CodebookPanel {ws} />
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
@@ -267,11 +267,10 @@
 		>
 			<Dialog.Content>
 				<Dialog.Header>
-					<Dialog.Title>Share the new project</Dialog.Title>
+					<Dialog.Title>Save the new project</Dialog.Title>
 					<Dialog.Description>
-						The project is only in this browser now. Download it as a bundle (.zip) and unpack it
-						into a folder your team shares. In Firefox and Safari the bundle can also be opened as
-						it is.
+						The project is only in this browser now. Download it as one .zip file, to keep a copy
+						and to send it to your team. They open the file on their home screen.
 					</Dialog.Description>
 				</Dialog.Header>
 				<div class="flex gap-2">
@@ -280,7 +279,7 @@
 							app.download({ export: "bundle" });
 							offering = false;
 						}}
-						>Download the bundle</Button
+						>Download the project</Button
 					>
 					<Button variant="ghost" onclick={() => (offering = false)}>Later</Button>
 				</div>

@@ -102,7 +102,7 @@ def test_every_project_export_equals_its_golden_file(project: Page) -> None:
     name, workbook = download(page, "Download Workbook")
     assert name == "annotations.xlsx"
     assert sheets(workbook) == json.loads(golden("annotations.xlsx.json"))
-    name, bundle = download(page, "Download Project bundle")
+    name, bundle = download(page, "Download project")
     assert name == "caf-notes-pilot.zip"
     with zipfile.ZipFile(io.BytesIO(bundle)) as z:
         assert {n: z.read(n) for n in z.namelist()} == {
@@ -241,6 +241,6 @@ def test_the_dialog_says_what_exports_leave_out(project: Page) -> None:
     write_file(page, "coders/cy-0003.json", "{")
     sync_now(page)
     expect(dialog.get_by_test_id("not-in-bundle")).to_contain_text("cy-0003.json", timeout=10_000)
-    _, bundle = download(page, "Download Project bundle")
+    _, bundle = download(page, "Download project")
     with zipfile.ZipFile(io.BytesIO(bundle)) as z:
         assert z.namelist() == FILES

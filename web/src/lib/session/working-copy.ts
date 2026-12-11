@@ -4,6 +4,7 @@
  * importing never loses anything that is already there.
  */
 import { type ProjectFile, Session, unpackBundle } from "$lib/core";
+import { download } from "$lib/download";
 import {
 	coderOfPath,
 	isCoderFile,
@@ -12,7 +13,7 @@ import {
 	UNITS_FILE,
 } from "$lib/storage/store";
 import { askToPersist, deleteWorkingCopy, workingCopy } from "$lib/storage/working-copies";
-import { recordDownloaded } from "./downloads";
+import { recordDownloaded, recordProjectDownloaded } from "./downloads";
 import { now } from "./entropy";
 import { lockProject } from "./identity";
 import { FolderError, NOT_A_PROJECT, type OpenedProject, openProject } from "./project";
@@ -141,6 +142,17 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 		session.free();
 	}
 	return { ...(await openProject(store)), skipped };
+}
+
+/** Gives the whole project, as one `.zip`, to the browser to save. */
+export async function downloadProject(store: ProjectStore): Promise<void> {
+	const { session, projectId } = await openProject(store);
+	try {
+		download(session.export({ export: "bundle" }));
+		await recordProjectDownloaded(projectId, session.projectFiles());
+	} finally {
+		session.free();
+	}
 }
 
 /** Deletes a project's working copy and everything else this browser remembers of it. */

@@ -64,7 +64,7 @@ def test_s2_webkit_build_still_lacks_opfs(page: Page, app_url: str) -> None:
 def test_s2_directory_input_reads_a_project_folder(
     page: Page, app_url: str, tmp_path: Path
 ) -> None:
-    """Firefox/Safari mode opens a project folder through a directory file input (§10)."""
+    """Without folder mode, the app opens a project folder through a directory file input (§10)."""
     folder = tmp_path / "my-study"
     (folder / "data").mkdir(parents=True)
     (folder / "coders").mkdir()

@@ -1,5 +1,5 @@
 // An in-memory origin-private file system for Playwright's Linux WebKit, which has none
-// (docs/ROADMAP.md, spike S2). It lets Firefox/Safari mode run on WebKit's engine, and says
+// (docs/ROADMAP.md, spike S2). It lets projects in the browser run on WebKit's engine, and says
 // nothing about how Safari itself stores files: that is the manual check in TESTING.md.
 // The content is lost when the page reloads. Injected by conftest.py before the app loads.
 (() => {
