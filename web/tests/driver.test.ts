@@ -19,7 +19,7 @@ const t = () => Date.now();
 function project(): { root: FakeDir; files: { project: Uint8Array; units: Uint8Array } } {
 	const job = new ImportJob();
 	job.addFile("a.csv", bytes("text\none\ntwo\n"), 1);
-	const created = job.createProject("long-table", {}, "Study", t(), entropy(9));
+	const created = job.createProject("long-table", {}, "Study", [], t(), entropy(9));
 	const root = new FakeDir();
 	for (const f of created) root.put(f.path, f.bytes);
 	const get = (p: string) => created.find((f) => f.path === p)?.bytes ?? new Uint8Array();

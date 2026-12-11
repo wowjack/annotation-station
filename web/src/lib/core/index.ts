@@ -20,6 +20,7 @@ import type { Preview } from "./types/Preview";
 import type { Query } from "./types/Query";
 import type { QueryResult } from "./types/QueryResult";
 import type { SavePlan } from "./types/SavePlan";
+import type { ViewDef } from "./types/ViewDef";
 
 /** Answers to an options form, by option key. */
 export type Options = Record<string, OptionValue>;
@@ -172,11 +173,21 @@ export class ImportJob {
 		importer: string,
 		chosen: Options,
 		name: string,
+		views: ViewDef[],
 		nowMs: number,
 		entropy: Uint8Array,
 	): ProjectFile[] {
 		return call(() =>
-			takeFiles(this.inner.createProject(importer, JSON.stringify(chosen), name, nowMs, entropy)),
+			takeFiles(
+				this.inner.createProject(
+					importer,
+					JSON.stringify(chosen),
+					name,
+					JSON.stringify(views),
+					nowMs,
+					entropy,
+				),
+			),
 		);
 	}
 

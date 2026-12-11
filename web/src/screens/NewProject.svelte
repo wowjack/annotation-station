@@ -1,6 +1,7 @@
 <script lang="ts">
 	// The new-project wizard (SPEC §2.1): destination → source file → importer → options →
-	// preview → names. Every answer is checked by the core; the UI never parses a file.
+	// preview → views → names. Every answer is checked by the core; the UI never parses a file.
+	import { untrack } from "svelte";
 	import OptionsForm from "$lib/components/OptionsForm.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
@@ -9,6 +10,7 @@
 	import { Label } from "$lib/components/ui/label";
 	import * as Table from "$lib/components/ui/table";
 	import { CoreError, ImportJob, importers, type Options, type ProjectFile } from "$lib/core";
+	import type { ViewDef } from "$lib/core/types/ViewDef";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { begin } from "$lib/session/begin";
 	import { entropy, now } from "$lib/session/entropy";
@@ -23,6 +25,7 @@
 	import { canOpenFolders } from "$lib/storage/capabilities";
 	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
 	import { rememberRecent } from "$lib/storage/recent";
+	import ViewSettings from "$lib/workspace/components/ViewSettings.svelte";
 
 	let {
 		onCreated,
@@ -46,6 +49,10 @@
 	let fileError = $state<string | null>(null);
 	let importer = $state("");
 	let chosen = $state<Options>({});
+	/** The views the project comes with; the first is where everybody starts. */
+	let views = $state<ViewDef[]>([]);
+	/** The one being described. */
+	let current = $state(0);
 	let projectName = $state("");
 	let yourName = $state("");
 	let createError = $state<string | null>(null);
@@ -72,6 +79,33 @@
 			return { result: null, error: message(e) };
 		}
 	});
+
+	// The views are about the data's fields: with other fields, they start over.
+	let viewedFields = "";
+	$effect(() => {
+		const result = preview.result;
+		if (!result) return;
+		const fields = JSON.stringify(result.fields);
+		untrack(() => {
+			if (fields === viewedFields) return;
+			viewedFields = fields;
+			views = [result.default_view];
+			current = 0;
+		});
+	});
+
+	function addView() {
+		const from = views[current];
+		if (!from) return;
+		const copy = $state.snapshot(from) as ViewDef;
+		views.push({ ...copy, name: `${copy.name} (copy)` });
+		current = views.length - 1;
+	}
+
+	function removeView() {
+		views.splice(current, 1);
+		current = Math.max(0, current - 1);
+	}
 
 	const ready = $derived(
 		(destination !== null || !folders) &&
@@ -161,15 +195,13 @@
 				importer,
 				$state.snapshot(chosen),
 				projectName,
+				$state.snapshot(views) as ViewDef[],
 				now(),
 				entropy(),
 			);
 			const project = await store(files);
 			const app = await begin(project, { kind: "new", name: yourName.trim() });
 			if (app === null) throw new Error("Could not take the coder lock for the new project.");
-			// A new project gets one view, "All units" (SPEC §6.6).
-			const views = app.query({ query: "views" });
-			if (views.views.length === 0) app.execute({ command: "put_view", def: views.default_view });
 			job.free();
 			onCreated(app);
 		} catch (e) {
@@ -334,8 +366,47 @@
 			</Card.Content>
 		</Card.Root>
 
+		{@const described = views[current]}
+		{#if preview.result && described}
+			<Card.Root>
+				<Card.Header>
+					<Card.Title>6. What to look at</Card.Title>
+					<Card.Description>
+						Which fields matter and how to show them, which ones group the units, and which put them
+						in order. This is kept in the project itself, as views: everybody who opens it starts
+						with the first one. Views can also be added and changed later.
+					</Card.Description>
+				</Card.Header>
+				<Card.Content class="flex flex-col gap-5 text-sm">
+					<div class="flex flex-wrap items-center gap-2">
+						<select
+							class="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+							aria-label="View"
+							bind:value={current}
+						>
+							{#each views as view, i (i)}
+								<option value={i}>{i + 1}. {view.name}</option>
+							{/each}
+						</select>
+						<Button variant="outline" size="sm" onclick={addView}>Add a view</Button>
+						<Button variant="ghost" size="sm" onclick={removeView} disabled={views.length === 1}
+							>Remove this view</Button
+						>
+					</div>
+					<div class="flex flex-col gap-1.5">
+						<Label for="view-name">View name</Label>
+						<Input id="view-name" bind:value={described.name} maxlength={80} />
+					</div>
+					<ViewSettings
+						bind:view={() => described, (view) => (views[current] = view)}
+						fields={preview.result.fields}
+					/>
+				</Card.Content>
+			</Card.Root>
+		{/if}
+
 		<Card.Root>
-			<Card.Header><Card.Title>6. Names</Card.Title></Card.Header>
+			<Card.Header><Card.Title>7. Names</Card.Title></Card.Header>
 			<Card.Content class="flex flex-col gap-4">
 				<div class="flex flex-col gap-1.5">
 					<Label for="project-name">Project name</Label>

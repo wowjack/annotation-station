@@ -315,7 +315,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 | Screen | Purpose | Main core calls |
 |---|---|---|
 | Home | Open a folder, start a new project, reopen a recent one; in Firefox/Safari mode (`BrowserProjects`) also open a bundle and remove a working copy | — |
-| NewProject | Wizard: destination → source files → importer → options → preview → name | `importers`, `ImportJob.*` |
+| NewProject | Wizard: destination → source files → importer → options → preview → views → names. The views use `ViewSettings`, the part of the view editor that is about the data only | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `Views`, coding and codebook commands, `ImportCodebook` |
 | ViewEditor (side sheet in the workspace) | Create or change a view, with live preview | `Page`, `PutView`, `DeleteView` |

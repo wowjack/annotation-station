@@ -8,10 +8,11 @@ mod common;
 use std::collections::BTreeMap;
 
 use annotation_station_core::error::ErrorCode;
-use annotation_station_core::ids::{CoderId, NodeId};
+use annotation_station_core::format::project::{self, ProjectView};
+use annotation_station_core::ids::{CoderId, NodeId, ViewId};
 use annotation_station_core::model::PALETTE;
 use annotation_station_core::query::{CompareInfo, Query, QueryResult};
-use annotation_station_core::session::Session;
+use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::ViewDef;
 use common::{Folder, coder, command, create, entropy, run};
 use serde_json::{Value, json};
@@ -377,6 +378,104 @@ fn the_default_view_shows_every_field() {
     assert_eq!(v.default_view.name, "All units");
     assert_eq!(v.default_view.fields.len(), 1);
     v.default_view.validate(s.dataset().fields()).unwrap();
+}
+
+/// The names of the views in the order the app lists them, and who saved each.
+fn listed_views(s: &Session) -> Vec<(String, Option<String>)> {
+    let QueryResult::Views(v) = s.query(&Query::Views {}).unwrap() else {
+        panic!()
+    };
+    v.views
+        .into_iter()
+        .map(|v| (v.def.name, v.by.map(|c| c.to_string())))
+        .collect()
+}
+
+#[test]
+fn a_projects_own_views_come_first_and_coders_can_change_them() {
+    let (project, units) = common::project_files();
+    let mut project = project::parse(&project).unwrap();
+    let named = |name: &str| ViewDef {
+        name: name.into(),
+        ..view(json!([]))
+    };
+    project.views = [("v_0000000002", "Walk"), ("v_0000000001", "Overview")]
+        .map(|(id, name)| ProjectView {
+            id: ViewId::parse(id).unwrap(),
+            view: named(name),
+        })
+        .to_vec();
+    let bytes = project::write(&project);
+    let open = |folder: &Folder| {
+        let mut s = Session::open(&bytes, &units).unwrap();
+        folder.load(&mut s, 100);
+        s
+    };
+    let own = |name: &str| (name.to_owned(), None);
+
+    // Before anybody has joined, in the order of the file.
+    let mut folder = Folder::default();
+    let mut alex = open(&folder);
+    assert_eq!(listed_views(&alex), [own("Walk"), own("Overview")]);
+
+    // A view made in the app comes after them; a changed one keeps its place. Neither
+    // touches `project.json`, and the change counts however old its stamp is.
+    let new = Identity::New {
+        name: "Alex".into(),
+    };
+    let a = alex.set_identity(new, 1, entropy(1)).unwrap().to_string();
+    run(
+        &mut alex,
+        2,
+        json!({"command": "put_view", "def": named("A")}),
+    );
+    run(
+        &mut alex,
+        3,
+        json!({"command": "put_view", "id": "v_0000000002", "def": named("Walk 2")}),
+    );
+    folder.sync(&mut alex, 4);
+    let by_alex = |name: &str| (name.to_owned(), Some(a.clone()));
+    let expected = [by_alex("Walk 2"), own("Overview"), by_alex("A")];
+    assert_eq!(listed_views(&alex), expected);
+    assert_eq!(listed_views(&open(&folder)), expected);
+    assert_eq!(alex.project_files()[0].bytes, bytes);
+
+    // Deleting one hides it for everybody; without Alex's file, the project's are back.
+    run(
+        &mut alex,
+        5,
+        json!({"command": "delete_view", "id": "v_0000000001"}),
+    );
+    folder.sync(&mut alex, 6);
+    assert_eq!(
+        listed_views(&open(&folder)),
+        [by_alex("Walk 2"), by_alex("A")]
+    );
+    assert_eq!(
+        listed_views(&open(&Folder::default())),
+        [own("Walk"), own("Overview")]
+    );
+}
+
+#[test]
+fn a_project_whose_views_do_not_fit_its_data_is_refused() {
+    let (project, units) = common::project_files();
+    let mut project = project::parse(&project).unwrap();
+    let mut def = view(json!([]));
+    def.fields[0].field = "nope".into();
+    project.views = vec![ProjectView {
+        id: ViewId::parse("v_0000000001").unwrap(),
+        view: def,
+    }];
+    let err = Session::open(&project::write(&project), &units).unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidFile);
+    assert_eq!(err.detail["file"], "project.json");
+    assert!(
+        err.message.contains("v_0000000001") && err.message.contains("nope"),
+        "{}",
+        err.message
+    );
 }
 
 /// Three coders. u1: Alex and Bo agree on Joy. u2: they differ. u3: all three agree on

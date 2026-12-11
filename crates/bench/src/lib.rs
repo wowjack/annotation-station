@@ -91,6 +91,7 @@ impl Bench {
                 }],
                 units: units as u64,
             },
+            views: Vec::new(),
         };
         let mut session =
             Session::open(&project::write(&p), &units::write(&project, &dataset)).map_err(err)?;

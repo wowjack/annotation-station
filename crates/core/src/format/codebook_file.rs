@@ -77,7 +77,7 @@ fn check_shape(nodes: &[FileNode]) -> Result<()> {
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
     check_size(bytes.len())?;
-    let raw: Raw = parse_strict(bytes, "codebook")?;
+    let raw: Raw = parse_strict(bytes, "codebook", VERSION)?;
     let mut out = Vec::new();
     // The lists being read, outermost first.
     let mut open = vec![raw.nodes.into_iter()];

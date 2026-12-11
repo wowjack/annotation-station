@@ -107,6 +107,39 @@ pub fn canonical<T: serde::Serialize>(value: &T) -> String {
     out
 }
 
+/// JSON on one line with `", "` and `": "` separators and members in the order of their
+/// type, for files that people read.
+pub(crate) fn spaced<T: serde::Serialize>(value: &T) -> String {
+    use std::io::{self, Write};
+
+    struct Spaced;
+    impl serde_json::ser::Formatter for Spaced {
+        fn begin_array_value<W: ?Sized + Write>(
+            &mut self,
+            w: &mut W,
+            first: bool,
+        ) -> io::Result<()> {
+            if first { Ok(()) } else { w.write_all(b", ") }
+        }
+        fn begin_object_key<W: ?Sized + Write>(
+            &mut self,
+            w: &mut W,
+            first: bool,
+        ) -> io::Result<()> {
+            if first { Ok(()) } else { w.write_all(b", ") }
+        }
+        fn begin_object_value<W: ?Sized + Write>(&mut self, w: &mut W) -> io::Result<()> {
+            w.write_all(b": ")
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut serializer = serde_json::Serializer::with_formatter(&mut out, Spaced);
+    // Cannot fail, as in `canonical`; writing to memory cannot either.
+    let _ = value.serialize(&mut serializer);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Deserializes a JSON object into a map, rejecting repeated keys (which `serde_json`
 /// would otherwise resolve silently by keeping the last).
 pub(crate) fn unique_map<'de, D, K, V>(deserializer: D) -> Result<BTreeMap<K, V>, D::Error>

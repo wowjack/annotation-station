@@ -236,7 +236,7 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         ))
         .with("problem", "too_large"));
     }
-    let raw: Raw = parse_strict(bytes, "coder").map_err(|e| {
+    let raw: Raw = parse_strict(bytes, "coder", VERSION).map_err(|e| {
         let p = if e.code == crate::error::ErrorCode::NewerVersion {
             "newer_version"
         } else {

@@ -2,13 +2,19 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::json::{push_string, push_string_list, unique_map};
-use super::{VERSION, parse_strict};
+use std::collections::BTreeSet;
+
+use super::json::{present, push_string, push_string_list, spaced, unique_map};
+use super::parse_strict;
 use crate::error::{CoreError, Result};
-use crate::ids::ProjectId;
+use crate::ids::{ProjectId, ViewId};
 use crate::options::{OptionValue, Options};
+use crate::view::{MAX_VIEWS, ViewDef};
 
 pub use crate::model::MAX_TIME_MS;
+
+/// The version this build writes; it also reads version 1, which has no views.
+pub const VERSION: u64 = 2;
 
 /// Where it is in the project folder.
 pub const PATH: &str = "project.json";
@@ -26,6 +32,17 @@ pub struct ProjectJson {
     /// App version that created the project.
     pub app: String,
     pub import: ImportRecipe,
+    /// The views the project comes with: what to look at in the data, and in what order.
+    /// The first one is where everybody starts.
+    pub views: Vec<ProjectView>,
+}
+
+/// A view in `project.json`. Coders change it in their own files, under the same id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectView {
+    pub id: ViewId,
+    pub view: ViewDef,
 }
 
 #[derive(Deserialize)]
@@ -33,13 +50,14 @@ pub struct ProjectJson {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    #[allow(dead_code)]
     version: u64,
     project: ProjectId,
     name: String,
     created: u64,
     app: String,
     import: ImportRecipe,
+    #[serde(default, deserialize_with = "present")]
+    views: Option<Vec<ProjectView>>,
 }
 
 /// Which importer, with which options, read which source files, producing how many units.
@@ -87,6 +105,28 @@ impl ProjectJson {
                 "a source's \"modified\" must be at most {MAX_TIME_MS} ms"
             )));
         }
+        if self.views.len() > MAX_VIEWS {
+            return Err(CoreError::limit(format!(
+                "there are more than {MAX_VIEWS} views"
+            )));
+        }
+        let mut seen = BTreeSet::new();
+        if let Some(twice) = self.views.iter().find(|v| !seen.insert(&v.id)) {
+            return Err(CoreError::invalid_file(format!(
+                "the view {} appears twice",
+                twice.id
+            )));
+        }
+        Ok(())
+    }
+
+    /// The rules of SPEC §6.1 for each view, which need the project's fields.
+    pub fn validate_views(&self, fields: &[String]) -> Result<()> {
+        for v in &self.views {
+            v.view
+                .validate(fields)
+                .map_err(|e| CoreError::invalid_file(format!("view {}: {}", v.id, e.message)))?;
+        }
         Ok(())
     }
 }
@@ -109,20 +149,31 @@ pub fn check_name(name: &str) -> Result<()> {
 
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
-    let raw: Raw = parse_strict(bytes, "project")?;
+    let raw: Raw = parse_strict(bytes, "project", VERSION)?;
+    let views = match (raw.version, raw.views) {
+        (1, None) => Vec::new(),
+        (1, Some(_)) => {
+            return Err(CoreError::invalid_file(
+                "unknown field `views` (they came with version 2 of this file)",
+            ));
+        }
+        (_, Some(views)) => views,
+        (_, None) => return Err(CoreError::invalid_file("missing field `views`")),
+    };
     let project = ProjectJson {
         project: raw.project,
         name: raw.name,
         created: raw.created,
         app: raw.app,
         import: raw.import,
+        views,
     };
     project.validate()?;
     Ok(project)
 }
 
-/// The file's bytes: objects one member per line, lists and the entries of `sources`
-/// on one line (FORMATS §2).
+/// The file's bytes: objects one member per line; lists, the entries of `sources` and the
+/// parts of a view on one line (FORMATS §2).
 pub fn write(p: &ProjectJson) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/project\",\n");
@@ -171,10 +222,49 @@ pub fn write(p: &ProjectJson) -> Vec<u8> {
         ));
     }
     out.push_str(&format!(
-        "],\n    \"units\": {}\n  }}\n}}\n",
+        "],\n    \"units\": {}\n  }},\n  \"views\": [",
         p.import.units
     ));
+    for (i, v) in p.views.iter().enumerate() {
+        out.push_str(if i > 0 { ", {\n" } else { "{\n" });
+        out.push_str(&format!("    \"id\": {},\n", spaced(&v.id)));
+        push_view(&mut out, &v.view);
+        out.push_str("  }");
+    }
+    out.push_str("]\n}\n");
     out.into_bytes()
+}
+
+/// The `view` member of an entry of `views`, what it is about first.
+fn push_view(out: &mut String, view: &ViewDef) {
+    let ViewDef {
+        name,
+        filters,
+        group_by,
+        order,
+        layout,
+        page_size,
+        fields,
+    } = view;
+    out.push_str("    \"view\": {\n");
+    for (key, value) in [
+        ("name", spaced(name)),
+        ("group_by", spaced(group_by)),
+        ("order", spaced(order)),
+        ("filters", spaced(filters)),
+        ("layout", spaced(layout)),
+        ("page_size", spaced(page_size)),
+    ] {
+        out.push_str(&format!("      \"{key}\": {value},\n"));
+    }
+    let fields: Vec<String> = fields
+        .iter()
+        .map(|f| format!("        {}", spaced(f)))
+        .collect();
+    out.push_str(&format!(
+        "      \"fields\": [\n{}\n      ]\n    }}\n",
+        fields.join(",\n")
+    ));
 }
 
 #[cfg(test)]
@@ -185,7 +275,7 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -202,9 +292,43 @@ mod tests {
     },
     "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
     "units": 412
-  }
+  },
+  "views": [{
+    "id": "v_9m2x4k7pqq",
+    "view": {
+      "name": "By question",
+      "group_by": "question",
+      "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
+      "filters": [],
+      "layout": "focus",
+      "page_size": 50,
+      "fields": [
+        {"field": "condition", "renderer": "text", "options": {}},
+        {"field": "response", "renderer": "code", "options": {"language": "rust"}}
+      ]
+    }
+  }, {
+    "id": "v_1a2b3c4d5e",
+    "view": {
+      "name": "Group A",
+      "group_by": ["question", "ResponseId"],
+      "order": {"kind": "source"},
+      "filters": [{"kind": "field_is", "field": "condition", "values": ["A"]}],
+      "layout": "table",
+      "page_size": 20,
+      "fields": [
+        {"field": "response", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }
 "#;
+
+    /// The same project as version 1 wrote it.
+    fn version_1() -> String {
+        let (head, _) = EXAMPLE.split_once(",\n  \"views\"").unwrap();
+        head.replace("\"version\": 2", "\"version\": 1") + "\n}\n"
+    }
 
     #[test]
     fn the_documented_example_round_trips_byte_for_byte() {
@@ -212,6 +336,54 @@ mod tests {
         assert_eq!(p.name, "Intro CS reflections, Fall 2026");
         assert_eq!(p.import.options["header_row"], OptionValue::Integer(1));
         assert_eq!(String::from_utf8(write(&p)).unwrap(), EXAMPLE);
+    }
+
+    #[test]
+    fn version_1_has_no_views_and_version_2_must_have_them() {
+        let old = version_1();
+        let p = parse(old.as_bytes()).unwrap();
+        assert!(p.views.is_empty());
+        assert!(
+            String::from_utf8(write(&p))
+                .unwrap()
+                .ends_with("  },\n  \"views\": []\n}\n")
+        );
+        let bad = EXAMPLE.replace("\"version\": 2", "\"version\": 1");
+        assert!(
+            parse(bad.as_bytes())
+                .unwrap_err()
+                .message
+                .contains("unknown field `views`")
+        );
+        let bad = old.replace("\"version\": 1", "\"version\": 2");
+        assert!(
+            parse(bad.as_bytes())
+                .unwrap_err()
+                .message
+                .contains("missing field `views`")
+        );
+        let newer = old.replace("\"version\": 1", "\"version\": 3");
+        assert_eq!(
+            parse(newer.as_bytes()).unwrap_err().code,
+            ErrorCode::NewerVersion
+        );
+    }
+
+    #[test]
+    fn views_are_checked_against_the_fields_of_the_data() {
+        let p = parse(EXAMPLE.as_bytes()).unwrap();
+        let mut fields: Vec<String> = ["ResponseId", "condition", "question", "response"]
+            .map(String::from)
+            .to_vec();
+        p.validate_views(&fields).unwrap();
+        fields.retain(|f| f != "question");
+        let err = p.validate_views(&fields).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidFile);
+        assert!(
+            err.message.starts_with("view v_9m2x4k7pqq: ") && err.message.contains("question"),
+            "{}",
+            err.message
+        );
     }
 
     #[test]
@@ -281,6 +453,22 @@ mod tests {
                 r#""created": 1796400000000"#,
                 r#""created": -1"#,
                 "invalid value",
+            ),
+            (
+                r#""id": "v_1a2b3c4d5e""#,
+                r#""id": "v_9m2x4k7pqq""#,
+                "appears twice",
+            ),
+            (r#""page_size": 20,"#, "", "missing field"),
+            (
+                r#""page_size": 20,"#,
+                r#""page_size": 20, "x": 1,"#,
+                "unknown field",
+            ),
+            (
+                r#""id": "v_9m2x4k7pqq""#,
+                r#""id": "v_9m2x4k7pqq", "x": 1"#,
+                "unknown field",
             ),
         ];
         for (from, to, expected) in cases {

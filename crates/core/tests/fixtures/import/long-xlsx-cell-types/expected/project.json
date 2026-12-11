@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 1,
+  "version": 2,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -14,5 +14,28 @@
     },
     "sources": [{"name": "types.xlsx", "size": 6277, "modified": 1796300000000}],
     "units": 2
-  }
+  },
+  "views": [{
+    "id": "v_0000000000",
+    "view": {
+      "name": "All units",
+      "group_by": null,
+      "order": {"kind": "source"},
+      "filters": [],
+      "layout": "table",
+      "page_size": 50,
+      "fields": [
+        {"field": "column_1", "renderer": "text", "options": {}},
+        {"field": "id", "renderer": "text", "options": {}},
+        {"field": "number", "renderer": "text", "options": {}},
+        {"field": "integer", "renderer": "text", "options": {}},
+        {"field": "flag", "renderer": "text", "options": {}},
+        {"field": "date", "renderer": "text", "options": {}},
+        {"field": "datetime", "renderer": "text", "options": {}},
+        {"field": "time", "renderer": "text", "options": {}},
+        {"field": "formula", "renderer": "text", "options": {}},
+        {"field": "text", "renderer": "text", "options": {}}
+      ]
+    }
+  }]
 }
