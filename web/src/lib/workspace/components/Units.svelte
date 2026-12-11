@@ -172,9 +172,7 @@
 								<Table.Cell class="max-w-48 align-top text-xs">
 									{unit.notes[me] ?? ""}
 									{#if unit.discuss.length > 0}
-										<span class="block text-amber-700 dark:text-amber-400"
-											>discuss ({unit.discuss.length})</span
-										>
+										<span class="block text-warning">discuss ({unit.discuss.length})</span>
 									{/if}
 								</Table.Cell>
 							</Table.Row>

@@ -26,7 +26,7 @@
 <div class="break-words whitespace-pre-wrap">
 	{#each segments as segment, i (i)}
 		{#if segment.match}
-			<mark class="rounded-sm bg-yellow-200 text-inherit dark:bg-yellow-700">{segment.text}</mark>
+			<mark class="rounded-sm bg-yellow-200 text-black">{segment.text}</mark>
 		{:else}
 			{segment.text}
 		{/if}

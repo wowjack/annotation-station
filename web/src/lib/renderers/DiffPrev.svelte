@@ -39,7 +39,7 @@
 	<Code {...props} note={`Not compared with the previous unit: ${diff.error}`} />
 {:else if diff.lines}
 	<div
-		class="overflow-x-auto rounded-md border bg-background py-1 font-mono text-xs"
+		class="overflow-x-auto rounded-md border bg-code py-1 font-mono text-xs"
 		data-testid="diff"
 		data-colored={newColors.lines !== null}
 	>

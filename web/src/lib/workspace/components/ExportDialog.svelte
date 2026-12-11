@@ -139,11 +139,7 @@
 			{/if}
 		</ul>
 		{#if unreadable.length > 0}
-			<p
-				class="text-sm text-amber-700 dark:text-amber-400"
-				role="alert"
-				data-testid="not-in-bundle"
-			>
+			<p class="text-sm text-warning" role="alert" data-testid="not-in-bundle">
 				These files in coders/ cannot be read, so every export has at most an earlier version of
 				what is in them:
 				{unreadable.join(", ")}.

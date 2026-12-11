@@ -4,6 +4,7 @@
 	// the bar for finding one's way below them, and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
 	import SavingBlocked from "$lib/components/SavingBlocked.svelte";
+	import Settings from "$lib/components/Settings.svelte";
 	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
@@ -206,6 +207,7 @@
 			>Project info</Button
 		>
 		<Button variant="ghost" size="sm" onclick={onClose}>Close project</Button>
+		<Settings />
 	</header>
 
 	<div class="flex flex-col gap-2 px-3 pt-2 empty:hidden">
