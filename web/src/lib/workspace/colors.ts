@@ -9,3 +9,17 @@ export function textOn(background: string | null): string {
 	// Pick whichever of black and white contrasts more (WCAG relative luminance).
 	return (luminance + 0.05) / 0.05 > 1.05 / (luminance + 0.05) ? "#000000" : "#ffffff";
 }
+
+/** Stands in for the color of a code that has none, where a filled area means something. */
+const UNCOLORED = "#77767b";
+
+/** A filled background in a code's color, with readable text: applied by me. */
+export function solid(color: string | null): string {
+	const background = color ?? UNCOLORED;
+	return `background-color: ${background}; color: ${textOn(background)}`;
+}
+
+/** A pale background in a code's color: applied by somebody else. */
+export function pale(color: string | null): string {
+	return `background-color: color-mix(in srgb, ${color ?? UNCOLORED} 30%, var(--background))`;
+}

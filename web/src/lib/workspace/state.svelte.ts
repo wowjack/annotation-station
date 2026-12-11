@@ -16,6 +16,7 @@ import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { ViewDef } from "$lib/core/types/ViewDef";
 import type { ViewsInfo } from "$lib/core/types/ViewsInfo";
 import type { AppSession } from "$lib/session/app-session.svelte";
+import { type Comparison, compareCodings } from "./comparison";
 
 /**
  * Where the coder was: a view id and a position in it. Never a unit id: those can be made
@@ -24,6 +25,8 @@ import type { AppSession } from "$lib/session/app-session.svelte";
 interface Remembered {
 	view: string | null;
 	position: number | null;
+	/** Whether the codebook shows everyone side by side; `null` if never chosen. */
+	sideBySide: boolean | null;
 }
 
 const storageKey = (projectId: string) => `annotation-station/workspace/${projectId}`;
@@ -32,17 +35,18 @@ function remembered(projectId: string): Remembered {
 	try {
 		const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "null");
 		if (parsed && typeof parsed === "object") {
-			const { view, position } = parsed as Record<string, unknown>;
+			const { view, position, sideBySide } = parsed as Record<string, unknown>;
 			return {
 				view: typeof view === "string" ? view : null,
 				position:
 					Number.isSafeInteger(position) && (position as number) >= 0 ? (position as number) : null,
+				sideBySide: typeof sideBySide === "boolean" ? sideBySide : null,
 			};
 		}
 	} catch {
 		// Unavailable or unreadable: start fresh.
 	}
-	return { view: null, position: null };
+	return { view: null, position: null, sideBySide: null };
 }
 
 /** The fields a view groups by, outermost first. */
@@ -63,6 +67,7 @@ export class WorkspaceState {
 	/** What the pickers above the units are set to: a value per field (SPEC §4.8). */
 	private chosen = $state<Record<string, string>>({});
 	pickerOpen = $state(false);
+	private sideBySideChoice = $state<boolean | null>(null);
 	/** The unit whose note `n` edits in the table layout. */
 	noteUnit = $state<string | null>(null);
 	error = $state<string | null>(null);
@@ -77,6 +82,12 @@ export class WorkspaceState {
 	readonly nodes: Map<string, TreeNode & { index: number }>;
 	readonly coders: CoderInfo[];
 	readonly result: { page: PageInfo | null; error: string | null };
+	/** The one unit that a code click applies to, if it is one and on this page. */
+	readonly currentUnit: PageUnit | null;
+	/** Everyone's codes on it. */
+	readonly comparison: Comparison;
+	/** The columns of the side-by-side codebook: me, then the others. */
+	readonly columns: CoderInfo[];
 
 	constructor(app: AppSession) {
 		this.app = app;
@@ -110,10 +121,31 @@ export class WorkspaceState {
 				return { page: null, error: e instanceof Error ? e.message : String(e) };
 			}
 		});
+		this.currentUnit = $derived.by(() => {
+			const target = this.target();
+			return target.length === 1
+				? (this.result.page?.units.find((u) => u.id === target[0]) ?? null)
+				: null;
+		});
+		this.comparison = $derived(compareCodings(this.currentUnit?.codes ?? {}));
+		this.columns = $derived([
+			...this.coders.filter((c) => c.id === app.coderId),
+			...this.coders.filter((c) => c.id !== app.coderId),
+		]);
 		const last = remembered(app.project.projectId);
+		this.sideBySideChoice = last.sideBySide;
 		if (last.view && this.views.views.some((v) => v.id === last.view)) this.viewId = last.view;
 		else this.viewId = this.views.views[0]?.id ?? null;
 		if (last.position !== null) this.goToPosition(last.position);
+	}
+
+	/** Whether the codebook shows everyone side by side: by default, once there are others. */
+	get sideBySide(): boolean {
+		return this.sideBySideChoice ?? this.coders.length > 1;
+	}
+
+	set sideBySide(on: boolean) {
+		this.sideBySideChoice = on;
 	}
 
 	/** The search and the picked groups, as every query of the view takes them. */
@@ -136,6 +168,7 @@ export class WorkspaceState {
 		const saved: Remembered = {
 			view: this.viewId,
 			position: this.search ? null : position(),
+			sideBySide: this.sideBySideChoice,
 		};
 		try {
 			localStorage.setItem(storageKey(this.app.project.projectId), JSON.stringify(saved));

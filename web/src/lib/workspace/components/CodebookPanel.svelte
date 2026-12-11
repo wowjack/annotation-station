@@ -1,13 +1,20 @@
 <script lang="ts">
 	// The codebook (SPEC §5): a tree of groups and codes. Clicking a code applies it to the
 	// target; every action is in each node's menu, so all of it works from the keyboard;
-	// dragging moves (onto a group: into it; between rows: to that place).
+	// dragging moves (onto a group: into it; between rows: to that place). What is on the
+	// current unit is filled in: solid if I applied it, pale if only others did. Side by
+	// side, every coder has a column.
 	import { Button } from "$lib/components/ui/button";
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
 	import type { TreeNode } from "$lib/core/types/TreeNode";
+	import { pale, solid } from "../colors";
+	import { summarize } from "../comparison";
 	import type { WorkspaceState } from "../state.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
+	import Description from "./Description.svelte";
 	import NodeDialog from "./NodeDialog.svelte";
+	import SideBySideCells from "./SideBySideCells.svelte";
+	import SideBySideHeader from "./SideBySideHeader.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
@@ -24,6 +31,57 @@
 
 	const me = $derived(ws.app.coderId);
 	const states = $derived(ws.codeStates());
+	/** The others who applied a code to the current unit. */
+	const others = (node: TreeNode) =>
+		(ws.comparison.by.get(node.id) ?? []).filter((c) => c !== me).map((c) => ws.nameOf(c));
+
+	/** Which codes are listed side by side; groups stay while something in them is. */
+	let show = $state<"all" | "applied" | "differing">("all");
+	const tree = $derived.by(() => {
+		const { coders, by } = ws.comparison;
+		if (!ws.sideBySide || show === "all") return ws.codebook.tree;
+		const consensus = ws.currentUnit?.consensus?.codes ?? [];
+		const kept = new Set<string>();
+		for (const node of ws.codebook.tree) {
+			const who = by.get(node.id)?.length ?? 0;
+			const listed =
+				show === "applied"
+					? who > 0 || consensus.includes(node.id)
+					: who > 0 && who < coders.length;
+			let n: TreeNode | undefined = listed ? node : undefined;
+			while (n && !kept.has(n.id)) {
+				kept.add(n.id);
+				n = ws.nodes.get(n.parent ?? "");
+			}
+		}
+		return ws.codebook.tree.filter((n) => kept.has(n.id));
+	});
+
+	/** The node whose description is shown, and where its row is. */
+	let described = $state<{ id: string; top: number; left: number } | null>(null);
+	let describing: ReturnType<typeof setTimeout> | undefined;
+	const describedNode = $derived(described && !dialog ? ws.nodes.get(described.id) : undefined);
+	let panel = $state<HTMLElement | null>(null);
+
+	/** Shortly after the pointer rests on a row, so that crossing the list shows nothing. */
+	function describe(node: TreeNode, row: HTMLElement, wait = 150) {
+		clearTimeout(describing);
+		describing = setTimeout(() => {
+			const left = panel?.getBoundingClientRect().left ?? 0;
+			described = node.description
+				? { id: node.id, top: row.getBoundingClientRect().top, left }
+				: null;
+		}, wait);
+	}
+
+	/** Not at once: the pointer may be on its way to the description. */
+	function undescribe() {
+		clearTimeout(describing);
+		describing = setTimeout(() => (described = null), 100);
+	}
+
+	$effect(() => () => clearTimeout(describing));
+
 	const siblings = (node: TreeNode) => ws.codebook.tree.filter((n) => n.parent === node.parent);
 
 	function move(id: string, parent: string | null, before: string | null) {
@@ -90,7 +148,13 @@
 			.join(", ") || "Not used yet";
 </script>
 
-<section class="flex h-full flex-col gap-2 overflow-y-auto p-3" aria-label="Codebook">
+<svelte:window
+	onkeydown={(e) => {
+		if (e.key === "Escape") described = null;
+	}}
+/>
+
+<section class="flex h-full flex-col gap-2 p-3" aria-label="Codebook" bind:this={panel}>
 	<div class="flex items-center gap-2">
 		<h2 class="font-semibold">Codebook</h2>
 		<Button
@@ -134,196 +198,282 @@
 	<p class="text-xs text-muted-foreground empty:hidden" role="status" data-testid="imported">
 		{imported}
 	</p>
-	<ul role="tree" aria-label="Codes and groups" class="flex flex-col empty:hidden">
-		{#each ws.codebook.tree as node (node.id)}
-			{@const state = states.get(node.id)}
-			<li
-				role="treeitem"
-				aria-level={node.depth + 1}
-				aria-selected={state === "all"}
-				data-testid="node"
-				data-node={node.id}
-				draggable="true"
-				class="group/node flex items-center gap-1.5 rounded-md py-0.5 pr-1 hover:bg-accent
+	{#if ws.coders.length > 1}
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+			<span class="flex items-center gap-1"
+				><span class="size-3 rounded-sm" style={solid(null)} aria-hidden="true"></span>
+				solid: applied by you</span
+			>
+			<span class="flex items-center gap-1"
+				><span class="size-3 rounded-sm border" style={pale(null)} aria-hidden="true"></span>
+				pale: only by others</span
+			>
+			<Button
+				class="ml-auto"
+				variant={ws.sideBySide ? "secondary" : "outline"}
+				size="xs"
+				aria-pressed={ws.sideBySide}
+				onclick={() => (ws.sideBySide = !ws.sideBySide)}
+				>Side by side</Button
+			>
+		</div>
+	{/if}
+	{#if ws.sideBySide}
+		<div class="flex flex-wrap items-center gap-2 text-xs">
+			<span class="min-w-0 flex-1" data-testid="agreement-summary">
+				{ws.currentUnit
+					? summarize(ws.comparison, (c) => ws.nameOf(c))
+					: "Choose one unit to compare everyone's codes on it."}
+			</span>
+			<select
+				class="h-7 rounded-lg border border-input bg-transparent px-1.5"
+				aria-label="Codes shown"
+				bind:value={show}
+			>
+				<option value="all">All codes</option>
+				<option value="applied">On this unit</option>
+				<option value="differing">Where coders differ</option>
+			</select>
+		</div>
+	{/if}
+	<div class="min-h-0 flex-1 overflow-auto">
+		{#if ws.sideBySide}
+			<SideBySideHeader {ws} />
+		{/if}
+		<ul role="tree" aria-label="Codes and groups" class="flex flex-col empty:hidden">
+			{#each tree as node (node.id)}
+				{@const state = states.get(node.id)}
+				{@const also = node.kind === "code" ? others(node) : []}
+				<li
+					role="treeitem"
+					aria-level={node.depth + 1}
+					aria-selected={state === "all"}
+					data-testid="node"
+					data-node={node.id}
+					draggable="true"
+					data-mine={state ?? "none"}
+					data-others={also.length}
+					class="flex items-center gap-1 rounded-md py-px {ws.sideBySide ? 'min-w-max' : ''}
 					{dropAt?.id === node.id && dropAt.zone === 'before' ? 'border-t-2 border-ring' : ''}
 					{dropAt?.id === node.id && dropAt.zone === 'after' ? 'border-b-2 border-ring' : ''}
 					{dropAt?.id === node.id && dropAt.zone === 'into' ? 'bg-accent ring-2 ring-ring' : ''}"
-				style:padding-left={`${0.25 + node.depth * 1}rem`}
-				ondragstart={(e) => {
+					style:padding-left={`${0.25 + node.depth * 1}rem`}
+					onpointerenter={(e) => describe(node, e.currentTarget)}
+					onpointerleave={undescribe}
+					onfocusin={(e) => {
+					// Only the keyboard: a click focuses too, and must not bring it back.
+					if ((e.target as HTMLElement).matches(":focus-visible")) describe(node, e.currentTarget, 0);
+				}}
+					onfocusout={undescribe}
+					ondragstart={(e) => {
+					described = null;
+					clearTimeout(describing);
 					dragging = node.id;
 					e.dataTransfer?.setData("text/plain", node.id);
 				}}
-				ondragover={(e) => {
+					ondragover={(e) => {
 					if (!dragging || dragging === node.id) return;
 					e.preventDefault();
 					dropAt = { id: node.id, zone: zone(e, node) };
 				}}
-				ondragleave={() => (dropAt = dropAt?.id === node.id ? null : dropAt)}
-				ondrop={(e) => {
+					ondragleave={() => (dropAt = dropAt?.id === node.id ? null : dropAt)}
+					ondrop={(e) => {
 					e.preventDefault();
 					drop(node);
 				}}
-				ondragend={() => {
+					ondragend={() => {
 					dragging = null;
 					dropAt = null;
 				}}
-			>
-				<span
-					class="size-3 shrink-0 rounded-full border"
-					style:background-color={node.color ?? "transparent"}
-					aria-hidden="true"
-				></span>
-				{#if node.kind === "code"}
-					<button
-						type="button"
-						class="min-w-0 flex-1 truncate text-left text-sm"
-						data-testid="apply-code"
-						onclick={() => ws.toggleCode(node.id)}
-						aria-label={`${node.name}${state === "all" ? " (applied)" : state === "some" ? " (on some)" : ""}`}
-					>
-						{node.name}
-					</button>
-				{:else}
-					<span class="min-w-0 flex-1 truncate text-sm font-medium">{node.name}</span>
-				{/if}
-				{#if state}
-					<span class="text-xs" aria-hidden="true">{state === "all" ? "✓" : "–"}</span>
-				{/if}
-				{#if node.duplicate_name}
-					<span
-						class="text-xs text-amber-700 dark:text-amber-400"
-						title="Another node has this name"
-						>duplicate</span
-					>
-				{/if}
-				{#if node.unknown}
-					<span
-						class="text-xs text-amber-700 dark:text-amber-400"
-						title="Used, but defined in no available coder file"
-						>unknown</span
-					>
-				{/if}
-				{#if node.cycle_cancelled}
-					<span
-						class="text-xs text-amber-700 dark:text-amber-400"
-						title="Two people moved groups into each other; this move was undone. Moving it anywhere clears this."
-						>moved back</span
-					>
-				{/if}
-				{#if node.missing_parent}
-					<span
-						class="text-xs text-amber-700 dark:text-amber-400"
-						title="Its group is defined in no available coder file"
-						>no group</span
-					>
-				{/if}
-				<span
-					class="text-xs text-muted-foreground tabular-nums"
-					title={countTitle(node)}
-					data-testid="count"
-					>{node.counts[me] ?? 0}</span
 				>
-				{#if node.kind === "group"}
-					<DropdownMenu.Root>
-						<DropdownMenu.Trigger>
-							{#snippet child({ props })}
-								<Button
-									{...props}
-									variant="ghost"
-									size="icon-xs"
-									aria-label={`Add inside ${node.name}`}
-									>+</Button
-								>
-							{/snippet}
-						</DropdownMenu.Trigger>
-						<DropdownMenu.Content>
-							<DropdownMenu.Item
-								onSelect={() => (dialog = { kind: "create", nodeKind: "code", parent: node.id })}
-								>Code…</DropdownMenu.Item
-							>
-							<DropdownMenu.Item
-								onSelect={() => (dialog = { kind: "create", nodeKind: "group", parent: node.id })}
-								>Group…</DropdownMenu.Item
-							>
-						</DropdownMenu.Content>
-					</DropdownMenu.Root>
-				{/if}
-				<DropdownMenu.Root>
-					<DropdownMenu.Trigger>
-						{#snippet child({ props })}
-							<Button
-								{...props}
-								variant="ghost"
-								size="icon-xs"
-								aria-label={`Actions for ${node.name}`}
-								>⋯</Button
-							>
-						{/snippet}
-					</DropdownMenu.Trigger>
-					<DropdownMenu.Content>
-						<DropdownMenu.Item onSelect={() => (dialog = { kind: "edit", id: node.id })}
-							>Edit…</DropdownMenu.Item
-						>
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onSelect={() => step(node, -1)}>Move up</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={() => step(node, 1)}>Move down</DropdownMenu.Item>
-						<DropdownMenu.Item onSelect={() => (dialog = { kind: "move", id: node.id })}
-							>Move to…</DropdownMenu.Item
-						>
+					<div
+						class="flex flex-1 items-center gap-1.5 rounded-md py-px pr-1 pl-1 {ws.sideBySide ? 'w-44 min-w-44' : 'min-w-0'}
+						{state === 'all' || also.length > 0 ? 'hover:brightness-95' : 'hover:bg-accent'}"
+						style={state === "all" ? solid(node.color) : also.length > 0 || state ? pale(node.color) : undefined}
+						data-testid="row"
+					>
+						<span
+							class="size-3 shrink-0 rounded-full border"
+							style:background-color={node.color ?? "transparent"}
+							aria-hidden="true"
+						></span>
 						{#if node.kind === "code"}
-							<DropdownMenu.Item onSelect={() => (dialog = { kind: "merge", id: node.id })}
-								>Merge into…</DropdownMenu.Item
+							<button
+								type="button"
+								class="min-w-0 flex-1 truncate text-left text-sm"
+								data-testid="apply-code"
+								onclick={() => ws.toggleCode(node.id)}
+								aria-label={`${node.name}${state === "all" ? " (applied)" : state === "some" ? " (on some)" : ""}${also.length > 0 ? ` (by ${also.join(", ")})` : ""}`}
+								aria-describedby={described?.id === node.id ? "code-description" : undefined}
+							>
+								{node.name}
+							</button>
+						{:else}
+							<span class="min-w-0 flex-1 truncate text-sm font-medium">{node.name}</span>
+						{/if}
+						{#if also.length > 0 && !ws.sideBySide}
+							<span
+								class="max-w-24 shrink-0 truncate text-xs"
+								aria-hidden="true"
+								title={also.join(", ")}
+								>{also.join(", ")}</span
 							>
 						{/if}
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onSelect={() => (dialog = { kind: "delete", id: node.id })}
-							>Delete…</DropdownMenu.Item
-						>
-					</DropdownMenu.Content>
-				</DropdownMenu.Root>
-			</li>
-		{/each}
-	</ul>
-	{#if ws.codebook.tree.length === 0}
-		<p class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</p>
-	{/if}
-
-	{#if ws.codebook.trash.length > 0 || ws.codebook.merged.length > 0}
-		<details class="mt-2 text-sm" data-testid="trash">
-			<summary class="cursor-pointer font-medium">
-				Deleted / merged ({ws.codebook.trash.length + ws.codebook.merged.length})
-			</summary>
-			<ul class="mt-2 flex flex-col gap-1.5">
-				{#each ws.codebook.trash as entry (`${entry.stamp}-${entry.by}`)}
-					<li class="flex items-center gap-2">
-						<span class="flex-1 truncate">
-							{entry.top.map((n) => n.name).join(", ")}
-							{entry.nodes > entry.top.length ? ` and ${entry.nodes - entry.top.length} more` : ""}
-							<span class="block text-xs text-muted-foreground"
-								>deleted by {ws.nameOf(entry.by)}, {new Date(entry.stamp).toLocaleString()}</span
+						{#if state}
+							<span class="text-xs" aria-hidden="true">{state === "all" ? "✓" : "–"}</span>
+						{/if}
+						{#if node.duplicate_name}
+							<span
+								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								title="Another node has this name"
+								>duplicate</span
 							>
-						</span>
-						<Button
-							variant="outline"
-							size="xs"
-							onclick={() => ws.run(() => ws.app.execute({ command: "restore_node", id: entry.top[0]?.id ?? "" }))}
-							>Restore</Button
+						{/if}
+						{#if node.unknown}
+							<span
+								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								title="Used, but defined in no available coder file"
+								>unknown</span
+							>
+						{/if}
+						{#if node.cycle_cancelled}
+							<span
+								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								title="Two people moved groups into each other; this move was undone. Moving it anywhere clears this."
+								>moved back</span
+							>
+						{/if}
+						{#if node.missing_parent}
+							<span
+								class="rounded-sm bg-background px-0.5 text-xs text-amber-700 dark:text-amber-400"
+								title="Its group is defined in no available coder file"
+								>no group</span
+							>
+						{/if}
+						<span
+							class="text-xs tabular-nums {state || also.length > 0 ? '' : 'text-muted-foreground'}"
+							title={countTitle(node)}
+							data-testid="count"
+							>{node.counts[me] ?? 0}</span
 						>
-					</li>
-				{/each}
-				{#each ws.codebook.merged as entry (entry.code.id)}
-					<li class="flex items-center gap-2">
-						<span class="flex-1 truncate">{entry.code.name} → {entry.into.name}</span>
-						<Button
-							variant="outline"
-							size="xs"
-							onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.code.id }))}
-							>Unmerge</Button
-						>
-					</li>
-				{/each}
-			</ul>
-		</details>
+						{#if node.kind === "group"}
+							<DropdownMenu.Root>
+								<DropdownMenu.Trigger>
+									{#snippet child({ props })}
+										<Button
+											{...props}
+											variant="ghost"
+											size="icon-xs"
+											aria-label={`Add inside ${node.name}`}
+											>+</Button
+										>
+									{/snippet}
+								</DropdownMenu.Trigger>
+								<DropdownMenu.Content>
+									<DropdownMenu.Item
+										onSelect={() => (dialog = { kind: "create", nodeKind: "code", parent: node.id })}
+										>Code…</DropdownMenu.Item
+									>
+									<DropdownMenu.Item
+										onSelect={() => (dialog = { kind: "create", nodeKind: "group", parent: node.id })}
+										>Group…</DropdownMenu.Item
+									>
+								</DropdownMenu.Content>
+							</DropdownMenu.Root>
+						{/if}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger>
+								{#snippet child({ props })}
+									<Button
+										{...props}
+										variant="ghost"
+										size="icon-xs"
+										aria-label={`Actions for ${node.name}`}
+										>⋯</Button
+									>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content>
+								<DropdownMenu.Item onSelect={() => (dialog = { kind: "edit", id: node.id })}
+									>Edit…</DropdownMenu.Item
+								>
+								<DropdownMenu.Separator />
+								<DropdownMenu.Item onSelect={() => step(node, -1)}>Move up</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => step(node, 1)}>Move down</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => (dialog = { kind: "move", id: node.id })}
+									>Move to…</DropdownMenu.Item
+								>
+								{#if node.kind === "code"}
+									<DropdownMenu.Item onSelect={() => (dialog = { kind: "merge", id: node.id })}
+										>Merge into…</DropdownMenu.Item
+									>
+								{/if}
+								<DropdownMenu.Separator />
+								<DropdownMenu.Item onSelect={() => (dialog = { kind: "delete", id: node.id })}
+									>Delete…</DropdownMenu.Item
+								>
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					</div>
+					{#if ws.sideBySide && node.kind === "code"}
+						<SideBySideCells {ws} {node} />
+					{/if}
+				</li>
+			{/each}
+		</ul>
+		{#if ws.codebook.tree.length === 0}
+			<p class="text-sm text-muted-foreground">No codes yet. Add one with "+ Code".</p>
+		{:else if tree.length === 0}
+			<p class="py-2 text-sm text-muted-foreground" data-testid="no-codes-shown">
+				{show === "applied" ? "No codes on this unit." : "No codes that coders differ on."}
+			</p>
+		{/if}
+
+		{#if ws.codebook.trash.length > 0 || ws.codebook.merged.length > 0}
+			<details class="mt-2 text-sm" data-testid="trash">
+				<summary class="cursor-pointer font-medium">
+					Deleted / merged ({ws.codebook.trash.length + ws.codebook.merged.length})
+				</summary>
+				<ul class="mt-2 flex flex-col gap-1.5">
+					{#each ws.codebook.trash as entry (`${entry.stamp}-${entry.by}`)}
+						<li class="flex items-center gap-2">
+							<span class="flex-1 truncate">
+								{entry.top.map((n) => n.name).join(", ")}
+								{entry.nodes > entry.top.length ? ` and ${entry.nodes - entry.top.length} more` : ""}
+								<span class="block text-xs text-muted-foreground"
+									>deleted by {ws.nameOf(entry.by)}, {new Date(entry.stamp).toLocaleString()}</span
+								>
+							</span>
+							<Button
+								variant="outline"
+								size="xs"
+								onclick={() => ws.run(() => ws.app.execute({ command: "restore_node", id: entry.top[0]?.id ?? "" }))}
+								>Restore</Button
+							>
+						</li>
+					{/each}
+					{#each ws.codebook.merged as entry (entry.code.id)}
+						<li class="flex items-center gap-2">
+							<span class="flex-1 truncate">{entry.code.name} → {entry.into.name}</span>
+							<Button
+								variant="outline"
+								size="xs"
+								onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.code.id }))}
+								>Unmerge</Button
+							>
+						</li>
+					{/each}
+				</ul>
+			</details>
+		{/if}
+	</div>
+	{#if described && describedNode}
+		<Description
+			node={describedNode}
+			row={described}
+			onEnter={() => clearTimeout(describing)}
+			onLeave={undescribe}
+		/>
 	{/if}
 </section>
 

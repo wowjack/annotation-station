@@ -208,7 +208,7 @@ def test_the_last_view_and_position_are_restored(page: Page, app_url: str) -> No
             .filter(([k]) => k.startsWith("annotation-station/workspace/"))
             .map(([, v]) => JSON.parse(v))"""
     )
-    assert stored == [{"view": stored[0]["view"], "position": 2}]
+    assert stored == [{"view": stored[0]["view"], "position": 2, "sideBySide": None}]
     reopen_as(page, "responses", "Alex")
     expect(page.get_by_test_id("position")).to_have_text(f"3 of {len(ROWS)}")
     expect(page.locator("select[aria-label=View] option:checked")).to_have_text("One at a time")
