@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/project",
-  "version": 3,
+  "version": 4,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
@@ -31,7 +31,7 @@
       {"field": "text", "renderer": "text", "options": {}, "table": true}
     ],
     "codes": null,
-    "layout": "table",
+    "layout": "focus",
     "page_size": 50
   }
 }

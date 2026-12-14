@@ -23,7 +23,8 @@ parent: GroupId | null,
  */
 depth: number, 
 /**
- * Units carrying this code (for a group: any code beneath it), per coder.
+ * Units carrying this code (for a group: any code beneath it), per coder; for the
+ * consensus coder, in the consensus.
  */
 counts: { [key in CoderId]: number }, 
 /**

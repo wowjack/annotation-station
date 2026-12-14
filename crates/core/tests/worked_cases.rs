@@ -499,7 +499,11 @@ fn writing_rules() {
     assert!(!alex.save_plan().write, "quiet once written");
 
     let text = String::from_utf8(bytes).unwrap();
-    let newer = text.replace("\"version\": 3", "\"version\": 4");
+    let version = annotation_station_core::format::coder::VERSION;
+    let newer = text.replace(
+        &format!("\"version\": {version}"),
+        &format!("\"version\": {}", version + 1),
+    );
     let report = alex.put_file("from-a-new-app.json", newer.as_bytes(), 120);
     assert_eq!(report.status, FileStatus::NewerVersion);
     assert_eq!(report.coder.as_ref(), Some(&a));

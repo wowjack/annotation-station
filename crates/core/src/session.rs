@@ -12,7 +12,7 @@ use crate::export::{self, ExportRequest, Exported};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
 use crate::format::{ProjectFile, units};
-use crate::ids::{CodebookId, CoderId};
+use crate::ids::{CodebookId, CoderId, slug};
 use crate::merge::{Effective, SetupEntry, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
 use crate::query::{self, Query, QueryResult};
@@ -30,6 +30,8 @@ pub enum Identity {
     Existing { coder: CoderId },
     /// A new coder; the id is made from the name.
     New { name: String },
+    /// The consensus coder (FORMATS §1.3): the one already in the project, or a new one.
+    Consensus {},
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -272,8 +274,16 @@ impl Session {
             ));
         }
         check_now(now_ms)?;
-        let (me, mine) = match who {
-            Identity::Existing { coder } => {
+        // There is one consensus coder: the first one with a file, if any has one.
+        let consensus = self
+            .files
+            .values()
+            .filter_map(|f| f.coder.as_ref())
+            .filter(|c| c.is_consensus())
+            .min()
+            .cloned();
+        let (me, mine) = match (who, consensus) {
+            (Identity::Existing { coder }, _) | (Identity::Consensus {}, Some(coder)) => {
                 if !self
                     .files
                     .values()
@@ -297,26 +307,39 @@ impl Session {
                 }
                 (coder, mine)
             }
-            Identity::New { name } => {
-                check_text("A coder name", &name, 1, MAX_CODER_NAME, false)?;
-                let id = CoderId::generate(&name, &entropy, |id| {
-                    self.effective.coders.contains_key(id)
-                        || self.files.contains_key(&id.file_name())
-                        || self.files.values().any(|f| f.coder.as_ref() == Some(id))
-                })
-                .ok_or_else(|| {
-                    CoreError::invalid_request("no free coder id was found; try again")
-                })?;
-                let t = self.next_stamp(now_ms)?;
-                let doc =
-                    CoderDoc::new(self.project.project.clone(), id.clone(), Reg::new(t, name));
-                (id, Some(doc))
+            (Identity::New { name }, _) if slug(&name, "") == CoderId::CONSENSUS_SLUG => {
+                return Err(CoreError::invalid_request(
+                    "choose Consensus from the list to work on the consensus",
+                ));
+            }
+            (Identity::New { name }, _) => self.new_coder(name, now_ms, &entropy)?,
+            (Identity::Consensus {}, None) => {
+                self.new_coder(CoderId::CONSENSUS_NAME.to_owned(), now_ms, &entropy)?
             }
         };
         self.me = Some(me.clone());
         self.mine = mine;
         self.rebuild();
         Ok(me)
+    }
+
+    /// A new coder called `name`, with a fresh id.
+    fn new_coder(
+        &mut self,
+        name: String,
+        now_ms: u64,
+        entropy: &[u8; 16],
+    ) -> Result<(CoderId, Option<CoderDoc>)> {
+        check_text("A coder name", &name, 1, MAX_CODER_NAME, false)?;
+        let id = CoderId::generate(&name, entropy, |id| {
+            self.effective.coders.contains_key(id)
+                || self.files.contains_key(&id.file_name())
+                || self.files.values().any(|f| f.coder.as_ref() == Some(id))
+        })
+        .ok_or_else(|| CoreError::invalid_request("no free coder id was found; try again"))?;
+        let t = self.next_stamp(now_ms)?;
+        let doc = CoderDoc::new(self.project.project.clone(), id.clone(), Reg::new(t, name));
+        Ok((id, Some(doc)))
     }
 
     fn next_stamp(&mut self, now_ms: u64) -> Result<u64> {

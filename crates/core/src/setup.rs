@@ -11,7 +11,7 @@ use crate::format::json::{exactly, unique_map};
 use crate::ids::{CodeId, CodebookId};
 use crate::model::{MAX_CODER_NAME, check_text};
 use crate::options::Options;
-use crate::view::{Order, View, check_field};
+use crate::view::{Filter, Order, View, check_field};
 
 /// Characters in the separator of a codes column.
 const MAX_SEPARATOR: usize = 10;
@@ -33,6 +33,10 @@ pub struct Setup {
     pub layout: Layout,
     /// 10–500; used by `list` and `table`.
     pub page_size: u32,
+    /// The filters everybody starts with, which each coder can remove. Since version 4.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typegen", ts(as = "Option<Vec<Filter>>", optional))]
+    pub filters: Vec<Filter>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,7 +93,7 @@ impl CodesColumn {
 
 impl Setup {
     /// What a new project starts from (SPEC §6.6): every unit in source order, every field
-    /// drawn as text, in a table of 50 per page.
+    /// drawn as text, one unit at a time (50 per page in the other layouts).
     pub fn default_for(fields: &[String]) -> Self {
         Self {
             group_by: Vec::new(),
@@ -104,8 +108,9 @@ impl Setup {
                 })
                 .collect(),
             codes: None,
-            layout: Layout::Table,
+            layout: Layout::Focus,
             page_size: 50,
+            filters: Vec::new(),
         }
     }
 
@@ -114,9 +119,9 @@ impl Setup {
         if !(10..=500).contains(&self.page_size) {
             return Err(CoreError::invalid_request("the page size must be 10–500"));
         }
-        // Grouping, order and their fields are checked as those of a view.
+        // Grouping, order, filters and their fields are checked as those of a view.
         View {
-            filters: Vec::new(),
+            filters: self.filters.clone(),
             group_by: self.group_by.clone(),
             order: self.order.clone(),
             page_size: self.page_size,
@@ -240,6 +245,7 @@ pub(crate) mod version_2 {
             codes: None,
             layout: first.layout,
             page_size: first.page_size,
+            filters: Vec::new(),
         })
     }
 }

@@ -143,10 +143,15 @@ impl<'a> Walk<'a> {
             .map(|u| &u.id)
     }
 
+    /// Whether I coded it; for the consensus coder, whether it has a consensus.
     fn coded(&self, at: usize) -> bool {
-        let mine = self.ctx.me.and_then(|me| self.ctx.effective.coders.get(me));
-        let id = self.id(at);
-        mine.zip(id).is_some_and(|(m, id)| m.codes.contains_key(id))
+        let Some(id) = self.id(at) else { return false };
+        let eff = self.ctx.effective;
+        match self.ctx.me {
+            Some(me) if me.is_consensus() => eff.consensus.contains_key(id),
+            Some(me) => eff.coders.get(me).is_some_and(|m| m.codes.contains_key(id)),
+            None => false,
+        }
     }
 
     /// The field that tells the units of a group apart.
