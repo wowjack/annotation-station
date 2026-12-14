@@ -96,7 +96,10 @@ fn any_coding(
     test: impl Fn(&BTreeSet<CodeId>) -> bool,
 ) -> Option<bool> {
     let eff = ctx.effective;
+    // What the consensus coder has is the consensus.
+    let consensus = matches!(by, Who::Me) && ctx.me.is_some_and(CoderId::is_consensus);
     Some(match by {
+        _ if consensus => eff.consensus.get(unit).is_some_and(|c| test(&c.codes)),
         Who::Anyone => eff
             .coders
             .values()

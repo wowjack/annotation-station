@@ -12,8 +12,8 @@ use crate::setup::{Setup, version_2};
 pub use crate::model::MAX_TIME_MS;
 
 /// The version this build writes. It also reads version 1, which says nothing about the
-/// columns, and version 2, which had views (FORMATS §2).
-pub const VERSION: u64 = 3;
+/// columns, version 2, which had views, and version 3, whose setup has no filters (FORMATS §2).
+pub const VERSION: u64 = 4;
 
 /// Where it is in the project folder.
 pub const PATH: &str = "project.json";
@@ -130,12 +130,14 @@ pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
     let setup = match (raw.version, raw.views, raw.setup) {
         (1, None, None) => None,
         (2, Some(views), None) => version_2::setup(views),
+        (3, None, Some(setup)) if setup.filters.is_empty() => Some(setup),
         (VERSION, None, Some(setup)) => Some(setup),
-        (version, views, _) => {
+        (version, views, setup) => {
             let expected = match version {
                 1 => "neither `views` nor `setup`",
                 2 => "`views` and no `setup`",
                 _ if views.is_some() => "no `views`",
+                3 if setup.is_some() => "a `setup` without `filters`",
                 _ => "a `setup`",
             };
             return Err(CoreError::invalid_file(format!(
@@ -222,6 +224,7 @@ fn push_setup(out: &mut String, setup: &Setup) {
         codes,
         layout,
         page_size,
+        filters,
     } = setup;
     let show: Vec<String> = show
         .iter()
@@ -234,11 +237,15 @@ fn push_setup(out: &mut String, setup: &Setup) {
         show.join(",\n")
     ));
     out.push_str(&format!(
-        "    \"codes\": {},\n    \"layout\": {},\n    \"page_size\": {}\n  }}",
+        "    \"codes\": {},\n    \"layout\": {},\n    \"page_size\": {}",
         spaced(codes),
         spaced(layout),
         spaced(page_size)
     ));
+    if !filters.is_empty() {
+        out.push_str(&format!(",\n    \"filters\": {}", spaced(filters)));
+    }
+    out.push_str("\n  }");
 }
 
 #[cfg(test)]
@@ -249,7 +256,7 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/project",
-  "version": 3,
+  "version": 4,
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -276,7 +283,8 @@ mod tests {
     ],
     "codes": {"field": "labels", "separator": ",", "label": "Suggested", "names": {}},
     "layout": "focus",
-    "page_size": 50
+    "page_size": 50,
+    "filters": [{"kind": "disagreement"}, {"kind": "coded", "by": "consensus", "coded": false}]
   }
 }
 "#;
@@ -285,7 +293,7 @@ mod tests {
     fn older(version: u64, rest: &str) -> String {
         let (head, _) = EXAMPLE.split_once(",\n  \"setup\"").unwrap();
         let version = format!("\"version\": {version}");
-        format!("{}{rest}\n}}\n", head.replace("\"version\": 3", &version))
+        format!("{}{rest}\n}}\n", head.replace("\"version\": 4", &version))
     }
 
     const VIEWS: &str = r#",
@@ -355,6 +363,11 @@ mod tests {
 
         let (_, setup) = EXAMPLE.split_once(",\n  \"setup\"").unwrap();
         let setup = format!(",\n  \"setup\"{}", setup.trim_end().trim_end_matches('}'));
+        // Version 3 is version 4 without filters.
+        let (unfiltered, _) = setup.split_once(",\n    \"filters\"").unwrap();
+        let unfiltered = format!("{unfiltered}\n  }}");
+        let p = parse(older(3, &unfiltered).as_bytes()).unwrap();
+        assert!(p.setup.unwrap().filters.is_empty());
         for (version, rest, expected) in [
             (1, VIEWS, "neither"),
             (1, &setup, "neither"),
@@ -362,13 +375,15 @@ mod tests {
             (2, &setup, "`views`"),
             (3, "", "a `setup`"),
             (3, VIEWS, "no `views`"),
+            (3, &setup, "without `filters`"),
+            (4, "", "a `setup`"),
         ] {
             let err = parse(older(version, rest).as_bytes()).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidFile);
             assert!(err.message.contains(expected), "{}", err.message);
         }
         assert_eq!(
-            parse(older(4, "").as_bytes()).unwrap_err().code,
+            parse(older(5, "").as_bytes()).unwrap_err().code,
             ErrorCode::NewerVersion
         );
     }

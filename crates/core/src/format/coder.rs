@@ -16,10 +16,10 @@ use crate::model::{
 };
 use crate::setup::Setup;
 
-/// The version this build writes. It also reads version 2, whose one codebook is the original
-/// codebook of version 3, and version 1, which had views instead of a setup; nothing of them
-/// is kept (FORMATS §4.7).
-pub const VERSION: u64 = 3;
+/// The version this build writes. It also reads version 3, whose setup has no filters,
+/// version 2, whose one codebook is the original codebook of version 3, and version 1, which
+/// had views instead of a setup; nothing of them is kept (FORMATS §4.7).
+pub const VERSION: u64 = 4;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -324,6 +324,11 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         ("consensus", raw.consensus.is_some(), v <= 2),
         ("uses", raw.uses.is_some(), v >= 3),
         ("codebooks", raw.codebooks.is_some(), v >= 3),
+        (
+            "setup.filters",
+            raw.setup.as_ref().is_some_and(|s| !s.v.filters.is_empty()),
+            v >= 4,
+        ),
         (
             "units[…].codebook",
             raw.units.values().any(|u| u.codebook.is_some()),
@@ -708,7 +713,7 @@ pub(crate) mod tests {
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": 3,
+"version": 4,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -717,7 +722,7 @@ pub(crate) mod tests {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
 "R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
 },
-"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "codebooks": {
 "b_0000000000": {
 "locked": {"t":1796400990000,"v":true},
@@ -798,9 +803,9 @@ pub(crate) mod tests {
         assert_eq!((book.nodes.len(), book.consensus.len()), (3, 1));
         assert!(book.root_children.is_some() && book.name.is_none() && book.from.is_none());
         assert!(doc.units.values().all(|u| u.codebook.is_none()));
-        // Written back as version 3, it means the same.
+        // Written back as version 4, it means the same.
         let text = String::from_utf8(write(&doc)).unwrap();
-        assert!(text.contains("\"version\": 3,") && text.contains("\"b_0000000000\": {"));
+        assert!(text.contains("\"version\": 4,") && text.contains("\"b_0000000000\": {"));
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         // Members of version 3 are not in version 2, and the reverse.
         for (from, to, member) in [
@@ -853,7 +858,7 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 3,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 4,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
@@ -890,8 +895,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": 3,"#,
-                r#""version": 3, "extra": 0,"#,
+                r#""version": 4,"#,
+                r#""version": 4, "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -1061,8 +1066,18 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn version_3_is_read_and_has_no_filters() {
+        let v3 = EXAMPLE.replace(r#""version": 4"#, r#""version": 3"#);
+        let err = parse(v3.as_bytes(), &project(), &dataset()).unwrap_err();
+        assert!(err.message.contains("`setup.filters`"), "{}", err.message);
+        let v3 = v3.replace(r#""filters":[{"kind":"disagreement"}],"#, "");
+        let doc = parse(v3.as_bytes(), &project(), &dataset()).unwrap();
+        assert!(doc.setup.unwrap().v.filters.is_empty());
+    }
+
+    #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": 3"#, r#""version": 4"#);
+        let newer = EXAMPLE.replace(r#""version": 4"#, r#""version": 5"#);
         let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
         assert_eq!(err.detail["problem"], "newer_version");
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");

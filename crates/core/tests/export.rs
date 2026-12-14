@@ -543,7 +543,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": 3", "\"version\": 4"),
+            text(3).replace("\"version\": 4", "\"version\": 5"),
             ErrorCode::NewerVersion,
             "newer version",
         ),
