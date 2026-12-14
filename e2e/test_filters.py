@@ -70,7 +70,9 @@ def test_coding_everything_without_a_code_skips_nothing(page: Page, app_url: str
         page.keyboard.press("ArrowRight")
         seen.append(unit.get_attribute("data-unit"))
         code(page, "Empty").click()
-        expect(unit.get_by_test_id("my-codes")).to_contain_text("Empty")
+        expect(code(page, "Empty")).to_have_attribute(
+            "aria-label", re.compile(r"^Empty \(applied\)")
+        )
         position.click()
     assert seen == ["r4", "r5", "r6", "r7", "r8", "r9", "r10"]
     # The last one is still there; a fresh look finds nothing left to do.
@@ -167,9 +169,9 @@ def test_column_values_flags_and_the_rest_of_the_screen(page: Page, app_url: str
     expect(page.get_by_test_id("unit")).to_have_count(9)
 
     page.locator("[data-testid=unit][data-unit=r8]").click(position={"x": 60, "y": 5})
-    page.keyboard.press("d")
+    page.keyboard.press("f")
     with filter_menu(page) as menu:
-        menu.get_by_role("button", name="A discussion flag").click()
+        menu.get_by_role("button", name="Flagged").click()
     assert shown_units(page) == ["r8"]
 
 
@@ -235,7 +237,7 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     # Next to the codebook, and to filter by. Upper and lower case are the same name.
     first = page.get_by_test_id("unit").first
     first.click(position={"x": 60, "y": 5})
-    expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Suggested"])
+    expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Suggested", "Consensus"])
     suggested = page.locator("[data-testid=side-cell][data-coder='suggested-0000']")
     expect(suggested).to_have_count(4)
     expect(suggested.get_by_role("img", name="Applied by Suggested")).to_have_count(2)

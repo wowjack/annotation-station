@@ -36,6 +36,8 @@ def new_project(page: Page, app_url: str, name: str) -> None:
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
     page.set_input_files("#source-file", FIXTURES / "reflections.csv")
+    # Units are coded through the table's checkboxes.
+    page.locator("#setup-layout").select_option("table")
     page.get_by_label("Your name").fill(name)
     page.get_by_role("button", name="Create project").click()
 

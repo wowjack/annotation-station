@@ -116,6 +116,9 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     open_project(page, app_url)
     page.get_by_label("Ana").check()
     page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_test_id("unit")).to_have_count(1)
+    audit.check("one unit at a time")
+    choose_layout(page, "table")
     expect(page.get_by_test_id("unit")).to_have_count(6)
     page.get_by_label("Select unit r1", exact=True).click()
     page.get_by_test_id("trash").locator("summary").click()
@@ -164,7 +167,7 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     page.get_by_role("button", name="Show all").click()
     with filter_menu(page) as menu:
         audit.check("filter menu, empty", "region")  # like a menu, outside the landmarks
-        for button in ["A specific code", "A column value", "A discussion flag", "Disagreement"]:
+        for button in ["A specific code", "A column value", "Flagged", "Disagreement"]:
             menu.get_by_role("button", name=button).click()
         audit.check("filter menu", "region")
         menu.get_by_role("button", name="Clear all").click()
