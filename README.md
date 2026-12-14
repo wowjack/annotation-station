@@ -25,10 +25,10 @@ folder that the team syncs.
 
 ## Quick start
 
-Requires Nix with flakes (`x86_64-linux`). Everything else comes from `flake.nix`.
+Uses Nix with flakes. You can probably globally install dependencies if not using nix.
 
 ```sh
-nix develop     # or `direnv allow` once
+nix develop     # Or use direnv
 just dev        # http://localhost:5173/annotation-station/
 ```
 
@@ -52,21 +52,18 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 
 ## Documents
 
-| Read this | For |
-|---|---|
-| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) | How to use the app |
-| [`ARCHITECTURE.md`](ARCHITECTURE.md) | The system: principles, components, how they interact, how they are tested |
-| [`docs/SPEC.md`](docs/SPEC.md) | What version 1 does, feature by feature, with acceptance criteria |
-| [`docs/FORMATS.md`](docs/FORMATS.md) | The on-disk formats and the rules for combining coders' files (normative) |
-| [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | The Rust core: modules, API, importer plugin interface, statistics |
-| [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md) | The web app: storage, sync driver, renderer plugin interface, screens |
-| [`SECURITY.md`](SECURITY.md) | Trust boundaries, threats, accepted risks |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestones, spike outcomes, open problems, what is deliberately left for later |
-| [`TESTING.md`](TESTING.md) | Development environment and tests |
-| [`CLAUDE.md`](CLAUDE.md) | Development conventions for this repository |
+| Read this                                                    | For                                                                            |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)                   | How to use the app                                                             |
+| [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | The system: principles, components, how they interact, how they are tested     |
+| [`docs/SPEC.md`](docs/SPEC.md)                               | What version 1 does, feature by feature, with acceptance criteria              |
+| [`docs/FORMATS.md`](docs/FORMATS.md)                         | The on-disk formats and the rules for combining coders' files (normative)      |
+| [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | The Rust core: modules, API, importer plugin interface, statistics             |
+| [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md)                 | The web app: storage, sync driver, renderer plugin interface, screens          |
+| [`SECURITY.md`](SECURITY.md)                                 | Trust boundaries, threats, accepted risks                                      |
+| [`TESTING.md`](TESTING.md)                                   | Development environment and tests                                              |
+| [`CLAUDE.md`](CLAUDE.md)                                     | Development conventions for this repository                                    |
 
 ## Deployment
 
-Every push to `main` publishes `web/dist` to GitHub Pages
-(`.github/workflows/deploy.yml`). One-time repository setting: **Settings → Pages →
-Source: GitHub Actions**.
+Every push to `main` publishes `web/dist` to GitHub Pages (`.github/workflows/deploy.yml`).
