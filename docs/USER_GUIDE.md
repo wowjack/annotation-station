@@ -192,6 +192,7 @@ have now** takes yours. This is shared: it changes for everyone.
 | Read all answers to one question, then the next | Group by the question field |
 | Follow participants' submissions, task by task | Group by the task field, *then by* the participant field, order by the submission number, and show the code field with "Changes since previous" |
 | Avoid order effects | Order "Shuffled": random, but the same for everyone |
+| Make the text being coded stand out | Show that field with "Featured text": larger, in a box across the whole width |
 | Keep long texts out of the table | Untick "in tables" for that field |
 
 With "Changes since previous", filters and the search decide what "previous" is: with units

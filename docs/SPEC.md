@@ -610,6 +610,7 @@ Each shown field names a renderer.
 | Renderer | Options | Shows |
 |---|---|---|
 | `text` | — | The text, line breaks preserved, search matches highlighted |
+| `featured` | — | As `text`, but larger and in a box of its own across the whole width, to set off the field that matters most, such as the answer being coded. In a table it keeps to the size of the cell |
 | `code` | language | Source code with syntax colors and line numbers |
 | `diff-prev` | language | What changed in this field compared with the **previous unit in the same group**, as a line diff; the first unit of a group is shown whole |
 

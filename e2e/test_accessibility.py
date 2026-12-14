@@ -11,6 +11,7 @@ from playwright.sync_api import Locator, Page, expect
 from helpers import (
     FIXTURES,
     add_node,
+    changed_setup,
     choose_folder,
     choose_layout,
     code,
@@ -270,6 +271,14 @@ def test_code_renderers(audit: Audit, page: Page, app_url: str) -> None:
         show_code(page, renderer, "python")
         expect(page.get_by_test_id("unit").locator("span[style*=--light]").first).to_be_visible()
         audit.check(renderer)
+
+
+def test_featured_text(audit: Audit, page: Page, app_url: str) -> None:
+    create_project(page, app_url, layout="focus")
+    with changed_setup(page) as editor:
+        editor.get_by_label("Renderer 3").select_option("featured")
+    expect(page.get_by_test_id("featured")).to_be_visible()
+    audit.check("featured text")
 
 
 def settings(page: Page) -> Locator:

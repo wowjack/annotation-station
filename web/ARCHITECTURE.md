@@ -412,7 +412,7 @@ export interface RendererDef<O = Record<string, OptionValue>> {
   component: Component<RendererProps<O>>;
 }
 
-export const renderers: RendererDef[] = [text, code, diffPrev];   // registry.ts
+export const renderers: RendererDef[] = [text, featured, code, diffPrev];   // registry.ts
 ```
 
 Rules for a renderer:
@@ -439,6 +439,7 @@ renderer's defaults.
 | id | Options | Behavior |
 |---|---|---|
 | `text` | — | The value with whitespace preserved and long lines wrapped. Occurrences of the search text are wrapped in `<mark>` (literal, case-insensitive match). |
+| `featured` | — | `text` inside a box with the page's background, a border with a thick left edge in the primary color, and larger type. Fields drawn with any renderer but `text` take the whole width of the unit (`Fields.svelte`). Inside a table cell (`in-data-[slot=table-cell]`) it has the cell's text size. |
 | `code` | `language` (choice) | Monospace with line numbers. Tokens from Shiki, drawn as `<span>`s whose color is set with `style:color`. `language: plain` skips Shiki. |
 | `diff-prev` | `language` (choice) | Unified line diff between `prev`'s value of the same field and this value, from `core.diffLines`; added and removed lines are marked by background and by a `+`/`−` gutter (not by color alone); tokens colored as in `code`. For the first unit of a group, shows the value as `code` with a "first in group" note. |
 
