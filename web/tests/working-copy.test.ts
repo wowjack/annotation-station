@@ -211,7 +211,7 @@ describe("importing into a working copy", () => {
 						...f,
 						bytes: bytes(
 							`${setup.slice(0, setup.indexOf(',\n  "setup"'))}\n}\n`.replace(
-								'"version": 3',
+								'"version": 4',
 								'"version": 1',
 							),
 						),
@@ -220,13 +220,13 @@ describe("importing into a working copy", () => {
 		);
 		const { projectId } = await importAndClose([...old, ...alex.versions]);
 		expect(await stored(projectId, "project.json")).not.toContain('"setup"');
-		const described = changed(files, "project.json", '"layout": "table"', '"layout": "focus"');
+		const described = changed(files, "project.json", '"layout": "focus"', '"layout": "list"');
 		await importAndClose(described);
-		expect(await stored(projectId, "project.json")).toContain('"layout": "focus"');
+		expect(await stored(projectId, "project.json")).toContain('"layout": "list"');
 		expect(await stored(projectId, alex.path)).toContain("Hope");
 		// An old bundle does not take it away again.
 		await importAndClose(old);
-		expect(await stored(projectId, "project.json")).toContain('"layout": "focus"');
+		expect(await stored(projectId, "project.json")).toContain('"layout": "list"');
 	});
 
 	it("refuses what is not a project", async () => {

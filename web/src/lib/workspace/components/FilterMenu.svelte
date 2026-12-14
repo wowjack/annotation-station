@@ -16,7 +16,7 @@
 	const nodes = $derived(ws.codebook.tree);
 	const coders = $derived([
 		{ value: "me", label: "me" },
-		...ws.columns
+		...ws.coders
 			.filter((c) => c.id !== ws.app.coderId)
 			.map((c) => ({ value: c.id, label: c.name })),
 		{ value: "anyone", label: "anyone" },
@@ -185,7 +185,7 @@
 							{/each}
 						</select>
 					{:else if filter.kind === "discuss"}
-						<span>flagged for discussion by</span>
+						<span>flagged by</span>
 						<select
 							class={selectClass}
 							aria-label="Flagged by"
@@ -254,7 +254,7 @@
 				>
 				<Button variant="outline" size="xs" onclick={addColumn}>A column value</Button>
 				<Button variant="outline" size="xs" onclick={() => add({ kind: "discuss", by: "anyone" })}
-					>A discussion flag</Button
+					>Flagged</Button
 				>
 				{#if ws.coders.length > 1}
 					<Button variant="outline" size="xs" onclick={() => add({ kind: "disagreement" })}

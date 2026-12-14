@@ -89,7 +89,10 @@ export async function describeProject(store: ProjectStore): Promise<ProjectDetai
 			units: info.units,
 			coded: info.units_coded,
 			codes: info.codes,
-			coders: info.coders.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
+			// The consensus coder has no codes of their own to count.
+			coders: info.coders
+				.filter((c) => !c.consensus)
+				.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
 			created: info.created,
 			changed: written.length > 0 ? Math.max(...written) : null,
 		};

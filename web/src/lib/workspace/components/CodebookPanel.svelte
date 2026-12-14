@@ -8,7 +8,7 @@
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
 	import type { TreeNode } from "$lib/core/types/TreeNode";
 	import { pale, solid } from "../colors";
-	import type { WorkspaceState } from "../state.svelte";
+	import { CONSENSUS, type WorkspaceState } from "../state.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
 	import Description from "./Description.svelte";
 	import NodeDialog from "./NodeDialog.svelte";
@@ -36,9 +36,11 @@
 	/** A locked codebook can be coded with, not changed (SPEC §5.7). */
 	const locked = $derived(ws.codebook.locked);
 	const otherCodebook = $derived(ws.filters.some((f) => f.kind === "other_codebook"));
-	/** The others who applied a code to the current unit. */
+	/** The others who applied a code to the current unit (the consensus has a column of its own). */
 	const others = (node: TreeNode) =>
-		(ws.appliedBy.get(node.id) ?? []).filter((c) => c !== me).map((c) => ws.nameOf(c));
+		(ws.appliedBy.get(node.id) ?? [])
+			.filter((c) => c !== me && c !== CONSENSUS)
+			.map((c) => ws.nameOf(c));
 
 	/** The node whose description is shown, and where its row is. */
 	let described = $state<{ id: string; top: number; left: number } | null>(null);
