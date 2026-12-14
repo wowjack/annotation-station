@@ -13,7 +13,7 @@ import pytest
 from playwright.sync_api import Browser, BrowserContext, Page, expect
 
 from conftest import FAKE_FOLDER_PICKER, FAKE_OPFS
-from helpers import FIXTURES, add_node, code, node, write_file
+from helpers import FIXTURES, add_node, choose_layout, code, node, write_file
 
 pytestmark = [pytest.mark.skip_browser("chromium"), pytest.mark.usefixtures("working_copies")]
 
@@ -49,10 +49,12 @@ def home(page: Page, app_url: str) -> None:
 
 
 def choose_coder(page: Page, name: str) -> None:
+    """Opens the project as `name`, in the table: these tests code through its checkboxes."""
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     page.get_by_label(name).check()
     page.get_by_role("button", name="Continue").click()
     saved(page)
+    choose_layout(page, "table")
 
 
 def saved(page: Page) -> None:
