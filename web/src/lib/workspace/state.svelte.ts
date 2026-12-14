@@ -62,6 +62,15 @@ function remembered(projectId: string): Remembered {
 	return { position: null, layout: null, groups: null, sideBySide: null };
 }
 
+/** Who a column of the side-by-side codebook is; `consensus` for the consensus. */
+export interface Column {
+	id: string;
+	name: string;
+}
+
+/** The key of the consensus among coders: no coder id can be this (FORMATS §1.3). */
+export const CONSENSUS = "consensus";
+
 /** A field's value where an empty one would be invisible. */
 export const shownValue = (value: string): string => (value.trim() === "" ? "(empty)" : value);
 
@@ -117,10 +126,12 @@ export class WorkspaceState {
 	readonly tableFields: ShownField[];
 	/** The one unit that a code click applies to, if it is one and on this page. */
 	readonly currentUnit: PageUnit | null;
-	/** For each code on it, who applied it. */
+	/** For each code on it, who applied it; `consensus` for the consensus. */
 	readonly appliedBy: Map<string, string[]>;
-	/** The columns of the side-by-side codebook: me, then the others. */
-	readonly columns: CoderInfo[];
+	/** The columns of the side-by-side codebook: me, then the others, then the consensus. */
+	readonly columns: Column[];
+	/** Whether I am the consensus coder, whose codes are the consensus (SPEC §7.2). */
+	readonly consensusCoder: boolean;
 
 	constructor(app: AppSession) {
 		this.app = app;
@@ -148,7 +159,11 @@ export class WorkspaceState {
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.books = $derived(app.query({ query: "codebooks" }).books);
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
-		this.coders = $derived(this.info.coders);
+		// The consensus coder has no codes of their own: the consensus is theirs.
+		this.coders = $derived(this.info.coders.filter((c) => !c.consensus));
+		this.consensusCoder = $derived(
+			this.info.coders.some((c) => c.id === app.coderId && c.consensus),
+		);
 		this.result = $derived.by(() => {
 			try {
 				const ask = (page: number) =>
@@ -179,21 +194,42 @@ export class WorkspaceState {
 		});
 		this.appliedBy = $derived.by(() => {
 			const by = new Map<string, string[]>();
-			for (const [coder, codes] of Object.entries(this.currentUnit?.codes ?? {}))
+			const unit = this.currentUnit;
+			const codings = Object.entries(unit?.codes ?? {});
+			if (unit?.consensus) codings.push([CONSENSUS, unit.consensus.codes]);
+			for (const [coder, codes] of codings)
 				for (const code of codes ?? []) by.set(code, [...(by.get(code) ?? []), coder]);
 			return by;
 		});
-		this.columns = $derived([
-			...this.coders.filter((c) => c.id === app.coderId),
-			...this.coders.filter((c) => c.id !== app.coderId),
-		]);
+		this.columns = $derived.by(() => {
+			const consensus = { id: CONSENSUS, name: "Consensus" };
+			const me = this.coders.filter((c) => c.id === app.coderId);
+			const others = this.coders.filter((c) => c.id !== app.coderId);
+			return this.consensusCoder ? [consensus, ...others] : [...me, ...others, consensus];
+		});
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
 		this.layoutChoice = last.layout;
 		const places = last.groups;
 		if (places && new Set(places).size === places.length)
 			this.groupChoice = places.map((i) => this.setup.group_by[i] ?? "");
-		this.goToPosition(last.position ?? 0, last.position !== null);
+		// Everybody starts with the setup's filters (SPEC §4.9).
+		this.filters = $state.snapshot(this.setup.filters ?? []) as Filter[];
+		this.goToPosition(this.startingPosition(last.position), last.position !== null);
+	}
+
+	/**
+	 * Where the remembered place is among the units shown: the place is one among all units,
+	 * and the setup's filters may leave that unit out, which starts from the first one.
+	 */
+	private startingPosition(position: number | null): number {
+		if (position === null || this.view.filters.length === 0) return position ?? 0;
+		const there = this.app.query({
+			query: "page",
+			view: { ...this.everything, page_size: 1 },
+			page: position,
+		}).units[0];
+		return (there && this.locate(there.id, this.view)) ?? 0;
 	}
 
 	/** Whether the codebook shows everyone side by side: by default, once there are others. */
@@ -389,7 +425,8 @@ export class WorkspaceState {
 	}
 
 	nameOf(coder: string): string {
-		return this.coders.find((c) => c.id === coder)?.name ?? coder;
+		if (coder === CONSENSUS) return "Consensus";
+		return this.info.coders.find((c) => c.id === coder)?.name ?? coder;
 	}
 
 	/** The units a screen works on: all, those shown, or the selected ones. */
@@ -412,9 +449,11 @@ export class WorkspaceState {
 		return this.activeUnit ? [this.activeUnit] : [];
 	}
 
-	/** My codes on a unit of the current page. */
+	/** My codes on a unit of the current page; for the consensus coder, its consensus. */
 	myCodes(unit: string): string[] {
-		return this.result.page?.units.find((u) => u.id === unit)?.codes[this.app.coderId] ?? [];
+		const found = this.result.page?.units.find((u) => u.id === unit);
+		if (this.consensusCoder) return found?.consensus?.codes ?? [];
+		return found?.codes[this.app.coderId] ?? [];
 	}
 
 	/** For each code, whether all, some or none of the target units carry it in my coding. */

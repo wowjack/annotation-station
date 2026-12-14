@@ -13,6 +13,18 @@
 	let draft = $state<Setup>(untrack(() => $state.snapshot(ws.setup) as Setup));
 	let error = $state<string | null>(null);
 
+	/** The filters everybody starts with, in words (SPEC §4.9). */
+	const starting = $derived.by(() => {
+		const filters = draft.filters ?? [];
+		if (filters.length === 0) return "None: everybody starts with every unit.";
+		try {
+			const view = { ...ws.everything, filters: $state.snapshot(filters) };
+			return `Units where: ${ws.app.query({ query: "page", view, page: 0 }).filters.join("; ")}`;
+		} catch (e) {
+			return e instanceof Error ? e.message : String(e);
+		}
+	});
+
 	function save() {
 		try {
 			const setup = $state.snapshot(draft) as Setup;
@@ -36,6 +48,26 @@
 				fields={ws.info.fields}
 				codebooks={ws.books.filter((b) => !b.unknown)}
 			/>
+			<section class="flex flex-col gap-1.5" aria-labelledby="starting-filters-label">
+				<span id="starting-filters-label" class="font-medium">Filters everybody starts with</span>
+				<p data-testid="starting-filters">{starting}</p>
+				<div class="flex flex-wrap gap-2">
+					<Button
+						variant="outline"
+						size="xs"
+						disabled={ws.filters.length === 0}
+						onclick={() => (draft.filters = $state.snapshot(ws.filters))}
+						>Use the filters I have now</Button
+					>
+					<Button
+						variant="ghost"
+						size="xs"
+						disabled={(draft.filters ?? []).length === 0}
+						onclick={() => (draft.filters = [])}
+						>None</Button
+					>
+				</div>
+			</section>
 			{#if error}
 				<p class="text-destructive" role="alert">{error}</p>
 			{/if}

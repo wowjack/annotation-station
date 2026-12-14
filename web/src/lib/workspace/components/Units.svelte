@@ -113,7 +113,9 @@
 							{#each ws.tableFields as shown, i (i)}
 								<Table.Head>{shown.field}</Table.Head>
 							{/each}
-							<Table.Head>My codes</Table.Head>
+							{#if !ws.consensusCoder}
+								<Table.Head>My codes</Table.Head>
+							{/if}
 							<Table.Head>Others</Table.Head>
 							<Table.Head>Consensus</Table.Head>
 							<Table.Head>Note</Table.Head>
@@ -124,7 +126,7 @@
 							{#if ws.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.tableFields.length + 5}
+										colspan={ws.tableFields.length + (ws.consensusCoder ? 4 : 5)}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -152,9 +154,11 @@
 										><Field {unit} {shown} search={ws.search || null} /></Table.Cell
 									>
 								{/each}
-								<Table.Cell class="align-top" data-testid="my-codes"
-									><Chips {ws} codes={unit.codes[me] ?? []} /></Table.Cell
-								>
+								{#if !ws.consensusCoder}
+									<Table.Cell class="align-top" data-testid="my-codes"
+										><Chips {ws} codes={unit.codes[me] ?? []} /></Table.Cell
+									>
+								{/if}
 								<Table.Cell class="align-top" data-testid="other-codes">
 									{#each Object.entries(unit.codes).filter(([c]) => c !== me) as [ coder, codes ] (coder)}
 										<div class="text-xs" title={ws.nameOf(coder)}>
@@ -172,7 +176,7 @@
 								<Table.Cell class="max-w-48 align-top text-xs">
 									{unit.notes[me] ?? ""}
 									{#if unit.discuss.length > 0}
-										<span class="block text-warning">discuss ({unit.discuss.length})</span>
+										<span class="block text-warning">flagged ({unit.discuss.length})</span>
 									{/if}
 								</Table.Cell>
 							</Table.Row>
@@ -197,7 +201,7 @@
 			document.getElementById(`note-${ws.noteUnit}`)?.focus();
 		}}
 	>
-		<Dialog.Header><Dialog.Title>Codes and note</Dialog.Title></Dialog.Header>
+		<Dialog.Header><Dialog.Title>Note and flag</Dialog.Title></Dialog.Header>
 		{#if noteUnit}
 			<Coding {ws} unit={noteUnit} />
 		{/if}

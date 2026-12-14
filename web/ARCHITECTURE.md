@@ -222,6 +222,10 @@ These four numbers are constants in one place.
   unsaved edits after a failed write), releases the lock (§5.4), drops the session and
   opens a new one.
 - Identity is self-declared. Nothing authenticates it.
+- The picker offers **Consensus** besides the coders (`{ kind: "consensus" }`); the consensus
+  coder itself is not listed as a coder, there or anywhere a coder is chosen or counted
+  (`CoderInfo.consensus`). For them, `WorkspaceState.consensusCoder` is true and "my codes"
+  (`myCodes`, the codebook's filled rows and counts) are the unit's consensus.
 
 ### 5.4 One tab per coder
 
@@ -303,8 +307,9 @@ the groups if they chose any, and which dialog is open.
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
 together.
 
-From these it makes the one `View` every query of the units takes: the filters of the menu
-(SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per group one stays in (§4.8,
+The filters start as the setup's (SPEC §6.1), and the remembered place, one among all units, is
+looked up among the units they leave. From these it makes the one `View` every query of the
+units takes: the filters of the menu (SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per group one stays in (§4.8,
 `Stepper.svelte`) and a `text` filter for the search, with the grouping, order and page
 size of the setup. `everything` is the same without filters; the place remembered for the
 next time is the one in there.
@@ -660,8 +665,9 @@ Scenarios (Chromium):
   newer-version file blocks saving;
 - the same coder in a second tab is refused; switching identity;
 - injected `createWritable` failures raise and clear the "Not saved" banner;
-- compare and consensus; agreement numbers equal the fixtures; every export equals its
-  golden file (via Playwright's download API).
+- compare and consensus; the consensus coder going one at a time through the disagreements
+  a project starts with (`test_consensus_coder.py`); agreement numbers equal the fixtures;
+  every export equals its golden file (via Playwright's download API).
 
 Projects in the browser are tested in all three engines with bundles
 (`test_project_file.py`), and without folder mode on Playwright's Firefox and WebKit builds with the picker

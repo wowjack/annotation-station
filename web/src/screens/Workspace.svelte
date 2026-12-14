@@ -80,7 +80,7 @@
 		ws.remember();
 	});
 
-	/** The single unit `n` and `d` act on: the shown unit in focus, else the active one. */
+	/** The single unit `n` and `f` act on: the shown unit in focus, else the active one. */
 	function current(): string | null {
 		return ws.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
 	}
@@ -92,7 +92,7 @@
 		else document.getElementById(`note-${unit}`)?.focus();
 	}
 
-	function toggleDiscuss() {
+	function toggleFlag() {
 		const unit = current();
 		const page = ws.result.page?.units.find((u) => u.id === unit);
 		if (!unit || !page) return;
@@ -163,8 +163,8 @@
 			case "n":
 				editNote();
 				break;
-			case "d":
-				toggleDiscuss();
+			case "f":
+				toggleFlag();
 				break;
 			case "/":
 				searchBox?.focus();

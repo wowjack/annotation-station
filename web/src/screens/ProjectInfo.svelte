@@ -22,6 +22,16 @@
 				: "as imported",
 	);
 
+	const LAYOUTS = { focus: "one at a time", list: "a list", table: "a table" };
+	/** The layout and the filters everybody starts with, in words. */
+	const startsWith = $derived.by(() => {
+		const filters = setup.filters ?? [];
+		if (filters.length === 0) return `${LAYOUTS[setup.layout]}, every unit`;
+		const view = { ...ws.everything, filters };
+		const words = app.query({ query: "page", view, page: 0 }).filters.join("; ");
+		return `${LAYOUTS[setup.layout]}, units where: ${words}`;
+	});
+
 	/** Makes a code, at the top level, for every name in the data that no code has. */
 	function addUnmatched() {
 		ws.run(() => {
@@ -69,6 +79,7 @@
 			<p>Order: {order}</p>
 			<p>Shown: {setup.show.map((f) => f.field).join(", ")}</p>
 			<p>Codes: {setup.codes ? `${setup.codes.field}, as "${setup.codes.label}"` : "none"}</p>
+			<p>Everybody starts with: {startsWith}</p>
 			{#if info.unmatched_codes.length > 0}
 				<div class="flex flex-col items-start gap-1 text-warning" data-testid="unmatched">
 					<p>In the data, but no code is called that: {info.unmatched_codes.join(", ")}.</p>

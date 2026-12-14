@@ -12,6 +12,7 @@
 	import { begin } from "$lib/session/begin";
 	import { rememberedIdentity } from "$lib/session/identity";
 	import type { OpenedProject } from "$lib/session/project";
+	import { CONSENSUS } from "$lib/workspace/state.svelte";
 
 	let {
 		project,
@@ -20,14 +21,15 @@
 	}: { project: OpenedProject; onChosen: (app: AppSession) => void; onCancel: () => void } =
 		$props();
 
-	// A coder whose codes are a column of the data has no file to write to.
-	const coders = $derived(
-		project.session.query({ query: "project" }).coders.filter((c) => c.column === null),
-	);
+	const everyone = $derived(project.session.query({ query: "project" }).coders);
+	// A coder whose codes are a column of the data has no file to write to, and the consensus
+	// coder is chosen as Consensus.
+	const coders = $derived(everyone.filter((c) => c.column === null && !c.consensus));
 	// The preselection is taken once, when the picker opens.
 	let choice = $state<string>(
 		untrack(() => {
 			const remembered = rememberedIdentity(project.projectId);
+			if (everyone.some((c) => c.id === remembered && c.consensus)) return CONSENSUS;
 			return coders.find((c) => c.id === remembered)?.id ?? coders[0]?.id ?? "new";
 		}),
 	);
@@ -40,12 +42,14 @@
 		const who: Identity =
 			choice === "new"
 				? { kind: "new", name: newName.trim() }
-				: { kind: "existing", coder: choice };
+				: choice === CONSENSUS
+					? { kind: "consensus" }
+					: { kind: "existing", coder: choice };
 		busy = true;
 		try {
 			const app = await begin(project, who);
 			if (app === null) {
-				const name = coders.find((c) => c.id === choice)?.name ?? choice;
+				const name = everyone.find((c) => c.id === choice)?.name ?? "Consensus";
 				error = `This project is already open as ${name} in another tab of this browser. Switch to that tab, or close it first.`;
 				return;
 			}
@@ -88,6 +92,19 @@
 						>
 					</label>
 				{/each}
+				<label class="flex items-center gap-3">
+					<input
+						type="radio"
+						name="coder"
+						value={CONSENSUS}
+						bind:group={choice}
+						aria-describedby="consensus-help"
+					>
+					<span>Consensus</span>
+				</label>
+				<p id="consensus-help" class="-mt-1 pl-7 text-xs text-muted-foreground">
+					The codes you apply are the team's consensus; the coders' own codes stay as they are.
+				</p>
 				<label class="flex items-center gap-3">
 					<input type="radio" name="coder" value="new" bind:group={choice}>
 					<span>I'm new to this project</span>

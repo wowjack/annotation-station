@@ -12,6 +12,7 @@ import type { OpenedProject } from "./project";
 export async function begin(project: OpenedProject, who: Identity): Promise<AppSession | null> {
 	let release: (() => void) | null;
 	let coderId: string;
+	// A new coder's id, and which coder Consensus is, are known once the identity is set.
 	if (who.kind === "existing") {
 		release = await lockCoder(project.projectId, who.coder);
 		if (release === null) return null;
