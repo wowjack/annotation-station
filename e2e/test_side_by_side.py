@@ -120,7 +120,7 @@ def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> Non
 
 def test_everyones_codes_side_by_side(context: BrowserContext, app_url: str) -> None:
     alex, bo = two_coders(context, app_url)
-    expect(bo.get_by_test_id("side-column")).to_have_text(["Bo", "Alex"])
+    expect(bo.get_by_test_id("side-column")).to_have_text(["Bo", "Alex", "Consensus"])
     assert applied_by(bo, "Joy") == ["Alex"]
     code(bo, "Joy").click()
     code(bo, "Calm").click()
@@ -145,7 +145,7 @@ def test_everyones_codes_side_by_side(context: BrowserContext, app_url: str) -> 
     saved(bo)
     sync_now(alex)
     expect(node(alex, "Calm").get_by_role("img", name="Applied by Bo")).to_be_visible()
-    expect(alex.get_by_test_id("side-column")).to_have_text(["Alex", "Bo"])
+    expect(alex.get_by_test_id("side-column")).to_have_text(["Alex", "Bo", "Consensus"])
     assert applied_by(alex, "Joy") == ["Alex", "Bo"]
 
 

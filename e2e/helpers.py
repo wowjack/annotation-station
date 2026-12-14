@@ -77,14 +77,19 @@ def create_project(
     your_name: str = "Alex",
     fixture: str = "reflections.csv",
     units: int = 3,
+    layout: str | None = "table",
 ) -> str:
-    """Creates a project from a fixture through the wizard; returns the coder id."""
+    """Creates a project from a fixture through the wizard; returns the coder id. Most tests
+    look at several units, so everybody starts with the table unless `layout` says otherwise
+    (`None`: the wizard's default)."""
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
     choose_folder(page)
     expect(page.get_by_test_id("destination")).to_have_text(FOLDER)
     page.set_input_files("#source-file", FIXTURES / fixture)
     expect(page.get_by_test_id("preview-total")).to_contain_text(f"{units} units")
+    if layout is not None:
+        page.locator("#setup-layout").select_option(layout)
     page.get_by_label("Your name").fill(your_name)
     page.get_by_role("button", name="Create project").click()
     expect(page.get_by_test_id("save-status")).to_have_text("Saved")

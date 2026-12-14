@@ -233,7 +233,11 @@ def test_consensus_appears_in_units_and_filters(team) -> None:
     choose_layout(alex, "list")
     filter_by_code(alex, "Fear", "the consensus")
     assert shown_units(alex) == ["r3"]
-    expect(alex.get_by_test_id("consensus-by")).to_contain_text("Set by Alex, ")
+    # The codebook's consensus column shows it for the unit one is on.
+    alex.locator("[data-testid=unit][data-unit=r3]").click()
+    expect(
+        node(alex, "Fear").locator("[data-testid=side-cell][data-coder=consensus] [role=img]")
+    ).to_be_visible()
     alex.get_by_role("button", name="Remove filter").click()
     with filter_menu(alex) as menu:
         menu.get_by_role("button", name="No consensus").click()

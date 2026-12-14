@@ -74,7 +74,7 @@ def test_a_unit_can_be_coded_uncoded_annotated_and_flagged_by_keyboard(
     expect(page.get_by_role("textbox", name="My note")).to_be_focused()
     page.keyboard.type("Said by keyboard")
     page.keyboard.press("Escape")
-    page.keyboard.press("d")
+    page.keyboard.press("f")
     saved(page)
     regs = coder_file(page, me)["units"]["r2"]
     assert regs["note"]["v"] == "Said by keyboard"
