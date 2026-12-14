@@ -26,7 +26,7 @@ results.
 | **Coder** | A person working in the project. Identity is self-declared. |
 | **Coding** | The set of codes one coder has applied to one unit. |
 | **Coded** | A coder has coded a unit when their coding of it contains at least one code. |
-| **Note**, **discuss flag** | A free-text remark and an on/off marker a coder can put on a unit. |
+| **Note**, **flag** | A free-text remark and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed set of codes for a unit, kept separately from every coder's own coding. |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "no codes from me". Personal and never saved. |
@@ -179,8 +179,12 @@ that cannot be read is named as such and can be removed.
 
 ### 3.2 Identity
 
-- Every time a project opens, the app asks **who you are**: pick an existing coder or
-  enter a name to join as a new one. The coder last used in this browser is preselected.
+- Every time a project opens, the app asks **who you are**: pick an existing coder, pick
+  **Consensus**, or enter a name to join as a new one. The coder last used in this browser is
+  preselected.
+- **Consensus** is the consensus coder (§7.2): the codes they apply are the consensus, and
+  nobody's own codes change. There is one in a project; whoever chooses Consensus continues in
+  their file. Nobody can join as a new coder called "Consensus".
 - Your name is always visible in the top bar, with **Switch coder**.
 - The same coder cannot have the project open in two tabs of one browser.
 - Identity is not authenticated. Anyone with access to the folder can choose any coder.
@@ -262,8 +266,8 @@ Compare, Agreement and Summary keep the search and the filters of it.
 | `list` | A page of unit cards | Several responses at once |
 | `table` | A page of rows, one column per field shown in tables plus codes and note columns | Spreadsheet-like overview and bulk work |
 
-The project says which layout everybody starts with (§6.1); each coder can switch, and the
-browser remembers it.
+The project says which layout everybody starts with (§6.1), one at a time unless it says
+otherwise; each coder can switch, and the browser remembers it.
 
 Group headings separate groups in `list` and `table`. Pages have previous/next controls
 and a page indicator.
@@ -271,11 +275,13 @@ and a page indicator.
 ### 4.2 What a unit shows
 
 - The fields the setup names, in order, each drawn by its renderer.
-- **My codes** as colored chips, each removable; a "+" opens the code picker.
-- **Each other coder's codes** as chips labeled with the coder's name (read-only).
-- **Consensus**, if set, as a distinct row of chips (read-only here; edited in Compare, §7).
+- Its codes are in the codebook (§5.4, §5.6), not again under the text: what I applied is
+  filled in, and side by side every coder and the consensus have a column. In the table they
+  are columns of their own.
+- For the consensus coder, **Use Alex's** for each coder who coded it, which makes their codes
+  the consensus.
+- **My flag** (toggle, "Flag") and an indicator of who else flagged the unit.
 - **My note** (editable) and other coders' notes.
-- **My discuss flag** (toggle) and an indicator of who else flagged the unit.
 
 ### 4.3 Applying codes
 
@@ -313,7 +319,7 @@ and a page indicator.
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
 | `n` | Edit my note |
-| `d` | Toggle my discuss flag |
+| `f` | Toggle my flag |
 | `/` | Focus the search box |
 | `Esc` | Close picker or dialog; clear search |
 
@@ -372,7 +378,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
 | No codes | Units with *no codes* / *any code* from me, another coder, anyone or the consensus |
 | A specific code | Units that *have* / *do not have* a code, or any code of a group, from any of these |
 | A column value | Units with one value of a field. A field with over 100 different values is for the search instead |
-| A discussion flag | Units flagged by me, another coder or anyone |
+| Flagged | Units flagged by me, another coder or anyone |
 | Disagreement | Units whose coders differ |
 | No consensus | Units without a consensus |
 | Another codebook | Units coded by me, another coder or anyone with another codebook than the one counted with (§5.7). Shown once there are several codebooks |
@@ -382,8 +388,10 @@ of them. Each takes effect at once, and the menu says how many units are left.
 - **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
   "no codes", a second code can so be applied to the same unit, and going to the next unit
   skips none.
+- Everybody starts with the filters of the setup (§6.1), if it has any.
 - Filters are the coder's own. They are saved nowhere, not even in the browser, because they
-  can hold study data; they are gone when the project is closed.
+  can hold study data; they are gone when the project is closed. Only the setup's, which are
+  part of the project, are saved: in the project.
 
 AC: coding every unit under "no codes" visits each exactly once; filters by coder, code, group
 and value show exactly the expected units; nothing of them is found in the project or the
@@ -467,13 +475,13 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 
 ### 5.6 Side by side
 
-**Side by side** gives the codebook a thin column for every coder, the current one first, for the
-current unit. It is on by default when the project has more than one coder; the choice is the
+**Side by side** gives the codebook a thin column for every coder, the current one first, and
+one for the consensus, for the current unit. For the consensus coder, the consensus is first. It is on by default when the project has more than one coder; the choice is the
 coder's own and remembered in this browser.
 
 - In a coder's column is a circle in the code's color if they applied the code, and nothing
   otherwise. Their names stand upright above the columns.
-- Agreement is in §8, and the consensus is made in Compare (§7).
+- Agreement is in §8, and the consensus is made in Compare or as the consensus coder (§7).
 
 AC: the circles match the coder files, and each is in its coder's column.
 
@@ -542,11 +550,13 @@ type Setup = {
   } | null;
   layout: "focus" | "list" | "table";   // where everybody starts
   page_size: number;                    // 10–500; used by list and table
+  filters?: Filter[];                   // §6.2: what everybody starts with; none if absent
 };
 ```
 
 It is described when the project is created (§2.1 step 6) and kept in `project.json`.
-**Project info** shows it, and "Change…" opens an editor with the same controls. A change is
+**Project info** shows it, and "Change…" opens an editor with the same controls, where "Use the
+filters I have now" makes the coder's filters the ones everybody starts with. A change is
 part of the work of whoever saves it, like codebook edits: it counts for everyone, the latest
 one wins as a whole, and `project.json` stays as it was. Project info says who changed it and
 when.
@@ -571,7 +581,7 @@ type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus
 | `text` | any field contains the query (literal, case-insensitive) |
 | `coded` | there are / are no codes on it from that coder, from anyone, or in the consensus |
 | `has_code` | the code is / is not among them. A merged code stands for its target; a group for every code beneath it |
-| `discuss` | that coder (or anyone) flagged it |
+| `discuss` | that coder (or anyone) flagged it ("Flagged") |
 | `disagreement` | at least two coders have coded it and their codings are not all identical |
 
 The groups a coder stays in (§4.8) are `field_is` filters and the search is a `text` filter. A filter that names
@@ -630,7 +640,7 @@ A field can list codes by name, for example suggestions made by a script. With t
 ### 6.6 The default setup
 
 No grouping, source order, every field shown with the `text` renderer and in tables, no codes
-in the data, `table` layout, page size 50. A project without a setup (made by an earlier
+in the data, `focus` layout (one at a time), page size 50, no filters. A project without a setup (made by an earlier
 version) is shown this way too.
 
 ### 6.7 AC
@@ -670,10 +680,16 @@ consensus).
 - Each consensus entry shows who set it and when.
 - If two people set the consensus for the same unit at once, the later set wins as a
   whole; sets are never blended.
+- **The consensus coder** (§3.2) makes it while going through the units like any coder:
+  applying a code adds it to the unit's consensus and removing one takes it out, "Use Alex's"
+  takes a coder's codes, and "no codes from me" and "Next uncoded" mean units without a
+  consensus. With the disagreement filter in the setup, opening the project as Consensus goes
+  straight to the units where the coders differ, one at a time.
 
 ### 7.3 AC
 
-- Setting, changing and clearing consensus leaves every coder's own codings unchanged.
+- Setting, changing and clearing consensus leaves every coder's own codings unchanged, also
+  as the consensus coder.
 - "Accept unanimous" sets exactly the units meeting its rule and no others.
 - Consensus appears on units and in filters, summaries and
   exports.

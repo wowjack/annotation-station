@@ -57,7 +57,8 @@ a new project; you can [carry the codebook over](#export).
 
 ## Open a project
 
-**Open project (.zip)**, then say **who you are**: choose your name, or "I'm new to this
+**Open project (.zip)**, then say **who you are**: choose your name, **Consensus** to settle
+the team's consensus (see [Compare and agree](#compare-and-agree)), or "I'm new to this
 project". Nothing checks this, so look at the name before you continue, above all on a
 shared computer.
 
@@ -69,7 +70,10 @@ There is no save button. Your work is kept about two seconds after you stop; the
 
 ## Code
 
-Click a code in the **Codebook** panel to apply it, and again to take it off.
+Click a code in the **Codebook** panel to apply it, and again to take it off. The codebook
+shows which codes the unit has: yours are filled in, and with **Side by side** everyone's are
+in columns. **Flag** marks a unit, for example to come back to it; the filter "Flagged" finds
+flagged units.
 
 - In a table or list, tick one or more units first, or click into one. Shift-click ticks a
   range. "Select all … shown" ticks every page.
@@ -86,7 +90,7 @@ Click a code in the **Codebook** panel to apply it, and again to take it off.
 | `↓` `↑` | Next or previous unit on the page |
 | `x` | Tick the current unit |
 | `n` | Write a note |
-| `d` | Flag the unit for discussion |
+| `f` | Flag the unit, or take the flag off |
 | `/` | Search |
 | `Esc` | Close, or clear the search |
 
@@ -168,18 +172,20 @@ and Summary follow it when their units are "Units where …".
 | Where a code is missing | "A specific code", does not have the code |
 | What somebody else coded | "No codes", changed to *any code*, from that person |
 | Only units that failed to build, for example | "A column value" |
-| What to talk about | "A discussion flag", "Disagreement" or "No consensus" |
+| What to talk about | "Flagged", "Disagreement" or "No consensus" |
 
 Above the bar you see which filters are on; "×" removes one, **Show all** removes everything.
 While you code under "no
 codes", the unit in front of you stays until you go on, so you can give it more than one code.
-The filters are gone when you close the project.
+The filters are gone when you close the project. A project can say which filters everybody
+starts with (next section).
 
 ### What the columns are for
 
 **Project info → What the columns are for → Change…** changes the project's description: the
-groups, the order, the fields shown, the layout everybody starts with, and the column with
-codes. This is shared: it changes for everyone.
+groups, the order, the fields shown, the layout everybody starts with (one at a time unless you
+change it), the column with codes, and the filters everybody starts with: **Use the filters I
+have now** takes yours. This is shared: it changes for everyone.
 
 | You want to | Set |
 |---|---|
@@ -205,7 +211,8 @@ you rename a code, its suggestions stay with it.
 ## Compare and agree
 
 **Side by side**, in the codebook panel, shows everyone's codes for the unit you are reading:
-each person has a thin column with a circle for every code they applied. To go through the units you differ on, use the [filter](#filters) "Disagreement".
+each person, and the consensus, has a thin column with a circle for every code applied. To go
+through the units you differ on, use the [filter](#filters) "Disagreement".
 
 **Compare** puts everyone's codes side by side and marks units where you differ. Show
 only the **disagreements**, or everything still **unresolved**.
@@ -214,6 +221,14 @@ The **consensus** is what the team settles on for a unit. It is kept apart and n
 anyone's own codes. Take over one person's codes, or edit it directly. **Accept unanimous**
 sets it for every unit that at least two people coded identically. If such a unit already has
 a different consensus, it is replaced; the app says how many before you confirm.
+
+**To settle the consensus one unit at a time**, open the project as **Consensus**. The codes
+you apply are then the consensus, not anyone's own: "Use Kelsey's" takes one person's codes,
+and clicking codes in the codebook adds or removes them. "Next uncoded" goes to the next unit
+without a consensus. To hand someone a project ready for this, set the filters everybody starts
+with to "Disagreement" ([What the columns are for](#what-the-columns-are-for)) and send the
+`.zip`: they open it as Consensus and go through the disagreements without changing anything
+first.
 
 ## Agreement and summaries
 
