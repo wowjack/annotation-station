@@ -278,8 +278,6 @@ and a page indicator.
 - Its codes are in the codebook (§5.4, §5.6), not again under the text: what I applied is
   filled in, and side by side every coder and the consensus have a column. In the table they
   are columns of their own.
-- For the consensus coder, **Use Alex's** for each coder who coded it, which makes their codes
-  the consensus.
 - **My flag** (toggle, "Flag") and an indicator of who else flagged the unit.
 - **My note** (editable) and other coders' notes.
 
@@ -682,9 +680,8 @@ consensus).
 - If two people set the consensus for the same unit at once, the later set wins as a
   whole; sets are never blended.
 - **The consensus coder** (§3.2) makes it while going through the units like any coder:
-  applying a code adds it to the unit's consensus and removing one takes it out, "Use Alex's"
-  takes a coder's codes, and "no codes from me" and "Next uncoded" mean units without a
-  consensus. With the disagreement filter in the setup, opening the project as Consensus goes
+  applying a code adds it to the unit's consensus and removing one takes it out, and "no
+  codes from me" and "Next uncoded" mean units without a consensus. With the disagreement filter in the setup, opening the project as Consensus goes
   straight to the units where the coders differ, one at a time.
 
 ### 7.3 AC

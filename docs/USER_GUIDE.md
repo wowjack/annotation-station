@@ -224,8 +224,8 @@ sets it for every unit that at least two people coded identically. If such a uni
 a different consensus, it is replaced; the app says how many before you confirm.
 
 **To settle the consensus one unit at a time**, open the project as **Consensus**. The codes
-you apply are then the consensus, not anyone's own: "Use Kelsey's" takes one person's codes,
-and clicking codes in the codebook adds or removes them. "Next uncoded" goes to the next unit
+you apply are then the consensus, not anyone's own: clicking codes in the codebook adds or
+removes them, and **Side by side** shows what everyone chose. "Next uncoded" goes to the next unit
 without a consensus. To hand someone a project ready for this, set the filters everybody starts
 with to "Disagreement" ([What the columns are for](#what-the-columns-are-for)) and send the
 `.zip`: they open it as Consensus and go through the disagreements without changing anything

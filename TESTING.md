@@ -170,7 +170,7 @@ file.
 
 `e2e/test_consensus_coder.py` covers the consensus coder (SPEC §3.2, §7.2) and the filters a
 setup starts with (SPEC §6.1): opened as Consensus, a project set to start one at a time with
-the disagreements shows just those; taking a coder's codes, adding one and flagging set the
+the disagreements shows just those; applying codes and flagging set the
 consensus and the flag in the consensus coder's file and nobody's own codes; the next to choose
 Consensus continues in that file. `crates/core/tests/consensus_coder.rs` checks the same rules
 in the core, with the filters and counts that read "me" as the consensus.

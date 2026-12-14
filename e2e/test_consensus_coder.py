@@ -95,8 +95,9 @@ def test_the_consensus_coder_walks_through_the_disagreements(
     expect(page.get_by_test_id("my-codes")).to_have_count(0)
     expect(page.get_by_test_id("other-codes")).to_have_count(0)
 
-    # Taking one coder's codes, then adding one, sets the consensus.
-    unit.get_by_role("button", name="Use Bo's").click()
+    # Applying codes sets the consensus; no coder's codes can be taken over here.
+    expect(unit.get_by_role("button", name=re.compile(r"^Use "))).to_have_count(0)
+    code(page, "Fear").click()
     applied(page, "Fear")
     code(page, "Joy").click()
     applied(page, "Joy")
