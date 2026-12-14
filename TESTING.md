@@ -168,6 +168,17 @@ reviewed where a code went away, locking, what changed, and merging two copies w
 "Accept unanimous", and that none of it changes the codings in anyone's coder
 file.
 
+`e2e/test_consensus_coder.py` covers the consensus coder (SPEC §3.2, §7.2) and the filters a
+setup starts with (SPEC §6.1): opened as Consensus, a project set to start one at a time with
+the disagreements shows just those; taking a coder's codes, adding one and flagging set the
+consensus and the flag in the consensus coder's file and nobody's own codes; the next to choose
+Consensus continues in that file. `crates/core/tests/consensus_coder.rs` checks the same rules
+in the core, with the filters and counts that read "me" as the consensus.
+
+Tests that look at several units start the project in the table layout
+(`create_project(..., layout="table")`, the helper's default), since new projects start one
+at a time.
+
 `e2e/test_agreement.py` covers Agreement and Summary (SPEC §8–§9). It puts the codings of
 the core's agreement fixture into the project folder as four coders' files and compares
 every figure on screen with R's `irr`, and every summary count with a count of the

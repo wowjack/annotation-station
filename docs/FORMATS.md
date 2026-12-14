@@ -50,7 +50,7 @@ A reader checks these **before anything else**:
 
 Every change to a format, including a purely additive one, increases `version`. A reader
 for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
-current one is 3 for `project.json` and for coder files, and 1 for everything else.
+current one is 4 for `project.json` and for coder files, and 1 for everything else.
 
 ### 1.3 Identifiers
 
@@ -72,6 +72,12 @@ and two coders can never disagree about what kind a node is.
 
 `consensus` is a reserved word in exports; it can never collide with a coder id because
 coder ids always end in `-` + 4 hex digits.
+
+**The consensus coder** is the coder whose id has the slug `consensus` (`consensus-1a2b`),
+called "Consensus". What they apply is the consensus (§5.5): applying codes as them writes the
+`consensus` registers of their file, never their `units[u].codes`. Choosing "Consensus" as who
+one is (`SPEC.md` §3.2) makes one them: the one in the project with the lowest id, or a new one.
+Nobody can join as a new coder under a name with that slug, and a codes column never gets it.
 
 ### 1.4 Registers and stamps
 
@@ -156,7 +162,7 @@ Written once at project creation; the app never modifies it.
 ```json
 {
   "format": "annotation-station/project",
-  "version": 3,
+  "version": 4,
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -183,7 +189,8 @@ Written once at project creation; the app never modifies it.
     ],
     "codes": {"field": "themes", "separator": ",", "label": "Suggested", "names": {}},
     "layout": "focus",
-    "page_size": 50
+    "page_size": 50,
+    "filters": [{"kind": "disagreement"}]
   }
 }
 ```
@@ -197,7 +204,7 @@ Written once at project creation; the app never modifies it.
 | `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
 | `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
-| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. |
+| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. `filters`, the filters everybody starts with (`SPEC.md` §6.2), is left out when there are none. |
 
 A project whose setup names fields that `data/units.json` does not have is refused.
 
@@ -212,10 +219,12 @@ every machine, it may be edited by hand.
   grouping, order, fields, layout and page size. Fields are shown in tables if the first view
   with the layout `table` had them, or all if there was none. Filters and the other views are
   ignored. An empty list is as version 1.
+- **Version 3** is version 4 whose setup has no `filters`.
 
 Layout, as written by the app: two-space indentation; objects one member per line;
 lists, the entries of `sources`, and the parts of the setup on one line with `", "` and
-`": "` separators, except that its `show` has one entry per line; `options` of the
+`": "` separators, except that its `show` has one entry per line, and its `filters` (last, if
+any) are on one line; `options` of the
 import in byte order of their keys. Readers accept any JSON layout; the header check of
 §1.2 also requires the file to be a JSON object.
 
@@ -258,7 +267,7 @@ Written once at project creation; never modified.
 ```json
 {
 "format": "annotation-station/coder",
-"version": 3,
+"version": 4,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -267,7 +276,7 @@ Written once at project creation; never modified.
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
 "R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
 },
-"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "codebooks": {
 "b_0000000000": {
 "locked": {"t":1796400990000,"v":true},
@@ -308,7 +317,7 @@ Written once at project creation; never modified.
 | `units[u].codebook` | register of codebook id | The codebook `codes` was written with. Written with the same stamp as `codes`; the first codebook if absent. |
 | `units[u].codes` | register of set of code ids | The whole set of codes this coder applies to unit `u`. `[]` means "none". |
 | `units[u].note` | register of string | Free-text note; `""` means no note. |
-| `units[u].discuss` | register of boolean | The "discuss" flag. |
+| `units[u].discuss` | register of boolean | The flag ("Flag" in the app; the name is from before it was called so). |
 | `setup` | register of a setup | **Shared.** What the columns are for, if this coder changed it (`SPEC.md` §6.1). Optional. |
 | `codebooks` | map codebook id → codebook registers (§4.6) | **Shared.** Edits this coder made to each codebook. |
 
@@ -391,8 +400,10 @@ read with `views` ignored.
 a file whose `codebooks` has only the first codebook, `b_0000000000`, with those three members
 as its `nodes`, `root_children` and `consensus`.
 
-The app writes version 3 only, so it replaces a coder's own older file when they open the
-project; nothing but version 1's `views` is lost. An app from before version 3 reports such a
+**Version 3** is version 4 whose `setup` has no `filters`.
+
+The app writes version 4 only, so it replaces a coder's own older file when they open the
+project; nothing but version 1's `views` is lost. An app from before version 4 reports such a
 file as made by a newer version and does not touch it.
 
 ---
@@ -469,7 +480,9 @@ registers only.
   code is deleted is therefore not coded.
 - `consensus(unit)` is computed the same way from the winning consensus register of the
   codebook read through.
-- Notes and discuss flags are the coder's own registers.
+- The consensus coder (§1.3) has no codes of their own: what they apply is `consensus(unit)`,
+  and "my codes" in filters, counts and "next uncoded" mean it.
+- Notes and flags (the `discuss` register, shown as "Flag") are the coder's own registers.
 
 ### 5.6 Setup and codes in the data
 
