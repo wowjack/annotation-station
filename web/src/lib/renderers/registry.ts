@@ -11,6 +11,7 @@ import type { OptionSpec } from "$lib/core/types/OptionSpec";
 import type { OptionValue } from "$lib/core/types/OptionValue";
 import Code from "./Code.svelte";
 import DiffPrev from "./DiffPrev.svelte";
+import Featured from "./Featured.svelte";
 import { LANGUAGES } from "./languages";
 import Text from "./Text.svelte";
 
@@ -59,6 +60,15 @@ const text: RendererDef = {
 	component: Text,
 };
 
+const featured: RendererDef = {
+	id: "featured",
+	label: "Featured text",
+	description:
+		"The text larger, in a box of its own across the whole width, for the field that matters most.",
+	options: [],
+	component: Featured,
+};
+
 const language: OptionSpec = {
 	key: "language",
 	label: "Language",
@@ -86,7 +96,7 @@ const diffPrev: RendererDef = {
 	component: DiffPrev,
 };
 
-export const renderers: RendererDef[] = [text, code, diffPrev];
+export const renderers: RendererDef[] = [text, featured, code, diffPrev];
 
 /** The renderer the setup names, or `text` (with `known: false`) for an id this build lacks. */
 export function rendererFor(id: string): { def: RendererDef; known: boolean } {

@@ -6,7 +6,7 @@ describe("the renderer registry", () => {
 	it("has unique ids and valid option specs", () => {
 		const ids = renderers.map((r) => r.id);
 		expect(new Set(ids).size).toBe(ids.length);
-		expect(ids).toEqual(["text", "code", "diff-prev"]);
+		expect(ids).toEqual(["text", "featured", "code", "diff-prev"]);
 		for (const r of renderers) {
 			const keys = r.options.map((o) => o.key);
 			expect(new Set(keys).size).toBe(keys.length);

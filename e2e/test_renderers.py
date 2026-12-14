@@ -168,3 +168,33 @@ def test_a_value_too_large_to_compare_or_color_is_shown_whole(
     expect(note).to_contain_text("Not compared with the previous unit")
     expect(note).to_contain_text("more than 50000 lines")
     expect(unit(page, "r3")).to_contain_text("Too long to color.")
+
+
+def test_featured_text_stands_out_across_the_whole_width(page: Page, app_url: str) -> None:
+    create_project(page, app_url, layout="focus")
+    with changed_setup(page) as editor:
+        editor.get_by_label("Renderer 3").select_option("featured")
+    shown = page.get_by_test_id("unit")
+    expect(shown).to_have_attribute("data-unit", "r2")
+    box = shown.get_by_test_id("featured")
+    expect(box).to_have_count(1)
+    expect(box).to_have_text("I liked the loops, mostly.")
+    # As wide as the unit, set off from the card by its own background, and larger.
+    assert box.bounding_box()["width"] > 0.9 * shown.bounding_box()["width"]
+    style = "(e, p) => getComputedStyle(e)[p]"
+    card = shown.locator("[data-slot=card]")
+    assert box.evaluate(style, "backgroundColor") != card.evaluate(style, "backgroundColor")
+    plain = shown.get_by_text("ana", exact=True)
+    assert float(box.evaluate(style, "fontSize")[:-2]) > float(
+        plain.evaluate(style, "fontSize")[:-2]
+    )
+    # Search matches are marked in it as in `text`.
+    page.get_by_placeholder("Search (/)").fill("loops")
+    expect(box.locator("mark")).to_have_text("loops")
+    # In the table it keeps to the size of the cell.
+    page.get_by_placeholder("Search (/)").fill("")
+    page.get_by_label("Layout", exact=True).select_option("table")
+    cell = page.get_by_test_id("featured").first
+    expect(cell).to_be_visible()
+    table_cell = cell.locator("xpath=ancestor::*[@data-slot='table-cell']")
+    assert cell.evaluate(style, "fontSize") == table_cell.evaluate(style, "fontSize")
