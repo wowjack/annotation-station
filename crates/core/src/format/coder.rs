@@ -10,16 +10,19 @@ use serde::{Deserialize, Serialize};
 use super::json::{canonical, present, present_unique_map, push_string, unique_map};
 use super::parse_strict;
 use crate::error::{CoreError, Result};
-use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, ProjectId, UnitId, truncate};
+use crate::ids::{
+    CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
+};
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text,
 };
 use crate::setup::Setup;
 
-/// The version this build writes. It also reads version 3, whose setup has no filters,
-/// version 2, whose one codebook is the original codebook of version 3, and version 1, which
-/// had views instead of a setup; nothing of them is kept (FORMATS §4.7).
-pub const VERSION: u64 = 4;
+/// The version this build writes. It also reads version 4, whose units have a note instead of
+/// comments, version 3, whose setup has no filters either, version 2, whose one codebook is the
+/// original codebook of version 3, and version 1, which had views instead of a setup; nothing
+/// of them is kept (FORMATS §4.7).
+pub const VERSION: u64 = 5;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -41,6 +44,21 @@ impl<'de> Deserialize<'de> for CodeSet {
         }
         Ok(Self(set))
     }
+}
+
+/// One comment on a unit, by the coder whose file holds it (FORMATS §4.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Comment {
+    /// What it says; `""` once deleted.
+    pub text: String,
+    /// The comment whose thread it answers; never a reply itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<CommentId>,
+    /// The stamp of its first version, which edits keep.
+    pub posted: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deleted: bool,
 }
 
 /// A coder's personal registers for one unit.
@@ -66,12 +84,19 @@ pub struct UnitRegs {
         deserialize_with = "present"
     )]
     pub discuss: Option<Reg<bool>>,
+    /// Versions 1–4 only: one note, read as a comment (FORMATS §4.7).
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
     pub note: Option<Reg<String>>,
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "unique_map"
+    )]
+    pub comments: BTreeMap<CommentId, Reg<Comment>>,
 }
 
 /// The registers of one codebook node this coder wrote (FORMATS §4.3).
@@ -251,6 +276,7 @@ impl CoderDoc {
             u.codes.iter().for_each(|r| see(r.t));
             u.discuss.iter().for_each(|r| see(r.t));
             u.note.iter().for_each(|r| see(r.t));
+            u.comments.values().for_each(|r| see(r.t));
         }
         self.setup.iter().for_each(|r| see(r.t));
         for b in self.codebooks.values() {
@@ -334,6 +360,16 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
             raw.units.values().any(|u| u.codebook.is_some()),
             v >= 3,
         ),
+        (
+            "units[…].note",
+            raw.units.values().any(|u| u.note.is_some()),
+            v <= 4,
+        ),
+        (
+            "units[…].comments",
+            raw.units.values().any(|u| !u.comments.is_empty()),
+            v >= 5,
+        ),
     ];
     let foreign = members
         .iter()
@@ -363,18 +399,51 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
     if !original.is_empty() {
         codebooks.insert(CodebookId::original(), original);
     }
+    let mut units = raw.units;
+    // Before version 5 a coder had one note on a unit; it is their comment there. A note
+    // emptied is that comment deleted, so a copy of the file from before it was emptied does
+    // not bring it back.
+    for (unit, regs) in &mut units {
+        if let Some(note) = regs.note.take() {
+            let comment = Comment {
+                deleted: note.v.is_empty(),
+                text: note.v,
+                reply_to: None,
+                posted: note.t,
+            };
+            regs.comments
+                .insert(note_comment(&raw.coder, unit), Reg::new(note.t, comment));
+        }
+    }
     let doc = CoderDoc {
         project: raw.project,
         coder: raw.coder,
         name: raw.name,
         uses: raw.uses,
-        units: raw.units,
+        units,
         setup: raw.setup,
         codebooks,
     };
     validate(&doc, dataset)
         .map_err(|e| CoreError::invalid_file(e.message).with("problem", "invalid"))?;
     Ok(doc)
+}
+
+/// The id of the comment a note of version 1–4 becomes: the same for every copy of the file,
+/// so that copies read apart still join (FORMATS §4.7).
+pub fn note_comment(coder: &CoderId, unit: &UnitId) -> CommentId {
+    // 64-bit FNV-1a over the coder id, a 0 byte and the unit id; an id takes its first 50 bits.
+    let bytes = coder
+        .as_str()
+        .bytes()
+        .chain([0])
+        .chain(unit.as_str().bytes());
+    let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
+    });
+    let mut entropy = [0; 16];
+    entropy[..8].copy_from_slice(&hash.to_be_bytes());
+    CommentId::generate(&entropy)
 }
 
 /// The rules of FORMATS §4.4 that the types do not already enforce.
@@ -431,6 +500,27 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
         if let Some(note) = &regs.note {
             stamp(&what, note.t)?;
             text(format!("the note on {what}"), &note.v, 0, MAX_TEXT, true)?;
+        }
+        for (id, comment) in &regs.comments {
+            let of = format!("comment {id} on {what}");
+            stamp(&of, comment.t)?;
+            let c = &comment.v;
+            if !(1..=comment.t).contains(&c.posted) {
+                return bad(format!(
+                    "{of} was posted at {}, after it was last written",
+                    c.posted
+                ));
+            }
+            if c.reply_to.as_ref() == Some(id) {
+                return bad(format!("{of} answers itself"));
+            }
+            if c.deleted {
+                if !c.text.is_empty() {
+                    return bad(format!("{of} is deleted but still has text"));
+                }
+            } else {
+                text(format!("the text of {of}"), &c.text, 1, MAX_TEXT, true)?;
+            }
         }
     }
     check_counts(doc).or_else(|e| bad(e.message))?;
@@ -676,6 +766,7 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
             codes: join_opt(&x.codes, &y.codes),
             discuss: join_opt(&x.discuss, &y.discuss),
             note: join_opt(&x.note, &y.note),
+            comments: join_maps(&x.comments, &y.comments, later),
         }),
         setup: join_opt(&a.setup, &b.setup),
         codebooks: join_maps(&a.codebooks, &b.codebooks, |x, y| CodebookRegs {
@@ -713,14 +804,14 @@ pub(crate) mod tests {
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": 4,
+"version": 5,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
 "uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
 "units": {
-"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
-"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
+"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
+"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true}}
 },
 "setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "codebooks": {
@@ -803,9 +894,9 @@ pub(crate) mod tests {
         assert_eq!((book.nodes.len(), book.consensus.len()), (3, 1));
         assert!(book.root_children.is_some() && book.name.is_none() && book.from.is_none());
         assert!(doc.units.values().all(|u| u.codebook.is_none()));
-        // Written back as version 4, it means the same.
+        // Written back as version 5, it means the same.
         let text = String::from_utf8(write(&doc)).unwrap();
-        assert!(text.contains("\"version\": 4,") && text.contains("\"b_0000000000\": {"));
+        assert!(text.contains("\"version\": 5,") && text.contains("\"b_0000000000\": {"));
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         // Members of version 3 are not in version 2, and the reverse.
         for (from, to, member) in [
@@ -858,7 +949,7 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 4,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 5,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
@@ -895,8 +986,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": 4,"#,
-                r#""version": 4, "extra": 0,"#,
+                r#""version": 5,"#,
+                r#""version": 5, "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -1020,9 +1111,35 @@ pub(crate) mod tests {
             (r##""v":"#e5a50a""##, r#""v":"red""#, "not a color"),
             (r#""v":"Joy""#, r#""v":"""#, "must be 1–200"),
             (
-                r#""v":"sarcasm?""#,
-                &format!(r#""v":"{}""#, "x".repeat(10_001)),
-                "must be 0–10000",
+                r#""text":"sarcasm?""#,
+                &format!(r#""text":"{}""#, "x".repeat(10_001)),
+                "must be 1–10000",
+            ),
+            (r#""text":"sarcasm?""#, r#""text":" ""#, "must be 1–10000"),
+            (
+                r#""posted":1796400912345"#,
+                r#""posted":1796400912346"#,
+                "after it was last written",
+            ),
+            (
+                r#""text":"sarcasm?""#,
+                r#""deleted":true,"text":"sarcasm?""#,
+                "deleted but still has text",
+            ),
+            (
+                r#""reply_to":"m_2b7d9k3mzz""#,
+                r#""reply_to":"m_8h3n4p7rcd""#,
+                "answers itself",
+            ),
+            (
+                r#""reply_to":"m_2b7d9k3mzz""#,
+                r#""reply_to":"c_2b7d9k3mzz""#,
+                "comment id",
+            ),
+            (
+                r#""text":"sarcasm?""#,
+                r#""text":"sarcasm?","x":1"#,
+                "unknown field `x`",
             ),
             (
                 r#""v":"Alex""#,
@@ -1066,8 +1183,39 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn version_4_is_read_and_has_a_note_instead_of_comments() {
+        let v4 = EXAMPLE.replace(r#""version": 5"#, r#""version": 4"#);
+        let err = parse(v4.as_bytes(), &project(), &dataset()).unwrap_err();
+        assert!(
+            err.message.contains("`units[…].comments`"),
+            "{}",
+            err.message
+        );
+        let v4 = v4
+            .replace(r#","comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}"#, "")
+            .replace(r#""comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}}"#, r#""note":{"t":1796400912345,"v":"sarcasm?"}"#);
+        let doc = parse(v4.as_bytes(), &project(), &dataset()).unwrap();
+        let unit = UnitId::parse("R_1a2b|Q2").unwrap();
+        let regs = &doc.units[&unit];
+        assert!(regs.note.is_none());
+        let id = note_comment(&doc.coder, &unit);
+        assert_eq!(regs.comments[&id].v.text, "sarcasm?");
+        assert_eq!(regs.comments[&id].v.posted, 1796400912345);
+        // Written again, the note is a comment.
+        let again = String::from_utf8(write(&doc)).unwrap();
+        assert!(
+            again.contains(&format!("\"{id}\":{{\"t\":1796400912345,")),
+            "{again}"
+        );
+        assert!(!again.contains("\"note\""), "{again}");
+    }
+
+    #[test]
     fn version_3_is_read_and_has_no_filters() {
-        let v3 = EXAMPLE.replace(r#""version": 4"#, r#""version": 3"#);
+        let v3 = EXAMPLE
+            .replace(r#""version": 5"#, r#""version": 3"#)
+            .replace(r#","comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}"#, "")
+            .replace(r#""comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}}"#, r#""note":{"t":1796400912345,"v":"sarcasm?"}"#);
         let err = parse(v3.as_bytes(), &project(), &dataset()).unwrap_err();
         assert!(err.message.contains("`setup.filters`"), "{}", err.message);
         let v3 = v3.replace(r#""filters":[{"kind":"disagreement"}],"#, "");
@@ -1077,7 +1225,7 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": 4"#, r#""version": 5"#);
+        let newer = EXAMPLE.replace(r#""version": 5"#, r#""version": 6"#);
         let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
         assert_eq!(err.detail["problem"], "newer_version");
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");
@@ -1114,20 +1262,21 @@ pub(crate) mod tests {
         let a = example();
         let mut b = example();
         b.name = Reg::new(a.name.t + 1, "Alexandra".into());
-        b.units
-            .get_mut(&UnitId::parse("R_1a2b|Q2").unwrap())
-            .unwrap()
-            .note = Some(Reg::new(1, "older".into()));
+        let q2 = UnitId::parse("R_1a2b|Q2").unwrap();
+        let id = CommentId::parse("m_5k2m9x1qab").unwrap();
+        let comments = &mut b.units.get_mut(&q2).unwrap().comments;
+        let mut older = comments[&id].clone();
+        older.t = 1;
+        older.v.text = "older".into();
+        let mut added = comments[&id].clone();
+        added.v.text = "only in b".into();
+        comments.insert(id.clone(), older);
+        let other = CommentId::parse("m_0000000001").unwrap();
+        comments.insert(other.clone(), added);
         let j = join(&a, &b).unwrap();
         assert_eq!(j.name.v, "Alexandra");
-        assert_eq!(
-            j.units[&UnitId::parse("R_1a2b|Q2").unwrap()]
-                .note
-                .as_ref()
-                .unwrap()
-                .v,
-            "sarcasm?"
-        );
+        assert_eq!(j.units[&q2].comments[&id].v.text, "sarcasm?");
+        assert_eq!(j.units[&q2].comments[&other].v.text, "only in b");
         let mut c = example();
         c.name = Reg::new(a.name.t, "Zed".into()); // same stamp: higher bytes win
         assert_eq!(join(&a, &c).unwrap().name.v, "Zed");

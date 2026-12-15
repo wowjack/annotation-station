@@ -14,10 +14,12 @@ use annotation_station_core::combine::{NamedBundle, combine};
 use annotation_station_core::command::Command;
 use annotation_station_core::export::{ExportRequest, bundle};
 use annotation_station_core::format::coder::{
-    self, CodeSet, CodebookRegs, CoderDoc, NodeRegs, UnitRegs,
+    self, CodeSet, CodebookRegs, CoderDoc, Comment, NodeRegs, UnitRegs,
 };
 use annotation_station_core::format::json::canonical;
-use annotation_station_core::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
+use annotation_station_core::ids::{
+    CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId,
+};
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
 use annotation_station_core::query::{Query, QueryResult};
@@ -130,6 +132,10 @@ fn setup() -> impl Strategy<Value = Setup> {
     (10u32..20).prop_map(setup_with)
 }
 
+fn comment_id() -> impl Strategy<Value = CommentId> {
+    (1u8..6).prop_map(|n| CommentId::parse(&format!("m_000000000{n}")).unwrap())
+}
+
 fn unit_id() -> impl Strategy<Value = UnitId> {
     prop::sample::select(UNITS.to_vec()).prop_map(|u| UnitId::parse(u).unwrap())
 }
@@ -170,13 +176,25 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
             prop::option::of(reg((0..2usize).prop_map(book))),
             prop::option::of(reg(codes())),
             prop::option::of(reg(any::<bool>())),
-            prop::option::of(reg(text())),
+            prop::collection::btree_map(comment_id(), reg(text()), 0..3),
         )
-            .prop_map(|(codebook, codes, discuss, note)| UnitRegs {
+            .prop_map(|(codebook, codes, discuss, comments)| UnitRegs {
                 codebook,
                 codes,
                 discuss,
-                note,
+                note: None,
+                comments: comments
+                    .into_iter()
+                    .map(|(id, r)| {
+                        let comment = Comment {
+                            text: r.v,
+                            reply_to: None,
+                            posted: r.t,
+                            deleted: false,
+                        };
+                        (id, Reg::new(r.t, comment))
+                    })
+                    .collect(),
             }),
         0..4,
     );
@@ -274,10 +292,19 @@ fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
     fn add(out: &mut BTreeMap<String, (u64, String)>, prefix: &str, v: &serde_json::Value) {
         for (k, regs) in v.as_object().unwrap() {
             for (field, r) in regs.as_object().unwrap() {
-                out.insert(
-                    format!("{prefix}/{k}/{field}"),
-                    (r["t"].as_u64().unwrap(), canonical(&r["v"])),
-                );
+                // A map of registers, such as the comments on a unit.
+                let entries: Vec<(String, &serde_json::Value)> = if r.get("t").is_some() {
+                    vec![(String::new(), r)]
+                } else {
+                    let map = r.as_object().unwrap();
+                    map.iter().map(|(id, r)| (format!("/{id}"), r)).collect()
+                };
+                for (id, r) in entries {
+                    out.insert(
+                        format!("{prefix}/{k}/{field}{id}"),
+                        (r["t"].as_u64().unwrap(), canonical(&r["v"])),
+                    );
+                }
             }
         }
     }
@@ -321,7 +348,7 @@ fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
 #[derive(Debug, Clone)]
 enum Seed {
     Codes(u8, Vec<u8>, Vec<u8>),
-    Note(u8, bool),
+    Comment(u8, bool),
     Discuss(u8, bool),
     Create(bool, Option<u8>),
     Edit(u8, Option<u8>),
@@ -341,7 +368,7 @@ fn seed() -> impl Strategy<Value = Seed> {
     let list = || prop::collection::vec(any::<u8>(), 0..3);
     prop_oneof![
         (i(), list(), list()).prop_map(|(u, a, r)| Seed::Codes(u, a, r)),
-        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Note(u, b)),
+        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Comment(u, b)),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
         (any::<bool>(), prop::option::of(i())).prop_map(|(g, p)| Seed::Create(g, p)),
         (i(), prop::option::of(i())).prop_map(|(n, c)| Seed::Edit(n, c)),
@@ -380,9 +407,10 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
             add: many(a),
             remove: many(r),
         },
-        Seed::Note(u, b) => Command::SetNote {
+        Seed::Comment(u, b) => Command::AddComment {
             unit: pick(&units, *u)?,
-            text: if *b { "n".into() } else { String::new() },
+            text: if *b { "n".into() } else { "m".into() },
+            reply_to: None,
         },
         Seed::Discuss(u, b) => Command::SetDiscuss {
             unit: pick(&units, *u)?,

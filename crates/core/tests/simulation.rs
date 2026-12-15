@@ -249,9 +249,10 @@ fn random_command(eff: &Effective, rng: &mut Rng) -> Command {
             add: some_codes(rng, &codes),
             remove: some_codes(rng, &any_code),
         },
-        2 => Command::SetNote {
+        2 => Command::AddComment {
             unit,
-            text: rng.pick(&["", "note", "other note"]).unwrap().into(),
+            text: rng.pick(&["comment", "other comment"]).unwrap().into(),
+            reply_to: None,
         },
         3 => Command::SetDiscuss {
             unit,

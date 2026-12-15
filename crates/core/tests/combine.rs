@@ -11,7 +11,7 @@ use annotation_station_core::export::{ExportRequest, bundle};
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::session::{Identity, Session};
-use common::{create, entropy, project_files, project_files_with, run, unit};
+use common::{create, entropy, project_files, project_files_with, run};
 use serde_json::{Value, json};
 
 struct Base {
@@ -142,7 +142,7 @@ fn both_reviewers_are_in_the_merged_project() {
     run(
         &mut bob,
         113,
-        json!({"command": "set_note", "unit": "u4", "text": "unsure"}),
+        json!({"command": "add_comment", "unit": "u4", "text": "unsure"}),
     );
 
     let merged = merge(&zip(&ann), &zip(&bob)).unwrap();
@@ -177,8 +177,8 @@ fn both_reviewers_are_in_the_merged_project() {
     assert_eq!(eff.consensus.len(), 1);
     assert_eq!(eff.displayed().len(), 5);
     assert_eq!(
-        eff.coders[bob.identity().unwrap()].notes[&unit("u4")],
-        "unsure"
+        common::comments(&s, bob.identity().unwrap(), "u4"),
+        ["unsure"]
     );
 }
 

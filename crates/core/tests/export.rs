@@ -350,7 +350,7 @@ fn a_bundle_has_unsaved_work_and_one_joined_file_per_coder() {
     run(
         &mut s,
         NOW,
-        json!({"command": "set_note", "unit": "r6", "text": "unsaved"}),
+        json!({"command": "add_comment", "unit": "r6", "text": "unsaved"}),
     );
     // A sync program left a copy of Bo's file with something the main one lacks.
     let mut copy: Value = serde_json::from_slice(&folder()[3].bytes).unwrap();
@@ -543,7 +543,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": 4", "\"version\": 5"),
+            text(3).replace("\"version\": 5", "\"version\": 6"),
             ErrorCode::NewerVersion,
             "newer version",
         ),

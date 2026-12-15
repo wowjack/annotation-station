@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
 use crate::codebooks::{self, Change, Conflict, MergeChoice};
 use crate::error::{CoreError, ErrorCode, Result};
+use crate::format::coder::Comment;
 use crate::format::json::unique_map;
 use crate::format::project::ImportRecipe;
-use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, ProjectId, UnitId};
+use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId};
 use crate::merge::{Book, Effective, StateFlag, coding_codebook};
-use crate::model::{Color, NodeKind};
+use crate::model::{Color, NodeKind, Reg};
 use crate::session::{FileReport, SavePlan, Session};
 use crate::setup::Setup;
 use crate::summary::{SummaryInfo, summarize};
@@ -285,13 +286,89 @@ pub struct PageUnit {
     /// Every coder's resolved codes, for coders who coded it.
     pub codes: BTreeMap<CoderId, Vec<CodeId>>,
     pub consensus: Option<ConsensusInfo>,
-    /// Non-empty notes, by coder.
-    pub notes: BTreeMap<CoderId, String>,
+    /// The comments on it, thread by thread (SPEC §4.2).
+    pub comments: Vec<CommentInfo>,
     /// Coders who flagged it for discussion.
     pub discuss: Vec<CoderId>,
     /// The adjacent units in its group, in view order (for renderers such as `diff-prev`).
     pub prev: Option<Neighbor>,
     pub next: Option<Neighbor>,
+}
+
+/// A comment as shown: threads in the order they were started, each one's replies after it in
+/// the order they were posted. A deleted comment is listed only while it has replies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct CommentInfo {
+    pub id: CommentId,
+    pub coder: CoderId,
+    /// `""` if deleted.
+    pub text: String,
+    /// The comment whose thread this answers; `None` for one that starts a thread.
+    pub reply_to: Option<CommentId>,
+    /// When it was first posted (ms since the epoch).
+    pub posted: u64,
+    /// When it was last edited, if it was.
+    pub edited: Option<u64>,
+    pub deleted: bool,
+}
+
+/// The comments on a unit, as [`CommentInfo`] says.
+fn comments_on(eff: &Effective, unit: &UnitId) -> Vec<CommentInfo> {
+    let all: BTreeMap<&CommentId, (&CoderId, &Reg<Comment>)> = eff
+        .coders
+        .iter()
+        .flat_map(|(coder, s)| {
+            s.comments
+                .get(unit)
+                .into_iter()
+                .flatten()
+                .map(move |(id, c)| (id, (coder, c)))
+        })
+        .collect();
+    // The thread of a comment: the one it answers, or that one's thread; itself if it answers
+    // none that is here.
+    let thread = |id: &CommentId| -> CommentId {
+        let mut at = id.clone();
+        for _ in 0..2 {
+            match all.get(&at).and_then(|(_, c)| c.v.reply_to.as_ref()) {
+                Some(up) if all.contains_key(up) => at = up.clone(),
+                _ => break,
+            }
+        }
+        at
+    };
+    let info = |id: &CommentId, coder: &CoderId, c: &Reg<Comment>, root: bool| CommentInfo {
+        id: id.clone(),
+        coder: coder.clone(),
+        text: c.v.text.clone(),
+        reply_to: (!root).then(|| thread(id)),
+        posted: c.v.posted,
+        edited: (c.t != c.v.posted && !c.v.deleted).then_some(c.t),
+        deleted: c.v.deleted,
+    };
+    let mut entries: Vec<_> = all
+        .iter()
+        .map(|(id, (coder, c))| (*id, *coder, *c))
+        .collect();
+    entries.sort_by_key(|(id, _, c)| (c.v.posted, (*id).clone()));
+    let mut out = Vec::new();
+    for &(root, coder, c) in entries.iter().filter(|(id, ..)| thread(id) == **id) {
+        let replies: Vec<_> = entries
+            .iter()
+            .filter(|(id, _, r)| *id != root && thread(id) == *root && !r.v.deleted)
+            .collect();
+        if c.v.deleted && replies.is_empty() {
+            continue;
+        }
+        out.push(info(root, coder, c, true));
+        out.extend(
+            replies
+                .iter()
+                .map(|(id, coder, r)| info(id, coder, r, false)),
+        );
+    }
+    out
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -778,11 +855,7 @@ fn page_unit(session: &Session, all: &[Placed], position: usize) -> Option<PageU
             by: c.by.clone(),
             t: c.t,
         }),
-        notes: eff
-            .coders
-            .iter()
-            .filter_map(|(c, s)| s.notes.get(id).map(|n| (c.clone(), n.clone())))
-            .collect(),
+        comments: comments_on(eff, id),
         discuss: eff
             .coders
             .iter()
