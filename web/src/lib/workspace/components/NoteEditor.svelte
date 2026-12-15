@@ -3,6 +3,8 @@
 	// loses focus, after a pause, or when the editor goes away; not on every keystroke.
 	import { onDestroy } from "svelte";
 	import { Textarea } from "$lib/components/ui/textarea";
+	import Rich from "$lib/renderers/Rich.svelte";
+	import { references } from "$lib/renderers/references";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let { ws, unit, note }: { ws: WorkspaceState; unit: string; note: string } = $props();
@@ -16,6 +18,9 @@
 	$effect(() => {
 		if (!editing) draft = note;
 	});
+
+	/** Whether the note names a code, which is then shown as a chip below it. */
+	const namesCodes = $derived(references(draft, ws.codeLookup).some((p) => p.kind === "code"));
 
 	function commit() {
 		clearTimeout(timer);
@@ -51,3 +56,12 @@
 		if (e.key === "Escape") e.currentTarget.blur();
 	}}
 />
+{#if namesCodes}
+	<p
+		class="text-xs whitespace-pre-wrap text-muted-foreground"
+		aria-label="My note with its codes"
+		data-testid="note-preview"
+	>
+		<Rich text={draft} codes={ws.codeLookup} search={null} />
+	</p>
+{/if}

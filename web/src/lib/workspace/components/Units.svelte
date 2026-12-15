@@ -6,6 +6,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
+	import Rich from "$lib/renderers/Rich.svelte";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
@@ -171,7 +172,12 @@
 								</Table.Cell>
 								{#each ws.tableFields as shown, j (j)}
 									<Table.Cell class="max-w-80 align-top"
-										><Field {unit} {shown} search={ws.search || null} /></Table.Cell
+										><Field
+											{unit}
+											{shown}
+											search={ws.search || null}
+											codes={ws.codeLookup}
+										/></Table.Cell
 									>
 								{/each}
 								{#if !ws.consensusCoder}
@@ -194,7 +200,9 @@
 									{/if}
 								</Table.Cell>
 								<Table.Cell class="max-w-48 align-top text-xs">
-									{unit.notes[me] ?? ""}
+									<span class="whitespace-pre-wrap"
+										><Rich text={unit.notes[me] ?? ""} codes={ws.codeLookup} search={null} /></span
+									>
 									{#if unit.discuss.length > 0}
 										<span class="block text-warning">flagged ({unit.discuss.length})</span>
 									{/if}

@@ -182,6 +182,7 @@
 											{unit}
 											{shown}
 											search={scopeKind === "view" ? ws.search || null : null}
+											codes={ws.codeLookup}
 										/>
 									</Table.Cell>
 								{/each}

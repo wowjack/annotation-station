@@ -23,6 +23,7 @@ import type { Step } from "$lib/core/types/Step";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { View } from "$lib/core/types/View";
+import type { CodeLookup } from "$lib/renderers/references";
 import type { AppSession } from "$lib/session/app-session.svelte";
 
 /**
@@ -120,6 +121,8 @@ export class WorkspaceState {
 	/** My codes of the current unit if I coded it with another codebook than mine. */
 	readonly outdated: OutdatedInfo | null;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
+	/** The live codes of my codebook by name, for text that names them as `[[name]]`. */
+	readonly codeLookup: CodeLookup;
 	readonly coders: CoderInfo[];
 	readonly result: { page: PageInfo | null; error: string | null };
 	/** The fields shown of a unit, and those that are columns of a table. */
@@ -159,6 +162,12 @@ export class WorkspaceState {
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.books = $derived(app.query({ query: "codebooks" }).books);
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
+		this.codeLookup = $derived.by(() => {
+			const byName = new Map<string, TreeNode>();
+			for (const n of this.codebook.tree)
+				if (n.kind === "code" && !byName.has(n.name)) byName.set(n.name, n);
+			return { find: (name: string) => byName.get(name) ?? null };
+		});
 		// The consensus coder has no codes of their own: the consensus is theirs.
 		this.coders = $derived(this.info.coders.filter((c) => !c.consensus));
 		this.consensusCoder = $derived(

@@ -2,10 +2,15 @@
 	// One field of one unit, drawn by the renderer the setup names.
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { ShownField } from "$lib/core/types/ShownField";
+	import { type CodeLookup, noCodes } from "$lib/renderers/references";
 	import { rendererCore, rendererFor, resolveOptions } from "$lib/renderers/registry";
 
-	let { unit, shown, search }: { unit: PageUnit; shown: ShownField; search: string | null } =
-		$props();
+	let {
+		unit,
+		shown,
+		search,
+		codes = noCodes,
+	}: { unit: PageUnit; shown: ShownField; search: string | null; codes?: CodeLookup } = $props();
 	const r = $derived(rendererFor(shown.renderer));
 </script>
 
@@ -22,5 +27,6 @@
 	next={unit.next}
 	options={resolveOptions(r.def.options, shown.options)}
 	{search}
+	{codes}
 	core={rendererCore}
 />

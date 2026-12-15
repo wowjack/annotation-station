@@ -19,7 +19,7 @@
 	{#each ws.setup.show as shown, i (i)}
 		<div class={short(shown) ? "" : "w-full"}>
 			<div class="text-xs font-medium text-muted-foreground">{shown.field}</div>
-			<Field {unit} {shown} search={ws.search || null} />
+			<Field {unit} {shown} search={ws.search || null} codes={ws.codeLookup} />
 		</div>
 	{/each}
 </div>
