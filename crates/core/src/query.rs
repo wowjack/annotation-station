@@ -434,8 +434,6 @@ pub struct CoderInfo {
     pub name: String,
     /// For the codes column (SPEC §6.5), its field: nobody can be this coder.
     pub column: Option<String>,
-    /// Whether this is the consensus coder, whose codes are the consensus (FORMATS §1.3).
-    pub consensus: bool,
     /// Units with at least one code, with any codebook.
     pub units_coded: usize,
     /// The codebook this coder codes with.
@@ -475,8 +473,7 @@ pub struct TreeNode {
     pub parent: Option<GroupId>,
     /// 0 for top-level nodes.
     pub depth: usize,
-    /// Units carrying this code (for a group: any code beneath it), per coder; for the
-    /// consensus coder, in the consensus.
+    /// Units carrying this code (for a group: any code beneath it), per coder.
     pub counts: BTreeMap<CoderId, usize>,
     /// Another live node has the same name.
     pub duplicate_name: bool,
@@ -955,21 +952,14 @@ fn values(session: &Session, view: &View, field: &str) -> Result<ValuesInfo> {
 
 fn selection(session: &Session, units: &[UnitId]) -> SelectionInfo {
     let eff = session.effective();
-    let me = session.identity();
-    let mine = me.and_then(|me| eff.coders.get(me));
+    let mine = session.identity().and_then(|me| eff.coders.get(me));
     let known: BTreeSet<&UnitId> = units
         .iter()
         .filter(|u| session.dataset().unit(u).is_some())
         .collect();
     let mut codes: BTreeMap<CodeId, usize> = BTreeMap::new();
     for unit in &known {
-        // What the consensus coder has is the consensus.
-        let set = if me.is_some_and(CoderId::is_consensus) {
-            eff.consensus.get(*unit).map(|c| &c.codes)
-        } else {
-            mine.and_then(|m| m.codes.get(*unit))
-        };
-        for code in set.into_iter().flatten() {
+        for code in mine.and_then(|m| m.codes.get(*unit)).into_iter().flatten() {
             *codes.entry(code.clone()).or_default() += 1;
         }
     }
@@ -1041,7 +1031,6 @@ fn project(session: &Session) -> ProjectInfo {
                     .filter(|column| column.coder == *id)
                     .and(setup.codes.as_ref())
                     .map(|codes| codes.field.clone()),
-                consensus: id.is_consensus(),
                 units_coded: c.codes.len() + c.elsewhere.len(),
                 uses: c.uses.clone(),
             })
@@ -1099,13 +1088,7 @@ fn codebook(session: &Session) -> CodebookInfo {
     // Units per code and per group (any code beneath, each unit once), per coder.
     let mut counts: BTreeMap<NodeId, BTreeMap<CoderId, usize>> = BTreeMap::new();
     for (coder, state) in &eff.coders {
-        // What the consensus coder has is the consensus.
-        let tally = if coder.is_consensus() {
-            eff.tally(eff.consensus.values().map(|c| &c.codes))
-        } else {
-            eff.tally(state.codes.values())
-        };
-        for (node, units) in tally {
+        for (node, units) in eff.tally(state.codes.values()) {
             counts.entry(node).or_default().insert(coder.clone(), units);
         }
     }

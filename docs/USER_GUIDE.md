@@ -57,8 +57,7 @@ a new project; you can [carry the codebook over](#export).
 
 ## Open a project
 
-**Open project (.zip)**, then say **who you are**: choose your name, **Consensus** to settle
-the team's consensus (see [Compare and agree](#compare-and-agree)), or "I'm new to this
+**Open project (.zip)**, then say **who you are**: choose your name, or "I'm new to this
 project". Nothing checks this, so look at the name before you continue, above all on a
 shared computer.
 
@@ -230,14 +229,6 @@ The **consensus** is what the team settles on for a unit. It is kept apart and n
 anyone's own codes. Take over one person's codes, or edit it directly. **Accept unanimous**
 sets it for every unit that at least two people coded identically. If such a unit already has
 a different consensus, it is replaced; the app says how many before you confirm.
-
-**To settle the consensus one unit at a time**, open the project as **Consensus**. The codes
-you apply are then the consensus, not anyone's own: clicking codes in the codebook adds or
-removes them, and **Side by side** shows what everyone chose. "Next uncoded" goes to the next unit
-without a consensus. To hand someone a project ready for this, set the filters everybody starts
-with to "Disagreement" ([What the columns are for](#what-the-columns-are-for)) and send the
-`.zip`: they open it as Consensus and go through the disagreements without changing anything
-first.
 
 ## Agreement and summaries
 

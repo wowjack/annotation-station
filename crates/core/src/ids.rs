@@ -222,9 +222,6 @@ pub struct CoderId(String);
 
 impl CoderId {
     pub const MAX_SLUG: usize = 24;
-    /// The slug of the consensus coder's id, and their name.
-    pub const CONSENSUS_SLUG: &str = "consensus";
-    pub const CONSENSUS_NAME: &str = "Consensus";
 
     pub fn parse(s: &str) -> Result<Self> {
         let valid = s.rsplit_once('-').is_some_and(|(slug, hex)| {
@@ -268,20 +265,10 @@ impl CoderId {
             .find(|id| !taken(id))
     }
 
-    /// Whether this is the consensus coder (FORMATS §1.3): what they apply is the consensus.
-    pub fn is_consensus(&self) -> bool {
-        self.0
-            .rsplit_once('-')
-            .is_some_and(|(slug, _)| slug == Self::CONSENSUS_SLUG)
-    }
-
     /// The id under which a codes column (`codes_column`) is shown: the first one from
-    /// `0000` on that is not `taken`. Never the consensus coder's, whatever the label.
+    /// `0000` on that is not `taken`.
     pub(crate) fn for_column(label: &str, taken: impl Fn(&CoderId) -> bool) -> Option<Self> {
-        let slug = match slug(label, "codes") {
-            s if s == Self::CONSENSUS_SLUG => "codes".to_owned(),
-            s => s,
-        };
+        let slug = slug(label, "codes");
         (0..=u16::MAX)
             .map(|n| Self(format!("{slug}-{n:04x}")))
             .find(|id| !taken(id))
@@ -455,20 +442,6 @@ mod tests {
             assert!(ProjectId::parse(bad).is_err(), "{bad:?}");
         }
         assert!(ProjectId::parse("p_0123456789").is_ok());
-    }
-
-    #[test]
-    fn the_consensus_coder_is_known_by_the_slug_of_their_id() {
-        let id = |s: &str| CoderId::parse(s).unwrap();
-        assert!(id("consensus-1a2b").is_consensus());
-        for other in ["alex-7f3a", "consensus-team-1a2b", "my-consensus-1a2b"] {
-            assert!(!id(other).is_consensus(), "{other}");
-        }
-        let made = CoderId::generate(CoderId::CONSENSUS_NAME, &[7; 16], |_| false).unwrap();
-        assert!(made.is_consensus());
-        // A codes column called so is still a column, not the consensus coder.
-        let column = CoderId::for_column("Consensus", |_| false).unwrap();
-        assert_eq!(column.as_str(), "codes-0000");
     }
 
     #[test]

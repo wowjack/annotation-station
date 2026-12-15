@@ -73,12 +73,6 @@ and two coders can never disagree about what kind a node is.
 `consensus` is a reserved word in exports; it can never collide with a coder id because
 coder ids always end in `-` + 4 hex digits.
 
-**The consensus coder** is the coder whose id has the slug `consensus` (`consensus-1a2b`),
-called "Consensus". What they apply is the consensus (§5.5): applying codes as them writes the
-`consensus` registers of their file, never their `units[u].codes`. Choosing "Consensus" as who
-one is (`SPEC.md` §3.2) makes one them: the one in the project with the lowest id, or a new one.
-Nobody can join as a new coder under a name with that slug, and a codes column never gets it.
-
 ### 1.4 Registers and stamps
 
 Every mutable value is a **register**:
@@ -480,8 +474,6 @@ registers only.
   code is deleted is therefore not coded.
 - `consensus(unit)` is computed the same way from the winning consensus register of the
   codebook read through.
-- The consensus coder (§1.3) has no codes of their own: what they apply is `consensus(unit)`,
-  and "my codes" in filters, counts and "next uncoded" mean it.
 - Notes and flags (the `discuss` register, shown as "Flag") are the coder's own registers.
 
 ### 5.6 Setup and codes in the data

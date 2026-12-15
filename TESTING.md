@@ -173,12 +173,11 @@ file.
 marks, in a note while it is written and in the table; and the Previous and Next buttons of
 the one-at-a-time layout. `web/tests/references.test.ts` covers what counts as a reference.
 
-`e2e/test_consensus_coder.py` covers the consensus coder (SPEC §3.2, §7.2) and the filters a
-setup starts with (SPEC §6.1): opened as Consensus, a project set to start one at a time with
-the disagreements shows just those; applying codes and flagging set the
-consensus and the flag in the consensus coder's file and nobody's own codes; the next to choose
-Consensus continues in that file. `crates/core/tests/consensus_coder.rs` checks the same rules
-in the core, with the filters and counts that read "me" as the consensus.
+`e2e/test_starting_filters.py` covers the filters and layout a setup says everybody starts
+with (SPEC §6.1) and the flag: a project set to start one at a time with the disagreements
+shows just those to whoever opens it next, the filter comes off with "×", and a flag is saved
+and shown to the others. `crates/core/tests/starting_filters.rs` checks the setup's filters in
+`project.json` and coder files, and that one that does not fit the data is refused.
 
 Tests that look at several units start the project in the table layout
 (`create_project(..., layout="table")`, the helper's default), since new projects start one
