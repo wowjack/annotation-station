@@ -1,5 +1,7 @@
 <script lang="ts">
 	// The unit area (SPEC §4.1): focus, list or table, with group headings.
+	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
@@ -54,6 +56,24 @@
 			>
 				<Card.Root>
 					<Card.Content class="flex flex-col gap-4 pt-4">
+						<div class="flex items-center justify-between" data-testid="unit-steps">
+							<Button
+								variant="outline"
+								size="sm"
+								onclick={() => ws.turn(-1)}
+								disabled={page.page === 0}
+							>
+								<ChevronLeft />Previous
+							</Button>
+							<Button
+								variant="outline"
+								size="sm"
+								onclick={() => ws.turn(1)}
+								disabled={page.page >= page.pages - 1}
+							>
+								Next<ChevronRight />
+							</Button>
+						</div>
 						<div class="text-base"><Fields {ws} {unit} /></div>
 						<Coding {ws} {unit} />
 					</Card.Content>
