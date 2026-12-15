@@ -121,7 +121,7 @@ pub struct Effective {                                         // FORMATS §5, r
     pub codebook: CodebookId,                                  // the codebook it is seen through
     pub books: BTreeMap<CodebookId, Book>,                     // every codebook: name, from, made, lock
     pub coders: BTreeMap<CoderId, CoderView>,                  // name, codes per unit (resolved), units
-                                                               // coded with other codebooks, notes, flags
+                                                               // coded with other codebooks, comments, flags
     pub tree: Tree,                                            // live nodes, displayed parents, order, colors
     pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
     pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
@@ -269,7 +269,9 @@ returns an error and changes nothing.
 | Command | Parameters | Rejected when | Writes (in the current coder's document) |
 |---|---|---|---|
 | `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. |
-| `SetNote` | `unit`, `text` | unknown unit; too long | `note` |
+| `AddComment` | `unit`, `text`, `reply_to?` | unknown unit; empty or too long; `reply_to` is no comment on the unit, or a deleted one | `comments[id]` on a fresh comment id, `posted` := the stamp; a reply to a reply answers its thread's first comment. Returns the id. |
+| `EditComment` | `unit`, `comment`, `text` | not one of my comments on the unit, or deleted; empty or too long | its `text` |
+| `DeleteComment` | `unit`, `comment` | not one of my comments on the unit, or deleted | its `text := ""`, `deleted := true` |
 | `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
 | `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |
 | `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers. If a code gets a new name and the codes column lists the old one, also `setup`, with the old name in `codes.names` |
@@ -299,7 +301,7 @@ another one is viewed; a stored coding made with another codebook is first moved
 
 `Executed` = `{ revision, created: [ids] , affected: number }`. Commands cross the
 boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
-are rejected. A command that would change nothing (setting a note to its current text,
+are rejected. A command that would change nothing (editing a comment to its current text,
 adding a code a unit already has) writes no register, uses no stamp and leaves the
 revision unchanged. So accepting a consensus that already stands keeps the name of whoever
 set it. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
@@ -334,7 +336,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 |---|---|---|
 | `Project` (M2) | — | name, import recipe, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, file reports, state flags, save plan |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
-| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, notes, discuss flags, `prev` / `next` unit id within its group; the filters in words |
+| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted), discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `unit` | page number and position of a unit, or none if it does not match |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
 | `Beside` | the same, and `level` | every group (or unit) beside the current one at that level, with units and units coded |

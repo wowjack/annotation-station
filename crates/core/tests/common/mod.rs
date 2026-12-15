@@ -112,6 +112,20 @@ impl Folder {
     }
 }
 
+/// A coder's comments on a unit that are not deleted, in the order they were posted.
+pub fn comments(s: &Session, coder: &CoderId, u: &str) -> Vec<String> {
+    let mut all: Vec<_> = s.effective().coders[coder]
+        .comments
+        .get(&unit(u))
+        .into_iter()
+        .flatten()
+        .filter(|(_, c)| !c.v.deleted)
+        .map(|(id, c)| (c.v.posted, id.clone(), c.v.text.clone()))
+        .collect();
+    all.sort();
+    all.into_iter().map(|(.., text)| text).collect()
+}
+
 /// A session joined as a new coder called `name`.
 pub fn coder(name: &str, folder: &Folder, now: u64) -> (Session, CoderId) {
     let mut s = open();

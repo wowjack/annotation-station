@@ -113,6 +113,12 @@ prefixed_id!(
     "b_",
     "codebook"
 );
+prefixed_id!(
+    /// A comment on a unit: `m_` + 10 characters.
+    CommentId,
+    "m_",
+    "comment"
+);
 
 impl Default for CodebookId {
     fn default() -> Self {

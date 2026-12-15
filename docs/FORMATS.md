@@ -50,7 +50,7 @@ A reader checks these **before anything else**:
 
 Every change to a format, including a purely additive one, increases `version`. A reader
 for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
-current one is 4 for `project.json` and for coder files, and 1 for everything else.
+current one is 4 for `project.json`, 5 for coder files, and 1 for everything else.
 
 ### 1.3 Identifiers
 
@@ -60,6 +60,7 @@ current one is 4 for `project.json` and for coder files, and 1 for everything el
 | group | `g_` + 10 chars | `g_2b7d9k3mzz` | The prefix *is* the kind |
 | code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
 | codebook | `b_` + 10 chars | `b_7q2w4e6r8t` | The project's first codebook is always `b_0000000000` |
+| comment | `m_` + 10 chars | `m_5k2m9x1qab` | Unique among the comments on a unit |
 | span (reserved) | `s_` + 10 chars | | Not used in version 1 |
 | coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
 | unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
@@ -144,7 +145,8 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 | All files of a bundle together, uncompressed | 500 MB |
 | Nodes in a codebook | 10 000 |
 | Node name | 1–200 characters |
-| Description, note | 10 000 characters |
+| Description | 10 000 characters |
+| Comment | 1–10 000 characters, not only spaces |
 | Coder display name | 1–80 characters |
 
 ---
@@ -261,14 +263,14 @@ Written once at project creation; never modified.
 ```json
 {
 "format": "annotation-station/coder",
-"version": 4,
+"version": 5,
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
 "uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
 "units": {
-"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
-"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
+"R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
+"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true}}
 },
 "setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "codebooks": {
@@ -310,13 +312,25 @@ Written once at project creation; never modified.
 | `uses` | register of codebook id | The codebook this coder codes with. Optional; the first codebook if absent. |
 | `units[u].codebook` | register of codebook id | The codebook `codes` was written with. Written with the same stamp as `codes`; the first codebook if absent. |
 | `units[u].codes` | register of set of code ids | The whole set of codes this coder applies to unit `u`. `[]` means "none". |
-| `units[u].note` | register of string | Free-text note; `""` means no note. |
+| `units[u].comments` | map comment id → register of a comment | This coder's comments on unit `u` (below). |
 | `units[u].discuss` | register of boolean | The flag ("Flag" in the app; the name is from before it was called so). |
 | `setup` | register of a setup | **Shared.** What the columns are for, if this coder changed it (`SPEC.md` §6.1). Optional. |
 | `codebooks` | map codebook id → codebook registers (§4.6) | **Shared.** Edits this coder made to each codebook. |
 
 All members from `name` down are optional except `name`; absent maps are equivalent to
 empty maps.
+
+A **comment** is an object, kept in its author's file only, so only they can change it:
+
+| Member | Type | Meaning |
+|---|---|---|
+| `text` | string | What it says; `""` once deleted. |
+| `reply_to` | comment id | Optional. The comment it answers, which may be another coder's. Replies are one level deep: the app answers the first comment of a thread, even when replying to a reply. |
+| `posted` | stamp | When it was first posted. Kept when it is edited, so the register's `t` later than `posted` means "edited". |
+| `deleted` | boolean | Optional, `false` if absent. A deleted comment is kept so its replies keep their thread. |
+
+In §4.1, Alex's comment on `R_1a2b|Q1` answers comment `m_2b7d9k3mzz`, from another coder's
+file; it was posted at `1796400950000` and edited at `1796400960000`.
 
 
 ### 4.3 Node registers
@@ -350,8 +364,10 @@ is rejected and reported (it is never partially used):
   or a `c_` id; `children` appears only on `g_` nodes and has no duplicates;
 - `color` is `null` or matches `^#[0-9a-f]{6}$`;
 - strings respect the limits in §1.6; names (of coders and nodes) contain no control
-  characters; notes and descriptions may contain line breaks and tabs but no other
+  characters; comments and descriptions may contain line breaks and tabs but no other
   control characters;
+- a comment's `posted` is a stamp no later than its register's `t`; it does not answer itself;
+  a deleted comment has text `""`, any other has 1–10 000 characters, not only spaces;
 - `root_children` has no duplicates;
 - the setup is valid and names only fields that exist in `data/units.json`.
 
@@ -396,8 +412,15 @@ as its `nodes`, `root_children` and `consensus`.
 
 **Version 3** is version 4 whose `setup` has no `filters`.
 
-The app writes version 4 only, so it replaces a coder's own older file when they open the
-project; nothing but version 1's `views` is lost. An app from before version 4 reports such a
+**Version 4** had, instead of `units[u].comments`, a register of string `units[u].note`: one
+note per coder and unit, `""` for none. It is read as that coder's comment on the unit,
+posted and last written at the note's stamp, deleted if the note is `""`. Its id is the same
+for every copy of the file, so two copies join as one comment: `m_` and the 64-bit FNV-1a hash
+of the coder id, a 0 byte and the unit id (UTF-8), its 50 highest bits as 10 base32 characters,
+highest first.
+
+The app writes version 5 only, so it replaces a coder's own older file when they open the
+project; nothing but version 1's `views` is lost. An app from before version 5 reports such a
 file as made by a newer version and does not touch it.
 
 ---
@@ -464,7 +487,7 @@ registers only.
 10. **Color.** A node's color is its own winning `color` if non-null, otherwise the color
     of its displayed parent, recursively; top-level nodes without one have no color.
 
-### 5.5 Codings, consensus, notes
+### 5.5 Codings, consensus, comments
 
 - `codes(coder, unit)` = `{ resolve(x) : x in the coder's codes register for the unit }`
   minus nothing-results, if the unit's `codebook` register names the codebook read through;
@@ -474,7 +497,12 @@ registers only.
   code is deleted is therefore not coded.
 - `consensus(unit)` is computed the same way from the winning consensus register of the
   codebook read through.
-- Notes and flags (the `discuss` register, shown as "Flag") are the coder's own registers.
+- Comments and flags (the `discuss` register, shown as "Flag") are the coder's own registers.
+- The comments on a unit are everyone's together, in threads: a comment answering none, or
+  one that no file has, starts a thread; any other is in the thread of the one it answers, or
+  of that one's. Threads are in the order they were posted, each followed by its replies in
+  the order they were posted (ties by comment id). Deleted replies are not shown; a deleted
+  comment that starts a thread is shown, as deleted, only while it has replies.
 
 ### 5.6 Setup and codes in the data
 

@@ -227,6 +227,13 @@ fn equal_stamps() {
     // Two documents of one coder with the same stamp: the higher value bytes win.
     let (mut phone, me) = coder("Cy", &Folder::default(), 100);
     let mut laptop = common::open();
+    let comment = run(
+        &mut phone,
+        100,
+        json!({"command": "add_comment", "unit": "u1", "text": "fruit"}),
+    )
+    .created
+    .remove(0);
     let first = phone.own_file_bytes();
     laptop.put_file("x.json", &first, 100);
     laptop
@@ -235,19 +242,19 @@ fn equal_stamps() {
     run(
         &mut phone,
         700,
-        json!({"command": "set_note", "unit": "u1", "text": "apple"}),
+        json!({"command": "edit_comment", "unit": "u1", "comment": comment, "text": "apple"}),
     );
     run(
         &mut laptop,
         700,
-        json!({"command": "set_note", "unit": "u1", "text": "banana"}),
+        json!({"command": "edit_comment", "unit": "u1", "comment": comment, "text": "banana"}),
     );
     let (p, l) = (phone.own_file_bytes(), laptop.own_file_bytes());
     phone.put_file("laptop.json", &l, 800);
     laptop.put_file("phone.json", &p, 800);
     for s in [&phone, &laptop] {
         let cy = s.identity().unwrap();
-        assert_eq!(s.effective().coders[cy].notes[&unit("u1")], "banana");
+        assert_eq!(common::comments(s, cy, "u1"), ["banana"]);
     }
 }
 
@@ -355,12 +362,12 @@ fn conflicted_copy() {
     run(
         &mut phone,
         200,
-        json!({"command": "set_note", "unit": "u1", "text": "from the phone"}),
+        json!({"command": "add_comment", "unit": "u1", "text": "from the phone"}),
     );
     run(
         &mut laptop,
         210,
-        json!({"command": "set_note", "unit": "u2", "text": "from the laptop"}),
+        json!({"command": "add_comment", "unit": "u2", "text": "from the laptop"}),
     );
     // Both write alex's file; the sync client keeps the laptop's and renames the phone's.
     let copy = format!("{} (conflicted copy).json", me);
@@ -387,9 +394,8 @@ fn conflicted_copy() {
     f.sync(&mut laptop2, 310);
     assert!(f.0.contains_key(&copy), "the app never deletes it");
     assert!(report(&laptop2).redundant);
-    let notes = &laptop2.effective().coders[&me].notes;
-    assert_eq!(notes[&unit("u1")], "from the phone");
-    assert_eq!(notes[&unit("u2")], "from the laptop");
+    assert_eq!(common::comments(&laptop2, &me, "u1"), ["from the phone"]);
+    assert_eq!(common::comments(&laptop2, &me, "u2"), ["from the laptop"]);
 }
 
 /// A truncated file fails validation and is reported; its last valid content stays in
@@ -401,7 +407,7 @@ fn truncated_files() {
     run(
         &mut alex,
         110,
-        json!({"command": "set_note", "unit": "u1", "text": "kept"}),
+        json!({"command": "add_comment", "unit": "u1", "text": "kept"}),
     );
     f.sync(&mut alex, 120);
     let (mut bo, _) = coder("Bo", &f, 130);
@@ -409,14 +415,14 @@ fn truncated_files() {
     let half = full[..full.len() / 2].to_vec();
     let report = bo.put_file(&a.file_name(), &half, 200);
     assert_eq!(report.status, FileStatus::Invalid);
-    assert_eq!(bo.effective().coders[&a].notes[&unit("u1")], "kept");
+    assert_eq!(common::comments(&bo, &a, "u1"), ["kept"]);
 
     let report = alex.put_file(&a.file_name(), &half, 200);
     assert_eq!(report.status, FileStatus::Invalid);
     run(
         &mut alex,
         210,
-        json!({"command": "set_note", "unit": "u2", "text": "in memory"}),
+        json!({"command": "add_comment", "unit": "u2", "text": "in memory"}),
     );
     let plan = alex.save_plan();
     assert!(!plan.write);

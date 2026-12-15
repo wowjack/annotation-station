@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::codes_column::ColumnState;
-use crate::format::coder::{CodeSet, CoderDoc, NodeRegs};
-use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
+use crate::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs};
+use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
 
@@ -89,8 +89,8 @@ pub struct CoderState {
     pub codes: BTreeMap<UnitId, BTreeSet<CodeId>>,
     /// Units this coder coded with another codebook, and which.
     pub elsewhere: BTreeMap<UnitId, CodebookId>,
-    /// Non-empty notes.
-    pub notes: BTreeMap<UnitId, String>,
+    /// Their comments on each unit, deleted ones too.
+    pub comments: BTreeMap<UnitId, BTreeMap<CommentId, Reg<Comment>>>,
     /// Units this coder flagged for discussion.
     pub discuss: BTreeSet<UnitId>,
 }
@@ -672,8 +672,8 @@ impl Effective {
                         state.elsewhere.insert(unit.clone(), book);
                     }
                 }
-                if let Some(note) = regs.note.as_ref().filter(|n| !n.v.is_empty()) {
-                    state.notes.insert(unit.clone(), note.v.clone());
+                if !regs.comments.is_empty() {
+                    state.comments.insert(unit.clone(), regs.comments.clone());
                 }
                 if regs.discuss.as_ref().is_some_and(|d| d.v) {
                     state.discuss.insert(unit.clone());

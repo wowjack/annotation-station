@@ -12,9 +12,9 @@ use crate::codebooks::{self, MergeChoice, Part};
 use crate::codes_column;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::codebook_file;
-use crate::format::coder::{CodeSet, CoderDoc, NodeRegs};
+use crate::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs};
 use crate::format::json::double_option;
-use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId, nth};
+use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, nth};
 use crate::merge::Effective;
 use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, Reg, check_text,
@@ -35,10 +35,25 @@ pub enum Command {
         #[serde(default)]
         remove: Vec<CodeId>,
     },
-    /// My note on a unit; empty removes it.
-    SetNote {
+    /// A new comment of mine on a unit, starting a thread or answering one. Returns its id.
+    AddComment {
         unit: UnitId,
         text: String,
+        /// The comment it answers; a reply to a reply answers that one's thread.
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        reply_to: Option<CommentId>,
+    },
+    /// New text for a comment of mine.
+    EditComment {
+        unit: UnitId,
+        comment: CommentId,
+        text: String,
+    },
+    /// Takes a comment of mine away; its replies stay.
+    DeleteComment {
+        unit: UnitId,
+        comment: CommentId,
     },
     /// My discuss flag on a unit.
     SetDiscuss {
@@ -164,7 +179,10 @@ pub enum Command {
 pub enum Write {
     /// My codes of a unit and the codebook they were written with.
     Codes(UnitId, CodebookId, CodeSet),
-    Note(UnitId, String),
+    /// A comment of mine posted now, with its text and thread.
+    NewComment(UnitId, CommentId, String, Option<CommentId>),
+    /// A comment of mine changed: edited or deleted.
+    Comment(UnitId, CommentId, Comment),
     Discuss(UnitId, bool),
     NodeName(NodeId, String),
     Description(NodeId, String),
@@ -257,6 +275,19 @@ fn fresh_codebook(ctx: &Context) -> Result<CodebookId> {
     fresh(&ctx.entropy, CodebookId::generate, |id| {
         ctx.effective.books.contains_key(id) || ctx.mine.codebooks.contains_key(id)
     })
+}
+
+/// A comment of mine on the unit that is not deleted: only those can be changed.
+fn my_comment<'a>(ctx: &'a Context, u: &UnitId, id: &CommentId) -> Result<&'a Comment> {
+    (ctx.mine.units.get(u))
+        .and_then(|r| r.comments.get(id))
+        .map(|c| &c.v)
+        .filter(|c| !c.deleted)
+        .ok_or_else(|| {
+            CoreError::invalid_request(format!(
+                "{id} is not a comment of yours on this unit; only your own can be changed"
+            ))
+        })
 }
 
 fn unit(ctx: &Context, id: &UnitId) -> Result<()> {
@@ -435,19 +466,79 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
                 }
             }
         }
-        Command::SetNote { unit: u, text } => {
+        Command::AddComment {
+            unit: u,
+            text,
+            reply_to,
+        } => {
             unit(ctx, u)?;
-            check_text("A note", text, 0, MAX_TEXT, true)?;
-            let current = ctx
-                .mine
-                .units
-                .get(u)
-                .and_then(|r| r.note.as_ref())
-                .map_or("", |r| r.v.as_str());
-            if current != text {
-                p.writes.push(Write::Note(u.clone(), text.clone()));
+            check_text("A comment", text, 1, MAX_TEXT, true)?;
+            let on_unit = |id: &CommentId| {
+                eff.coders
+                    .values()
+                    .find_map(|s| s.comments.get(u).and_then(|c| c.get(id)))
+            };
+            let thread = match reply_to {
+                None => None,
+                Some(id) => match on_unit(id) {
+                    Some(c) if !c.v.deleted => Some(
+                        c.v.reply_to
+                            .clone()
+                            .filter(|up| on_unit(up).is_some())
+                            .unwrap_or_else(|| id.clone()),
+                    ),
+                    _ => {
+                        return Err(CoreError::invalid_request(format!(
+                            "there is no comment {id} on this unit to answer"
+                        )));
+                    }
+                },
+            };
+            let taken = |id: &CommentId| {
+                eff.coders
+                    .values()
+                    .any(|s| s.comments.values().any(|c| c.contains_key(id)))
+                    || ctx.mine.units.values().any(|r| r.comments.contains_key(id))
+            };
+            let id = fresh(&ctx.entropy, CommentId::generate, taken)?;
+            p.writes.push(Write::NewComment(
+                u.clone(),
+                id.clone(),
+                text.clone(),
+                thread,
+            ));
+            p.created.push(id.to_string());
+            p.affected = 1;
+        }
+        Command::EditComment {
+            unit: u,
+            comment,
+            text,
+        } => {
+            unit(ctx, u)?;
+            check_text("A comment", text, 1, MAX_TEXT, true)?;
+            let c = my_comment(ctx, u, comment)?;
+            if &c.text != text {
+                let edited = Comment {
+                    text: text.clone(),
+                    ..c.clone()
+                };
+                p.writes
+                    .push(Write::Comment(u.clone(), comment.clone(), edited));
                 p.affected = 1;
             }
+        }
+        Command::DeleteComment { unit: u, comment } => {
+            unit(ctx, u)?;
+            let c = my_comment(ctx, u, comment)?;
+            let deleted = Comment {
+                text: String::new(),
+                deleted: true,
+                ..c.clone()
+            };
+            p.writes
+                .push(Write::Comment(u.clone(), comment.clone(), deleted));
+            p.affected = 1;
         }
         Command::SetDiscuss { unit: u, on } => {
             unit(ctx, u)?;
@@ -891,7 +982,18 @@ pub fn apply(writes: Vec<Write>, codebook: &CodebookId, t: u64, doc: &mut CoderD
                 regs.codes = Some(Reg::new(t, set));
                 regs.codebook = Some(Reg::new(t, b));
             }
-            Write::Note(u, text) => doc.units.entry(u).or_default().note = Some(Reg::new(t, text)),
+            Write::NewComment(u, id, text, reply_to) => {
+                let comment = Comment {
+                    text,
+                    reply_to,
+                    posted: t,
+                    deleted: false,
+                };
+                (doc.units.entry(u).or_default().comments).insert(id, Reg::new(t, comment));
+            }
+            Write::Comment(u, id, comment) => {
+                (doc.units.entry(u).or_default().comments).insert(id, Reg::new(t, comment));
+            }
             Write::Discuss(u, on) => {
                 doc.units.entry(u).or_default().discuss = Some(Reg::new(t, on))
             }

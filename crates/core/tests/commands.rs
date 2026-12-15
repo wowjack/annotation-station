@@ -75,7 +75,7 @@ fn nothing_runs_without_an_identity() {
 fn commands_reject_unknown_members() {
     assert!(
         serde_json::from_value::<Command>(
-            json!({"command": "set_note", "unit": "u1", "text": "", "x": 1})
+            json!({"command": "add_comment", "unit": "u1", "text": "x", "x": 1})
         )
         .is_err()
     );
@@ -160,26 +160,14 @@ fn set_codes() {
 }
 
 #[test]
-fn notes_flags_and_name() {
+fn flags_and_name() {
     let (mut s, ..) = setup();
     assert_eq!(
         rejected(
             &mut s,
-            json!({"command": "set_note", "unit": "u9", "text": "x"})
+            json!({"command": "set_discuss", "unit": "u9", "on": true})
         ),
         ErrorCode::UnknownUnit
-    );
-    assert_eq!(
-        rejected(
-            &mut s,
-            json!({"command": "set_note", "unit": "u1", "text": "x".repeat(10_001)})
-        ),
-        ErrorCode::InvalidRequest
-    );
-    run(
-        &mut s,
-        200,
-        json!({"command": "set_note", "unit": "u1", "text": "line one\nline two"}),
     );
     run(
         &mut s,
@@ -187,17 +175,7 @@ fn notes_flags_and_name() {
         json!({"command": "set_discuss", "unit": "u1", "on": true}),
     );
     let me = s.identity().unwrap().clone();
-    assert_eq!(
-        s.effective().coders[&me].notes[&unit("u1")],
-        "line one\nline two"
-    );
     assert!(s.effective().coders[&me].discuss.contains(&unit("u1")));
-    run(
-        &mut s,
-        202,
-        json!({"command": "set_note", "unit": "u1", "text": ""}),
-    );
-    assert!(!s.effective().coders[&me].notes.contains_key(&unit("u1")));
     assert_eq!(
         rejected(&mut s, json!({"command": "set_name", "name": ""})),
         ErrorCode::InvalidRequest

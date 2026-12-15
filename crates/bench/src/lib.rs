@@ -7,7 +7,9 @@ use annotation_station_core::command::Command;
 use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
 use annotation_station_core::format::project::{self, ImportRecipe, ProjectJson, SourceInfo};
 use annotation_station_core::format::units;
-use annotation_station_core::ids::{CodeId, CoderId, GroupId, NodeId, ProjectId, UnitId};
+use annotation_station_core::ids::{
+    CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
+};
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
@@ -165,7 +167,17 @@ impl Bench {
                     ..UnitRegs::default()
                 };
                 if rng.below(10) == 0 {
-                    regs.note = Some(Reg::new(stamp(), "A short note about this answer.".into()));
+                    let t = stamp();
+                    let comment = coder::Comment {
+                        text: "A short comment about this answer.".into(),
+                        reply_to: None,
+                        posted: t,
+                        deleted: false,
+                    };
+                    let mut entropy = [ci as u8; 16];
+                    entropy[..8].copy_from_slice(&t.to_be_bytes());
+                    let id = CommentId::generate(&entropy);
+                    regs.comments.insert(id, Reg::new(t, comment));
                 }
                 if rng.below(20) == 0 {
                     regs.discuss = Some(Reg::new(stamp(), true));
@@ -203,10 +215,10 @@ impl Bench {
         })
     }
 
-    /// One command (a note): plan, apply, and a full rebuild of the effective state.
+    /// One command (a comment): plan, apply, and a full rebuild of the effective state.
     pub fn command(&mut self) -> Result<(), JsError> {
         self.step += 1;
-        let text = format!("note {}", self.step);
+        let text = format!("comment {}", self.step);
         let unit = self
             .session
             .dataset()
@@ -215,7 +227,19 @@ impl Bench {
             .map(|u| u.id.clone())
             .ok_or_else(|| JsError::new("no units"))?;
         self.session
-            .execute(Command::SetNote { unit, text }, self.step, [0; 16])
+            .execute(
+                Command::AddComment {
+                    unit,
+                    text,
+                    reply_to: None,
+                },
+                self.step,
+                self.step
+                    .to_be_bytes()
+                    .repeat(2)
+                    .try_into()
+                    .unwrap_or([0; 16]),
+            )
             .map_err(err)?;
         Ok(())
     }
