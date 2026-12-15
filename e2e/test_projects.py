@@ -163,7 +163,9 @@ def test_two_coders_see_each_other_within_10_seconds(context: BrowserContext, ap
 def test_a_duplicated_own_file_is_folded_in(page: Page, app_url: str) -> None:
     me = create_project(page, app_url)
     doc = coder_file(page, me)
-    doc["units"] = {"r2": {"note": {"t": max_stamp(doc) + 1, "v": "written on the laptop"}}}
+    t = max_stamp(doc) + 1
+    comment = {"t": t, "v": {"posted": t, "text": "written on the laptop"}}
+    doc["units"] = {"r2": {"comments": {"m_0000000001": comment}}}
     copy = f"{me} (conflicted copy).json"
     write_file(page, f"coders/{copy}", json.dumps(doc))
     sync_now(page)
@@ -207,7 +209,7 @@ def test_a_damaged_own_file_blocks_saving_and_is_left_untouched(
     if damage == "truncated":
         bad, expected = full[: len(full) // 2], "cannot be read"
     else:
-        bad, expected = full.replace('"version": 4', '"version": 5'), "newer version"
+        bad, expected = full.replace('"version": 5', '"version": 6'), "newer version"
     write_file(page, path, bad)
     sync_now(page)
     dialog = page.get_by_role("alertdialog")

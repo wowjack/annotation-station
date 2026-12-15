@@ -10,7 +10,7 @@ A local web tool for qualitative coding. No data leaves your machine.
 - Walks through the units as the project describes them (which columns group, order and show
   them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
   everything without a code or with a certain one. Source code can have syntax colors or show the changes since the previous snapshot.
-- Applies codes by mouse or keyboard, one unit at a time or many, with notes and flags.
+- Applies codes by mouse or keyboard, one unit at a time or many, with comments and flags.
 - Keeps the team's codebooks: groups, colors, moving, merging, deleting and restoring; new
   versions as copies, what changed between two, switching your codings over, locking, and
   merging two codebooks into one.

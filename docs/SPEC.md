@@ -26,7 +26,7 @@ results.
 | **Coder** | A person working in the project. Identity is self-declared. |
 | **Coding** | The set of codes one coder has applied to one unit. |
 | **Coded** | A coder has coded a unit when their coding of it contains at least one code. |
-| **Note**, **flag** | A free-text remark and an on/off marker a coder can put on a unit. |
+| **Comment**, **flag** | A remark under a coder's name on a unit, which others can reply to, and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed set of codes for a unit, kept separately from every coder's own coding. |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "no codes from me". Personal and never saved. |
@@ -199,7 +199,7 @@ that cannot be read is named as such and can be removed.
   any action.
 - It does not matter how a coder file reaches the folder: a sync client, a network
   share, or copying the file by hand into `coders/`.
-- Other coders' codings, notes and flags are always visible.
+- Other coders' codings, comments and flags are always visible.
 - When two people change the same thing at once, the later change wins. Contradictions
   that cannot both hold (two groups moved into each other; a code merged both ways) are
   resolved automatically and marked in the codebook so someone can tidy up.
@@ -239,12 +239,12 @@ would come out different in the result, nothing is merged and every reason is li
   said. A coder who went on separately in both is refused.
 - Refused too: a file that has nothing the other does not have, and any file the app cannot read in
   full.
-- Codes, groups, notes, flags and consensus entries that only one copy has are no difference. Nor
+- Codes, groups, comments, flags and consensus entries that only one copy has are no difference. Nor
   is the order of the codebook, which is only mentioned.
 - The result is downloaded as a new file. The two files, and the projects in the browser, stay as
   they are.
 
-AC: in the merged project each coder has exactly the codes, notes and flags they had, whichever
+AC: in the merged project each coder has exactly the codes, comments and flags they had, whichever
 file was chosen first; every difference above is refused with its reason.
 
 ## 4. Workspace
@@ -260,14 +260,14 @@ Compare, Agreement and Summary keep the search and the filters of it.
 |---|---|---|
 | `focus` | One unit at a time, large, with its position ("37 of 412") and group | Careful coding, keyboard-driven |
 | `list` | A page of unit cards | Several responses at once |
-| `table` | A page of rows, one column per field shown in tables plus codes and note columns | Spreadsheet-like overview and bulk work |
+| `table` | A page of rows, one column per field shown in tables plus codes, consensus and comments columns | Spreadsheet-like overview and bulk work |
 
 The project says which layout everybody starts with (§6.1), one at a time unless it says
 otherwise; each coder can switch, and the browser remembers it.
 
 Group headings separate groups in `list` and `table`. Pages have previous/next controls
 and a page indicator. In `focus`, **Previous** and **Next** at the top left and top right of
-the unit step to the previous and next unit, as `←` and `→` do.
+the unit step to the previous and next unit, as `←` and `→` do; my flag is between them.
 
 ### 4.2 What a unit shows
 
@@ -275,13 +275,22 @@ the unit step to the previous and next unit, as `←` and `→` do.
 - Its codes are in the codebook (§5.4, §5.6), not again under the text: what I applied is
   filled in, and side by side every coder and the consensus have a column. In the table they
   are columns of their own.
-- **My flag** (toggle, "Flag") and an indicator of who else flagged the unit.
-- **My note** (editable) and other coders' notes.
+- **My flag** (toggle, "Flag") and an indicator of who else flagged the unit. In `focus` it is
+  at the top, between Previous and Next.
+- **Comments**, at the bottom: everyone's, each under its author's name with when it was
+  posted, and "(edited)" if it was changed since. A comment starts a thread, and its replies
+  follow it, indented, in the order they were posted. Threads are one level deep: replying to
+  a reply adds to the same thread. Each comment has **Reply**; my own have **Edit** and
+  **Delete** too, which nobody else's have. A deleted comment that has replies stays, as
+  "Deleted comment", so they keep their place; otherwise it is gone. Last is a box to write a
+  new comment, posted with **Comment** or Ctrl+Enter. What I typed there and did not post
+  stays while I look at other units, until the project is closed. In the table, the comments
+  column counts them and opens them with the flag in a dialog.
 
 **Code references.** Text can name a code as `[[name]]`, for example "I added
 [[draws_on_c_cpp]] because…". Where the name is that of a live code of the codebook in use,
 the reference is drawn as the code's chip, in its color, in the running text: in fields drawn
-with `text` or `featured`, in coders' notes, and under my note while I write it. Spaces inside
+with `text` or `featured`, in comments, and under a comment while I write it. Spaces inside
 the brackets are ignored. Anything else, such as a name that is no code (or no longer one,
 after a rename), stays as it was typed, brackets included. References are only drawn: they are
 stored, exported and searched as the text they are, and coding never changes them.
@@ -321,7 +330,7 @@ stored, exported and searched as the text they are, and coding never changes the
 | `u` | Next unit I have not coded |
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
-| `n` | Edit my note |
+| `n` | Write a comment |
 | `f` | Toggle my flag |
 | `/` | Focus the search box |
 | `Esc` | Close picker or dialog; clear search |

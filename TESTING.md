@@ -170,7 +170,7 @@ file.
 
 `e2e/test_code_references.py` covers codes named as `[[name]]` (SPEC §4.2) on
 `e2e/fixtures/notes.csv`: drawn only once the code exists, in its chip's color, beside search
-marks, in a note while it is written and in the table; and the Previous and Next buttons of
+marks, in a comment while it is written and once posted; and the Previous and Next buttons of
 the one-at-a-time layout. `web/tests/references.test.ts` covers what counts as a reference.
 
 `e2e/test_starting_filters.py` covers the filters and layout a setup says everybody starts
@@ -178,6 +178,13 @@ with (SPEC §6.1) and the flag: a project set to start one at a time with the di
 shows just those to whoever opens it next, the filter comes off with "×", and a flag is saved
 and shown to the others. `crates/core/tests/starting_filters.rs` checks the setup's filters in
 `project.json` and coder files, and that one that does not fit the data is refused.
+
+`e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name,
+a draft kept while other units are shown, replies (a reply to a reply joins the thread),
+editing and deleting only one's own, a deleted comment kept for its replies, and the flag
+between Previous and Next. `crates/core/tests/comments.rs` covers the commands, the threads
+the page query lists, two copies of one coder's file, and notes of version 4 files read as
+comments.
 
 Tests that look at several units start the project in the table layout
 (`create_project(..., layout="table")`, the helper's default), since new projects start one
