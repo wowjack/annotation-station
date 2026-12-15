@@ -71,13 +71,17 @@ def test_a_unit_can_be_coded_uncoded_annotated_and_flagged_by_keyboard(
     page.keyboard.press("Escape")
     expect(first.get_by_test_id("my-codes")).not_to_contain_text("Joy")
     page.keyboard.press("n")
-    expect(page.get_by_role("textbox", name="My note")).to_be_focused()
+    expect(page.get_by_role("textbox", name="Write a comment")).to_be_focused()
     page.keyboard.type("Said by keyboard")
+    page.keyboard.press("Control+Enter")
+    expect(page.get_by_role("dialog").get_by_test_id("comment-text")).to_have_text(
+        "Said by keyboard"
+    )
     page.keyboard.press("Escape")
     page.keyboard.press("f")
     saved(page)
     regs = coder_file(page, me)["units"]["r2"]
-    assert regs["note"]["v"] == "Said by keyboard"
+    assert [c["v"]["text"] for c in regs["comments"].values()] == ["Said by keyboard"]
     assert regs["discuss"]["v"] is True
     assert regs["codes"]["v"] == []
 

@@ -78,8 +78,9 @@ web/
    │  │  ├─ state.svelte.ts        WorkspaceState: filters, page, active unit,
    │  │  │                         selection, search; the target of a code click (§6.2)
    │  │  ├─ colors.ts              readable text color on a code's color
-   │  │  └─ components/            Units (the three layouts), Field(s), Coding, CodeChip,
-   │  │                            Chips, NoteEditor, CodePicker, CodebookPanel,
+   │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
+   │  │                            Comments: threads, CommentBox to write), CodeChip,
+   │  │                            Chips, CodePicker, CodebookPanel,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
@@ -653,7 +654,7 @@ context share it, which gives two real coders on one "folder".
 Scenarios (Chromium):
 
 - create a project from each fixture source file and importer;
-- code units in each layout; bulk apply; notes and flags; search and highlighting;
+- code units in each layout; bulk apply; comments and flags; search and highlighting;
 - codebook: create, rename, recolor, move, reorder, delete, restore, merge, unmerge;
 - codebooks: copy, edit a copy, switch to it and review what waits, lock and unlock, what
   changed, merge two copies with a conflict (`test_codebooks.py`);

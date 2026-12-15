@@ -138,7 +138,7 @@ describe("the sync driver", () => {
 		const other = Session.open(files.project, files.units);
 		other.putFile(own, root.file(`coders/${own}`)?.content ?? new Uint8Array(), t());
 		other.setIdentity({ kind: "existing", coder: own.replace(/\.json$/, "") }, t(), entropy(6));
-		other.execute({ command: "set_note", unit: "r2", text: "from the laptop" }, t(), entropy(7));
+		other.execute({ command: "add_comment", unit: "r2", text: "from the laptop" }, t(), entropy(7));
 		const copy = own.replace(/\.json$/, " (conflicted copy).json");
 		root.put(`coders/${copy}`, other.ownFileBytes());
 		await driver.cycle();

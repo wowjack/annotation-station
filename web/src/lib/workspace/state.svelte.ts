@@ -4,7 +4,7 @@
  * and search. None of it is saved to the project; the place and the layout are remembered
  * in this browser (§6.3).
  */
-import { SvelteSet } from "svelte/reactivity";
+import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { BookInfo } from "$lib/core/types/BookInfo";
 import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
 import type { CoderInfo } from "$lib/core/types/CoderInfo";
@@ -97,8 +97,10 @@ export class WorkspaceState {
 	private groupChoice = $state<string[] | null>(null);
 	pickerOpen = $state(false);
 	private sideBySideChoice = $state<boolean | null>(null);
-	/** The unit whose note `n` edits in the table layout. */
-	noteUnit = $state<string | null>(null);
+	/** The unit whose comments and flag `n` opens in the table layout. */
+	commentUnit = $state<string | null>(null);
+	/** New comments being written, by unit, so turning the page does not lose them. */
+	readonly commentDrafts = new SvelteMap<string, string>();
 	error = $state<string | null>(null);
 
 	readonly app: AppSession;

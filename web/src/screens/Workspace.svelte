@@ -85,11 +85,11 @@
 		return ws.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
 	}
 
-	function editNote() {
+	function writeComment() {
 		const unit = current();
 		if (!unit) return;
-		if (ws.layout === "table") ws.noteUnit = unit;
-		else document.getElementById(`note-${unit}`)?.focus();
+		if (ws.layout === "table") ws.commentUnit = unit;
+		else document.getElementById(`comment-${unit}`)?.focus();
 	}
 
 	function toggleFlag() {
@@ -161,7 +161,7 @@
 				ws.pickerOpen = true;
 				break;
 			case "n":
-				editNote();
+				writeComment();
 				break;
 			case "f":
 				toggleFlag();

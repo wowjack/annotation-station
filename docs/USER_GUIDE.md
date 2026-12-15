@@ -72,7 +72,12 @@ There is no save button. Your work is kept about two seconds after you stop; the
 Click a code in the **Codebook** panel to apply it, and again to take it off. The codebook
 shows which codes the unit has: yours are filled in, and with **Side by side** everyone's are
 in columns. **Flag** marks a unit, for example to come back to it; the filter "Flagged" finds
-flagged units.
+flagged units. In one-at-a-time view it is at the top, between **Previous** and **Next**.
+
+**Comments** are at the bottom of the unit, each under its writer's name. Write one in the box
+and click **Comment** (or press Ctrl+Enter). **Reply** answers a comment: the reply goes under
+it, in the same thread. You can **Edit** and **Delete** your own comments, and nobody else's. In
+the table, the comments column says how many a unit has; click it to read and write them.
 
 - In a table or list, tick one or more units first, or click into one. Shift-click ticks a
   range. "Select all … shown" ticks every page.
@@ -88,12 +93,12 @@ flagged units.
 | `u` | Next unit you have not coded |
 | `↓` `↑` | Next or previous unit on the page |
 | `x` | Tick the current unit |
-| `n` | Write a note |
+| `n` | Write a comment |
 | `f` | Flag the unit, or take the flag off |
 | `/` | Search |
 | `Esc` | Close, or clear the search |
 
-**To name a code in a note**, or in the data, write it in double brackets: "I added
+**To name a code in a comment**, or in the data, write it in double brackets: "I added
 [[draws_on_c_cpp]] because…". It is then shown as the code's chip, in its color. A name that is
 not a code stays as you typed it; so does one after the code is renamed, so rename references
 too.
@@ -249,14 +254,14 @@ and by the values of a field if you choose one.
 
 | Export | For |
 |---|---|
-| **Project (.zip)** | [Sharing](#share-a-project) and backup: the whole project, notes included |
+| **Project (.zip)** | [Sharing](#share-a-project) and backup: the whole project, comments included |
 | Codes (CSV) | Statistics software: one row per applied code |
 | Workbook (XLSX) | Excel and other spreadsheet programs |
 | Codebook | Another project: "Import codebook…" in the codebook's "⋯" menu there |
 
 Agreement and Summary have their own **Download CSV**. Open CSV files in a spreadsheet only
 if you trust the data: a code or text that starts with `=` would run as a formula. The
-workbook does not have this problem. Notes and discussion flags are only in the project file.
+workbook does not have this problem. Comments and flags are only in the project file.
 
 ## Share a project
 
@@ -295,7 +300,7 @@ reason. Make the two the same in one of the copies, download it again, and merge
 
 In Chrome and Edge the app can work in a project folder directly: **Open project folder**, or
 **In a folder** for a new project. If your team syncs that folder (OneDrive, Dropbox, Nextcloud, a
-network drive), everyone's codes, notes and codebook changes appear by themselves, and there are
+network drive), everyone's codes, comments and codebook changes appear by themselves, and there are
 no files to send.
 
 - To start from a `.zip`, unpack it into the shared folder first.

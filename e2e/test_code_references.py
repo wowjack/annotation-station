@@ -15,7 +15,7 @@ def unit(page: Page, unit_id: str):
     return page.locator(f"[data-testid=unit][data-unit='{unit_id}']")
 
 
-def test_text_and_notes_show_the_codes_they_name(page: Page, app_url: str) -> None:
+def test_text_and_comments_show_the_codes_they_name(page: Page, app_url: str) -> None:
     create_project(page, app_url, fixture="notes.csv")
     references = unit(page, "r2").get_by_test_id("code-reference")
     # Until there is such a code, the text is shown as it was typed.
@@ -41,16 +41,18 @@ def test_text_and_notes_show_the_codes_they_name(page: Page, app_url: str) -> No
     expect(references).to_have_text(["Joy"])
     page.get_by_placeholder("Search (/)").fill("")
 
-    # A note names codes the same way: under the box while writing, and in the table.
+    # A comment names codes the same way: under the box while writing, and once posted.
     choose_layout(page, "focus")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
-    note = page.get_by_label("My note", exact=True)
-    note.fill("Maybe not [[Joy]] after all")
-    expect(page.get_by_test_id("note-preview").get_by_test_id("code-reference")).to_have_text("Joy")
-    note.blur()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
-    choose_layout(page, "table")
-    expect(unit(page, "r2").get_by_test_id("code-reference")).to_have_text(["Joy", "Joy"])
+    box = page.get_by_label("Write a comment", exact=True)
+    box.fill("Maybe not [[Joy]] after all")
+    preview = page.get_by_test_id("comment-preview").get_by_test_id("code-reference")
+    expect(preview).to_have_text("Joy")
+    page.get_by_role("button", name="Comment", exact=True).click()
+    expect(box).to_have_value("")
+    posted = page.get_by_test_id("comment-text")
+    expect(posted).to_have_text("Maybe not Joy after all")
+    expect(posted.get_by_test_id("code-reference")).to_have_text("Joy")
 
 
 def test_previous_and_next_step_through_the_units_one_at_a_time(page: Page, app_url: str) -> None:

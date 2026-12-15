@@ -10,8 +10,10 @@
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
+	import Comments from "./Comments.svelte";
 	import Field from "./Field.svelte";
 	import Fields from "./Fields.svelte";
+	import Flag from "./Flag.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
@@ -22,7 +24,11 @@
 		return `No unit matches ${reasons.filter(Boolean).join(" and ") || "what is picked"}.`;
 	});
 	const me = $derived(ws.app.coderId);
-	const noteUnit = $derived(page?.units.find((u) => u.id === ws.noteUnit) ?? null);
+	const commentUnit = $derived(page?.units.find((u) => u.id === ws.commentUnit) ?? null);
+
+	/** Comments shown on a unit: deleted ones are listed only to keep their replies' place. */
+	const commentCount = (unit: { comments: { deleted: boolean }[] }) =>
+		unit.comments.filter((c) => !c.deleted).length;
 
 	/** Changes when other units are put on the screen, not when they are coded. */
 	const screenful = $derived(`${layout} ${page?.page} ${page?.total}`);
@@ -57,7 +63,7 @@
 			>
 				<Card.Root>
 					<Card.Content class="flex flex-col gap-4 pt-4">
-						<div class="flex items-center justify-between" data-testid="unit-steps">
+						<div class="flex items-center justify-between gap-2" data-testid="unit-steps">
 							<Button
 								variant="outline"
 								size="sm"
@@ -66,6 +72,7 @@
 							>
 								<ChevronLeft />Previous
 							</Button>
+							<Flag {ws} {unit} />
 							<Button
 								variant="outline"
 								size="sm"
@@ -76,7 +83,11 @@
 							</Button>
 						</div>
 						<div class="text-base"><Fields {ws} {unit} /></div>
-						<Coding {ws} {unit} />
+						<div class="border-t pt-4">
+							{#key unit.id}
+								<Comments {ws} {unit} />
+							{/key}
+						</div>
 					</Card.Content>
 				</Card.Root>
 			</div>
@@ -137,7 +148,7 @@
 							<Table.Head>My codes</Table.Head>
 							<Table.Head>Others</Table.Head>
 							<Table.Head>Consensus</Table.Head>
-							<Table.Head>Note</Table.Head>
+							<Table.Head>Comments</Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -196,9 +207,16 @@
 									{/if}
 								</Table.Cell>
 								<Table.Cell class="max-w-48 align-top text-xs">
-									<span class="whitespace-pre-wrap"
-										><Rich text={unit.notes[me] ?? ""} codes={ws.codeLookup} search={null} /></span
-									>
+									{#if commentCount(unit) > 0}
+										<button
+											type="button"
+											class="underline-offset-2 hover:underline"
+											onclick={() => (ws.commentUnit = unit.id)}
+										>
+											{commentCount(unit)}
+											{commentCount(unit) === 1 ? "comment" : "comments"}
+										</button>
+									{/if}
 									{#if unit.discuss.length > 0}
 										<span class="block text-warning">flagged ({unit.discuss.length})</span>
 									{/if}
@@ -213,21 +231,21 @@
 {/if}
 
 <Dialog.Root
-	open={noteUnit !== null}
+	open={commentUnit !== null}
 	onOpenChange={(open) => {
-		if (!open) ws.noteUnit = null;
+		if (!open) ws.commentUnit = null;
 	}}
 >
 	<Dialog.Content
 		onOpenAutoFocus={(e) => {
-			// `n` opens this to write the note: start there, not on the first chip.
+			// `n` opens this to write a comment: start there, not on the first button.
 			e.preventDefault();
-			document.getElementById(`note-${ws.noteUnit}`)?.focus();
+			document.getElementById(`comment-${ws.commentUnit}`)?.focus();
 		}}
 	>
-		<Dialog.Header><Dialog.Title>Note and flag</Dialog.Title></Dialog.Header>
-		{#if noteUnit}
-			<Coding {ws} unit={noteUnit} />
+		<Dialog.Header><Dialog.Title>Comments and flag</Dialog.Title></Dialog.Header>
+		{#if commentUnit}
+			<Coding {ws} unit={commentUnit} />
 		{/if}
 	</Dialog.Content>
 </Dialog.Root>
