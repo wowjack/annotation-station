@@ -99,10 +99,6 @@
 					<Input id="new-coder-name" bind:value={newName} maxlength={80} />
 				</div>
 			{/if}
-			<p class="text-xs text-muted-foreground">
-				Nothing checks who you are: anyone with the project can choose any name. Check your name in
-				the top bar before you start.
-			</p>
 			{#if error}
 				<Alert.Root variant="destructive" role="alert"
 					><Alert.Description>{error}</Alert.Description></Alert.Root
