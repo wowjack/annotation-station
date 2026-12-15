@@ -108,7 +108,7 @@
 	<header class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">Annotation Station</h1>
 		<p class="text-muted-foreground">
-			Qualitative coding for small teams. Your project is a file you control.
+			Hopefully useful data annotation tool.
 		</p>
 	</header>
 
