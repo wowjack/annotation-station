@@ -176,7 +176,9 @@ the one-at-a-time layout. `web/tests/references.test.ts` covers what counts as a
 `e2e/test_starting_filters.py` covers the filters and layout a setup says everybody starts
 with (SPEC §6.1) and the flag: a project set to start one at a time with the disagreements
 shows just those to whoever opens it next, the filter comes off with "×", and a flag is saved
-and shown to the others. `crates/core/tests/starting_filters.rs` checks the setup's filters in
+and shown to the others; and that the unit on the screen stays when one's own change or a
+teammate's makes it, or units before it, stop matching (SPEC §4.9), until one moves on.
+`crates/core/tests/starting_filters.rs` checks the setup's filters in
 `project.json` and coder files, and that one that does not fit the data is refused.
 
 `e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name,

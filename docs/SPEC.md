@@ -399,7 +399,9 @@ of them. Each takes effect at once, and the menu says how many units are left.
   to remove it. "Show all" removes them all, and the search.
 - **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
   "no codes", a second code can so be applied to the same unit, and going to the next unit
-  skips none.
+  skips none. Nothing but the coder's own moving changes which units are on the screen: not
+  their own changes, whatever filters they started with, nor a teammate's changes to units
+  before them, which only change the position shown.
 - Everybody starts with the filters of the setup (§6.1), if it has any.
 - Filters are the coder's own. They are saved nowhere, not even in the browser, because they
   can hold study data; they are gone when the project is closed. Only the setup's, which are
