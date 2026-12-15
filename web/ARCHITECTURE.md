@@ -222,10 +222,6 @@ These four numbers are constants in one place.
   unsaved edits after a failed write), releases the lock (§5.4), drops the session and
   opens a new one.
 - Identity is self-declared. Nothing authenticates it.
-- The picker offers **Consensus** besides the coders (`{ kind: "consensus" }`); the consensus
-  coder itself is not listed as a coder, there or anywhere a coder is chosen or counted
-  (`CoderInfo.consensus`). For them, `WorkspaceState.consensusCoder` is true and "my codes"
-  (`myCodes`, the codebook's filled rows and counts) are the unit's consensus.
 
 ### 5.4 One tab per coder
 
@@ -667,8 +663,8 @@ Scenarios (Chromium):
   newer-version file blocks saving;
 - the same coder in a second tab is refused; switching identity;
 - injected `createWritable` failures raise and clear the "Not saved" banner;
-- compare and consensus; the consensus coder going one at a time through the disagreements
-  a project starts with (`test_consensus_coder.py`); agreement numbers equal the fixtures;
+- compare and consensus; everybody starting one at a time with the disagreements, as a project
+  can say (`test_starting_filters.py`); agreement numbers equal the fixtures;
   every export equals its golden file (via Playwright's download API).
 
 Projects in the browser are tested in all three engines with bundles

@@ -133,8 +133,6 @@ export class WorkspaceState {
 	readonly appliedBy: Map<string, string[]>;
 	/** The columns of the side-by-side codebook: me, then the others, then the consensus. */
 	readonly columns: Column[];
-	/** Whether I am the consensus coder, whose codes are the consensus (SPEC §7.2). */
-	readonly consensusCoder: boolean;
 
 	constructor(app: AppSession) {
 		this.app = app;
@@ -168,11 +166,7 @@ export class WorkspaceState {
 				if (n.kind === "code" && !byName.has(n.name)) byName.set(n.name, n);
 			return { find: (name: string) => byName.get(name) ?? null };
 		});
-		// The consensus coder has no codes of their own: the consensus is theirs.
-		this.coders = $derived(this.info.coders.filter((c) => !c.consensus));
-		this.consensusCoder = $derived(
-			this.info.coders.some((c) => c.id === app.coderId && c.consensus),
-		);
+		this.coders = $derived(this.info.coders);
 		this.result = $derived.by(() => {
 			try {
 				const ask = (page: number) =>
@@ -214,7 +208,7 @@ export class WorkspaceState {
 			const consensus = { id: CONSENSUS, name: "Consensus" };
 			const me = this.coders.filter((c) => c.id === app.coderId);
 			const others = this.coders.filter((c) => c.id !== app.coderId);
-			return this.consensusCoder ? [consensus, ...others] : [...me, ...others, consensus];
+			return [...me, ...others, consensus];
 		});
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
@@ -458,10 +452,9 @@ export class WorkspaceState {
 		return this.activeUnit ? [this.activeUnit] : [];
 	}
 
-	/** My codes on a unit of the current page; for the consensus coder, its consensus. */
+	/** My codes on a unit of the current page. */
 	myCodes(unit: string): string[] {
 		const found = this.result.page?.units.find((u) => u.id === unit);
-		if (this.consensusCoder) return found?.consensus?.codes ?? [];
 		return found?.codes[this.app.coderId] ?? [];
 	}
 

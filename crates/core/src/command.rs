@@ -407,20 +407,6 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             }
             add.iter().try_for_each(|c| live_code(ctx, c))?;
             let removed: BTreeSet<&CodeId> = remove.iter().filter_map(|c| eff.resolve(c)).collect();
-            // What the consensus coder applies is the consensus (FORMATS §1.3).
-            if ctx.mine.coder.is_consensus() {
-                for u in units.iter().collect::<BTreeSet<_>>() {
-                    let mut set = eff
-                        .consensus
-                        .get(u)
-                        .map(|c| c.codes.clone())
-                        .unwrap_or_default();
-                    set.extend(add.iter().filter_map(|c| eff.resolve(c)).cloned());
-                    set.retain(|c| !removed.contains(c));
-                    agree(eff, u, &set, &mut p);
-                }
-                return Ok(p);
-            }
             let mut states: BTreeMap<CodebookId, Effective> = BTreeMap::new();
             let mut seen = BTreeSet::new();
             for u in units.iter().filter(|u| seen.insert(*u)) {

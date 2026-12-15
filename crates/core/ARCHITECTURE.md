@@ -160,9 +160,8 @@ impl Session {
     /// A file in coders/ no longer exists.
     pub fn file_gone(&mut self, name: &str);
 
-    /// Choose who "I" am: an existing coder, a new one (id is generated from the
-    /// name and entropy, and checked against known coder ids), or the consensus coder
-    /// (the one with a file and the lowest id, or a new one; FORMATS §1.3). Once per session.
+    /// Choose who "I" am: an existing coder, or a new one (id is generated from the
+    /// name and entropy, and checked against known coder ids). Once per session.
     pub fn set_identity(&mut self, who: Identity, now_ms: u64, entropy: [u8; 16])
         -> Result<CoderId, CoreError>;
 
@@ -269,7 +268,7 @@ returns an error and changes nothing.
 
 | Command | Parameters | Rejected when | Writes (in the current coder's document) |
 |---|---|---|---|
-| `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. **For the consensus coder** (`CoderId::is_consensus`): `consensus[unit]` := displayed consensus ∪ `add`, minus the removed codes, as `SetConsensus` would; no `codes` register is written. |
+| `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. |
 | `SetNote` | `unit`, `text` | unknown unit; too long | `note` |
 | `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
 | `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |

@@ -8,10 +8,6 @@ export type CoderInfo = { id: CoderId, name: string,
  */
 column: string | null, 
 /**
- * Whether this is the consensus coder, whose codes are the consensus (FORMATS §1.3).
- */
-consensus: boolean, 
-/**
  * Units with at least one code, with any codebook.
  */
 units_coded: number, 

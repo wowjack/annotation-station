@@ -179,12 +179,8 @@ that cannot be read is named as such and can be removed.
 
 ### 3.2 Identity
 
-- Every time a project opens, the app asks **who you are**: pick an existing coder, pick
-  **Consensus**, or enter a name to join as a new one. The coder last used in this browser is
-  preselected.
-- **Consensus** is the consensus coder (§7.2): the codes they apply are the consensus, and
-  nobody's own codes change. There is one in a project; whoever chooses Consensus continues in
-  their file. Nobody can join as a new coder called "Consensus".
+- Every time a project opens, the app asks **who you are**: pick an existing coder or
+  enter a name to join as a new one. The coder last used in this browser is preselected.
 - Your name is always visible in the top bar, with **Switch coder**.
 - The same coder cannot have the project open in two tabs of one browser.
 - Identity is not authenticated. Anyone with access to the folder can choose any coder.
@@ -483,12 +479,12 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 ### 5.6 Side by side
 
 **Side by side** gives the codebook a thin column for every coder, the current one first, and
-one for the consensus, for the current unit. For the consensus coder, the consensus is first. It is on by default when the project has more than one coder; the choice is the
+one for the consensus, for the current unit. It is on by default when the project has more than one coder; the choice is the
 coder's own and remembered in this browser.
 
 - In a coder's column is a circle in the code's color if they applied the code, and nothing
   otherwise. Their names stand upright above the columns.
-- Agreement is in §8, and the consensus is made in Compare or as the consensus coder (§7).
+- Agreement is in §8, and the consensus is made in Compare (§7).
 
 AC: the circles match the coder files, and each is in its coder's column.
 
@@ -688,15 +684,10 @@ consensus).
 - Each consensus entry shows who set it and when.
 - If two people set the consensus for the same unit at once, the later set wins as a
   whole; sets are never blended.
-- **The consensus coder** (§3.2) makes it while going through the units like any coder:
-  applying a code adds it to the unit's consensus and removing one takes it out, and "no
-  codes from me" and "Next uncoded" mean units without a consensus. With the disagreement filter in the setup, opening the project as Consensus goes
-  straight to the units where the coders differ, one at a time.
 
 ### 7.3 AC
 
-- Setting, changing and clearing consensus leaves every coder's own codings unchanged, also
-  as the consensus coder.
+- Setting, changing and clearing consensus leaves every coder's own codings unchanged.
 - "Accept unanimous" sets exactly the units meeting its rule and no others.
 - Consensus appears on units and in filters, summaries and
   exports.

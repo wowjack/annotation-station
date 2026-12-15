@@ -4,4 +4,4 @@ import type { CoderId } from "./CoderId";
 /**
  * Who "I" am.
  */
-export type Identity = { "kind": "existing", coder: CoderId, } | { "kind": "new", name: string, } | { "kind": "consensus", };
+export type Identity = { "kind": "existing", coder: CoderId, } | { "kind": "new", name: string, };

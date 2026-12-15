@@ -134,9 +134,7 @@
 							{#each ws.tableFields as shown, i (i)}
 								<Table.Head>{shown.field}</Table.Head>
 							{/each}
-							{#if !ws.consensusCoder}
-								<Table.Head>My codes</Table.Head>
-							{/if}
+							<Table.Head>My codes</Table.Head>
 							<Table.Head>Others</Table.Head>
 							<Table.Head>Consensus</Table.Head>
 							<Table.Head>Note</Table.Head>
@@ -147,7 +145,7 @@
 							{#if ws.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.tableFields.length + (ws.consensusCoder ? 4 : 5)}
+										colspan={ws.tableFields.length + 5}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -180,11 +178,9 @@
 										/></Table.Cell
 									>
 								{/each}
-								{#if !ws.consensusCoder}
-									<Table.Cell class="align-top" data-testid="my-codes"
-										><Chips {ws} codes={unit.codes[me] ?? []} /></Table.Cell
-									>
-								{/if}
+								<Table.Cell class="align-top" data-testid="my-codes"
+									><Chips {ws} codes={unit.codes[me] ?? []} /></Table.Cell
+								>
 								<Table.Cell class="align-top" data-testid="other-codes">
 									{#each Object.entries(unit.codes).filter(([c]) => c !== me) as [ coder, codes ] (coder)}
 										<div class="text-xs" title={ws.nameOf(coder)}>
