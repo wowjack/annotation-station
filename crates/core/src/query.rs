@@ -36,9 +36,12 @@ pub enum Query {
         keep: Vec<UnitId>,
         page: usize,
     },
-    /// Where a unit is in a view.
+    /// Where a unit is in a view, with the units kept in it as for `Page`.
     Locate {
         view: View,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional, as = "Option<Vec<UnitId>>"))]
+        keep: Vec<UnitId>,
         unit: UnitId,
     },
     /// Where a unit is among the groups of a view, and where one can go from there.
@@ -592,7 +595,9 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::Project {} => QueryResult::Project(Box::new(project(session))),
         Query::Codebook {} => QueryResult::Codebook(codebook(session)),
         Query::Page { view, keep, page } => QueryResult::Page(page_of(session, view, keep, *page)?),
-        Query::Locate { view, unit } => QueryResult::Locate(locate(session, view, unit)?),
+        Query::Locate { view, keep, unit } => {
+            QueryResult::Locate(locate(session, view, keep, unit)?)
+        }
         Query::Place {
             view,
             within,
@@ -986,8 +991,8 @@ fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>) -> Result
     Ok(Tally::new(eff, &coders, units()))
 }
 
-fn locate(session: &Session, view: &View, unit: &UnitId) -> Result<LocateInfo> {
-    let all = placed(session, view, &[])?;
+fn locate(session: &Session, view: &View, keep: &[UnitId], unit: &UnitId) -> Result<LocateInfo> {
+    let all = placed(session, view, keep)?;
     let position = all.iter().position(|p| {
         session
             .dataset()

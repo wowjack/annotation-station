@@ -187,8 +187,9 @@ and Summary follow it when their units are "Units where …".
 | What to talk about | "Flagged", "Disagreement" or "No consensus" |
 
 Above the bar you see which filters are on; "×" removes one, **Show all** removes everything.
-While you code under "no
-codes", the unit in front of you stays until you go on, so you can give it more than one code.
+The unit in front of
+you stays until you go on, even when a change means it no longer fits the filters: you can give
+it more than one code, and a teammate's work never moves you elsewhere.
 The filters are gone when you close the project. A project can say which filters everybody
 starts with (next section).
 

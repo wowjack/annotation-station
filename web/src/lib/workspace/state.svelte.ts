@@ -174,6 +174,13 @@ export class WorkspaceState {
 				const ask = (page: number) =>
 					app.query({ query: "page", view: this.view, keep: this.keep, page });
 				const asked = ask(this.page);
+				// Units before the ones on the screen can leave or join, through a teammate's
+				// change: the page to show is the one the screen's units are on now.
+				const shown = this.keep[0];
+				if (shown && !asked.units.some((u) => u.id === shown)) {
+					const at = app.query({ query: "locate", view: this.view, keep: this.keep, unit: shown });
+					if (at.page !== null) return { page: ask(at.page), error: null };
+				}
 				// Units can leave while one looks at the last page.
 				const past = asked.units.length === 0 && asked.pages > 0;
 				return { page: past ? ask(asked.pages - 1) : asked, error: null };

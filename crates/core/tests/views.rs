@@ -308,6 +308,16 @@ fn units_on_the_screen_stay_until_one_moves_on() {
         json!({"query": "select", "view": uncoded, "keep": ["u3"]}),
     );
     assert_eq!(all["units"], json!(["u3", "u4"]));
+    // A kept unit is found where it is shown, though it no longer matches.
+    let at = |keep: Value| {
+        ask(
+            &alex,
+            json!({"query": "locate", "view": uncoded, "keep": keep, "unit": "u3"}),
+        )["position"]
+            .clone()
+    };
+    assert_eq!(at(json!(["u3"])), json!(0));
+    assert_eq!(at(json!([])), Value::Null);
 }
 
 #[test]
@@ -348,7 +358,14 @@ fn pages_neighbors_and_locate() {
 
     let locate = |view: View| {
         let unit = UnitId::parse("u4").unwrap();
-        match alex.query(&Query::Locate { view, unit }).unwrap() {
+        match alex
+            .query(&Query::Locate {
+                view,
+                keep: Vec::new(),
+                unit,
+            })
+            .unwrap()
+        {
             QueryResult::Locate(l) => (l.page, l.position, l.total),
             other => panic!("{other:?}"),
         }

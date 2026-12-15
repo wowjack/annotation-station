@@ -320,6 +320,10 @@ Two rules keep coders from losing their place:
 
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
   whether or not they still match. So coding a unit under "no codes" does not take it away.
+  When units before them leave or join (a teammate's change), the page shown is the one the
+  first kept unit is on now (`locate` with `keep`), not the same page number. The
+  `WorkspaceState` is made untracked (`Workspace.svelte`): if what its constructor reads
+  made it anew on every change, it would lose `keep`, the filters and the selection.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
   unit, so none is skipped when the ones just coded leave.
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the

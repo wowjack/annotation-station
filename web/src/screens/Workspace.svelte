@@ -36,8 +36,13 @@
 		onClose: () => void;
 	} = $props();
 
-	// The workspace state lives as long as this screen, which is created per session.
-	const ws = $derived(new WorkspaceState(app));
+	// The workspace state lives as long as this screen, which is created per session. What its
+	// constructor reads must not make it anew: that would lose the place, the units kept on
+	// the screen, the filters and the selection on every change.
+	const ws = $derived.by(() => {
+		const session = app;
+		return untrack(() => new WorkspaceState(session));
+	});
 	type Panel = "compare" | "agreement" | "summary" | "codebooks" | "info";
 	/** What takes the place of the unit area. */
 	const panels: { id: Panel; label: string }[] = [
