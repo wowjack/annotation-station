@@ -401,6 +401,7 @@ export interface RendererProps<O = Record<string, OptionValue>> {
   next: UnitView | null;
   options: O;                    // the setup's options, already validated against `options`
   search: string | null;         // active search text
+  codes: CodeLookup;             // the live codes of the codebook in use, by name
   core: { diffLines(oldText: string, newText: string): DiffLine[] };
 }
 
@@ -438,7 +439,7 @@ renderer's defaults.
 
 | id | Options | Behavior |
 |---|---|---|
-| `text` | — | The value with whitespace preserved and long lines wrapped. Occurrences of the search text are wrapped in `<mark>` (literal, case-insensitive match). |
+| `text` | — | The value with whitespace preserved and long lines wrapped. A `[[name]]` naming a live code (`CodeLookup`, `WorkspaceState.codeLookup`) is drawn as its `CodeChip`, inline; other text is left as typed. Occurrences of the search text outside the chips are wrapped in `<mark>` (literal, case-insensitive match). `references.ts` makes the pieces and `Rich.svelte` draws them, also for coders' notes. |
 | `featured` | — | `text` inside a box with the page's background, a border with a thick left edge in the primary color, and larger type. Fields drawn with any renderer but `text` take the whole width of the unit (`Fields.svelte`). Inside a table cell (`in-data-[slot=table-cell]`) it has the cell's text size. |
 | `code` | `language` (choice) | Monospace with line numbers. Tokens from Shiki, drawn as `<span>`s whose color is set with `style:color`. `language: plain` skips Shiki. |
 | `diff-prev` | `language` (choice) | Unified line diff between `prev`'s value of the same field and this value, from `core.diffLines`; added and removed lines are marked by background and by a `+`/`−` gutter (not by color alone); tokens colored as in `code`. For the first unit of a group, shows the value as `code` with a "first in group" note. |

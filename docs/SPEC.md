@@ -270,7 +270,8 @@ The project says which layout everybody starts with (§6.1), one at a time unles
 otherwise; each coder can switch, and the browser remembers it.
 
 Group headings separate groups in `list` and `table`. Pages have previous/next controls
-and a page indicator.
+and a page indicator. In `focus`, **Previous** and **Next** at the top left and top right of
+the unit step to the previous and next unit, as `←` and `→` do.
 
 ### 4.2 What a unit shows
 
@@ -280,6 +281,14 @@ and a page indicator.
   are columns of their own.
 - **My flag** (toggle, "Flag") and an indicator of who else flagged the unit.
 - **My note** (editable) and other coders' notes.
+
+**Code references.** Text can name a code as `[[name]]`, for example "I added
+[[draws_on_c_cpp]] because…". Where the name is that of a live code of the codebook in use,
+the reference is drawn as the code's chip, in its color, in the running text: in fields drawn
+with `text` or `featured`, in coders' notes, and under my note while I write it. Spaces inside
+the brackets are ignored. Anything else, such as a name that is no code (or no longer one,
+after a rename), stays as it was typed, brackets included. References are only drawn: they are
+stored, exported and searched as the text they are, and coding never changes them.
 
 ### 4.3 Applying codes
 
@@ -607,7 +616,7 @@ Each shown field names a renderer.
 
 | Renderer | Options | Shows |
 |---|---|---|
-| `text` | — | The text, line breaks preserved, search matches highlighted |
+| `text` | — | The text, line breaks preserved, codes named as `[[name]]` drawn as chips (§4.2), search matches highlighted |
 | `featured` | — | As `text`, but larger and in a box of its own across the whole width, to set off the field that matters most, such as the answer being coded. In a table it keeps to the size of the cell |
 | `code` | language | Source code with syntax colors and line numbers |
 | `diff-prev` | language | What changed in this field compared with the **previous unit in the same group**, as a line diff; the first unit of a group is shown whole |

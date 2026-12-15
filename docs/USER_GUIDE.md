@@ -94,6 +94,14 @@ flagged units.
 | `/` | Search |
 | `Esc` | Close, or clear the search |
 
+**To name a code in a note**, or in the data, write it in double brackets: "I added
+[[draws_on_c_cpp]] because…". It is then shown as the code's chip, in its color. A name that is
+not a code stays as you typed it; so does one after the code is renamed, so rename references
+too.
+
+In one-at-a-time view, **Previous** and **Next** at the top of the unit go back and on, as the
+arrow keys do.
+
 **If no code fits, use a code that says so**, such as "None". A unit without any code counts
 as *not coded yet*, not as "nothing applies", and is left out of agreement.
 

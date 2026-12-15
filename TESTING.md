@@ -168,6 +168,11 @@ reviewed where a code went away, locking, what changed, and merging two copies w
 "Accept unanimous", and that none of it changes the codings in anyone's coder
 file.
 
+`e2e/test_code_references.py` covers codes named as `[[name]]` (SPEC §4.2) on
+`e2e/fixtures/notes.csv`: drawn only once the code exists, in its chip's color, beside search
+marks, in a note while it is written and in the table; and the Previous and Next buttons of
+the one-at-a-time layout. `web/tests/references.test.ts` covers what counts as a reference.
+
 `e2e/test_consensus_coder.py` covers the consensus coder (SPEC §3.2, §7.2) and the filters a
 setup starts with (SPEC §6.1): opened as Consensus, a project set to start one at a time with
 the disagreements shows just those; applying codes and flagging set the

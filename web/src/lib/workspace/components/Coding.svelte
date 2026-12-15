@@ -3,6 +3,7 @@
 	// flags and notes.
 	import { Button } from "$lib/components/ui/button";
 	import type { PageUnit } from "$lib/core/types/PageUnit";
+	import Rich from "$lib/renderers/Rich.svelte";
 	import type { WorkspaceState } from "../state.svelte";
 	import NoteEditor from "./NoteEditor.svelte";
 
@@ -33,7 +34,7 @@
 	{#each otherNotes as [ coder, note ] (coder)}
 		<p class="text-xs whitespace-pre-wrap" data-testid="other-note">
 			<span class="font-medium">{ws.nameOf(coder)}:</span>
-			{note}
+			<Rich text={note} codes={ws.codeLookup} search={null} />
 		</p>
 	{/each}
 </div>

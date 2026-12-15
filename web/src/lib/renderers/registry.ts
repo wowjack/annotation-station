@@ -13,6 +13,7 @@ import Code from "./Code.svelte";
 import DiffPrev from "./DiffPrev.svelte";
 import Featured from "./Featured.svelte";
 import { LANGUAGES } from "./languages";
+import type { CodeLookup } from "./references";
 import Text from "./Text.svelte";
 
 /** What a renderer may ask of the core. */
@@ -40,6 +41,8 @@ export interface RendererProps {
 	options: Options;
 	/** The active search text, if any. */
 	search: string | null;
+	/** The live codes of the codebook in use, by name, for text that names them. */
+	codes: CodeLookup;
 	core: RendererCore;
 }
 
@@ -55,7 +58,8 @@ export interface RendererDef {
 const text: RendererDef = {
 	id: "text",
 	label: "Text",
-	description: "The text, line breaks kept, search matches highlighted.",
+	description:
+		"The text, line breaks kept, codes named as [[code]] shown as chips, search matches highlighted.",
 	options: [],
 	component: Text,
 };
