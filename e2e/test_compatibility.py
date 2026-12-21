@@ -144,3 +144,126 @@ def test_a_folder_from_version_1_is_untouched_until_the_user_goes_on(
     assert sorted(list_dir(page, "coders")) == sorted(
         p.removeprefix("coders/") for p in files if p.startswith("coders/")
     )
+
+
+def kept_in_browser(page: Page) -> list[str]:
+    """The folders of files kept from earlier versions, as `<project id>/<version>`."""
+    return page.evaluate(
+        """async () => {
+            const root = await navigator.storage.getDirectory();
+            let backups;
+            try { backups = await root.getDirectoryHandle("backups"); } catch { return []; }
+            const out = [];
+            for await (const [id, project] of backups.entries())
+                for await (const [version] of project.entries()) out.push(`${id}/${version}`);
+            return out.sort();
+        }"""
+    )
+
+
+def told_keys(page: Page) -> dict[str, str]:
+    return page.evaluate(
+        """() => Object.fromEntries(Object.keys(localStorage)
+            .filter((k) => k.startsWith("annotation-station/converted/"))
+            .map((k) => [k, localStorage.getItem(k)]))"""
+    )
+
+
+def convert_as(page: Page, who: str) -> None:
+    page.get_by_role("button", name="Open and convert").click()
+    page.get_by_label(who).check()
+    page.get_by_role("button", name="Continue").click()
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+
+
+NAME = "Intro CS reflections, Fall 2026"
+
+
+@pytest.mark.usefixtures("working_copies")
+def test_kept_files_are_deleted_on_request_and_with_the_project(page: Page, app_url: str) -> None:
+    files = frozen("1.x")
+    bring_in(page, app_url, zipped(files))
+    convert_as(page, "Eve")
+    [kept] = kept_in_browser(page)
+    assert kept.endswith("/1.x")
+
+    page.get_by_role("button", name="Project info").click()
+    delete = page.get_by_role("button", name="Delete the files from version 1.x")
+    page.once("dialog", lambda d: d.dismiss())
+    delete.click()
+    expect(page.get_by_test_id("backups")).to_be_visible()
+    assert kept_in_browser(page) == [kept]
+    page.once("dialog", lambda d: d.accept())
+    delete.click()
+    expect(page.get_by_test_id("backups")).to_have_count(0)
+    assert kept_in_browser(page) == []
+
+    # The same old copy again: its files are kept again, without a word this time.
+    page.get_by_role("button", name="Close project").click()
+    page.set_input_files("#project-bundle", zipped(files))
+    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
+    expect(notice(page)).to_have_count(0)
+    assert kept_in_browser(page) == [kept]
+
+    # Removing the project takes what was kept, and what was remembered, with it.
+    page.get_by_role("button", name="Cancel").click()
+    page.get_by_role("button", name=f"Remove {NAME} from this browser").click()
+    page.get_by_role("button", name="Remove", exact=True).click()
+    expect(page.get_by_role("button", name=f"Open {NAME}")).to_have_count(0)
+    assert kept_in_browser(page) == []
+    assert told_keys(page) == {}
+
+
+@pytest.mark.usefixtures("working_copies")
+def test_a_converted_project_sent_on_opens_without_a_word(
+    page: Page, app_url: str, tmp_path: Path
+) -> None:
+    bring_in(page, app_url, zipped(frozen("1.x")))
+    convert_as(page, "Eve")
+    page.get_by_role("button", name="Close project").click()
+    with page.expect_download() as info:
+        page.get_by_role("button", name=f"Download {NAME}").click()
+    sent = tmp_path / "sent.zip"
+    info.value.save_as(sent)
+    got = unzipped(sent)
+    coders = [p for p in got if p.startswith("coders/")]
+    assert coders
+    assert all(json.loads(got[p])["version"] == "2.0" for p in coders)
+    # project.json is never rewritten: it still says 1.x made the project.
+    assert got["project.json"] == frozen("1.x")["project.json"]
+
+    page.get_by_role("button", name=f"Remove {NAME} from this browser").click()
+    page.get_by_role("button", name="Remove", exact=True).click()
+    expect(page.get_by_role("button", name=f"Open {NAME}")).to_have_count(0)
+    # As someone else would open it.
+    bring_in(page, app_url, zipped(got, "sent.zip"))
+    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
+    expect(notice(page)).to_have_count(0)
+    assert kept_in_browser(page) == []
+
+
+@pytest.mark.only_browser("chromium")
+@pytest.mark.usefixtures("fake_folder")
+def test_a_folder_tells_each_browser_once_per_major_version(page: Page, app_url: str) -> None:
+    files = frozen("1.x")
+    page.goto(app_url)
+    for path, content in files.items():
+        write_file(page, path, content.decode())
+    open_folder = page.get_by_role("button", name="Open project folder")
+    open_folder.click()
+    convert_as(page, "Eve")
+    [(key, major)] = told_keys(page).items()
+    assert major == "2"
+
+    # The other coders' files are still 1.x, but this browser was told.
+    page.get_by_role("button", name="Close project").click()
+    open_folder.click()
+    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
+    expect(notice(page)).to_have_count(0)
+
+    # Told for an earlier major version only: told again.
+    page.get_by_role("button", name="Cancel").click()
+    page.evaluate("([k]) => localStorage.setItem(k, '1')", [key])
+    open_folder.click()
+    expect(notice(page)).to_be_visible()
+    expect(notice(page)).to_contain_text("What changed in version 2.0")

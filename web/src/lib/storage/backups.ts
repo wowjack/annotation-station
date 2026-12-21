@@ -95,7 +95,8 @@ export async function listBackups(projectId: string): Promise<Backup[]> {
 			},
 		});
 	}
-	return out.sort((a, b) => a.version.localeCompare(b.version));
+	// By version: 1.x, 2.0, 2.9, 2.10, 10.0.
+	return out.sort((a, b) => a.version.localeCompare(b.version, "en", { numeric: true }));
 }
 
 /** Deletes the originals kept from `version`, or every one of the project's if absent. */
@@ -110,5 +111,7 @@ export async function deleteBackups(projectId: string, version?: string): Promis
 		return;
 	}
 	const dir = await projectDir(projectId, false);
-	await dir?.removeEntry(version, { recursive: true });
+	await dir?.removeEntry(version, { recursive: true }).catch((e: unknown) => {
+		if (!isNotFound(e)) throw e;
+	});
 }

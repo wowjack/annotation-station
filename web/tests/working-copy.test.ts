@@ -1,7 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ImportJob, type ProjectFile, Session } from "$lib/core";
-import { mustTell, told } from "$lib/session/conversion";
+import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
+import type { Compatibility } from "$lib/core/types/Compatibility";
+import {
+	mustTell,
+	originalsFile,
+	prepareConversion,
+	told,
+	versionOfFile,
+} from "$lib/session/conversion";
 import { isDownloaded, recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
 import { joinProject, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
@@ -10,7 +17,7 @@ import {
 	importProject,
 	removeProject,
 } from "$lib/session/working-copy";
-import { keepOriginals, listBackups } from "$lib/storage/backups";
+import { deleteBackups, keepOriginals, listBackups } from "$lib/storage/backups";
 import { mayDeleteStoredData } from "$lib/storage/capabilities";
 import { listWorkingCopies, workingCopy } from "$lib/storage/working-copies";
 import { FakeDir } from "./fake-fs";
@@ -331,6 +338,232 @@ describe("a project from an earlier major version", () => {
 		const { conversion, projectId } = await importAndClose(frozen("2.0"));
 		expect(conversion).toBeNull();
 		expect(await listBackups(projectId)).toEqual([]);
+	});
+
+	it("is nothing to tell once every coder file is converted, in any browser", async () => {
+		// Somebody converted the project and sent it on; project.json stays as 1.x made it.
+		const { projectId } = await importAndClose(frozen("1.x"));
+		const copy = await workingCopy(projectId, false);
+		const sent: ProjectFile[] = [];
+		for (const path of ["project.json", "data/units.json"]) {
+			sent.push({ path, bytes: (await copy?.read(path)) ?? new Uint8Array() });
+		}
+		for (const entry of (await copy?.list("coders")) ?? []) {
+			const path = `coders/${entry.name}`;
+			sent.push({ path, bytes: (await copy?.read(path)) ?? new Uint8Array() });
+		}
+		expect(text(sent[0]?.bytes ?? new Uint8Array())).toContain('"version": 2');
+		// Another browser.
+		opfs = new FakeDir();
+		vi.stubGlobal("localStorage", fakeLocalStorage());
+		const { conversion } = await importAndClose(sent);
+		expect(conversion).toBeNull();
+		expect(await listBackups(projectId)).toEqual([]);
+
+		// Then a copy still as 1.x made it arrives: its coder files are kept before joining.
+		const old = frozen("1.x");
+		const again = await importAndClose(old);
+		expect(again.conversion?.report.converts).toBe(true);
+		const kept = (await (await listBackups(projectId))[0]?.files()) ?? [];
+		expect(kept.map((f) => f.path)).toEqual(old.map((f) => f.path));
+	});
+
+	it("tells from what was kept if the user went back before being told", async () => {
+		const files = frozen("1.x");
+		const { projectId } = await importAndClose(files);
+		// Opened again from the list: the copy is converted, the originals are kept.
+		const copy = await workingCopy(projectId, false);
+		const inCopy: ProjectFile[] = [];
+		for (const path of ["project.json", "data/units.json"])
+			inCopy.push({ path, bytes: (await copy?.read(path)) ?? new Uint8Array() });
+		for (const entry of (await copy?.list("coders")) ?? []) {
+			const path = `coders/${entry.name}`;
+			inCopy.push({ path, bytes: (await copy?.read(path)) ?? new Uint8Array() });
+		}
+		const reopen = async () => {
+			const s = open(inCopy);
+			for (const f of inCopy.slice(2)) s.putFile(f.path.slice(7), f.bytes, T);
+			try {
+				return await prepareConversion(s, projectId, inCopy);
+			} finally {
+				s.free();
+			}
+		};
+		const conversion = await reopen();
+		expect(conversion?.report.converts).toBe(true);
+		expect(conversion?.report.oldest).toBe("1.x");
+		expect(conversion?.report.losses.length).toBe(2);
+		expect(conversion?.kept).toBe(true);
+		expect(conversion?.originals.map((f) => [f.path, text(f.bytes)])).toEqual(
+			files.map((f) => [f.path, text(f.bytes)]),
+		);
+		told(projectId, conversion as NonNullable<typeof conversion>);
+		expect(await reopen()).toBeNull();
+	});
+
+	it("tells again for a later major version, and when it cannot remember", () => {
+		const conversion = {
+			report: { current: "2.0" } as Compatibility,
+			originals: [],
+			kept: true,
+		};
+		expect(mustTell("p", null)).toBe(false);
+		expect(mustTell("p", undefined)).toBe(false);
+		localStorage.setItem("annotation-station/converted/p", "1");
+		expect(mustTell("p", conversion)).toBe(true);
+		told("p", conversion);
+		expect(localStorage.getItem("annotation-station/converted/p")).toBe("2");
+		expect(mustTell("p", conversion)).toBe(false);
+		expect(mustTell("q", conversion)).toBe(true);
+		expect(mustTell("p", { ...conversion, report: { current: "3.0" } as Compatibility })).toBe(
+			true,
+		);
+		// Without localStorage (some private windows): told every time, and nothing breaks.
+		vi.stubGlobal("localStorage", {
+			getItem() {
+				throw new Error("denied");
+			},
+			setItem() {
+				throw new Error("denied");
+			},
+		});
+		expect(mustTell("p", conversion)).toBe(true);
+		expect(() => told("p", conversion)).not.toThrow();
+	});
+
+	it("keeps each coder file under the version it was in", async () => {
+		// As a later major version would: 1.x and 2.0 files are both from before it.
+		const [project, units, alex] = frozen("1.x");
+		const [, , ana] = frozen("2.0");
+		const file = (path: string, version: string, from = ana as ProjectFile) => ({
+			path,
+			bytes: bytes(text(from.bytes).replace('"version": "2.0"', `"version": ${version}`)),
+		});
+		const originals = [
+			project as ProjectFile,
+			units as ProjectFile,
+			alex as ProjectFile,
+			ana as ProjectFile,
+			file("coders/later.json", '"2.10"'),
+			file("coders/now.json", '"3.0"'),
+			{ path: "coders/broken.json", bytes: bytes("{") },
+		];
+		const session = {
+			query: () => ({ converts: true, current: "3.0", oldest: "1.x" }),
+		} as unknown as Session;
+		const conversion = await prepareConversion(session, "p", originals);
+		expect(conversion?.kept).toBe(true);
+		expect(conversion?.originals.map((f) => f.path)).toEqual([
+			"project.json",
+			"data/units.json",
+			"coders/alex-7f3a.json",
+			"coders/ana-fbd7.json",
+			"coders/later.json",
+		]);
+		const kept = await listBackups("p");
+		expect(kept.map((b) => b.version)).toEqual(["1.x", "2.0", "2.10"]);
+		const paths = await Promise.all(kept.map(async (b) => (await b.files()).map((f) => f.path)));
+		expect(paths).toEqual([
+			["project.json", "data/units.json", "coders/alex-7f3a.json"],
+			["project.json", "data/units.json", "coders/ana-fbd7.json"],
+			["project.json", "data/units.json", "coders/later.json"],
+		]);
+	});
+
+	it("still offers the files when this browser cannot keep them", async () => {
+		vi.stubGlobal("navigator", {
+			storage: {
+				getDirectory: async () => {
+					throw new DOMException("no storage", "SecurityError");
+				},
+			},
+		});
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		const files = frozen("1.x");
+		const s = open(files);
+		for (const f of files.slice(2)) s.putFile(f.path.slice("coders/".length), f.bytes, T);
+		const conversion = await prepareConversion(s, "p", files);
+		s.free();
+		expect(conversion?.kept).toBe(false);
+		expect(conversion?.originals).toEqual(files);
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it("downloads the files byte for byte, under a name that is safe to save", () => {
+		const files = frozen("1.x");
+		const zip = originalsFile('Study: "A/B" 2026', "1.x", files);
+		expect(zip.name).toBe("Study AB 2026 (made with 1.x).zip");
+		expect(zip.mime).toBe("application/zip");
+		expect(unpackBundle(zip.bytes).map((f) => [f.path, text(f.bytes)])).toEqual(
+			files.map((f) => [f.path, text(f.bytes)]),
+		);
+		expect(originalsFile("../..", "1.x", files).name).toBe("project (made with 1.x).zip");
+		expect(originalsFile("Études ünd 研究", "1.x", files).name).toBe(
+			"Études ünd 研究 (made with 1.x).zip",
+		);
+	});
+
+	it("names the version of a file as the core does", () => {
+		const v = (json: string) => versionOfFile(bytes(json));
+		expect(v('{"version": 4}')).toBe("1.x");
+		expect(v('{"version": "2.0"}')).toBe("2.0");
+		expect(v('{"version": "2.10"}')).toBe("2.10");
+		for (const bad of ["{", "[]", "null", '{"version": "2"}', '{"version": null}', '"2.0"'])
+			expect(v(bad)).toBeNull();
+	});
+});
+
+describe("files kept from earlier versions", () => {
+	const project = { path: "project.json", bytes: bytes("{}") };
+	const units = { path: "data/units.json", bytes: bytes("[]") };
+	const coder = (content: string) => ({ path: "coders/a.json", bytes: bytes(content) });
+
+	it("are listed by version, oldest first", async () => {
+		for (const version of ["2.10", "10.0", "1.x", "2.9", "2.0"]) {
+			await keepOriginals("p", version, [project, units]);
+		}
+		expect((await listBackups("p")).map((b) => b.version)).toEqual([
+			"1.x",
+			"2.0",
+			"2.9",
+			"2.10",
+			"10.0",
+		]);
+		expect(await listBackups("other")).toEqual([]);
+	});
+
+	it("keep every differing copy of a coder file once, and the project's first", async () => {
+		await keepOriginals("p", "1.x", [project, units, coder("one")]);
+		await keepOriginals("p", "1.x", [
+			{ path: "project.json", bytes: bytes('{"later":1}') },
+			units,
+			coder("two"),
+			coder("one"),
+		]);
+		await keepOriginals("p", "1.x", [project, units, coder("three"), coder("two")]);
+		const files = (await (await listBackups("p"))[0]?.files()) ?? [];
+		expect(files.map((f) => [f.path, text(f.bytes)])).toEqual([
+			["project.json", "{}"],
+			["data/units.json", "[]"],
+			["coders/a (2).json", "two"],
+			["coders/a (3).json", "three"],
+			["coders/a.json", "one"],
+		]);
+	});
+
+	it("are deleted one version at a time, or all, also when there are none", async () => {
+		await keepOriginals("p", "1.x", [project, units]);
+		await keepOriginals("p", "2.0", [project, units]);
+		await keepOriginals("q", "1.x", [project, units]);
+		await deleteBackups("p", "9.9");
+		await deleteBackups("p", "1.x");
+		expect((await listBackups("p")).map((b) => b.version)).toEqual(["2.0"]);
+		await deleteBackups("p");
+		await deleteBackups("p");
+		await deleteBackups("p", "2.0");
+		expect(await listBackups("p")).toEqual([]);
+		expect((await listBackups("q")).map((b) => b.version)).toEqual(["1.x"]);
 	});
 });
 
