@@ -98,6 +98,7 @@ The session tests (`crates/core/tests/`):
 | `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `compat.rs` | Every released format version still opens: the frozen projects below |
+| `versions.rs` | Versions of every kind of file: the last numbered version reads as 2.0, newer versions are refused whatever they hold, malformed ones are invalid, older files are held to the same rules (also under random changes), each version's own members, losses, the compatibility report, which files are written, bundles and merging across versions |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
 that does one driver cycle, `coder(…)` to join as a new coder, and `run(…)` to execute

@@ -574,10 +574,11 @@ are the manual Safari checklist in `TESTING.md`.
 `docs/VERSIONING.md`).
 
 - **Keep first.** Wherever files are read to work in them, the `compatibility` query (core
-  ARCHITECTURE §4.1) is asked before anything is written. If a file is from an earlier major
-  version, `prepareConversion` keeps the bytes as read in OPFS
-  `backups/<project id>/<oldest version>/`, laid out like a project folder: `project.json`,
-  `data/units.json` and the coder files of earlier majors (converted ones are left out). A coder
+  ARCHITECTURE §4.1) is asked before anything is written. If a coder file is from an earlier
+  major version, `prepareConversion` keeps the bytes as read in OPFS
+  `backups/<project id>/<its version>/`, one folder per version the coder files were in, each laid
+  out like a project folder: `project.json`, `data/units.json` and the coder files of that
+  version (converted ones are left out). A coder
   file that differs from the one kept under its name is kept beside it as `<name> (2).json`, which
   the core joins when that copy is opened. The places are `openProject(store, true)` (folder mode,
   the projects list, switching coder) and `importProject`, which keeps both sides before writing
@@ -587,7 +588,9 @@ are the manual Safari checklist in `TESTING.md`.
   names the versions, lists each major release's notes and the losses, and offers the kept files as
   a `.zip` (`packFiles`: the bytes as they are, not converted). **Open and convert** records the
   major; **Cancel** goes home. In folder mode nothing has been written by then; a working copy
-  was already joined by the import, with the originals kept.
+  was already joined by the import, with the originals kept. Opened again, it converts nothing,
+  so while the user has not been told, `prepareConversion` makes the notice from the kept files
+  (a session on them, as a project).
 - Project info lists the kept versions (download, delete). Removing a project deletes
   `backups/<project id>/` with its working copy.
 - If OPFS refuses (some private windows), the notice says the files are not kept and offers the

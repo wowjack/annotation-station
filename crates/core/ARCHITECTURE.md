@@ -386,7 +386,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
-| `Compatibility` | — | §4.1: this app's version and format version, each readable file's version, the oldest, whether it is of an earlier major version, the notes of every major version since, and what converting lost |
+| `Compatibility` | — | §4.1: this app's version and format version, each readable file's version, the oldest, whether a coder file is of an earlier major version (`converts`: `project.json` and `data/units.json` are never written, so they alone convert nothing), the notes of every major version since the oldest coder file's, and what converting lost |
 
 `Project` also has the codebook viewed, mine, how many codings made with other codebooks are
 left out of the view, and how many of mine wait for review; `Codebook` has the codebook, whether
