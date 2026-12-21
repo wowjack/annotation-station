@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Told before working in a project from an earlier major version (SPEC §2.6): what changed,
+	// Told before working in a project from an earlier major version (SPEC §3.8): what changed,
 	// what converting leaves behind, and where the files as they were are kept.
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";

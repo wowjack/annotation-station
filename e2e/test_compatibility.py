@@ -1,4 +1,4 @@
-"""Projects from an earlier major version (docs/VERSIONING.md, SPEC §2.6): opening one says what
+"""Projects from an earlier major version (docs/VERSIONING.md, SPEC §3.8): opening one says what
 changed, keeps the files as they were in the browser, and converts only once the user goes
 on. The projects are the frozen ones of crates/core/tests/fixtures/compat."""
 

@@ -1,5 +1,5 @@
 //! Which versions a project's files are in, and what someone opening it should be told
-//! before this app converts them (`docs/VERSIONING.md`, SPEC §2.6).
+//! before this app converts them (`docs/VERSIONING.md`, SPEC §3.8).
 
 use serde::Serialize;
 

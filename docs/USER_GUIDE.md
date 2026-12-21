@@ -329,6 +329,20 @@ Text stays readable whatever you choose. The settings are yours, in this browser
 **Never delete a file from `coders/`**, also when someone leaves the team: it holds the names
 of the codes they made.
 
+### After the app is updated
+
+Annotation Station opens projects made by every earlier version. When a project was made by an
+earlier **major** version (say 1.x, now that this is 2.0), it first tells you what changed. It
+also keeps the files as they were in this browser, before it converts anything:
+
+- **Open and convert** goes on. From then on the earlier version cannot open the files this
+  version saves, so make sure everyone on the team reloads the page to get the new version.
+- **Download the files as they were (.zip)** saves them first, if you want your own copy.
+- **Project info** › **Kept from earlier versions** offers them again later. Delete them there
+  when you no longer need them.
+
+A project saved by a **newer** version than yours does not open: reload the page.
+
 ## What it does not do
 
 No coding of passages within a unit, no undo, no adding data later, no hiding of other

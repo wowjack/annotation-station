@@ -1,6 +1,6 @@
 # Core — architecture
 
-> **Status:** everything here is implemented (version 1.0.0).
+> **Status:** everything here is implemented (version 2.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -42,13 +42,20 @@ crates/core/src/
 ├─ model.rs            Unit, Dataset, Reg<T>, stamps
 ├─ options.rs          option forms (OptionSpec, Options) and checking answers (resolve)
 ├─ format/
-│  ├─ mod.rs           format/version check, strict parsing, ProjectFile
+│  ├─ mod.rs           format/version check, strict parsing of the current version, ProjectFile
+│  ├─ version.rs       FileVersion, FORMAT_VERSION (§4.1)
+│  ├─ migrate/         conversion of older versions, one step per version (§4.1)
+│  │  ├─ mod.rs        the steps' runner; JSON that rejects repeated keys at any depth
+│  │  ├─ project.rs    project.json 1–4 (version 2 views → setup)
+│  │  └─ coder.rs      coder files 1–5 (views, one codebook, notes → comments)
+│  ├─ history.rs       what each release changed, as told to the user
 │  ├─ json.rs          string escaping, maps that reject repeated keys
 │  ├─ project.rs       project.json        (strict parse, write)
 │  ├─ units.rs         data/units.json     (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
 │  └─ codebook_file.rs codebook file       (parse, write)
-├─ setup.rs            what the columns are for: Setup, its rules, version 2 views → setup
+├─ compat.rs           the versions of a project's files and what converting them changes
+├─ setup.rs            what the columns are for: Setup and its rules
 ├─ codes_column.rs     the codes a column lists, as one more coder
 ├─ combine.rs          two bundles of one project as one, or why not
 ├─ merge.rs            effective state from a set of coder documents, through one codebook
@@ -107,7 +114,7 @@ pub struct CoderDoc {                                          // one coder file
     pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
 pub struct UnitRegs { pub codebook: Option<Reg<CodebookId>>, pub codes: Option<Reg<BTreeSet<CodeId>>>,
-                      pub note: Option<Reg<String>>, pub discuss: Option<Reg<bool>> }
+                      pub discuss: Option<Reg<bool>>, pub comments: BTreeMap<CommentId, Reg<Comment>> }
 pub struct CodebookRegs { pub name: Option<Reg<String>>, pub from: Option<Reg<Vec<CodebookId>>>,
                           pub locked: Option<Reg<bool>>, pub root_children: Option<Reg<Vec<NodeId>>>,
                           pub nodes: BTreeMap<NodeId, NodeRegs>,
@@ -134,6 +141,33 @@ pub struct Effective {                                         // FORMATS §5, r
 
 `Setup` and `Filter` are specified in `SPEC.md` §6. A `View` is what one coder looks at:
 `{ filters, group_by, order, page_size }`. It is only ever part of a query, never stored.
+
+### 4.1 File versions and conversion
+
+`FileVersion` is `Legacy(n)` for the numbers of files before 2.0 or `Release { major, minor }`;
+its order is release order. `FORMAT_VERSION` is what this build writes (FORMATS §1.2); a unit
+test holds it to the app's version (`docs/VERSIONING.md`).
+
+Every parser (`project`, `units`, `coder`, `codebook_file`) knows **only the current shape**.
+`format::parse_versioned` checks the header, and a file of the current version is parsed
+straight from its bytes. Any other version goes through its kind's `migrate::Conversion`:
+
+1. the bytes are read into a JSON value that refuses a repeated key at any depth (as the
+   typed parsers do);
+2. `check` refuses members that the file's own version did not have, so "unknown members are
+   errors" holds for old files too;
+3. every `Step` whose `to` is newer than the file runs, oldest first. A step turns one version
+   into the next and pushes a plain-language note for whatever it drops;
+4. `version` is set to the current one and the value is parsed like a current file.
+
+Each parser returns `Read { doc, version, losses }`. The session keeps the version and losses of
+`project.json`, `data/units.json` and every coder file whose last valid content it uses; the
+`Compatibility` query (§7, `compat.rs`) reports them with the release notes of every major
+version after the oldest (`format::history`). The app shows those before converting.
+
+Adding a format version: bump `FORMAT_VERSION`; change the current parser and writer; add one
+`Step` per kind that changed, with unit tests; for a major version, add its notes to
+`HISTORY`; freeze a project of the new version (`just freeze-fixture`, §17).
 
 ## 5. Session
 
@@ -240,6 +274,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
+| `new FilePack()`, `.add(path, bytes)`, `.zip() → Uint8Array` | `export::bundle::pack` of files as they are, unread: the copy kept before converting |
 | `combineProjects(firstName, first, secondName, second) → CombinedProject` (`report() → string`, `file() → ExportedFile`) | `combine::combine` → `CombineReport` JSON |
 | `diffLines(old, new) → string` | `diff::lines` |
 
@@ -351,6 +386,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
+| `Compatibility` | — | §4.1: this app's version and format version, each readable file's version, the oldest, whether it is of an earlier major version, the notes of every major version since, and what converting lost |
 
 `Project` also has the codebook viewed, mine, how many codings made with other codebooks are
 left out of the view, and how many of mine wait for review; `Codebook` has the codebook, whether
@@ -827,6 +863,13 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   review, locking (including edits stamped after a lock), comparing, merging with and without
   conflicts, the codes column in its own codebook. Version 2 files read as the first codebook
   are a unit test of `format/coder.rs`.
+- **Every released version** (`tests/compat.rs`): `tests/fixtures/compat/<version>/project` is a
+  project folder as that version wrote it, **never edited**: `1.x` has files of every version
+  before 2.0, `2.0` uses every part of the formats. Each must open with every file valid; what
+  this build makes of it (each coder's file as written now, the setup, the compatibility report)
+  equals `expected/` (`BLESS=1` rewrites it, for review); written back, it reads as the same
+  project in the current version. A test fails while `FORMAT_VERSION` has no frozen project;
+  `just freeze-fixture` makes one from a scripted session.
 
 Property tests and the simulation run 256 cases in `just test` and 10 000 in
 `just test-deep`, which `just ci` includes.

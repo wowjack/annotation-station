@@ -252,7 +252,12 @@ GitHub Actions, using the flake for the environment:
 - `deploy.yml` on push to `main`: `just build`, then publish `web/dist` to GitHub Pages.
 
 Vite's `base` is the repository path. Assets are content-hashed; `index.html` is not, so
-a reload always fetches the current app. There is no service worker in version 1.
+a reload always fetches the current app. There is no service worker.
+
+Releases follow semantic versioning (`docs/VERSIONING.md`). Every file says which format version
+wrote it; the core converts older versions step by step when it reads them, and every released
+version is a frozen project its tests open. Before working in a project from an earlier major
+version, the web app keeps its files as they were and says what changed.
 
 ## 11. Extension points
 

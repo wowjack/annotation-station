@@ -1,5 +1,5 @@
 /**
- * Projects from an earlier major version of the app (docs/VERSIONING.md, SPEC §2.6). Opening
+ * Projects from an earlier major version of the app (docs/VERSIONING.md, SPEC §3.8). Opening
  * one converts every file this app writes. Before anything is written, the files as they were
  * are kept in this browser, and the user is told once, per project and major version, what
  * changed.

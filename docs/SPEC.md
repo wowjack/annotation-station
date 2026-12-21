@@ -247,6 +247,30 @@ would come out different in the result, nothing is merged and every reason is li
 AC: in the merged project each coder has exactly the codes, comments and flags they had, whichever
 file was chosen first; every difference above is refused with its reason.
 
+### 3.8 Projects from an earlier version
+
+Annotation Station follows semantic versioning (`VERSIONING.md`). Every version opens projects made
+by every earlier one; a project made by a **newer** version is refused with "reload the page".
+
+- A project with a file from an earlier **major** version (for example 1.x, opened in 2.0) is
+  converted when the app saves into it: in a project kept in the browser its coder files when it is
+  opened, in a project folder only your own file. Before anything is written, the app keeps the
+  files as they were in this browser.
+- Before you choose who you are, a notice says which version made the project and which this is,
+  what each major version since then changed, and anything converting could not keep (such as the
+  extra views of a version 1 project). **Open and convert** goes on; **Download the files as they
+  were (.zip)** saves them; **Cancel** goes back without writing to a project folder. The notice
+  comes once per project and major version in each browser.
+- **Project info** lists the files kept from earlier versions, to download as a `.zip` or delete.
+  **Remove from this browser** deletes them with the project.
+- Projects from an earlier minor version of the same major are converted without a word: such a
+  conversion may not lose anything.
+
+AC: a project made by version 1.x opens in 2.0 with the notice, and the downloaded files are byte for
+byte the ones opened; after going on, every coding, comment, flag, consensus entry and codebook is
+as before; a project folder is unchanged after Cancel; a project of this version opens without the
+notice; a file from version 99.0 is refused.
+
 ## 4. Workspace
 
 The workspace has a top bar (project, coder, save status, export, menu), the unit area, and

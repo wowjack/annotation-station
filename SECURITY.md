@@ -119,9 +119,13 @@ encryption is listed as future work.
    An end-to-end test records every file the app writes or deletes over a session: only the
    current coder's.
 6. The app never deletes a file in a user's project folder. The only code that deletes,
-   `web/src/lib/storage/working-copies.ts`, reaches nothing but OPFS `projects/`.
+   `web/src/lib/storage/working-copies.ts` and `web/src/lib/storage/backups.ts`, reaches
+   nothing but OPFS `projects/` and `backups/`.
 7. No study data in `localStorage` or IndexedDB. OPFS is used only for projects
-   kept in the browser (`docs/SPEC.md` §11).
+   kept in the browser (`docs/SPEC.md` §11) and for the files of a project as they were
+   before the app converted them from an earlier major version (`docs/SPEC.md` §3.8). Those
+   are study data too: anyone who uses the browser profile can download them from Project
+   info, and they stay until deleted there or the project is removed from the browser.
 8. Exports go through the core; the workbook writer never uses a formula API.
 9. Trusted Types are enforced: the browser refuses any string given to an HTML or script
    sink unless a policy passes it. There are two policies. `svelte-trusted-html` is Svelte's

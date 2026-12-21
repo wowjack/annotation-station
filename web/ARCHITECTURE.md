@@ -1,6 +1,6 @@
 # Web app — architecture
 
-> **Status:** everything here is implemented (version 1.0.0).
+> **Status:** everything here is implemented (version 2.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -60,11 +60,15 @@ web/
    │  │  ├─ directory-handle-store.ts
    │  │  ├─ capabilities.ts        can this browser open folders in place?
    │  │  ├─ recent.ts              recent projects (IndexedDB)
+   │  │  ├─ working-copies.ts      projects kept in the browser (OPFS, §10)
+   │  │  ├─ backups.ts             files kept from before a conversion (OPFS, §10.1)
    │  │  └─ file-system-access.d.ts the Chromium-only API parts TypeScript lacks
    │  ├─ session/
    │  │  ├─ driver.ts              the sync cycle
    │  │  ├─ app-session.svelte.ts  reactive state: revision, status, warnings, queries
    │  │  ├─ project.ts             open a project folder; check and fill a new one
+   │  │  ├─ working-copy.ts        import into, download and remove a working copy (§10)
+   │  │  ├─ conversion.ts          projects from an earlier major version (§10.1)
    │  │  ├─ begin.ts               choose an identity under the tab lock, start syncing
    │  │  ├─ identity.ts            remembered identity per project, Web Lock
    │  │  └─ entropy.ts             now() and random bytes
@@ -87,7 +91,8 @@ web/
    │  ├─ download.ts               hand a file to the browser to save
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, Settings, save-status.ts
+   │     └─ …                      OptionsForm, Banners, Settings, ConversionNotice,
+   │                               save-status.ts
    └─ screens/
       Home  MergeProjects  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
       Codebooks  ProjectInfo  Fatal
@@ -338,9 +343,13 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
+| `localStorage` | last identity per project id; per project id, the major version a conversion notice was last accepted for (`annotation-station/converted/<project id>`, §10.1); for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
 | IndexedDB | recent-project directory handles (folder mode) |
-| OPFS | the working copies of projects kept in the browser (§10) |
+| OPFS | the working copies of projects kept in the browser (§10), and the files of projects as they were before a conversion (`backups/`, §10.1) |
+
+Everything in `localStorage` and IndexedDB is checked when read and falls back to the default when
+it is not as expected, so no version of the app breaks on what another stored
+(`docs/VERSIONING.md`).
 
 ## 7. Screens
 
@@ -532,10 +541,10 @@ the user moves files by hand.
   data after seven days without use**; the Export dialog says so in Safari and recommends
   downloading at the end of every session. The user agent decides who sees this, since
   nothing else reveals it; every browser on iOS counts as Safari.
-- **Remove from this browser** deletes `projects/<project id>/` and the project's
-  `localStorage` entries, after warning about undownloaded changes.
-  `storage/working-copies.ts` calls the OPFS API directly on the app's own private
-  directory; `ProjectStore` still has no delete operation, so nothing that can reach a
+- **Remove from this browser** deletes `projects/<project id>/`, `backups/<project id>/` (§10.1)
+  and the project's `localStorage` entries, after warning about undownloaded changes.
+  `storage/working-copies.ts` and `storage/backups.ts` call the OPFS API directly on the app's
+  own private directories; `ProjectStore` still has no delete operation, so nothing that can reach a
   user's real folder is able to delete.
 - A browser with neither folder access nor OPFS (older versions, some private windows) is
   told so on the home screen and offered nothing else.
@@ -558,6 +567,32 @@ help, since there is no OPFS to reach. The end-to-end tests therefore run WebKit
 tests on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
 WebKit's own. Real storage in Safari, and private windows (which Playwright does not have),
 are the manual Safari checklist in `TESTING.md`.
+
+### 10.1 Projects from an earlier major version
+
+`session/conversion.ts`, `storage/backups.ts`, `components/ConversionNotice.svelte` (SPEC §3.8,
+`docs/VERSIONING.md`).
+
+- **Keep first.** Wherever files are read to work in them, the `compatibility` query (core
+  ARCHITECTURE §4.1) is asked before anything is written. If a file is from an earlier major
+  version, `prepareConversion` keeps the bytes as read in OPFS
+  `backups/<project id>/<oldest version>/`, laid out like a project folder: `project.json`,
+  `data/units.json` and the coder files of earlier majors (converted ones are left out). A coder
+  file that differs from the one kept under its name is kept beside it as `<name> (2).json`, which
+  the core joins when that copy is opened. The places are `openProject(store, true)` (folder mode,
+  the projects list, switching coder) and `importProject`, which keeps both sides before writing
+  the joined files into the working copy.
+- **Tell once.** `IdentityPicker` shows `ConversionNotice` instead of the picker while
+  `annotation-station/converted/<project id>` in `localStorage` is not the current major. It
+  names the versions, lists each major release's notes and the losses, and offers the kept files as
+  a `.zip` (`packFiles`: the bytes as they are, not converted). **Open and convert** records the
+  major; **Cancel** goes home. In folder mode nothing has been written by then; a working copy
+  was already joined by the import, with the originals kept.
+- Project info lists the kept versions (download, delete). Removing a project deletes
+  `backups/<project id>/` with its working copy.
+- If OPFS refuses (some private windows), the notice says the files are not kept and offers the
+  download as the only copy.
+- Working copies of older projects need nothing else: they are project files, converted like any.
 
 ## 11. Styling and UI kit
 
