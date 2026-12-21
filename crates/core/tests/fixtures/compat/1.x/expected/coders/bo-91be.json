@@ -1,0 +1,25 @@
+{
+"format": "annotation-station/coder",
+"version": "2.0",
+"project": "p_4f8k2m9x1q",
+"coder": "bo-91be",
+"name": {"t":1796400000000,"v":"Bo"},
+"units": {
+"R_1a2b|Q1": {"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
+"R_1a2b|Q2": {"codes":{"t":1796400900001,"v":[]},"comments":{"m_69h2v0e96b":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true}}
+},
+"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"codebooks": {
+"b_0000000000": {
+"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
+"nodes": {
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+},
+"consensus": {
+"R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
+}
+}
+}
+}

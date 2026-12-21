@@ -1,0 +1,55 @@
+{
+  "converts": true,
+  "current": "2.0",
+  "files": [
+    {
+      "name": "project.json",
+      "version": "1.x"
+    },
+    {
+      "name": "data/units.json",
+      "version": "1.x"
+    },
+    {
+      "name": "coders/alex-7f3a.json",
+      "version": "1.x"
+    },
+    {
+      "name": "coders/bo-91be.json",
+      "version": "1.x"
+    },
+    {
+      "name": "coders/cy-0c3d.json",
+      "version": "1.x"
+    },
+    {
+      "name": "coders/dee-4e5f.json",
+      "version": "1.x"
+    },
+    {
+      "name": "coders/eve-6a7b.json",
+      "version": "1.x"
+    }
+  ],
+  "losses": [
+    {
+      "name": "project.json",
+      "what": "The project had 2 views. The first one became its setup; the others are not kept."
+    },
+    {
+      "name": "coders/alex-7f3a.json",
+      "what": "The views this coder shared are not kept."
+    }
+  ],
+  "notes": [
+    {
+      "notes": [
+        "Project files now say which version of Annotation Station saved them.",
+        "Annotation Station 1.x cannot open a file once version 2 has saved it, so everyone working on this project needs version 2 or later. Reloading the page gets the latest version."
+      ],
+      "version": "2.0"
+    }
+  ],
+  "oldest": "1.x",
+  "oldest_major": 1
+}

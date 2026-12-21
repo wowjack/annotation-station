@@ -1,0 +1,28 @@
+{
+"format": "annotation-station/coder",
+"version": "2.0",
+"project": "p_0000000001",
+"coder": "ana-fbd7",
+"name": {"t":1900000017000,"v":"Ana B."},
+"units": {
+"u1": {"codebook":{"t":1900000009000,"v":"b_0000000000"},"codes":{"t":1900000009000,"v":["c_71x6h8wqv6","c_k25c95sgaa"]},"comments":{"m_adbdcmp434":{"t":1900000015000,"v":{"posted":1900000015000,"text":"Is this [[Joy]]?"}}}},
+"u2": {"codebook":{"t":1900000009000,"v":"b_0000000000"},"codes":{"t":1900000009000,"v":["c_71x6h8wqv6","c_k25c95sgaa"]},"discuss":{"t":1900000014000,"v":true}},
+"u3": {"codebook":{"t":1900000010000,"v":"b_0000000000"},"codes":{"t":1900000010000,"v":["c_49qpfzvej3","c_89v1gqee0k","c_zszez3v2rf"]}}
+},
+"codebooks": {
+"b_0000000000": {
+"root_children": {"t":1900000013000,"v":["c_89v1gqee0k","g_yn0tn4jw2v"]},
+"nodes": {
+"c_49qpfzvej3": {"color":{"t":1900000008000,"v":"#2ec27e"},"merged_into":{"t":1900000012000,"v":"c_k25c95sgaa"},"name":{"t":1900000008000,"v":"Old"},"parent":{"t":1900000008000,"v":null}},
+"c_71x6h8wqv6": {"name":{"t":1900000005000,"v":"Frustration"},"parent":{"t":1900000005000,"v":"g_yn0tn4jw2v"}},
+"c_89v1gqee0k": {"color":{"t":1900000006000,"v":"#9a9996"},"name":{"t":1900000006000,"v":"Other"},"parent":{"t":1900000006000,"v":null}},
+"c_k25c95sgaa": {"name":{"t":1900000004000,"v":"Joy"},"parent":{"t":1900000004000,"v":"g_yn0tn4jw2v"}},
+"c_zszez3v2rf": {"color":{"t":1900000007000,"v":"#1c71d8"},"deleted":{"t":1900000011000,"v":true},"name":{"t":1900000007000,"v":"Gone"},"parent":{"t":1900000007000,"v":null}},
+"g_yn0tn4jw2v": {"color":{"t":1900000003000,"v":"#e5a50a"},"description":{"t":1900000003000,"v":"How it felt"},"name":{"t":1900000003000,"v":"Affect"},"parent":{"t":1900000003000,"v":null}}
+},
+"consensus": {
+"u1": {"t":1900000016000,"v":["c_k25c95sgaa"]}
+}
+}
+}
+}

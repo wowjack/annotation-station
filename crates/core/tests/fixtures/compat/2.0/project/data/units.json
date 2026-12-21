@@ -1,0 +1,12 @@
+{
+  "format": "annotation-station/units",
+  "version": "2.0",
+  "project": "p_0000000001",
+  "fields": ["who", "text", "labels"],
+  "units": [
+    {"id": "u1", "fields": {"who": "P1", "text": "Answer 1, with \"quotes\" and ünïcode", "labels": "Joy, Other"}},
+    {"id": "u2", "fields": {"who": "P2", "text": "Answer 2, with \"quotes\" and ünïcode", "labels": "Joy"}},
+    {"id": "u3", "fields": {"who": "P3", "text": "Answer 3, with \"quotes\" and ünïcode", "labels": "Joy, Other"}},
+    {"id": "u4", "fields": {"who": "P4", "text": "Answer 4, with \"quotes\" and ünïcode", "labels": "Joy"}}
+  ]
+}
