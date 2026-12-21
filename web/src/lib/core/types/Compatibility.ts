@@ -21,11 +21,12 @@ oldest: string,
  */
 oldest_major: number, 
 /**
- * Some file is from an earlier major version: this app converts it, and what changed
- * is in `notes`.
+ * A coder file is from an earlier major version: this app converts it when it writes
+ * it, and what changed is in `notes`. `project.json` and `data/units.json` are never
+ * written, so they alone convert nothing.
  */
 converts: boolean, files: Array<FileVersionInfo>, 
 /**
- * Every major release after `oldest`, oldest first.
+ * If it converts: every major release after the oldest coder file's, oldest first.
  */
 notes: Array<ReleaseNotes>, losses: Array<FileLoss>, };
