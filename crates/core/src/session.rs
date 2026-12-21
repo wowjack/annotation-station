@@ -522,10 +522,11 @@ impl Session {
     /// and every coder file whose last valid content is in use.
     pub fn compatibility(&self) -> Compatibility {
         let (project, units, lost) = &self.versions;
-        let mut files = vec![
+        let own = vec![
             (project::PATH.to_owned(), *project, lost.clone()),
             (units::PATH.to_owned(), *units, Vec::new()),
         ];
+        let mut files = Vec::new();
         for (name, entry) in &self.files {
             if let (Some((version, lost)), Some(_)) = (&entry.version, &entry.doc) {
                 let path = if name.contains('/') {
@@ -536,7 +537,7 @@ impl Session {
                 files.push((path, *version, lost.clone()));
             }
         }
-        compat::report(files)
+        compat::report(own, files)
     }
 
     /// Flags about files: coders whose stamps are far ahead of the clock.
