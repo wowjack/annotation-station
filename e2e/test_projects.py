@@ -209,7 +209,7 @@ def test_a_damaged_own_file_blocks_saving_and_is_left_untouched(
     if damage == "truncated":
         bad, expected = full[: len(full) // 2], "cannot be read"
     else:
-        bad, expected = full.replace('"version": 5', '"version": 6'), "newer version"
+        bad, expected = full.replace('"version": "2.0"', '"version": "99.0"'), "newer version"
     write_file(page, path, bad)
     sync_now(page)
     dialog = page.get_by_role("alertdialog")

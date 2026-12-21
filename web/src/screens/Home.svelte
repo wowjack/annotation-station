@@ -74,7 +74,7 @@
 	}
 
 	async function openFolder(handle: FileSystemDirectoryHandle) {
-		const project = await openProject(new DirectoryHandleStore(handle, "folder"));
+		const project = await openProject(new DirectoryHandleStore(handle, "folder"), true);
 		await rememberRecent({
 			projectId: project.projectId,
 			name: project.name,
@@ -107,9 +107,7 @@
 <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-8">
 	<header class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">Annotation Station</h1>
-		<p class="text-muted-foreground">
-			Hopefully useful data annotation tool.
-		</p>
+		<p class="text-muted-foreground">Hopefully useful data annotation tool.</p>
 	</header>
 
 	{#if keeps === false && !folders}

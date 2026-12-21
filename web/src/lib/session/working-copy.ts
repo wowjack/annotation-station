@@ -5,6 +5,7 @@
  */
 import { combineProjects, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
+import { deleteBackups } from "$lib/storage/backups";
 import {
 	coderOfPath,
 	isCoderFile,
@@ -13,6 +14,7 @@ import {
 	UNITS_FILE,
 } from "$lib/storage/store";
 import { askToPersist, deleteWorkingCopy, workingCopy } from "$lib/storage/working-copies";
+import { type Conversion, prepareConversion } from "./conversion";
 import { recordDownloaded, recordProjectDownloaded } from "./downloads";
 import { now } from "./entropy";
 import { lockProject } from "./identity";
@@ -73,9 +75,21 @@ async function filesOfCopy(store: ProjectStore | null): Promise<Map<string, Uint
 	return out;
 }
 
-/** Which version of the format a `project.json` the core has accepted is written in. */
-const versionOf = (projectJson: Uint8Array): number =>
-	JSON.parse(new TextDecoder().decode(projectJson)).version;
+/**
+ * Which version of the formats a `project.json` the core has accepted is in, as numbers that
+ * compare in release order: a number before 2.0, `"major.minor"` since (FORMATS §1.2).
+ */
+function versionOf(projectJson: Uint8Array): [number, number] {
+	const { version } = JSON.parse(new TextDecoder().decode(projectJson)) as {
+		version: number | string;
+	};
+	if (typeof version === "number") return [1, version];
+	const [major, minor] = version.split(".").map(Number);
+	return [major ?? 0, minor ?? 0];
+}
+
+const newer = (a: [number, number], b: [number, number]) =>
+	a[0] !== b[0] ? a[0] > b[0] : a[1] > b[1];
 
 /**
  * Joins a project's files into its working copy, creating it if needed, and opens it.
@@ -92,6 +106,7 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 	if (!projectJson || !unitsJson) throw new FolderError(NOT_A_PROJECT);
 	const skipped: { name: string; why: string }[] = [];
 	let store: ProjectStore;
+	let conversion: Conversion | null = null;
 
 	let session = Session.open(projectJson, unitsJson);
 	try {
@@ -101,7 +116,7 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 		try {
 			const copy = await filesOfCopy(await workingCopy(projectId, false));
 			const kept = copy.get(PROJECT_FILE);
-			if (kept && versionOf(kept) > versionOf(projectJson)) {
+			if (kept && newer(versionOf(kept), versionOf(projectJson))) {
 				const older = session;
 				session = Session.open(kept, unitsJson);
 				older.free();
@@ -131,6 +146,9 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 				}
 			}
 
+			// Before anything is written over them, files of an earlier major version are kept.
+			const inCopy = [...copy].map(([path, bytes]) => ({ path, bytes }));
+			conversion = await prepareConversion(session, projectId, [...files, ...inCopy]);
 			store = await workingCopy(projectId, true);
 			askToPersist();
 			const joined = session.projectFiles();
@@ -152,7 +170,7 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 	} finally {
 		session.free();
 	}
-	return { ...(await openProject(store)), skipped };
+	return { ...(await openProject(store)), skipped, conversion };
 }
 
 /** Gives the whole project, as one `.zip`, to the browser to save. */
@@ -172,6 +190,7 @@ export async function removeProject(projectId: string): Promise<void> {
 	if (release === null) throw new FolderError(IN_USE);
 	try {
 		await deleteWorkingCopy(projectId);
+		await deleteBackups(projectId);
 		for (const key of Object.keys(localStorage)) {
 			const [app, , id] = key.split("/");
 			if (app === "annotation-station" && id === projectId) localStorage.removeItem(key);

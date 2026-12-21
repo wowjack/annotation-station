@@ -148,6 +148,19 @@ export function unpackBundle(bytes: Uint8Array): ProjectFile[] {
 	return call(() => takeFiles(wasm.unpackBundle(bytes)));
 }
 
+/** The files exactly as they are, as a `.zip`, without reading them. */
+export function packFiles(files: ProjectFile[]): Uint8Array {
+	return call(() => {
+		const pack = new wasm.FilePack();
+		try {
+			for (const f of files) pack.add(f.path, f.bytes);
+			return pack.zip();
+		} finally {
+			pack.free();
+		}
+	});
+}
+
 /** A file to download. */
 export interface ExportedFile {
 	name: string;

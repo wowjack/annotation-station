@@ -129,7 +129,7 @@
 				id: "annotation-station-new",
 				mode: "readwrite",
 			});
-			if (handle) onOpen(await openProject(new DirectoryHandleStore(handle, "folder")));
+			if (handle) onOpen(await openProject(new DirectoryHandleStore(handle, "folder"), true));
 		} catch (e) {
 			if (!(e instanceof DOMException && e.name === "AbortError"))
 				destinationError = new FolderError(message(e));

@@ -192,7 +192,7 @@ def test_opening_again_brings_in_what_the_folder_says_about_the_columns(
     units = json.loads((folder / "data/units.json").read_text())
     field = units["fields"][0]
     show = {"field": field, "renderer": "code", "options": {"language": "python"}, "table": True}
-    project["version"] = 3
+    project["version"] = "2.0"
     project["setup"] = {
         "group_by": [field],
         "order": {"kind": "source"},

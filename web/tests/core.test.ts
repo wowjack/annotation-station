@@ -45,6 +45,11 @@ describe("the core through WASM", () => {
 		expect(coreVersion()).toBe(expected);
 	});
 
+	it("is the web app's version too (docs/VERSIONING.md)", () => {
+		const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+		expect(pkg.version).toBe(coreVersion());
+	});
+
 	it("lists importers and previews an import", () => {
 		expect(importers().map((i) => i.id)).toEqual(["long-table", "wide-table", "sheet-per-group"]);
 		const job = new ImportJob();

@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportJob, type ProjectFile, Session } from "$lib/core";
+import { mustTell, told } from "$lib/session/conversion";
 import { isDownloaded, recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
 import { joinProject, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
@@ -8,6 +10,7 @@ import {
 	importProject,
 	removeProject,
 } from "$lib/session/working-copy";
+import { keepOriginals, listBackups } from "$lib/storage/backups";
 import { mayDeleteStoredData } from "$lib/storage/capabilities";
 import { listWorkingCopies, workingCopy } from "$lib/storage/working-copies";
 import { FakeDir } from "./fake-fs";
@@ -211,7 +214,7 @@ describe("importing into a working copy", () => {
 						...f,
 						bytes: bytes(
 							`${setup.slice(0, setup.indexOf(',\n  "setup"'))}\n}\n`.replace(
-								'"version": 4',
+								'"version": "2.0"',
 								'"version": 1',
 							),
 						),
@@ -255,6 +258,79 @@ describe("importing into a working copy", () => {
 		leave?.();
 		await new Promise((r) => setTimeout(r));
 		await importAndClose(files);
+	});
+});
+
+/** A project frozen as an earlier version wrote it (crates/core/tests/fixtures/compat). */
+function frozen(version: string): ProjectFile[] {
+	const dir = new URL(
+		`../../crates/core/tests/fixtures/compat/${version}/project/`,
+		import.meta.url,
+	);
+	const read = (path: string) => ({
+		path,
+		bytes: new Uint8Array(readFileSync(new URL(path, dir))),
+	});
+	const coders = readdirSync(new URL("coders/", dir)).sort();
+	return [read("project.json"), read("data/units.json"), ...coders.map((c) => read(`coders/${c}`))];
+}
+
+describe("a project from an earlier major version", () => {
+	it("keeps the files as they were before converting them, and says so once", async () => {
+		const files = frozen("1.x");
+		const { projectId, conversion } = await importAndClose(files);
+		expect(conversion?.report.converts).toBe(true);
+		expect(conversion?.report.oldest).toBe("1.x");
+		expect(conversion?.kept).toBe(true);
+		const [backup, ...others] = await listBackups(projectId);
+		expect(others).toEqual([]);
+		expect(backup?.version).toBe("1.x");
+		const kept = (await backup?.files()) ?? [];
+		expect(kept.map((f) => [f.path, text(f.bytes)])).toEqual(
+			files.map((f) => [f.path, text(f.bytes)]),
+		);
+		// The copy's coder files are converted; what it was is in the backup.
+		expect(await stored(projectId, "coders/alex-7f3a.json")).toContain('"version": "2.0"');
+
+		expect(mustTell(projectId, conversion)).toBe(true);
+		told(projectId, conversion as NonNullable<typeof conversion>);
+		expect(mustTell(projectId, conversion)).toBe(false);
+
+		// Bringing in the same files again adds nothing to what is kept, nor the converted ones.
+		await importAndClose(files);
+		await importAndClose([
+			...files.slice(0, 2),
+			{
+				path: "coders/alex-7f3a.json",
+				bytes: bytes(await stored(projectId, "coders/alex-7f3a.json")),
+			},
+		]);
+		expect(((await (await listBackups(projectId))[0]?.files()) ?? []).length).toBe(files.length);
+
+		await removeProject(projectId);
+		expect(await listBackups(projectId)).toEqual([]);
+		expect(Object.keys(localStorage)).toEqual([]);
+	});
+
+	it("keeps a differing copy of a coder file beside the first", async () => {
+		const files = frozen("1.x").slice(0, 3);
+		const alex = files[2] as ProjectFile;
+		await keepOriginals("p", "1.x", files);
+		const changed = { ...alex, bytes: bytes(`${text(alex.bytes)} `) };
+		await keepOriginals("p", "1.x", [...files, changed]);
+		const kept = (await (await listBackups("p"))[0]?.files()) ?? [];
+		expect(kept.map((f) => f.path)).toEqual([
+			"project.json",
+			"data/units.json",
+			"coders/alex-7f3a (2).json",
+			"coders/alex-7f3a.json",
+		]);
+	});
+
+	it("is nothing to tell for a project of this version", async () => {
+		const { conversion, projectId } = await importAndClose(frozen("2.0"));
+		expect(conversion).toBeNull();
+		expect(await listBackups(projectId)).toEqual([]);
 	});
 });
 

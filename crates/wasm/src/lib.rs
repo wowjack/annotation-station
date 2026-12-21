@@ -193,6 +193,32 @@ pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
         .map_err(error)
 }
 
+/// Files to put into a `.zip` exactly as they are, without reading them: the copy of a
+/// project the app keeps before converting it from an older version.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct FilePack(Vec<ProjectFile>);
+
+#[wasm_bindgen]
+impl FilePack {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, path: &str, bytes: &[u8]) {
+        self.0.push(ProjectFile {
+            path: path.to_owned(),
+            bytes: bytes.to_vec(),
+        });
+    }
+
+    /// The `.zip`, or an error if a project bundle could not hold these files.
+    pub fn zip(&self) -> Result<Vec<u8>, JsError> {
+        export::bundle::pack(&self.0).map_err(error)
+    }
+}
+
 /// A file to download.
 #[wasm_bindgen]
 pub struct ExportedFile(export::Exported);
