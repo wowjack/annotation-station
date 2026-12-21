@@ -460,7 +460,7 @@ fn files_are_told_apart_and_a_bad_one_is_named() {
 
     // One damaged coder file refuses everything, instead of leaving that coder out.
     let path = format!("coders/{}", b.owner.file_name());
-    let newer = edited(&b.zip, &path, |v| v["version"] = json!(99));
+    let newer = edited(&b.zip, &path, |v| v["version"] = json!("99.0"));
     let e = merge(&newer, &b.zip).unwrap_err();
     assert_eq!(e.code, ErrorCode::NewerVersion);
     assert!(e.message.starts_with("A.zip: coders/olga-"), "{e}");

@@ -255,7 +255,7 @@ fn a_note_of_an_older_file_is_its_coders_comment() {
     s.set_identity(Identity::Existing { coder: id.clone() }, 200, entropy(2))
         .unwrap();
     let written = String::from_utf8(s.own_file_bytes()).unwrap();
-    assert!(written.contains("\"version\": 5,"), "{written}");
+    assert!(written.contains("\"version\": \"2.0\","), "{written}");
     assert!(written.contains("\"comments\":{"), "{written}");
     assert!(!written.contains("\"note\""), "{written}");
 }

@@ -293,7 +293,7 @@ fn a_bad_codebook_file_changes_nothing() {
     for (file, code) in [
         (bad.to_owned(), ErrorCode::InvalidFile),
         (
-            bad.replace("\"version\":1", "\"version\":2"),
+            bad.replace("\"version\":1", "\"version\":\"99.0\""),
             ErrorCode::NewerVersion,
         ),
     ] {
@@ -543,9 +543,9 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": 5", "\"version\": 6"),
+            text(3).replace("\"version\": \"2.0\"", "\"version\": \"99.0\""),
             ErrorCode::NewerVersion,
-            "newer version",
+            "newer than this one",
         ),
     ] {
         let e = with(path, bytes.as_bytes());

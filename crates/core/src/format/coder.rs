@@ -1,14 +1,14 @@
 //! Coder files, `coders/<coder-id>.json` (FORMATS §4): strict parse with every rule of
-//! §4.4, the canonical writer of §1.5, and the join of §5.2. Earlier versions are read into
-//! the structure of the current one.
+//! §4.4, the canonical writer of §1.5, and the join of §5.2. Earlier versions are converted
+//! to the current one first (`migrate::coder`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use super::json::{canonical, present, present_unique_map, push_string, unique_map};
-use super::parse_strict;
+use super::json::{canonical, present, push_string, unique_map};
+use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{
     CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
@@ -17,12 +17,6 @@ use crate::model::{
     Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text,
 };
 use crate::setup::Setup;
-
-/// The version this build writes. It also reads version 4, whose units have a note instead of
-/// comments, version 3, whose setup has no filters either, version 2, whose one codebook is the
-/// original codebook of version 3, and version 1, which had views instead of a setup; nothing
-/// of them is kept (FORMATS §4.7).
-pub const VERSION: u64 = 5;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
@@ -84,13 +78,6 @@ pub struct UnitRegs {
         deserialize_with = "present"
     )]
     pub discuss: Option<Reg<bool>>,
-    /// Versions 1–4 only: one note, read as a comment (FORMATS §4.7).
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub note: Option<Reg<String>>,
     #[serde(
         default,
         skip_serializing_if = "BTreeMap::is_empty",
@@ -221,7 +208,8 @@ pub struct CoderDoc {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    version: u64,
+    #[serde(rename = "version")]
+    _version: IgnoredAny,
     project: ProjectId,
     coder: CoderId,
     name: Reg<String>,
@@ -231,18 +219,8 @@ struct Raw {
     units: BTreeMap<UnitId, UnitRegs>,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Reg<Setup>>,
-    #[serde(default, deserialize_with = "present_unique_map")]
-    codebooks: Option<BTreeMap<CodebookId, CodebookRegs>>,
-    // Versions 1 and 2.
-    #[serde(default, deserialize_with = "present_unique_map")]
-    codebook: Option<BTreeMap<NodeId, NodeRegs>>,
-    #[serde(default, deserialize_with = "present")]
-    root_children: Option<Reg<Vec<NodeId>>>,
-    #[serde(default, deserialize_with = "present_unique_map")]
-    consensus: Option<BTreeMap<UnitId, Reg<CodeSet>>>,
-    // Version 1.
-    #[serde(default, deserialize_with = "present")]
-    views: Option<IgnoredAny>,
+    #[serde(default, deserialize_with = "unique_map")]
+    codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
 
 impl CoderDoc {
@@ -275,7 +253,6 @@ impl CoderDoc {
             u.codebook.iter().for_each(|r| see(r.t));
             u.codes.iter().for_each(|r| see(r.t));
             u.discuss.iter().for_each(|r| see(r.t));
-            u.note.iter().for_each(|r| see(r.t));
             u.comments.values().for_each(|r| see(r.t));
         }
         self.setup.iter().for_each(|r| see(r.t));
@@ -326,6 +303,11 @@ pub fn check_limits(doc: &CoderDoc) -> Result<()> {
 /// Strict parse: every rule of FORMATS §4.4. Errors carry `detail.problem` =
 /// `too_large`, `newer_version`, `wrong_project` or `invalid`.
 pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<CoderDoc> {
+    read(bytes, project, dataset).map(|r| r.doc)
+}
+
+/// [`parse`], with the version the file was in and what converting it lost.
+pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read<CoderDoc>> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(CoreError::limit(format!(
             "the file is {} bytes; a coder file can be at most 20 MB",
@@ -333,7 +315,11 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         ))
         .with("problem", "too_large"));
     }
-    let raw: Raw = parse_strict(bytes, "coder", VERSION).map_err(|e| {
+    let Read {
+        doc: raw,
+        version,
+        losses,
+    } = parse_versioned::<Raw>(bytes, "coder", &migrate::coder::CONVERSION).map_err(|e| {
         let p = if e.code == crate::error::ErrorCode::NewerVersion {
             "newer_version"
         } else {
@@ -341,46 +327,6 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         };
         e.with("problem", p)
     })?;
-    let v = raw.version;
-    let members = [
-        ("setup", raw.setup.is_some(), v >= 2),
-        ("views", raw.views.is_some(), v == 1),
-        ("codebook", raw.codebook.is_some(), v <= 2),
-        ("root_children", raw.root_children.is_some(), v <= 2),
-        ("consensus", raw.consensus.is_some(), v <= 2),
-        ("uses", raw.uses.is_some(), v >= 3),
-        ("codebooks", raw.codebooks.is_some(), v >= 3),
-        (
-            "setup.filters",
-            raw.setup.as_ref().is_some_and(|s| !s.v.filters.is_empty()),
-            v >= 4,
-        ),
-        (
-            "units[…].codebook",
-            raw.units.values().any(|u| u.codebook.is_some()),
-            v >= 3,
-        ),
-        (
-            "units[…].note",
-            raw.units.values().any(|u| u.note.is_some()),
-            v <= 4,
-        ),
-        (
-            "units[…].comments",
-            raw.units.values().any(|u| !u.comments.is_empty()),
-            v >= 5,
-        ),
-    ];
-    let foreign = members
-        .iter()
-        .find(|(_, present, allowed)| *present && !allowed);
-    if let Some((member, ..)) = foreign {
-        return Err(CoreError::invalid_file(format!(
-            "unknown field `{member}` in version {} of this file",
-            raw.version
-        ))
-        .with("problem", "invalid"));
-    }
     if &raw.project != project {
         return Err(CoreError::invalid_file(format!(
             "the file belongs to project {}, not {project}",
@@ -388,45 +334,22 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
         ))
         .with("problem", "wrong_project"));
     }
-    let mut codebooks = raw.codebooks.unwrap_or_default();
-    // Before version 3 the one codebook was the original one.
-    let original = CodebookRegs {
-        root_children: raw.root_children,
-        nodes: raw.codebook.unwrap_or_default(),
-        consensus: raw.consensus.unwrap_or_default(),
-        ..CodebookRegs::default()
-    };
-    if !original.is_empty() {
-        codebooks.insert(CodebookId::original(), original);
-    }
-    let mut units = raw.units;
-    // Before version 5 a coder had one note on a unit; it is their comment there. A note
-    // emptied is that comment deleted, so a copy of the file from before it was emptied does
-    // not bring it back.
-    for (unit, regs) in &mut units {
-        if let Some(note) = regs.note.take() {
-            let comment = Comment {
-                deleted: note.v.is_empty(),
-                text: note.v,
-                reply_to: None,
-                posted: note.t,
-            };
-            regs.comments
-                .insert(note_comment(&raw.coder, unit), Reg::new(note.t, comment));
-        }
-    }
     let doc = CoderDoc {
         project: raw.project,
         coder: raw.coder,
         name: raw.name,
         uses: raw.uses,
-        units,
+        units: raw.units,
         setup: raw.setup,
-        codebooks,
+        codebooks: raw.codebooks,
     };
     validate(&doc, dataset)
         .map_err(|e| CoreError::invalid_file(e.message).with("problem", "invalid"))?;
-    Ok(doc)
+    Ok(Read {
+        doc,
+        version,
+        losses,
+    })
 }
 
 /// The id of the comment a note of version 1–4 becomes: the same for every copy of the file,
@@ -497,10 +420,6 @@ pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
         regs.codebook.iter().try_for_each(|r| stamp(&what, r.t))?;
         regs.codes.iter().try_for_each(|r| stamp(&what, r.t))?;
         regs.discuss.iter().try_for_each(|r| stamp(&what, r.t))?;
-        if let Some(note) = &regs.note {
-            stamp(&what, note.t)?;
-            text(format!("the note on {what}"), &note.v, 0, MAX_TEXT, true)?;
-        }
         for (id, comment) in &regs.comments {
             let of = format!("comment {id} on {what}");
             stamp(&of, comment.t)?;
@@ -637,7 +556,10 @@ pub fn write(doc: &CoderDoc) -> Vec<u8> {
     let nodes: usize = doc.codebooks.values().map(|b| b.nodes.len()).sum();
     let mut out = String::with_capacity(64 * (doc.units.len() + nodes + 8));
     out.push_str("{\n\"format\": \"annotation-station/coder\",\n");
-    out.push_str(&format!("\"version\": {VERSION},\n\"project\": "));
+    out.push_str(&format!(
+        "\"version\": {},\n\"project\": ",
+        FORMAT_VERSION.to_json()
+    ));
     push_string(&mut out, doc.project.as_str());
     out.push_str(",\n\"coder\": ");
     push_string(&mut out, doc.coder.as_str());
@@ -765,7 +687,6 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
             codebook: join_opt(&x.codebook, &y.codebook),
             codes: join_opt(&x.codes, &y.codes),
             discuss: join_opt(&x.discuss, &y.discuss),
-            note: join_opt(&x.note, &y.note),
             comments: join_maps(&x.comments, &y.comments, later),
         }),
         setup: join_opt(&a.setup, &b.setup),
@@ -804,7 +725,7 @@ pub(crate) mod tests {
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": 5,
+"version": "2.0",
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -896,7 +817,7 @@ pub(crate) mod tests {
         assert!(doc.units.values().all(|u| u.codebook.is_none()));
         // Written back as version 5, it means the same.
         let text = String::from_utf8(write(&doc)).unwrap();
-        assert!(text.contains("\"version\": 5,") && text.contains("\"b_0000000000\": {"));
+        assert!(text.contains("\"version\": \"2.0\",") && text.contains("\"b_0000000000\": {"));
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         // Members of version 3 are not in version 2, and the reverse.
         for (from, to, member) in [
@@ -949,7 +870,7 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": 5,\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"2.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
         let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
@@ -986,8 +907,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": 5,"#,
-                r#""version": 5, "extra": 0,"#,
+                r#""version": "2.0","#,
+                r#""version": "2.0", "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -1184,7 +1105,7 @@ pub(crate) mod tests {
 
     #[test]
     fn version_4_is_read_and_has_a_note_instead_of_comments() {
-        let v4 = EXAMPLE.replace(r#""version": 5"#, r#""version": 4"#);
+        let v4 = EXAMPLE.replace(r#""version": "2.0""#, r#""version": 4"#);
         let err = parse(v4.as_bytes(), &project(), &dataset()).unwrap_err();
         assert!(
             err.message.contains("`units[…].comments`"),
@@ -1197,7 +1118,6 @@ pub(crate) mod tests {
         let doc = parse(v4.as_bytes(), &project(), &dataset()).unwrap();
         let unit = UnitId::parse("R_1a2b|Q2").unwrap();
         let regs = &doc.units[&unit];
-        assert!(regs.note.is_none());
         let id = note_comment(&doc.coder, &unit);
         assert_eq!(regs.comments[&id].v.text, "sarcasm?");
         assert_eq!(regs.comments[&id].v.posted, 1796400912345);
@@ -1213,7 +1133,7 @@ pub(crate) mod tests {
     #[test]
     fn version_3_is_read_and_has_no_filters() {
         let v3 = EXAMPLE
-            .replace(r#""version": 5"#, r#""version": 3"#)
+            .replace(r#""version": "2.0""#, r#""version": 3"#)
             .replace(r#","comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}"#, "")
             .replace(r#""comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}}"#, r#""note":{"t":1796400912345,"v":"sarcasm?"}"#);
         let err = parse(v3.as_bytes(), &project(), &dataset()).unwrap_err();
@@ -1225,7 +1145,7 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": 5"#, r#""version": 6"#);
+        let newer = EXAMPLE.replace(r#""version": "2.0""#, r#""version": "99.0""#);
         let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
         assert_eq!(err.detail["problem"], "newer_version");
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");

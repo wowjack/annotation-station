@@ -141,6 +141,8 @@ pub enum Query {
     Outdated {
         unit: UnitId,
     },
+    /// Which versions the project's files are in, and what converting them changes.
+    Compatibility {},
 }
 
 /// Which units of its scope a comparison lists.
@@ -177,6 +179,7 @@ pub enum QueryResult {
     CompareCodebooks(CodebookChanges),
     MergeCodebooks(MergePreview),
     Outdated(OutdatedInfo),
+    Compatibility(Box<crate::compat::Compatibility>),
 }
 
 /// A codebook by id and name.
@@ -682,6 +685,7 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             })
         }
         Query::Outdated { unit } => QueryResult::Outdated(outdated(session, unit)?),
+        Query::Compatibility {} => QueryResult::Compatibility(Box::new(session.compatibility())),
     })
 }
 

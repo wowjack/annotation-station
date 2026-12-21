@@ -3,17 +3,13 @@
 use serde::{Deserialize, Serialize};
 
 use super::json::{present, push_string, push_string_list, spaced, unique_map};
-use super::parse_strict;
+use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
 use crate::options::{OptionValue, Options};
-use crate::setup::{Setup, version_2};
+use crate::setup::Setup;
 
 pub use crate::model::MAX_TIME_MS;
-
-/// The version this build writes. It also reads version 1, which says nothing about the
-/// columns, version 2, which had views, and version 3, whose setup has no filters (FORMATS §2).
-pub const VERSION: u64 = 4;
 
 /// Where it is in the project folder.
 pub const PATH: &str = "project.json";
@@ -32,7 +28,7 @@ pub struct ProjectJson {
     pub app: String,
     pub import: ImportRecipe,
     /// What each column of the data is for. Coders change it in their own files. `None`
-    /// for an old file that does not say.
+    /// if the file does not say, as in version 1.
     pub setup: Option<Setup>,
 }
 
@@ -41,14 +37,13 @@ pub struct ProjectJson {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    version: u64,
+    #[serde(rename = "version")]
+    _version: serde::de::IgnoredAny,
     project: ProjectId,
     name: String,
     created: u64,
     app: String,
     import: ImportRecipe,
-    #[serde(default, deserialize_with = "present")]
-    views: Option<Vec<version_2::ProjectView>>,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Setup>,
 }
@@ -126,35 +121,30 @@ pub fn check_name(name: &str) -> Result<()> {
 
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
-    let raw: Raw = parse_strict(bytes, "project", VERSION)?;
-    let setup = match (raw.version, raw.views, raw.setup) {
-        (1, None, None) => None,
-        (2, Some(views), None) => version_2::setup(views),
-        (3, None, Some(setup)) if setup.filters.is_empty() => Some(setup),
-        (VERSION, None, Some(setup)) => Some(setup),
-        (version, views, setup) => {
-            let expected = match version {
-                1 => "neither `views` nor `setup`",
-                2 => "`views` and no `setup`",
-                _ if views.is_some() => "no `views`",
-                3 if setup.is_some() => "a `setup` without `filters`",
-                _ => "a `setup`",
-            };
-            return Err(CoreError::invalid_file(format!(
-                "version {version} of this file must have {expected}"
-            )));
-        }
-    };
+    read(bytes).map(|r| r.doc)
+}
+
+/// [`parse`], with the version the file was in and what converting it lost.
+pub fn read(bytes: &[u8]) -> Result<Read<ProjectJson>> {
+    let Read {
+        doc: raw,
+        version,
+        losses,
+    } = parse_versioned::<Raw>(bytes, "project", &migrate::project::CONVERSION)?;
     let project = ProjectJson {
         project: raw.project,
         name: raw.name,
         created: raw.created,
         app: raw.app,
         import: raw.import,
-        setup,
+        setup: raw.setup,
     };
     project.validate()?;
-    Ok(project)
+    Ok(Read {
+        doc: project,
+        version,
+        losses,
+    })
 }
 
 /// The file's bytes: objects one member per line; lists, the entries of `sources` and the
@@ -162,9 +152,7 @@ pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
 pub fn write(p: &ProjectJson) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/project\",\n");
-    // Without a setup only version 1 can be written: the others must have one.
-    let version = if p.setup.is_some() { VERSION } else { 1 };
-    out.push_str(&format!("  \"version\": {version},\n"));
+    out.push_str(&format!("  \"version\": {},\n", FORMAT_VERSION.to_json()));
     out.push_str("  \"project\": ");
     push_string(&mut out, p.project.as_str());
     out.push_str(",\n  \"name\": ");
@@ -256,7 +244,7 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/project",
-  "version": 4,
+  "version": "2.0",
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
@@ -293,7 +281,10 @@ mod tests {
     fn older(version: u64, rest: &str) -> String {
         let (head, _) = EXAMPLE.split_once(",\n  \"setup\"").unwrap();
         let version = format!("\"version\": {version}");
-        format!("{}{rest}\n}}\n", head.replace("\"version\": 4", &version))
+        format!(
+            "{}{rest}\n}}\n",
+            head.replace("\"version\": \"2.0\"", &version)
+        )
     }
 
     const VIEWS: &str = r#",
@@ -339,7 +330,10 @@ mod tests {
         let old = older(1, "");
         let p = parse(old.as_bytes()).unwrap();
         assert!(p.setup.is_none());
-        assert_eq!(String::from_utf8(write(&p)).unwrap(), old);
+        // Written again, it is a file of the current version without a setup.
+        let current = old.replace("\"version\": 1", "\"version\": \"2.0\"");
+        assert_eq!(String::from_utf8(write(&p)).unwrap(), current);
+        assert_eq!(parse(current.as_bytes()).unwrap(), p);
 
         // The first view says what the columns are for, and the table what tables show.
         let setup = |views: &str| parse(older(2, views).as_bytes()).unwrap().setup;
@@ -382,8 +376,14 @@ mod tests {
             assert_eq!(err.code, ErrorCode::InvalidFile);
             assert!(err.message.contains(expected), "{}", err.message);
         }
+        // No version 1 app wrote a version 5 of this file.
         assert_eq!(
             parse(older(5, "").as_bytes()).unwrap_err().code,
+            ErrorCode::InvalidFile
+        );
+        let newer = EXAMPLE.replace("\"version\": \"2.0\"", "\"version\": \"99.0\"");
+        assert_eq!(
+            parse(newer.as_bytes()).unwrap_err().code,
             ErrorCode::NewerVersion
         );
     }
