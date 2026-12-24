@@ -233,8 +233,8 @@ would come out different in the result, nothing is merged and every reason is li
 - The two must be copies of one project, with the same name, origin and data. Two projects made
   separately are refused also if their data is the same: their codes are not the same codes.
 - Refused: a code or group that is in both copies but has another name, description, color, group
-  or state (deleted, merged); different uses of the columns (§6.1); a different consensus for a
-  unit; new codes, or new groups, that have the same name in both, since they would stay two.
+  or state (deleted, merged); different uses of the columns or starting filters (§6.1); a different
+  consensus for a unit; new codes, or new groups, that have the same name in both, since they would stay two.
 - A coder can be in both copies if one copy has their earlier work; the later is taken and this is
   said. A coder who went on separately in both is refused.
 - Refused too: a file that has nothing the other does not have, and any file the app cannot read in
