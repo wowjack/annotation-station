@@ -83,10 +83,14 @@ web/
    │  │  │                         selection, the target of a code click (§6.2)
    │  │  ├─ walk.svelte.ts         Walk: the units shown and the place among them (§6.2)
    │  │  ├─ remembered.ts          the place, kept in this browser (§6.3)
+   │  │  ├─ moving.svelte.ts       Moving: codebook nodes up, down and by dragging
+   │  │  ├─ described.svelte.ts    Described: which node's description is shown, and when
+   │  │  ├─ dialogs.ts             what the codebook's two dialogs can be open for
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
    │  │                            Comments: threads, CommentBox to write), CodeChip,
-   │  │                            Chips, CodePicker, CodebookPanel,
+   │  │                            Chips, CodePicker, CodebookPanel (CodebookRow with
+   │  │                            NodeMenus, CodebookNotices, Trash, Description),
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
@@ -382,8 +386,8 @@ Summary have a `CodebookPicker` (shown once there are several codebooks) that ca
 `app.view`, and say how many codings it leaves out. Every other screen shows the codebook being
 edited: mine, or the one **Edit** on the Codebooks screen chose, until "Back to your codebook" in
 the panel or until Codebooks is opened again. `CodebookPanel` names the codebook, hides its
-editing controls when it is locked, and for codings made with another codebook shows the
-current unit's `Outdated` answer with a button that moves it, and the count with a button that
+editing controls when it is locked, and for codings made with another codebook shows
+(`CodebookNotices`) the current unit's `Outdated` answer with a button that moves it, and the count with a button that
 adds the "Another codebook" filter. Compare's own choices (scope, what to show, page) last until it is
 closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob

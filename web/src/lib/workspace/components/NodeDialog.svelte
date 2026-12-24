@@ -6,13 +6,10 @@
 	import { Label } from "$lib/components/ui/label";
 	import * as Sheet from "$lib/components/ui/sheet";
 	import { Textarea } from "$lib/components/ui/textarea";
+	import type { NodeForm } from "../dialogs";
 	import type { WorkspaceState } from "../state.svelte";
 
-	type Mode =
-		| { kind: "create"; nodeKind: "code" | "group"; parent: string | null }
-		| { kind: "edit"; id: string };
-
-	let { ws, mode, onClose }: { ws: WorkspaceState; mode: Mode; onClose: () => void } = $props();
+	let { ws, mode, onClose }: { ws: WorkspaceState; mode: NodeForm; onClose: () => void } = $props();
 
 	const node = $derived(mode.kind === "edit" ? ws.nodes.get(mode.id) : undefined);
 	// The form starts from the node as it is when the sheet opens, and only what the coder

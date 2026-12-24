@@ -4,10 +4,11 @@
 	import * as Dialog from "$lib/components/ui/dialog";
 	import { Label } from "$lib/components/ui/label";
 	import { count } from "$lib/text";
+	import type { NodeQuestion } from "../dialogs";
 	import type { WorkspaceState } from "../state.svelte";
 
-	type Mode = { kind: "delete" | "merge" | "move"; id: string };
-	let { ws, mode, onClose }: { ws: WorkspaceState; mode: Mode; onClose: () => void } = $props();
+	let { ws, mode, onClose }: { ws: WorkspaceState; mode: NodeQuestion; onClose: () => void } =
+		$props();
 
 	const node = $derived(ws.nodes.get(mode.id));
 	let target = $state("");
