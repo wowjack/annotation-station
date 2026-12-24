@@ -94,6 +94,8 @@ web/
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
+   │  ├─ new-project/              the wizard's parts: Destination and Source (state),
+   │  │                            DestinationStep, PreviewTable
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
    │  ├─ bytes.ts                  comparing file contents
