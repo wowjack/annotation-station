@@ -6,6 +6,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
+	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
@@ -212,8 +213,7 @@
 											class="underline-offset-2 hover:underline"
 											onclick={() => (ws.commentUnit = unit.id)}
 										>
-											{commentCount(unit)}
-											{commentCount(unit) === 1 ? "comment" : "comments"}
+											{count(commentCount(unit), "comment")}
 										</button>
 									{/if}
 									{#if unit.discuss.length > 0}

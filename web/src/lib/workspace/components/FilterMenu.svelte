@@ -10,7 +10,6 @@
 
 	/** A column with more different values than this is for searching, not for choosing. */
 	const MAX_VALUES = 100;
-	const selectClass = "h-7 max-w-52 rounded-lg border border-input bg-transparent px-1.5";
 
 	const count = $derived(ws.filters.length);
 	const nodes = $derived(ws.codebook.tree);
@@ -112,7 +111,7 @@
 				<div class="flex flex-wrap items-center gap-1.5 rounded-lg border p-2" data-testid="filter">
 					{#if filter.kind === "coded" || filter.kind === "has_code"}
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Codes"
 							value={condition(filter)}
 							onchange={(e) => setCondition(i, filter, e.currentTarget.value as Condition)}
@@ -124,7 +123,7 @@
 						</select>
 						{#if filter.kind === "has_code"}
 							<select
-								class={selectClass}
+								class="native-select h-7 max-w-52 px-1.5"
 								aria-label="Code"
 								value={filter.code}
 								onchange={(e) => replace(i, { ...filter, code: e.currentTarget.value })}
@@ -144,7 +143,7 @@
 						{/if}
 						<span>from</span>
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="From"
 							value={filter.by}
 							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
@@ -157,7 +156,7 @@
 						{@const values = ws.filterValues(filter.field, i)}
 						{@const chosen = filter.values[0]}
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Column"
 							value={filter.field}
 							onchange={(e) => setColumn(i, e.currentTarget, filter.field)}
@@ -169,7 +168,7 @@
 						<span>is</span>
 						<!-- By index: an empty value is a value too. -->
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Value"
 							value={String(values.findIndex((v) => v.value === chosen))}
 							onchange={(e) => {
@@ -187,7 +186,7 @@
 					{:else if filter.kind === "discuss"}
 						<span>flagged by</span>
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Flagged by"
 							value={filter.by}
 							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
@@ -199,7 +198,7 @@
 					{:else if filter.kind === "other_codebook"}
 						<span>coded with another codebook by</span>
 						<select
-							class={selectClass}
+							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Coded with another codebook by"
 							value={filter.by}
 							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}

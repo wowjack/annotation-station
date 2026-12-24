@@ -8,6 +8,7 @@
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import { coreVersion, type ProjectFile } from "$lib/core";
+	import { isCancelled, messageOf } from "$lib/errors";
 	import { type OpenedProject, openProject } from "$lib/session/project";
 	import { filesOfBundle, filesOfFolder, importProject } from "$lib/session/working-copy";
 	import { canKeepWorkingCopies, canOpenFolders } from "$lib/storage/capabilities";
@@ -58,8 +59,7 @@
 		try {
 			await action();
 		} catch (e) {
-			if (!(e instanceof DOMException && e.name === "AbortError"))
-				error = e instanceof Error ? e.message : String(e);
+			if (!isCancelled(e)) error = messageOf(e);
 		} finally {
 			busy = false;
 		}

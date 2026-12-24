@@ -9,8 +9,9 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import * as Table from "$lib/components/ui/table";
-	import { CoreError, ImportJob, importers, type Options, type ProjectFile } from "$lib/core";
+	import { ImportJob, importers, type Options, type ProjectFile } from "$lib/core";
 	import type { Setup } from "$lib/core/types/Setup";
+	import { isCancelled, messageOf } from "$lib/errors";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { begin } from "$lib/session/begin";
 	import { entropy, now } from "$lib/session/entropy";
@@ -45,7 +46,6 @@
 		keeps = able;
 		if (!able) place = "folder";
 	});
-	const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 	const extension = (name: string) => name.split(".").pop()?.toLowerCase() ?? "";
 
 	let destination = $state.raw<DirectoryHandleStore | null>(null);
@@ -71,7 +71,7 @@
 		try {
 			return { specs: job.options(importer, chosen), error: null };
 		} catch (e) {
-			return { specs: [], error: message(e) };
+			return { specs: [], error: messageOf(e) };
 		}
 	});
 
@@ -80,7 +80,7 @@
 		try {
 			return { result: job.preview(importer, chosen), error: null };
 		} catch (e) {
-			return { result: null, error: message(e) };
+			return { result: null, error: messageOf(e) };
 		}
 	});
 
@@ -118,8 +118,8 @@
 			await checkDestination(store);
 			destination = store;
 		} catch (e) {
-			if (e instanceof DOMException && e.name === "AbortError") return;
-			destinationError = e instanceof FolderError ? e : new FolderError(message(e));
+			if (isCancelled(e)) return;
+			destinationError = e instanceof FolderError ? e : new FolderError(messageOf(e));
 		}
 	}
 
@@ -131,8 +131,7 @@
 			});
 			if (handle) onOpen(await openProject(new DirectoryHandleStore(handle, "folder"), true));
 		} catch (e) {
-			if (!(e instanceof DOMException && e.name === "AbortError"))
-				destinationError = new FolderError(message(e));
+			if (!isCancelled(e)) destinationError = new FolderError(messageOf(e));
 		}
 	}
 
@@ -152,7 +151,7 @@
 			importer = candidates[0]?.id ?? "";
 			if (projectName === "") projectName = file.name.replace(/\.[^.]+$/, "");
 		} catch (e) {
-			fileError = message(e);
+			fileError = messageOf(e);
 		}
 	}
 
@@ -195,7 +194,7 @@
 			job.free();
 			onCreated(app);
 		} catch (e) {
-			createError = e instanceof CoreError || e instanceof FolderError ? e.message : message(e);
+			createError = messageOf(e);
 		} finally {
 			creating = false;
 		}

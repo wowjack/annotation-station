@@ -7,6 +7,8 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
 	import type { TreeNode } from "$lib/core/types/TreeNode";
+	import { messageOf } from "$lib/errors";
+	import { count } from "$lib/text";
 	import { pale, solid } from "../colors";
 	import { CONSENSUS, type WorkspaceState } from "../state.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -121,9 +123,9 @@
 			const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
 			const { affected } = ws.app.execute({ command: "import_codebook", file: text });
 			ws.error = null;
-			imported = `Added ${affected} ${affected === 1 ? "node" : "nodes"} from ${file.name}.`;
+			imported = `Added ${count(affected, "node")} from ${file.name}.`;
 		} catch (e) {
-			ws.error = `${file.name} was not imported: ${e instanceof Error ? e.message : String(e)}`;
+			ws.error = `${file.name} was not imported: ${messageOf(e)}`;
 		}
 	}
 

@@ -155,7 +155,7 @@
 			<FilterMenu {ws} />
 			{#if walking}
 				<select
-					class="h-8 rounded-lg border border-input bg-background px-2"
+					class="native-select bg-background"
 					aria-label="Layout"
 					value={ws.layout}
 					onchange={(e) => (ws.layout = e.currentTarget.value as Layout)}

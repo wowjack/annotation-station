@@ -91,6 +91,7 @@ web/
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
    │  ├─ bytes.ts                  comparing file contents
+   │  ├─ text.ts                   counts in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, Settings, ConversionNotice,
@@ -607,6 +608,7 @@ are the manual Safari checklist in `TESTING.md`.
   text and controls that much larger and follows the user's own setting.
 - Tailwind v4 through its Vite plugin; design tokens as CSS custom properties; light and
   dark following the system setting with a manual override.
+- Dropdowns are the browser's own `<select>`, drawn by the `native-select` utility (`app.css`).
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
   set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
   dropdown-menu, context-menu, command, tabs, badge, table, scroll-area,

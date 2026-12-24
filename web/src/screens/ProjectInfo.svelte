@@ -6,6 +6,7 @@
 	import * as Table from "$lib/components/ui/table";
 	import { coreVersion } from "$lib/core";
 	import { download } from "$lib/download";
+	import { messageOf } from "$lib/errors";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { originalsFile } from "$lib/session/conversion";
 	import { type Backup, deleteBackups, listBackups } from "$lib/storage/backups";
@@ -55,7 +56,7 @@
 		try {
 			download(originalsFile(info.name, backup.version, await backup.files()));
 		} catch (e) {
-			backupError = e instanceof Error ? e.message : String(e);
+			backupError = messageOf(e);
 		}
 	}
 
@@ -66,7 +67,7 @@
 		try {
 			await deleteBackups(app.project.projectId, backup.version);
 		} catch (e) {
-			backupError = e instanceof Error ? e.message : String(e);
+			backupError = messageOf(e);
 		}
 		await refreshBackups();
 	}

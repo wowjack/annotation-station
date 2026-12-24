@@ -4,6 +4,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Sheet from "$lib/components/ui/sheet";
 	import type { Setup } from "$lib/core/types/Setup";
+	import { messageOf } from "$lib/errors";
 	import type { WorkspaceState } from "../state.svelte";
 	import SetupForm from "./SetupForm.svelte";
 
@@ -21,7 +22,7 @@
 			const view = { ...ws.everything, filters: $state.snapshot(filters) };
 			return `Units where: ${ws.app.query({ query: "page", view, page: 0 }).filters.join("; ")}`;
 		} catch (e) {
-			return e instanceof Error ? e.message : String(e);
+			return messageOf(e);
 		}
 	});
 
@@ -31,7 +32,7 @@
 			ws.stay(() => ws.app.execute({ command: "put_setup", setup }));
 			onClose();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = messageOf(e);
 		}
 	}
 </script>

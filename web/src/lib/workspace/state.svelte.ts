@@ -23,6 +23,7 @@ import type { Step } from "$lib/core/types/Step";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { ValueInfo } from "$lib/core/types/ValueInfo";
 import type { View } from "$lib/core/types/View";
+import { messageOf } from "$lib/errors";
 import type { CodeLookup } from "$lib/renderers/references";
 import type { AppSession } from "$lib/session/app-session.svelte";
 
@@ -185,7 +186,7 @@ export class WorkspaceState {
 				const past = asked.units.length === 0 && asked.pages > 0;
 				return { page: past ? ask(asked.pages - 1) : asked, error: null };
 			} catch (e) {
-				return { page: null, error: e instanceof Error ? e.message : String(e) };
+				return { page: null, error: messageOf(e) };
 			}
 		});
 		this.place = $derived.by(() => {
@@ -505,7 +506,7 @@ export class WorkspaceState {
 			this.error = null;
 			return true;
 		} catch (e) {
-			this.error = e instanceof Error ? e.message : String(e);
+			this.error = messageOf(e);
 			return false;
 		}
 	}

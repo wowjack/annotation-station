@@ -5,6 +5,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import { download } from "$lib/download";
+	import { messageOf } from "$lib/errors";
 	import { type Conversion, originalsFile } from "$lib/session/conversion";
 
 	let {
@@ -28,7 +29,7 @@
 		try {
 			download(originalsFile(name, report.oldest, conversion.originals));
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = messageOf(e);
 		}
 	}
 </script>

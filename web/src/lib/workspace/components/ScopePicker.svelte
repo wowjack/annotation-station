@@ -12,12 +12,7 @@
 
 <div class="flex items-center gap-1.5">
 	<label for="scope">Units</label>
-	<select
-		id="scope"
-		class="h-8 max-w-80 rounded-lg border border-input bg-transparent px-2 text-sm"
-		bind:value={kind}
-		onchange={onChange}
-	>
+	<select id="scope" class="native-select max-w-80" bind:value={kind} onchange={onChange}>
 		<option value="all">All units</option>
 		<option value="view">{ws.viewLabel}</option>
 		<option value="units" disabled={ws.selection.size === 0}>

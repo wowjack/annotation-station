@@ -3,6 +3,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import { Label } from "$lib/components/ui/label";
+	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 
 	type Mode = { kind: "delete" | "merge" | "move"; id: string };
@@ -30,8 +31,6 @@
 			? ws.codebook.tree.filter((n) => n.kind === "code" && n.id !== mode.id)
 			: ws.codebook.tree.filter((n) => n.kind === "group" && !beneath.has(n.id)),
 	);
-	const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-	const selectClass = "h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm";
 
 	function confirm() {
 		const ok = ws.run(() => {
@@ -70,7 +69,7 @@
 		{#if mode.kind !== "delete"}
 			<div class="flex flex-col gap-1.5">
 				<Label for="node-target">{mode.kind === "merge" ? "Merge into" : "Move into"}</Label>
-				<select id="node-target" class={selectClass} bind:value={target}>
+				<select id="node-target" class="native-select w-full px-2.5" bind:value={target}>
 					{#if mode.kind === "move"}
 						<option value="">Top level</option>
 					{:else}

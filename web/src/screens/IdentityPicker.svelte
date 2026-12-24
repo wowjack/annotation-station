@@ -9,6 +9,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import type { Identity } from "$lib/core/types/Identity";
+	import { messageOf } from "$lib/errors";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { begin } from "$lib/session/begin";
 	import { mustTell, told } from "$lib/session/conversion";
@@ -55,7 +56,7 @@
 			}
 			onChosen(app);
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = messageOf(e);
 		} finally {
 			busy = false;
 		}

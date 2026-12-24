@@ -10,16 +10,15 @@
 	import * as Table from "$lib/components/ui/table";
 	import type { BookInfo } from "$lib/core/types/BookInfo";
 	import type { Change } from "$lib/core/types/Change";
+	import { count } from "$lib/text";
 	import MergeCodebooks from "$lib/workspace/components/MergeCodebooks.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws, onEdit }: { ws: WorkspaceState; onEdit: (id: string) => void } = $props();
 
-	const selectClass = "h-8 max-w-60 rounded-lg border border-input bg-transparent px-2 text-sm";
 	const books = $derived(ws.books.filter((b) => !b.unknown));
 	const mine = $derived(ws.info.my_codebook);
 	const nameOf = (id: string) => ws.books.find((b) => b.id === id)?.name ?? id;
-	const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 	const when = (t: number | null) => (t === null ? "" : new Date(t).toLocaleDateString());
 
 	/** What happened last, in words. */
@@ -223,7 +222,7 @@
 					<label for="changes-from">From</label>
 					<select
 						id="changes-from"
-						class={selectClass}
+						class="native-select max-w-60"
 						value={pair.from}
 						onchange={(e) => (older = e.currentTarget.value)}
 					>
@@ -236,7 +235,7 @@
 					<label for="changes-to">to</label>
 					<select
 						id="changes-to"
-						class={selectClass}
+						class="native-select max-w-60"
 						value={pair.to}
 						onchange={(e) => (newer = e.currentTarget.value)}
 					>
@@ -304,7 +303,7 @@
 				{#if !editing.id}
 					<div class="flex flex-col gap-1.5">
 						<Label for="codebook-from">Start from</Label>
-						<select id="codebook-from" class={selectClass} bind:value={editing.from}>
+						<select id="codebook-from" class="native-select max-w-60" bind:value={editing.from}>
 							<option value="">Nothing (empty)</option>
 							{#each books as book (book.id)}
 								<option value={book.id}>A copy of "{book.name}"</option>

@@ -21,8 +21,6 @@
 		codebooks?: BookRef[];
 	} = $props();
 
-	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
-
 	function reshuffle() {
 		setup.order = { kind: "shuffled", seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 1 };
 	}
@@ -69,7 +67,7 @@
 			<select
 				id={i === 0 ? "setup-group" : undefined}
 				aria-label={i === 0 ? undefined : `Then group by ${i + 1}`}
-				class={selectClass}
+				class="native-select"
 				value={group}
 				onchange={(e) => setGroup(i, e.currentTarget.value)}
 			>
@@ -84,7 +82,7 @@
 		<Label for="setup-order">Order</Label>
 		<select
 			id="setup-order"
-			class={selectClass}
+			class="native-select"
 			value={setup.order.kind}
 			onchange={(e) => setOrder(e.currentTarget.value)}
 		>
@@ -95,7 +93,7 @@
 	</div>
 	<div class="flex flex-col gap-1.5">
 		<Label for="setup-layout">Layout</Label>
-		<select id="setup-layout" class={selectClass} bind:value={setup.layout}>
+		<select id="setup-layout" class="native-select" bind:value={setup.layout}>
 			<option value="focus">Focus (one at a time)</option>
 			<option value="list">List</option>
 			<option value="table">Table</option>
@@ -120,7 +118,7 @@
 		<legend class="font-medium">Sort by</legend>
 		{#each keys as key, i (i)}
 			<div class="flex items-center gap-2">
-				<select class={selectClass} aria-label={`Sort field ${i + 1}`} bind:value={key.field}>
+				<select class="native-select" aria-label={`Sort field ${i + 1}`} bind:value={key.field}>
 					{#each fields as f (f)}
 						<option value={f}>{f}</option>
 					{/each}
@@ -161,13 +159,13 @@
 		{@const r = rendererFor(shown.renderer)}
 		<div class="flex flex-col gap-2 rounded-lg border p-2" data-testid="shown-field">
 			<div class="flex flex-wrap items-center gap-2">
-				<select class={selectClass} aria-label={`Field ${i + 1}`} bind:value={shown.field}>
+				<select class="native-select" aria-label={`Field ${i + 1}`} bind:value={shown.field}>
 					{#each fields as f (f)}
 						<option value={f}>{f}</option>
 					{/each}
 				</select>
 				<select
-					class={selectClass}
+					class="native-select"
 					aria-label={`Renderer ${i + 1}`}
 					value={shown.renderer}
 					onchange={(e) => {
@@ -230,7 +228,7 @@
 		<Label for="setup-codes">Codes in the data</Label>
 		<select
 			id="setup-codes"
-			class={selectClass}
+			class="native-select"
 			value={setup.codes?.field ?? ""}
 			onchange={(e) => setCodes(e.currentTarget.value)}
 		>
@@ -260,7 +258,7 @@
 				<Label for="setup-codebook">Names of codes in</Label>
 				<select
 					id="setup-codebook"
-					class={selectClass}
+					class="native-select"
 					value={setup.codes.codebook ?? original}
 					onchange={(e) => {
 						const id = e.currentTarget.value;

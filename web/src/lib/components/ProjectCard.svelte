@@ -2,8 +2,10 @@
 	// A project on the home screen: how far the coding is, in all and for each coder
 	// (SPEC §3.1). It is read from the project each time; nothing of it is remembered.
 	import type { Snippet } from "svelte";
+	import { messageOf } from "$lib/errors";
 	import { describeProject } from "$lib/session/project";
 	import type { ProjectStore } from "$lib/storage/store";
+	import { count } from "$lib/text";
 
 	let {
 		name,
@@ -32,7 +34,6 @@
 		return whole === 0 ? "<1%" : `${whole}%`;
 	}
 	const day = (ms: number) => new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" });
-	const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
 {#snippet bar(coded: number, units: number)}
@@ -105,7 +106,7 @@
 			</p>
 		{:catch e}
 			<p class="text-sm text-destructive" data-testid="unreadable">
-				This project cannot be read: {e instanceof Error ? e.message : String(e)}
+				This project cannot be read: {messageOf(e)}
 			</p>
 		{/await}
 	{/if}
