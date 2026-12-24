@@ -445,7 +445,7 @@ renderer sees them, replacing a missing, mistyped or unknown value by the defaul
 dropping unknown keys. Choosing another renderer in the setup form starts from that
 renderer's defaults.
 
-### 8.2 Version 1 renderers
+### 8.2 The renderers
 
 | id | Options | Behavior |
 |---|---|---|
@@ -607,7 +607,7 @@ are the manual Safari checklist in `TESTING.md`.
   dark following the system setting with a manual override.
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
   set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
-  dropdown-menu, context-menu, command, tabs, badge, table, separator, scroll-area,
+  dropdown-menu, context-menu, command, tabs, badge, table, scroll-area,
   resizable, sonner. The CLI writes caret ranges into `package.json` (and rewrites
   existing exact versions); pin them exactly again after adding a component. Adding the
   whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
@@ -670,7 +670,7 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 | Chrome, Edge (desktop, current) | In the browser, or folder mode | Primary target |
 | Firefox 111+ | In the browser | |
 | Safari 26+ | In the browser | Seven-day storage deletion risk (§10) |
-| Mobile browsers | Not supported in version 1 | |
+| Mobile browsers | Not supported | |
 
 ## 14. Testing
 

@@ -93,10 +93,6 @@ impl NaturalKey {
     }
 }
 
-pub fn natural_cmp(a: &str, b: &str) -> Ordering {
-    NaturalKey::new(a).cmp(&NaturalKey::new(b))
-}
-
 /// FNV-1a, 64 bits. Implemented here because the standard hasher's output may change.
 pub fn fnv1a64(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
@@ -108,6 +104,10 @@ pub fn fnv1a64(bytes: &[u8]) -> u64 {
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    fn natural_cmp(a: &str, b: &str) -> Ordering {
+        NaturalKey::new(a).cmp(&NaturalKey::new(b))
+    }
 
     fn sorted(items: &[&str]) -> Vec<String> {
         let mut v: Vec<String> = items.iter().map(|s| (*s).to_owned()).collect();

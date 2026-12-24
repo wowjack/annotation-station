@@ -28,6 +28,6 @@ layout: Layout,
  */
 page_size: number, 
 /**
- * The filters everybody starts with, which each coder can remove. Since version 4.
+ * The filters everybody starts with, which each coder can remove.
  */
 filters?: Array<Filter>, };

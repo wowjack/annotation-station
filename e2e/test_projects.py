@@ -1,4 +1,4 @@
-"""Files and sessions in the browser: the exit check of milestone M3 (docs/ROADMAP.md).
+"""Files and sessions in the browser: the acceptance criteria of SPEC §2 and §3.
 
 Folder mode only exists in Chromium. Two pages of one browser context share the fake
 project folder, so they act as two coders on one folder.

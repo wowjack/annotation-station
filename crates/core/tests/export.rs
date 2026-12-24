@@ -1,5 +1,4 @@
-//! Every export of the fixture project equals its golden file (docs/ROADMAP.md, M8 exit
-//! check), codebook files round-trip, and crafted bundles are refused.
+//! Every export of the fixture project equals its golden file, codebook files round-trip, and crafted bundles are refused.
 //!
 //! `tests/fixtures/export/project` is a project folder; `expected/` holds what it exports
 //! to. The workbook is compared as the cells read back from it. `e2e/test_export.py`

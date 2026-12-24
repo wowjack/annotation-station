@@ -629,7 +629,7 @@ pub fn resolve(specs: &[OptionSpec], chosen: &Options) -> Result<Resolved, CoreE
 
 Importers return `CoreError` like the rest of the core (code `import_failed`,
 `invalid_request` for answers that do not fit, `limit_exceeded`); there is no separate
-import error type. Version 1 importers read exactly one file each.
+import error type. Importers read exactly one file each.
 
 `OptionSpec` is also the shape renderers use to declare their options, so the UI has one
 generic options form.

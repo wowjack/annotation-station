@@ -6,7 +6,6 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
-	import Rich from "$lib/renderers/Rich.svelte";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";

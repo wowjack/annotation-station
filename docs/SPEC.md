@@ -1,11 +1,11 @@
-# Functional specification — version 1
+# Functional specification
 
 Each section ends with **acceptance criteria (AC)**: statements that must be
 demonstrably true for the feature to count as done.
 
 ## 1. Scope and glossary
 
-### 1.1 What version 1 is for
+### 1.1 What the app is for
 
 A small team (2–5 people) codes up to about 5 000 units of text or source code. Each
 person applies any number of codes from one shared, evolving codebook to whole units.
@@ -42,8 +42,8 @@ results.
    Safari) or, in folder mode, an empty folder the user picks. A folder that already contains `project.json` is refused with an offer to open
    it instead; one that already has files in `data/` or `coders/` is refused too. Other
    files in the folder are left alone.
-2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each version 1 importer
-   reads exactly one file.
+2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each importer reads
+   exactly one file.
 3. **Importer.** Choose from the importers that accept that file type. Each shows a
    one-sentence description.
 4. **Options.** A form generated from the importer. It updates as choices are made
@@ -57,7 +57,7 @@ results.
 7. **Name and create.** Enter a project name, then your own name. The project files are
    written and the project opens.
 
-Import happens once. Version 1 has no re-import: a newer source file means a new
+Import happens once. There is no re-import: a newer source file means a new
 project (the codebook can be carried over, §10).
 
 ### 2.2 Common rules for table importers
@@ -344,7 +344,7 @@ stored, exported and searched as the text they are, and coding never changes the
 
 - The search box narrows the units shown to those containing the text in any field
   (literal, case-insensitive) and shows the match count.
-- The `text` renderer highlights the matches. (Code renderers do not, in version 1.)
+- The `text` renderer highlights the matches. (Code renderers do not.)
 
 ### 4.6 Keyboard
 
@@ -362,8 +362,7 @@ stored, exported and searched as the text they are, and coding never changes the
 | `/` | Focus the search box |
 | `Esc` | Close picker or dialog; clear search |
 
-Keys act only when focus is not in a text field. There are no per-code hotkeys in
-version 1.
+Keys act only when focus is not in a text field. There are no per-code hotkeys.
 
 ### 4.7 AC
 
@@ -848,7 +847,7 @@ Everything else behaves as in folder mode.
 Firefox and Safari's, coded, and the downloaded coder file, placed in a folder-mode project, shows
 those codings; re-importing an older copy of the folder loses nothing.
 
-## 12. Not in version 1
+## 12. Not in the app
 
 Stated so that their absence is a decision, not an oversight.
 

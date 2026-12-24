@@ -267,7 +267,7 @@ Written once at project creation; never modified.
   coding is added).
 - Unit ids are unique within the file.
 
-**Version 1** is `"2.0"`.
+In 1.x this file was marked version 1; nothing else about it has changed.
 
 ---
 
@@ -672,7 +672,7 @@ For carrying a codebook into another project. Produced by export, consumed by im
   Nothing is matched by name; importing twice creates duplicates. A node without a color
   stays without one (it does not get the next palette color).
 - An import that would take the importing coder's file over a limit of §1.6 is refused.
-- **Version 1** is `"2.0"`.
+- In 1.x this file was marked version 1; nothing else about it has changed.
 
 ---
 

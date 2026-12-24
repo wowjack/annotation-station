@@ -238,7 +238,7 @@ request elsewhere, inline scripts and handlers, HTML from strings. Tests marked
 `expects_violations` are exempt from `pages_stay_clean`.
 
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
-depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
+depends on (spikes S2 and S3 in `web/ARCHITECTURE.md` §10 and §14.2), so an engine update that breaks an
 assumption fails there by name.
 
 ### Generated types
@@ -337,7 +337,7 @@ see in the findings table below, with the date, operating system and browser ver
 
 | Date | OS / browser | Step | Observation |
 |---|---|---|---|
-| — | — | — | Not run yet (see `docs/ROADMAP.md`, M3 open problems). |
+| — | — | — | Not run yet. |
 
 ### Accessibility by hand
 

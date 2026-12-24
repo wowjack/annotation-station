@@ -33,7 +33,7 @@ pub struct Setup {
     pub layout: Layout,
     /// 10–500; used by `list` and `table`.
     pub page_size: u32,
-    /// The filters everybody starts with, which each coder can remove. Since version 4.
+    /// The filters everybody starts with, which each coder can remove.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typegen", ts(as = "Option<Vec<Filter>>", optional))]
     pub filters: Vec<Filter>,
