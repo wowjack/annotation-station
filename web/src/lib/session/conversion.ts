@@ -7,6 +7,7 @@
 import { type ProjectFile, packFiles, Session } from "$lib/core";
 import type { Compatibility } from "$lib/core/types/Compatibility";
 import { keepOriginals, listBackups, sideBySide } from "$lib/storage/backups";
+import { isCoderPath, PROJECT_FILE, UNITS_FILE } from "$lib/storage/store";
 import { now } from "./entropy";
 
 export interface Conversion {
@@ -19,24 +20,14 @@ export interface Conversion {
 }
 
 const key = (projectId: string) => `annotation-station/converted/${projectId}`;
-const majorOf = (version: string) => version.split(".")[0] ?? version;
-
-/** The version a file is in, named as the core names it: `1.x` for a number (FORMATS §1.2).
- * `null` if it is not a file the core could have read. */
-export function versionOfFile(bytes: Uint8Array): string | null {
-	try {
-		const { version } = JSON.parse(new TextDecoder().decode(bytes)) as { version?: unknown };
-		if (typeof version === "number") return "1.x";
-		if (typeof version === "string" && /^\d+\.\d+$/.test(version)) return version;
-	} catch {
-		// Not JSON: the core did not read it, so it is not converted either.
-	}
-	return null;
-}
+/** Files brought into a project are read under this, so that the core joins each one with the
+ * project's own file of the same name. */
+export const IMPORTED = "imported/";
 
 /**
- * What opening `originals`, now in `session`, converts, or `null` if nothing is older than
- * this app's major version. Keeps the originals first.
+ * What opening these files converts, or `null` if no coder file is from an earlier major
+ * version. Keeps the ones that are first. `session` has read `files`, each under its path;
+ * the paths of files being brought in start with `IMPORTED`.
  *
  * A project in the browser is converted when its files are brought in, before the user is
  * told; if they went back then, what was kept tells them when they open it next.
@@ -44,24 +35,25 @@ export function versionOfFile(bytes: Uint8Array): string | null {
 export async function prepareConversion(
 	session: Session,
 	projectId: string,
-	originals: ProjectFile[],
+	files: ProjectFile[],
 ): Promise<Conversion | null> {
 	const report = session.query({ query: "compatibility" });
-	if (!report.converts) return await untold(projectId, majorOf(report.current));
-	// The coder files from before this major version, by the version they are in, and what
-	// it takes to open them.
-	const current = Number(majorOf(report.current));
-	const shared = originals.filter((f) => !f.path.startsWith("coders/"));
+	if (!report.converts) return await untold(projectId, report.current_major);
+	const older = new Map(report.files.filter((f) => f.converts).map((f) => [f.name, f.version]));
+	// Those coder files, by the version they are in, and what it takes to open them.
+	const shared: ProjectFile[] = [];
 	const byVersion = new Map<string, ProjectFile[]>();
-	for (const file of originals) {
-		const version = file.path.startsWith("coders/") ? versionOfFile(file.bytes) : null;
-		if (version === null || Number(majorOf(version)) >= current) continue;
-		byVersion.set(version, [...(byVersion.get(version) ?? []), file]);
+	for (const { path: name, bytes } of files) {
+		const path = name.startsWith(IMPORTED) ? name.slice(IMPORTED.length) : name;
+		const version = older.get(name);
+		if (!isCoderPath(path)) shared.push({ path, bytes });
+		else if (version !== undefined)
+			byVersion.set(version, [...(byVersion.get(version) ?? []), { path, bytes }]);
 	}
 	let kept = false;
 	try {
-		for (const [version, files] of byVersion) {
-			await keepOriginals(projectId, version, [...shared, ...files]);
+		for (const [version, coders] of byVersion) {
+			await keepOriginals(projectId, version, [...shared, ...coders]);
 		}
 		kept = true;
 	} catch (e) {
@@ -72,8 +64,8 @@ export async function prepareConversion(
 }
 
 /** The conversion of the files kept from earlier versions, if the user was not told of it. */
-async function untold(projectId: string, current: string): Promise<Conversion | null> {
-	if (!mustTellMajor(projectId, current)) return null;
+async function untold(projectId: string, major: number): Promise<Conversion | null> {
+	if (!mustTellMajor(projectId, major)) return null;
 	let backups: Awaited<ReturnType<typeof listBackups>>;
 	try {
 		backups = await listBackups(projectId);
@@ -82,13 +74,13 @@ async function untold(projectId: string, current: string): Promise<Conversion | 
 	}
 	const originals = sideBySide((await Promise.all(backups.map((b) => b.files()))).flat());
 	const get = (path: string) => originals.find((f) => f.path === path)?.bytes;
-	const projectJson = get("project.json");
-	const unitsJson = get("data/units.json");
+	const projectJson = get(PROJECT_FILE);
+	const unitsJson = get(UNITS_FILE);
 	if (!projectJson || !unitsJson) return null;
 	const session = Session.open(projectJson, unitsJson);
 	try {
 		for (const file of originals) {
-			if (file.path.startsWith("coders/")) session.putFile(file.path.slice(7), file.bytes, now());
+			if (isCoderPath(file.path)) session.putFile(file.path, file.bytes, now());
 		}
 		const report = session.query({ query: "compatibility" });
 		return report.converts ? { report, originals, kept: true } : null;
@@ -97,9 +89,9 @@ async function untold(projectId: string, current: string): Promise<Conversion | 
 	}
 }
 
-function mustTellMajor(projectId: string, major: string): boolean {
+function mustTellMajor(projectId: string, major: number): boolean {
 	try {
-		return localStorage.getItem(key(projectId)) !== major;
+		return localStorage.getItem(key(projectId)) !== String(major);
 	} catch {
 		return true;
 	}
@@ -108,13 +100,13 @@ function mustTellMajor(projectId: string, major: string): boolean {
 /** Whether the user has yet to be told about this conversion in this browser. */
 export function mustTell(projectId: string, conversion: Conversion | null | undefined): boolean {
 	if (!conversion) return false;
-	return mustTellMajor(projectId, majorOf(conversion.report.current));
+	return mustTellMajor(projectId, conversion.report.current_major);
 }
 
 /** The user was told, and went on. */
 export function told(projectId: string, conversion: Conversion): void {
 	try {
-		localStorage.setItem(key(projectId), majorOf(conversion.report.current));
+		localStorage.setItem(key(projectId), String(conversion.report.current_major));
 	} catch {
 		// Unavailable: they are told again next time.
 	}

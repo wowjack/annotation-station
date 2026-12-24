@@ -288,6 +288,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
+| `isNewerProjectJson(a, b) → boolean` | `format::project::is_newer`: which `project.json` counts when a project is brought into a copy that is there already |
 | `new FilePack()`, `.add(path, bytes)`, `.zip() → Uint8Array` | `export::bundle::pack` of files as they are, unread: the copy kept before converting |
 | `combineProjects(firstName, first, secondName, second) → CombinedProject` (`report() → string`, `file() → ExportedFile`) | `combine::combine` → `CombineReport` JSON |
 | `diffLines(old, new) → string` | `diff::lines` |
@@ -400,7 +401,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
-| `Compatibility` | — | §4.1: this app's version and format version, each readable file's version, the oldest, whether a coder file is of an earlier major version (`converts`: `project.json` and `data/units.json` are never written, so they alone convert nothing), the notes of every major version since the oldest coder file's, and what converting lost |
+| `Compatibility` | — | §4.1: this app's version and format version, each readable file's version and whether it is converted, the oldest, whether a coder file is of an earlier major version (`converts`: `project.json` and `data/units.json` are never written, so they alone convert nothing), the notes of every major version since the oldest coder file's, and what converting lost |
 
 `Project` also has the codebook viewed, mine, how many codings made with other codebooks are
 left out of the view, and how many of mine wait for review; `Codebook` has the codebook, whether

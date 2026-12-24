@@ -1,32 +1,40 @@
 {
   "converts": true,
   "current": "2.0",
+  "current_major": 2,
   "files": [
     {
+      "converts": false,
       "name": "project.json",
       "version": "1.x"
     },
     {
+      "converts": false,
       "name": "data/units.json",
       "version": "1.x"
     },
     {
+      "converts": true,
       "name": "coders/alex-7f3a.json",
       "version": "1.x"
     },
     {
+      "converts": true,
       "name": "coders/bo-91be.json",
       "version": "1.x"
     },
     {
+      "converts": true,
       "name": "coders/cy-0c3d.json",
       "version": "1.x"
     },
     {
+      "converts": true,
       "name": "coders/dee-4e5f.json",
       "version": "1.x"
     },
     {
+      "converts": true,
       "name": "coders/eve-6a7b.json",
       "version": "1.x"
     }

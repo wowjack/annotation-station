@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use super::json::{present, push_string, push_string_list, spaced, unique_map};
 use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
-use crate::error::{CoreError, Result};
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::ids::ProjectId;
 use crate::options::{OptionValue, Options};
 use crate::setup::Setup;
@@ -147,6 +147,17 @@ pub fn read(bytes: &[u8]) -> Result<Read<ProjectJson>> {
     })
 }
 
+/// Whether `a` is in a newer version of the formats than `b`. A damaged file is older than
+/// any other; one from an app newer than this one is an error, as when it is opened.
+pub fn is_newer(a: &[u8], b: &[u8]) -> Result<bool> {
+    let version = |bytes| match read(bytes) {
+        Ok(read) => Ok(Some(read.version)),
+        Err(e) if e.code == ErrorCode::NewerVersion => Err(e),
+        Err(_) => Ok(None),
+    };
+    Ok(version(a)? > version(b)?)
+}
+
 /// The file's bytes: objects one member per line; lists, the entries of `sources` and the
 /// parts of the setup on one line (FORMATS §2).
 pub fn write(p: &ProjectJson) -> Vec<u8> {
@@ -239,7 +250,6 @@ fn push_setup(out: &mut String, setup: &Setup) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::ErrorCode;
     use proptest::prelude::*;
 
     const EXAMPLE: &str = r#"{

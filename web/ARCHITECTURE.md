@@ -89,6 +89,8 @@ web/
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
    │  ├─ download.ts               hand a file to the browser to save
+   │  ├─ errors.ts                 what an exception says, and which kind it is
+   │  ├─ bytes.ts                  comparing file contents
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, Settings, ConversionNotice,

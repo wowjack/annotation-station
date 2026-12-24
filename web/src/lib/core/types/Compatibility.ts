@@ -11,7 +11,7 @@ app: string,
 /**
  * The version of the files this app writes.
  */
-current: string, 
+current: string, current_major: number, 
 /**
  * The oldest version among the project's readable files.
  */

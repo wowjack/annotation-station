@@ -7,4 +7,8 @@ export type FileVersionInfo = {
 /**
  * Its path in the project folder, or the name it was read under.
  */
-name: string, version: string, };
+name: string, version: string, 
+/**
+ * A coder file from an earlier major version.
+ */
+converts: boolean, };

@@ -649,6 +649,26 @@ fn folder(files: &[ProjectFile]) -> Folder {
 }
 
 #[test]
+fn project_files_compare_by_version_also_within_1_x() {
+    let v2 = get(&frozen("2.0"), "project.json").to_vec();
+    let v1 = get(&frozen("1.x"), "project.json").to_vec();
+    let v4 = with_version(&v2, "4");
+    let newer = |a: &[u8], b: &[u8]| project::is_newer(a, b).unwrap();
+    let order = [b"damaged".to_vec(), v1, v4, v2.clone()];
+    for (i, a) in order.iter().enumerate() {
+        for (j, b) in order.iter().enumerate() {
+            assert_eq!(newer(a, b), i > j, "{i} {j}");
+        }
+    }
+    // From a later app: refused rather than taken for older.
+    let later = with_version(&v2, "\"9.0\"");
+    for (a, b) in [(&later, &v2), (&v2, &later)] {
+        let e = project::is_newer(a, b).unwrap_err();
+        assert_eq!(e.code, ErrorCode::NewerVersion);
+    }
+}
+
+#[test]
 fn opening_writes_only_my_own_file_in_the_new_version() {
     let old = frozen("1.x");
     for f in &old[2..] {

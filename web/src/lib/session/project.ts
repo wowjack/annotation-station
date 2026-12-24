@@ -1,6 +1,7 @@
 /** Opening and creating project folders (ARCHITECTURE.md §4.1–§4.2). */
 import { type ProjectFile, Session } from "$lib/core";
-import { isCoderFile, PROJECT_FILE, type ProjectStore, UNITS_FILE } from "$lib/storage/store";
+import { isNotFound } from "$lib/errors";
+import { listCoderFiles, PROJECT_FILE, type ProjectStore, UNITS_FILE } from "$lib/storage/store";
 import { type Conversion, prepareConversion } from "./conversion";
 import { now } from "./entropy";
 
@@ -31,10 +32,6 @@ export class FolderError extends Error {
 	}
 }
 
-function notFound(e: unknown): boolean {
-	return e instanceof DOMException && e.name === "NotFoundError";
-}
-
 /**
  * Reads `project.json`, `data/units.json` and every coder file into a new session. To work in
  * it, pass `keep`: files from an earlier major version are then kept as they are before
@@ -49,7 +46,7 @@ export async function openProject(store: ProjectStore, keep = false): Promise<Op
 			store.read(UNITS_FILE),
 		]);
 	} catch (e) {
-		if (notFound(e)) {
+		if (isNotFound(e)) {
 			throw new FolderError(NOT_A_PROJECT);
 		}
 		throw e;
@@ -59,8 +56,7 @@ export async function openProject(store: ProjectStore, keep = false): Promise<Op
 		{ path: PROJECT_FILE, bytes: projectJson },
 		{ path: UNITS_FILE, bytes: unitsJson },
 	];
-	for (const entry of await store.list("coders")) {
-		if (!isCoderFile(entry.name)) continue;
+	for (const entry of await listCoderFiles(store)) {
 		try {
 			const bytes = await store.read(`coders/${entry.name}`);
 			originals.push({ path: `coders/${entry.name}`, bytes });
@@ -97,9 +93,7 @@ export async function describeProject(store: ProjectStore): Promise<ProjectDetai
 	const { session } = await openProject(store);
 	try {
 		const info = session.query({ query: "project" });
-		const written = (await store.list("coders"))
-			.filter((e) => isCoderFile(e.name))
-			.map((e) => e.modified);
+		const written = (await listCoderFiles(store)).map((e) => e.modified);
 		return {
 			units: info.units,
 			coded: info.units_coded,

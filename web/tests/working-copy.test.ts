@@ -3,13 +3,7 @@ import { inflateRawSync } from "node:zlib";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import type { Compatibility } from "$lib/core/types/Compatibility";
-import {
-	mustTell,
-	originalsFile,
-	prepareConversion,
-	told,
-	versionOfFile,
-} from "$lib/session/conversion";
+import { mustTell, originalsFile, prepareConversion, told } from "$lib/session/conversion";
 import { isDownloaded, recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
 import { joinProject, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
@@ -427,7 +421,7 @@ describe("a project from an earlier major version", () => {
 
 	it("tells again for a later major version, and when it cannot remember", () => {
 		const conversion = {
-			report: { current: "2.0" } as Compatibility,
+			report: { current: "2.0", current_major: 2 } as Compatibility,
 			originals: [],
 			kept: true,
 		};
@@ -439,9 +433,12 @@ describe("a project from an earlier major version", () => {
 		expect(localStorage.getItem("annotation-station/converted/p")).toBe("2");
 		expect(mustTell("p", conversion)).toBe(false);
 		expect(mustTell("q", conversion)).toBe(true);
-		expect(mustTell("p", { ...conversion, report: { current: "3.0" } as Compatibility })).toBe(
-			true,
-		);
+		expect(
+			mustTell("p", {
+				...conversion,
+				report: { current: "3.0", current_major: 3 } as Compatibility,
+			}),
+		).toBe(true);
 		// Without localStorage (some private windows): told every time, and nothing breaks.
 		vi.stubGlobal("localStorage", {
 			getItem() {
@@ -459,22 +456,32 @@ describe("a project from an earlier major version", () => {
 		// As a later major version would: 1.x and 2.0 files are both from before it.
 		const [project, units, alex] = frozen("1.x");
 		const [, , ana] = frozen("2.0");
-		const file = (path: string, version: string, from = ana as ProjectFile) => ({
-			path,
-			bytes: bytes(text(from.bytes).replace('"version": "2.0"', `"version": ${version}`)),
-		});
 		const originals = [
 			project as ProjectFile,
 			units as ProjectFile,
 			alex as ProjectFile,
-			ana as ProjectFile,
-			file("coders/later.json", '"2.10"'),
-			file("coders/now.json", '"3.0"'),
+			// Two of one name: one being brought in and the project's own.
+			{ ...(ana as ProjectFile), path: `imported/${ana?.path}` },
+			{ path: "coders/later.json", bytes: bytes("later") },
+			{ path: "coders/now.json", bytes: bytes("now") },
 			{ path: "coders/broken.json", bytes: bytes("{") },
 		];
-		const session = {
-			query: () => ({ converts: true, current: "3.0", oldest: "1.x" }),
-		} as unknown as Session;
+		const of = (name: string, version: string, converts: boolean) => ({ name, version, converts });
+		const report = {
+			converts: true,
+			current: "3.0",
+			current_major: 3,
+			oldest: "1.x",
+			files: [
+				of("project.json", "1.x", false),
+				of("data/units.json", "1.x", false),
+				of("coders/alex-7f3a.json", "1.x", true),
+				of("coders/later.json", "2.10", true),
+				of("coders/now.json", "3.0", false),
+				of("imported/coders/ana-fbd7.json", "2.0", true),
+			],
+		};
+		const session = { query: () => report } as unknown as Session;
 		const conversion = await prepareConversion(session, "p", originals);
 		expect(conversion?.kept).toBe(true);
 		expect(conversion?.originals.map((f) => f.path)).toEqual([
@@ -492,6 +499,19 @@ describe("a project from an earlier major version", () => {
 			["project.json", "data/units.json", "coders/ana-fbd7.json"],
 			["project.json", "data/units.json", "coders/later.json"],
 		]);
+	});
+
+	it("never replaces a copy that a later version of the app saved", async () => {
+		const files = frozen("2.0");
+		const { projectId } = await importAndClose(files);
+		const copy = await workingCopy(projectId, false);
+		const later = text(files[0]?.bytes ?? new Uint8Array()).replace(
+			'"version": "2.0"',
+			'"version": "9.0"',
+		);
+		await copy?.write("project.json", bytes(later));
+		await expect(importProject(files)).rejects.toThrow("saved by Annotation Station 9.0");
+		expect(await stored(projectId, "project.json")).toBe(later);
 	});
 
 	it("still offers the files when this browser cannot keep them", async () => {
@@ -582,15 +602,6 @@ describe("a project from an earlier major version", () => {
 		expect(listed(await keptFiles("p"))).toEqual(listed(files.slice(2, 3)));
 		await keepOriginals("p", "1.x", files);
 		expect(listed(await keptFiles("p"))).toEqual(listed(files));
-	});
-
-	it("names the version of a file as the core does", () => {
-		const v = (json: string) => versionOfFile(bytes(json));
-		expect(v('{"version": 4}')).toBe("1.x");
-		expect(v('{"version": "2.0"}')).toBe("2.0");
-		expect(v('{"version": "2.10"}')).toBe("2.10");
-		for (const bad of ["{", "[]", "null", '{"version": "2"}', '{"version": null}', '"2.0"'])
-			expect(v(bad)).toBeNull();
 	});
 });
 

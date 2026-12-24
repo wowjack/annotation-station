@@ -4,15 +4,13 @@
  * the origin-private file system, laid out like a project folder. Like `working-copies.ts`,
  * this module reaches nothing but its own directories.
  */
+import { sameBytes } from "$lib/bytes";
 import type { ProjectFile } from "$lib/core";
+import { isNotFound } from "$lib/errors";
 import { DirectoryHandleStore } from "./directory-handle-store";
-import { isCoderFile, PROJECT_FILE, UNITS_FILE } from "./store";
+import { isCoderPath, readProjectFiles } from "./store";
 
 const ROOT = "backups";
-
-function isNotFound(e: unknown): boolean {
-	return e instanceof DOMException && e.name === "NotFoundError";
-}
 
 async function projectDir(
 	projectId: string,
@@ -25,18 +23,6 @@ async function projectDir(
 		return await root.getDirectoryHandle(projectId, { create });
 	} catch (e) {
 		if (!create && isNotFound(e)) return null;
-		throw e;
-	}
-}
-
-const same = (a: Uint8Array, b: Uint8Array) =>
-	a.length === b.length && a.every((byte, i) => byte === b[i]);
-
-async function readOrNull(store: DirectoryHandleStore, path: string): Promise<Uint8Array | null> {
-	try {
-		return await store.read(path);
-	} catch (e) {
-		if (isNotFound(e)) return null;
 		throw e;
 	}
 }
@@ -58,21 +44,10 @@ export function sideBySide(files: ProjectFile[]): ProjectFile[] {
 				out.set(name, bytes);
 				break;
 			}
-			if (same(there, bytes) || !path.startsWith("coders/")) break;
+			if (sameBytes(there, bytes) || !isCoderPath(path)) break;
 		}
 	}
 	return [...out].map(([path, bytes]) => ({ path, bytes }));
-}
-
-/** Every file kept in `store`. A copy that was interrupted may lack some. */
-async function filesIn(store: DirectoryHandleStore): Promise<ProjectFile[]> {
-	const coders = (await store.list("coders")).filter((e) => isCoderFile(e.name));
-	const out: ProjectFile[] = [];
-	for (const path of [PROJECT_FILE, UNITS_FILE, ...coders.map((e) => `coders/${e.name}`)]) {
-		const bytes = await readOrNull(store, path);
-		if (bytes !== null) out.push({ path, bytes });
-	}
-	return out;
 }
 
 /** Keeps `files` under `version`, beside what is kept there already (`sideBySide`). */
@@ -87,7 +62,7 @@ export async function keepOriginals(
 		await dir.getDirectoryHandle(version, { create: true }),
 		"opfs",
 	);
-	const there = await filesIn(store);
+	const there = await readProjectFiles(store);
 	const known = new Set(there.map((f) => f.path));
 	for (const { path, bytes } of sideBySide([...there, ...files])) {
 		if (!known.has(path)) await store.write(path, bytes);
@@ -107,7 +82,8 @@ export async function listBackups(projectId: string): Promise<Backup[]> {
 	for await (const [version, handle] of dir.entries()) {
 		if (handle.kind !== "directory") continue;
 		const store = new DirectoryHandleStore(handle as FileSystemDirectoryHandle, "opfs");
-		out.push({ version, files: () => filesIn(store) });
+		// A copy that was interrupted may lack some.
+		out.push({ version, files: () => readProjectFiles(store) });
 	}
 	// By version: 1.x, 2.0, 2.9, 2.10, 10.0.
 	return out.sort((a, b) => a.version.localeCompare(b.version, "en", { numeric: true }));
