@@ -59,7 +59,9 @@ crates/core/src/
 ├─ setup.rs            what the columns are for: Setup and its rules
 ├─ codes_column.rs     the codes a column lists, as one more coder
 ├─ combine.rs          two bundles of one project as one, or why not
-├─ merge.rs            effective state from a set of coder documents, through one codebook
+├─ merge/
+│  ├─ mod.rs           Effective: the effective state, and what can be asked of it
+│  └─ build.rs         making it from coder documents, one function per rule of FORMATS §5
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ session.rs          Session: loaded files, identity, clock, save plan, revision
 ├─ comments.rs         the comments on a unit, as threads
@@ -416,7 +418,7 @@ resolved). Scopes are evaluated in one place, `view::engine::scope_units`.
 `keep` names units that are shown whether or not they match: those on the screen, so that
 coding one does not take it away (SPEC §4.9). They keep their place in the order.
 
-## 8. Effective state (`merge.rs`)
+## 8. Effective state (`merge/`)
 
 The rules are FORMATS §5. Implementation notes:
 
