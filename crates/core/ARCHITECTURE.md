@@ -38,6 +38,7 @@ contains no logic: it converts JSON strings and byte slices to core types and ba
 crates/core/src/
 ├─ lib.rs
 ├─ error.rs            CoreError, error codes
+├─ hash.rs             FNV-1a, for ids and orders that must never change
 ├─ ids.rs              id newtypes, patterns, generation from entropy, coder-id slugs
 ├─ model.rs            Unit, Dataset, Reg<T>, stamps
 ├─ options.rs          option forms (OptionSpec, Options) and checking answers (resolve)
@@ -61,8 +62,18 @@ crates/core/src/
 ├─ merge.rs            effective state from a set of coder documents, through one codebook
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ session.rs          Session: loaded files, identity, clock, save plan, revision
-├─ command.rs          Command enum and its application to the current coder's document
-├─ query.rs            Query enum and handlers
+├─ comments.rs         the comments on a unit, as threads
+├─ command/
+│  ├─ mod.rs           Command, Plan and Write; applying writes to my document
+│  ├─ coding.rs        codes, consensus, comments, flags
+│  ├─ nodes.rs         codes and groups of the codebook
+│  └─ books.rs         codebooks as a whole
+├─ query/
+│  ├─ mod.rs           Query, QueryResult and which function answers each
+│  ├─ project.rs       the project, its coders and what needs attention
+│  ├─ codebook.rs      codebooks: the tree, the trash, all of them, what a node is used for
+│  ├─ page.rs          the units of a view
+│  └─ compare.rs       coders beside each other, agreement
 ├─ view/
 │  ├─ mod.rs           View, filters, orders, scopes and their rules
 │  ├─ engine.rs        filtering, grouping, sorting, paging, filters in words
@@ -91,7 +102,8 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `codebooks` depends on `merge`; `session` depends on `merge` and
 `command`; `query`
-depends on `session`, `view`, `agreement`, `summary`; `export` is like `query` and uses it,
+depends on `session`, `view`, `agreement`, `summary`; `comments` depends on `merge`, and both
+`command` and `query` use it; `export` is like `query` and uses it,
 so that a file holds the figures the screen shows. `import` depends only on `model`,
 `format` and `options`. `options` depends
 only on `error`, so `format` (which records import options) and `setup`
@@ -348,7 +360,7 @@ order lists. Their ids count up from the one the entropy gives (`ids::nth`).
 A command that creates something is refused (`limit_exceeded`) if my coder file would then
 break a limit of FORMATS §1.6: such a file could be written but never read back.
 
-`command.rs` turns a command into a *plan* of register writes by a pure function of the
+`command::plan` turns a command into a *plan* of register writes by a pure function of the
 current state, then applies the plan with one stamp. Validation therefore cannot leave
 a command half applied.
 

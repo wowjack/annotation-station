@@ -11,12 +11,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, Spread, Stat};
-use crate::error::{CoreError, Result};
+use crate::error::Result;
 use crate::format::codebook_file::{self, FileNode};
 use crate::ids::{CodeId, CoderId, NodeId, slug};
 use crate::merge::{Effective, Node};
 use crate::model::NodeKind;
-use crate::query::{Query, QueryResult};
+use crate::query;
 use crate::session::Session;
 use crate::view::engine::{describe, who_coder};
 use crate::view::{Scope, Who};
@@ -98,7 +98,7 @@ pub fn run(session: &Session, request: &ExportRequest) -> Result<Exported> {
         ExportRequest::Agreement { scope, coders } => (
             "agreement.csv".into(),
             CSV,
-            csv::write(&agreement_rows(session, scope, coders)?)?,
+            csv::write(&agreement_rows(session, scope, coders.as_deref())?)?,
         ),
         ExportRequest::Summary {
             scope,
@@ -107,7 +107,7 @@ pub fn run(session: &Session, request: &ExportRequest) -> Result<Exported> {
         } => (
             "summary.csv".into(),
             CSV,
-            csv::write(&summary_rows(session, scope, source, by_field)?)?,
+            csv::write(&summary_rows(session, scope, source, by_field.as_deref())?)?,
         ),
     };
     Ok(Exported { name, mime, bytes })
@@ -259,15 +259,8 @@ fn scope_text(session: &Session, scope: &Scope) -> String {
 fn agreement_rows<'s>(
     session: &'s Session,
     scope: &Scope,
-    coders: &Option<Vec<CoderId>>,
+    coders: Option<&[CoderId]>,
 ) -> Result<Vec<Row<'s>>> {
-    let query = Query::Agreement {
-        scope: scope.clone(),
-        coders: coders.clone(),
-    };
-    let QueryResult::Agreement(info) = session.query(&query)? else {
-        return Err(wrong_answer());
-    };
     let AgreementInfo {
         coders,
         in_scope,
@@ -276,7 +269,7 @@ fn agreement_rows<'s>(
         codes,
         overall,
         exact_set,
-    } = info;
+    } = query::agreement(session, scope, coders)?;
     let about = [
         scope_text(session, scope),
         coders
@@ -366,16 +359,9 @@ fn summary_rows<'s>(
     session: &'s Session,
     scope: &Scope,
     source: &Who,
-    by_field: &Option<String>,
+    by_field: Option<&str>,
 ) -> Result<Vec<Row<'s>>> {
-    let query = Query::Summary {
-        scope: scope.clone(),
-        source: source.clone(),
-        by_field: by_field.clone(),
-    };
-    let QueryResult::Summary(info) = session.query(&query)? else {
-        return Err(wrong_answer());
-    };
+    let info = query::summary(session, scope, source, by_field)?;
     let source = who_coder(&session.view_context(), source)
         .map_or_else(|| source.to_string(), CoderId::to_string);
     let mut head = header(&[
@@ -388,7 +374,7 @@ fn summary_rows<'s>(
         "units_coded",
         "total",
     ]);
-    let field = by_field.as_deref().unwrap_or_default();
+    let field = by_field.unwrap_or_default();
     head.extend(info.values.iter().map(|v| format!("{field}={v}").into()));
     let mut rows = vec![head];
     let counts: BTreeMap<&NodeId, _> = info.rows.iter().map(|r| (&r.id, r)).collect();
@@ -410,9 +396,4 @@ fn summary_rows<'s>(
         rows.push(row);
     }
     Ok(rows)
-}
-
-/// A query answered with another query's result: a bug, reported rather than a panic.
-fn wrong_answer() -> CoreError {
-    CoreError::invalid_request("the query was answered with another query's result")
 }
