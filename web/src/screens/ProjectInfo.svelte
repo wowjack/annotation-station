@@ -32,7 +32,7 @@
 	const startsWith = $derived.by(() => {
 		const filters = setup.filters ?? [];
 		if (filters.length === 0) return `${LAYOUTS[setup.layout]}, every unit`;
-		const view = { ...ws.everything, filters };
+		const view = { ...ws.walk.everything, filters };
 		const words = app.query({ query: "page", view, page: 0 }).filters.join("; ");
 		return `${LAYOUTS[setup.layout]}, units where: ${words}`;
 	});

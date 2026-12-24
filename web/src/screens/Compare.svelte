@@ -36,7 +36,7 @@
 			return {
 				info: ws.app.query({
 					query: "compare",
-					view: { ...ws.view, page_size: ws.setup.page_size },
+					view: { ...ws.walk.view, page_size: ws.setup.page_size },
 					scope,
 					show,
 					page,
@@ -52,7 +52,7 @@
 		if (!picking) return [];
 		const one = ws.app.query({
 			query: "compare",
-			view: ws.everything,
+			view: ws.walk.everything,
 			scope: { kind: "units", ids: [editing] },
 			show: "all",
 			page: 0,
@@ -154,14 +154,14 @@
 					</Table.Header>
 					<Table.Body>
 						{#each info.units as { unit, disagreement }, i (unit.id)}
-							{#if ws.startsGroup(listed, i)}
+							{#if ws.walk.startsGroup(listed, i)}
 								<Table.Row>
 									<Table.Cell
 										colspan={ws.tableFields.length + ws.coders.length + 2}
 										class="font-semibold"
 										data-testid="group"
 									>
-										{ws.groupLabel(unit)}
+										{ws.walk.groupLabel(unit)}
 									</Table.Cell>
 								</Table.Row>
 							{/if}
@@ -181,7 +181,7 @@
 										<Field
 											{unit}
 											{shown}
-											search={scopeKind === "view" ? ws.search || null : null}
+											search={scopeKind === "view" ? ws.walk.search || null : null}
 											codes={ws.codeLookup}
 										/>
 									</Table.Cell>

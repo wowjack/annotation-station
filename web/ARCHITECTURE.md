@@ -79,8 +79,10 @@ web/
    │  │  ├─ highlight.svelte.ts    colors that arrive after a value is drawn plain
    │  │  └─ shiki.ts               lazy highlighter (only ever imported dynamically)
    │  ├─ workspace/
-   │  │  ├─ state.svelte.ts        WorkspaceState: filters, page, active unit,
-   │  │  │                         selection, search; the target of a code click (§6.2)
+   │  │  ├─ state.svelte.ts        WorkspaceState: the project and its codebook, the
+   │  │  │                         selection, the target of a code click (§6.2)
+   │  │  ├─ walk.svelte.ts         Walk: the units shown and the place among them (§6.2)
+   │  │  ├─ remembered.ts          the place, kept in this browser (§6.3)
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
    │  │                            Comments: threads, CommentBox to write), CodeChip,
@@ -304,10 +306,12 @@ Purely presentational state: current screen, page, search text, filters, the
 groups one stays in and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
-(`lib/workspace/state.svelte.ts`). Its project data (setup, codebook, the current page)
-are `$derived` queries as in §6.1; its own state is the filters, page, active unit,
-selection (a `SvelteSet`, which may span pages), search text, the coder's layout and order of
-the groups if they chose any, and which dialog is open.
+(`lib/workspace/state.svelte.ts`), made once when its screen is (`App.svelte` makes the screen
+anew for another session). Its project data (setup, codebook) are `$derived` queries as in §6.1;
+its own state is the selection (a `SvelteSet`, which may span pages) and which dialog is open.
+Its `walk` (`walk.svelte.ts`) is what is shown and where the coder is: the current page, also a
+query, and as state the filters, page, active unit, search text, and the coder's layout and order
+of the groups if they chose any.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
 together.
@@ -329,9 +333,7 @@ Two rules keep coders from losing their place:
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
   whether or not they still match. So coding a unit under "no codes" does not take it away.
   When units before them leave or join (a teammate's change), the page shown is the one the
-  first kept unit is on now (`locate` with `keep`), not the same page number. The
-  `WorkspaceState` is made untracked (`Workspace.svelte`): if what its constructor reads
-  made it anew on every change, it would lose `keep`, the filters and the selection.
+  first kept unit is on now (`locate` with `keep`), not the same page number.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
   unit, so none is skipped when the ones just coded leave.
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the

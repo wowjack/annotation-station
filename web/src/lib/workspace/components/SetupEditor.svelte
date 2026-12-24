@@ -19,7 +19,7 @@
 		const filters = draft.filters ?? [];
 		if (filters.length === 0) return "None: everybody starts with every unit.";
 		try {
-			const view = { ...ws.everything, filters: $state.snapshot(filters) };
+			const view = { ...ws.walk.everything, filters: $state.snapshot(filters) };
 			return `Units where: ${ws.app.query({ query: "page", view, page: 0 }).filters.join("; ")}`;
 		} catch (e) {
 			return messageOf(e);
@@ -29,7 +29,7 @@
 	function save() {
 		try {
 			const setup = $state.snapshot(draft) as Setup;
-			ws.stay(() => ws.app.execute({ command: "put_setup", setup }));
+			ws.walk.stay(() => ws.app.execute({ command: "put_setup", setup }));
 			onClose();
 		} catch (e) {
 			error = messageOf(e);
@@ -56,8 +56,8 @@
 					<Button
 						variant="outline"
 						size="xs"
-						disabled={ws.filters.length === 0}
-						onclick={() => (draft.filters = $state.snapshot(ws.filters))}
+						disabled={ws.walk.filters.length === 0}
+						onclick={() => (draft.filters = $state.snapshot(ws.walk.filters))}
 						>Use the filters I have now</Button
 					>
 					<Button

@@ -68,10 +68,12 @@
 	/>
 {:else}
 	{@const app = current.app}
-	<Workspace
-		{app}
-		created={current.created}
-		onSwitch={() => switchCoder(app)}
-		onClose={() => close(app)}
-	/>
+	{#key app}
+		<Workspace
+			{app}
+			created={current.created}
+			onSwitch={() => switchCoder(app)}
+			onClose={() => close(app)}
+		/>
+	{/key}
 {/if}

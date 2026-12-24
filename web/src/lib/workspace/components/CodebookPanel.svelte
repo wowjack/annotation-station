@@ -37,7 +37,7 @@
 	const states = $derived(ws.codeStates());
 	/** A locked codebook can be coded with, not changed (SPEC §5.7). */
 	const locked = $derived(ws.codebook.locked);
-	const otherCodebook = $derived(ws.filters.some((f) => f.kind === "other_codebook"));
+	const otherCodebook = $derived(ws.walk.filters.some((f) => f.kind === "other_codebook"));
 	/** The others who applied a code to the current unit (the consensus has a column of its own). */
 	const others = (node: TreeNode) =>
 		(ws.appliedBy.get(node.id) ?? [])
@@ -264,7 +264,7 @@
 					variant="outline"
 					size="xs"
 					class="ml-1"
-					onclick={() => ws.setFilters([...ws.filters, { kind: "other_codebook", by: "me" }])}
+					onclick={() => ws.walk.setFilters([...ws.walk.filters, { kind: "other_codebook", by: "me" }])}
 					>Show them</Button
 				>
 			</p>

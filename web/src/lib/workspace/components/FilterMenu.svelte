@@ -4,14 +4,15 @@
 	import { Popover } from "bits-ui";
 	import { Button } from "$lib/components/ui/button";
 	import type { Filter } from "$lib/core/types/Filter";
-	import { shownValue, type WorkspaceState } from "../state.svelte";
+	import type { WorkspaceState } from "../state.svelte";
+	import { shownValue } from "../walk.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
 	/** A column with more different values than this is for searching, not for choosing. */
 	const MAX_VALUES = 100;
 
-	const count = $derived(ws.filters.length);
+	const count = $derived(ws.walk.filters.length);
 	const nodes = $derived(ws.codebook.tree);
 	const coders = $derived([
 		{ value: "me", label: "me" },
@@ -22,9 +23,9 @@
 	]);
 	const codings = $derived([...coders, { value: "consensus", label: "the consensus" }]);
 
-	const add = (filter: Filter) => ws.setFilters([...ws.filters, filter]);
+	const add = (filter: Filter) => ws.walk.setFilters([...ws.walk.filters, filter]);
 	const replace = (i: number, filter: Filter) =>
-		ws.setFilters(ws.filters.map((f, at) => (at === i ? filter : f)));
+		ws.walk.setFilters(ws.walk.filters.map((f, at) => (at === i ? filter : f)));
 
 	type Coding = Extract<Filter, { kind: "coded" | "has_code" }>;
 	type Condition = "none" | "any" | "has" | "lacks";
@@ -44,7 +45,7 @@
 
 	/** The filter for a column's first value, unless it is not for choosing. */
 	function onColumn(field: string, i: number): Filter | null {
-		const values = ws.filterValues(field, i);
+		const values = ws.walk.filterValues(field, i);
 		const first = values[0];
 		return first && values.length <= MAX_VALUES
 			? { kind: "field_is", field, values: [first.value] }
@@ -55,7 +56,7 @@
 	function addColumn() {
 		const fields = new Set([...ws.setup.show.map((f) => f.field), ...ws.info.fields]);
 		const order = [...fields].sort(
-			(a, b) => Number(ws.groupFields.includes(a)) - Number(ws.groupFields.includes(b)),
+			(a, b) => Number(ws.walk.groupFields.includes(a)) - Number(ws.walk.groupFields.includes(b)),
 		);
 		for (const field of order) {
 			const filter = onColumn(field, -1);
@@ -94,20 +95,20 @@
 		>
 			<div class="flex items-center gap-2">
 				<span role="status" data-testid="filter-count"
-					>{ws.result.page?.total ?? 0}
+					>{ws.walk.result.page?.total ?? 0}
 					of {ws.info.units} units shown</span
 				>
 				{#if count > 0}
-					<Button class="ml-auto" variant="ghost" size="xs" onclick={() => ws.setFilters([])}
+					<Button class="ml-auto" variant="ghost" size="xs" onclick={() => ws.walk.setFilters([])}
 						>Clear all</Button
 					>
 				{/if}
 			</div>
-			{#if ws.result.error}
-				<p class="text-destructive" role="alert">{ws.result.error}</p>
+			{#if ws.walk.result.error}
+				<p class="text-destructive" role="alert">{ws.walk.result.error}</p>
 			{/if}
 
-			{#each ws.filters as filter, i (i)}
+			{#each ws.walk.filters as filter, i (i)}
 				<div class="flex flex-wrap items-center gap-1.5 rounded-lg border p-2" data-testid="filter">
 					{#if filter.kind === "coded" || filter.kind === "has_code"}
 						<select
@@ -153,7 +154,7 @@
 							{/each}
 						</select>
 					{:else if filter.kind === "field_is"}
-						{@const values = ws.filterValues(filter.field, i)}
+						{@const values = ws.walk.filterValues(filter.field, i)}
 						{@const chosen = filter.values[0]}
 						<select
 							class="native-select h-7 max-w-52 px-1.5"
@@ -215,7 +216,7 @@
 						variant="ghost"
 						size="xs"
 						aria-label={`Remove filter ${i + 1}`}
-						onclick={() => ws.setFilters(ws.filters.filter((_, at) => at !== i))}
+						onclick={() => ws.walk.setFilters(ws.walk.filters.filter((_, at) => at !== i))}
 						>Remove</Button
 					>
 				</div>
