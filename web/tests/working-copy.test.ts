@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { inflateRawSync } from "node:zlib";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import type { Compatibility } from "$lib/core/types/Compatibility";
@@ -108,6 +109,29 @@ function coderFiles(files: ProjectFile[], name: string, seed: number, codes: str
 	});
 	s.free();
 	return { id, path: `coders/${id}.json`, versions };
+}
+
+/** What is in a `.zip`, read without the core, which accepts project bundles only. */
+function unzipped(zip: Uint8Array): { paths: string[]; texts: string[] } {
+	const at = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+	const paths: string[] = [];
+	const texts: string[] = [];
+	// The central directory: one record per file, each naming where the file's data is.
+	let entry = at.getUint32(zip.length - 6, true);
+	while (at.getUint32(entry, true) === 0x02014b50) {
+		const packed = at.getUint32(entry + 20, true);
+		const [name, extra, comment] = [28, 30, 32].map((o) => at.getUint16(entry + o, true)) as [
+			number,
+			number,
+			number,
+		];
+		const local = at.getUint32(entry + 42, true);
+		const data = local + 30 + at.getUint16(local + 26, true) + at.getUint16(local + 28, true);
+		paths.push(text(zip.slice(entry + 46, entry + 46 + name)));
+		texts.push(inflateRawSync(zip.slice(data, data + packed)).toString("utf8"));
+		entry += 46 + name + extra + comment;
+	}
+	return { paths, texts };
 }
 
 /** The content of a file in the working copy of the only project. */
@@ -502,6 +526,62 @@ describe("a project from an earlier major version", () => {
 		expect(originalsFile("Études ünd 研究", "1.x", files).name).toBe(
 			"Études ünd 研究 (made with 1.x).zip",
 		);
+	});
+
+	/** The paths and texts inside a `.zip` of originals, which need not be a project bundle. */
+	const inZip = (zip: { bytes: Uint8Array }) => {
+		const { paths, texts } = unzipped(zip.bytes);
+		return paths.map((path, i) => [path, texts[i]]);
+	};
+	const listed = (files: ProjectFile[]) => files.map((f) => [f.path, text(f.bytes)]);
+	const keptFiles = async (projectId: string) =>
+		(await (await listBackups(projectId))[0]?.files()) ?? [];
+
+	it("downloads them when the same project was already in this browser", async () => {
+		const files = frozen("1.x");
+		const s = open(files);
+		const projectId = s.projectId();
+		s.free();
+		// The copy as a 1.x app left it, with less of Alex's work than the file now opened.
+		const copy = await workingCopy(projectId, true);
+		const alex = files[2] as ProjectFile;
+		const earlier = { ...alex, bytes: bytes(`${text(alex.bytes)} `) };
+		for (const f of [...files.slice(0, 2), earlier, ...files.slice(3)])
+			await copy.write(f.path, f.bytes);
+
+		const { conversion } = await importAndClose(files);
+		const all = [...files, { ...earlier, path: "coders/alex-7f3a (2).json" }];
+		const originals = conversion?.originals ?? [];
+		expect(listed(originals)).toEqual(listed(all));
+		expect(inZip(originalsFile("S", "1.x", originals))).toEqual(listed(all));
+		const kept = await keptFiles(projectId);
+		expect(listed(kept).sort()).toEqual(listed(all).sort());
+		expect(inZip(originalsFile("S", "1.x", kept))).toEqual(listed(kept));
+	});
+
+	it("downloads them with a copy that a sync program left in the folder", async () => {
+		const files = frozen("1.x");
+		const alex = files[2] as ProjectFile;
+		const path = "coders/alex-7f3a (conflicted copy).json";
+		const all = [...files, { path, bytes: bytes(`${text(alex.bytes)} `) }];
+		const s = open(files);
+		for (const f of all.slice(2)) s.putFile(f.path.slice("coders/".length), f.bytes, T);
+		const conversion = await prepareConversion(s, "p", all);
+		s.free();
+		const originals = conversion?.originals ?? [];
+		expect(listed(originals)).toEqual(listed(all));
+		expect(inZip(originalsFile("S", "1.x", originals))).toEqual(listed(all));
+		const kept = await keptFiles("p");
+		expect(inZip(originalsFile("S", "1.x", kept))).toEqual(listed(kept));
+		expect(kept.map((f) => f.path)).toContain(path);
+	});
+
+	it("lists what was kept when keeping was interrupted", async () => {
+		const files = frozen("1.x");
+		await keepOriginals("p", "1.x", files.slice(2, 3));
+		expect(listed(await keptFiles("p"))).toEqual(listed(files.slice(2, 3)));
+		await keepOriginals("p", "1.x", files);
+		expect(listed(await keptFiles("p"))).toEqual(listed(files));
 	});
 
 	it("names the version of a file as the core does", () => {

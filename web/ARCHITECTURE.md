@@ -580,13 +580,15 @@ are the manual Safari checklist in `TESTING.md`.
   out like a project folder: `project.json`, `data/units.json` and the coder files of that
   version (converted ones are left out). A coder
   file that differs from the one kept under its name is kept beside it as `<name> (2).json`, which
-  the core joins when that copy is opened. The places are `openProject(store, true)` (folder mode,
+  the core joins when a folder with both is opened (`sideBySide`). The places are `openProject(store, true)` (folder mode,
   the projects list, switching coder) and `importProject`, which keeps both sides before writing
   the joined files into the working copy.
 - **Tell once.** `IdentityPicker` shows `ConversionNotice` instead of the picker while
   `annotation-station/converted/<project id>` in `localStorage` is not the current major. It
   names the versions, lists each major release's notes and the losses, and offers the kept files as
-  a `.zip` (`packFiles`: the bytes as they are, not converted). **Open and convert** records the
+  a `.zip` (`packFiles`: the bytes as they are, not converted). The download never refuses what was
+  kept. With such second copies in it, it is no project bundle (FORMATS §9): unpacked, its folder
+  can be opened. **Open and convert** records the
   major; **Cancel** goes home. In folder mode nothing has been written by then; a working copy
   was already joined by the import, with the originals kept. Opened again, it converts nothing,
   so while the user has not been told, `prepareConversion` makes the notice from the kept files

@@ -42,11 +42,40 @@ async function readOrNull(store: DirectoryHandleStore, path: string): Promise<Ui
 }
 
 /**
- * Keeps `files` under `version`, beside what is kept there already. A coder file that differs
- * from the one kept under its name is kept under a name of its own, `<name> (2).json` and so
- * on, so that the app joins them when the copy is opened; `project.json` and
- * `data/units.json` are kept as first seen.
+ * `files` as they can lie beside each other in one folder. A copy of a file already there is
+ * left out. A coder file that differs from the one of its name gets a name of its own,
+ * `<name> (2).json` and so on, so that the app joins them when the folder is opened;
+ * `project.json` and `data/units.json` stay as first seen.
  */
+export function sideBySide(files: ProjectFile[]): ProjectFile[] {
+	const out = new Map<string, Uint8Array>();
+	for (const { path, bytes } of files) {
+		const stem = path.replace(/\.json$/, "");
+		for (let n = 1; ; n++) {
+			const name = n === 1 ? path : `${stem} (${n}).json`;
+			const there = out.get(name);
+			if (!there) {
+				out.set(name, bytes);
+				break;
+			}
+			if (same(there, bytes) || !path.startsWith("coders/")) break;
+		}
+	}
+	return [...out].map(([path, bytes]) => ({ path, bytes }));
+}
+
+/** Every file kept in `store`. A copy that was interrupted may lack some. */
+async function filesIn(store: DirectoryHandleStore): Promise<ProjectFile[]> {
+	const coders = (await store.list("coders")).filter((e) => isCoderFile(e.name));
+	const out: ProjectFile[] = [];
+	for (const path of [PROJECT_FILE, UNITS_FILE, ...coders.map((e) => `coders/${e.name}`)]) {
+		const bytes = await readOrNull(store, path);
+		if (bytes !== null) out.push({ path, bytes });
+	}
+	return out;
+}
+
+/** Keeps `files` under `version`, beside what is kept there already (`sideBySide`). */
 export async function keepOriginals(
 	projectId: string,
 	version: string,
@@ -58,18 +87,10 @@ export async function keepOriginals(
 		await dir.getDirectoryHandle(version, { create: true }),
 		"opfs",
 	);
-	for (const file of files) {
-		const coder = file.path.startsWith("coders/");
-		const stem = file.path.replace(/\.json$/, "");
-		for (let n = 1; ; n++) {
-			const path = n === 1 ? file.path : `${stem} (${n}).json`;
-			const there = await readOrNull(store, path);
-			if (there === null) {
-				await store.write(path, file.bytes);
-				break;
-			}
-			if (same(there, file.bytes) || !coder) break;
-		}
+	const there = await filesIn(store);
+	const known = new Set(there.map((f) => f.path));
+	for (const { path, bytes } of sideBySide([...there, ...files])) {
+		if (!known.has(path)) await store.write(path, bytes);
 	}
 }
 
@@ -86,14 +107,7 @@ export async function listBackups(projectId: string): Promise<Backup[]> {
 	for await (const [version, handle] of dir.entries()) {
 		if (handle.kind !== "directory") continue;
 		const store = new DirectoryHandleStore(handle as FileSystemDirectoryHandle, "opfs");
-		out.push({
-			version,
-			files: async () => {
-				const coders = (await store.list("coders")).filter((e) => isCoderFile(e.name));
-				const paths = [PROJECT_FILE, UNITS_FILE, ...coders.map((e) => `coders/${e.name}`)];
-				return Promise.all(paths.map(async (path) => ({ path, bytes: await store.read(path) })));
-			},
-		});
+		out.push({ version, files: () => filesIn(store) });
 	}
 	// By version: 1.x, 2.0, 2.9, 2.10, 10.0.
 	return out.sort((a, b) => a.version.localeCompare(b.version, "en", { numeric: true }));

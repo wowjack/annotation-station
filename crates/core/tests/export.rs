@@ -446,6 +446,35 @@ fn only_the_paths_of_a_project_are_accepted() {
     assert!(e.message.contains("not a file"), "{}", e.message);
 }
 
+/// Originals kept before a conversion are packed even where a bundle would be refused.
+#[test]
+fn files_are_packed_as_they_are_whatever_they_hold() {
+    let mut files = folder();
+    assert_eq!(
+        bundle::pack_as_is(&files).unwrap(),
+        bundle::pack(&files).unwrap()
+    );
+    files.push(ProjectFile {
+        path: "coders/ana-0001 (2).json".into(),
+        bytes: b"another copy".to_vec(),
+    });
+    assert_eq!(
+        bundle::pack(&files).unwrap_err().code,
+        ErrorCode::InvalidFile
+    );
+    let zip = bundle::pack_as_is(&files).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(zip)).unwrap();
+    assert_eq!(zip.len(), files.len());
+    for f in &files {
+        let mut held = Vec::new();
+        zip.by_name(&f.path)
+            .unwrap()
+            .read_to_end(&mut held)
+            .unwrap();
+        assert_eq!(held, f.bytes, "{}", f.path);
+    }
+}
+
 #[test]
 fn a_project_folder_zipped_by_hand_is_a_bundle() {
     let files = folder();

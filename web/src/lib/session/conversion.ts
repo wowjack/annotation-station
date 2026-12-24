@@ -6,7 +6,7 @@
  */
 import { type ProjectFile, packFiles, Session } from "$lib/core";
 import type { Compatibility } from "$lib/core/types/Compatibility";
-import { keepOriginals, listBackups } from "$lib/storage/backups";
+import { keepOriginals, listBackups, sideBySide } from "$lib/storage/backups";
 import { now } from "./entropy";
 
 export interface Conversion {
@@ -68,7 +68,7 @@ export async function prepareConversion(
 		// Some private windows have no storage: the notice then offers the only copy.
 		console.warn("Annotation Station: the original files could not be kept:", e);
 	}
-	return { report, originals: [...shared, ...[...byVersion.values()].flat()], kept };
+	return { report, originals: sideBySide([...shared, ...[...byVersion.values()].flat()]), kept };
 }
 
 /** The conversion of the files kept from earlier versions, if the user was not told of it. */
@@ -80,18 +80,7 @@ async function untold(projectId: string, current: string): Promise<Conversion | 
 	} catch {
 		return null;
 	}
-	const originals: ProjectFile[] = [];
-	for (const backup of backups) {
-		for (const file of await backup.files()) {
-			if (!originals.some((f) => f.path === file.path)) originals.push(file);
-			else if (file.path.startsWith("coders/"))
-				// The same coder's file from another version: a copy the core joins with it.
-				originals.push({
-					...file,
-					path: file.path.replace(/\.json$/, ` (from ${backup.version}).json`),
-				});
-		}
-	}
+	const originals = sideBySide((await Promise.all(backups.map((b) => b.files()))).flat());
 	const get = (path: string) => originals.find((f) => f.path === path)?.bytes;
 	const projectJson = get("project.json");
 	const unitsJson = get("data/units.json");

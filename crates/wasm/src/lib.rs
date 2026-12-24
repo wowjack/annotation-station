@@ -213,9 +213,9 @@ impl FilePack {
         });
     }
 
-    /// The `.zip`, or an error if a project bundle could not hold these files.
+    /// The `.zip`, also of files that a project bundle could not hold.
     pub fn zip(&self) -> Result<Vec<u8>, JsError> {
-        export::bundle::pack(&self.0).map_err(error)
+        export::bundle::pack_as_is(&self.0).map_err(error)
     }
 }
 
