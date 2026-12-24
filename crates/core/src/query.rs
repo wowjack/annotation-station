@@ -12,7 +12,7 @@ use crate::format::json::unique_map;
 use crate::format::project::ImportRecipe;
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId};
 use crate::merge::{Book, Effective, StateFlag, coding_codebook};
-use crate::model::{Color, NodeKind, Reg};
+use crate::model::{Color, NodeKind, Reg, Unit};
 use crate::session::{FileReport, SavePlan, Session};
 use crate::setup::Setup;
 use crate::summary::{SummaryInfo, summarize};
@@ -626,7 +626,7 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::Select { view, keep } => QueryResult::Select(SelectInfo {
             units: placed(session, view, keep)?
                 .into_iter()
-                .filter_map(|p| session.dataset().units().get(p.index).map(|u| u.id.clone()))
+                .map(|p| p.unit.id.clone())
                 .collect(),
         }),
         Query::Compare {
@@ -666,14 +666,14 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::Impact { id } => QueryResult::Impact(impact(session, id)?),
         Query::Codebooks {} => QueryResult::Codebooks(books(session)),
         Query::CompareCodebooks { old, new } => {
-            let (old, new) = (state(session, old)?, state(session, new)?);
+            let (old, new) = (session.seen_through(old)?, session.seen_through(new)?);
             QueryResult::CompareCodebooks(CodebookChanges {
                 changes: codebooks::compare(&old, &new),
             })
         }
         Query::MergeCodebooks { a, b, choices } => {
             let since = codebooks::parted(&session.effective().books, a, b);
-            let (x, y) = (state(session, a)?, state(session, b)?);
+            let (x, y) = (session.seen_through(a)?, session.seen_through(b)?);
             let merged = codebooks::merge(&x, &y, since, choices)?;
             QueryResult::MergeCodebooks(MergePreview {
                 nodes: merged.nodes.len(),
@@ -686,21 +686,6 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         }
         Query::Outdated { unit } => QueryResult::Outdated(outdated(session, unit)?),
         Query::Compatibility {} => QueryResult::Compatibility(Box::new(session.compatibility())),
-    })
-}
-
-/// The state seen through one of the project's codebooks.
-fn state<'s>(session: &'s Session, id: &CodebookId) -> Result<std::borrow::Cow<'s, Effective>> {
-    let eff = session.effective();
-    if !eff.books.get(id).is_some_and(|b| !b.unknown) {
-        return Err(
-            CoreError::invalid_request(format!("there is no codebook {id}")).with("codebook", id),
-        );
-    }
-    Ok(if &eff.codebook == id {
-        std::borrow::Cow::Borrowed(eff)
-    } else {
-        std::borrow::Cow::Owned(session.effective_of(id))
     })
 }
 
@@ -780,7 +765,7 @@ fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo> {
         });
     };
     let from = session.effective_of(&written);
-    let to = state(session, &mine)?;
+    let to = session.seen_through(&mine)?;
     let mut codes = Vec::new();
     for code in stored {
         let Some(shown) = from.resolve(code) else {
@@ -813,43 +798,29 @@ fn placed<'s>(session: &'s Session, view: &View, keep: &[UnitId]) -> Result<Vec<
     Ok(walk(view, keep, &session.view_context()))
 }
 
-fn fields_of(session: &Session, index: usize) -> BTreeMap<String, String> {
-    let fields = session.dataset().fields();
-    session
-        .dataset()
-        .units()
-        .get(index)
-        .map(|u| {
-            fields
-                .iter()
-                .cloned()
-                .zip(u.values.iter().cloned())
-                .collect()
-        })
-        .unwrap_or_default()
+fn fields_of(session: &Session, unit: &Unit) -> BTreeMap<String, String> {
+    let fields = session.dataset().fields().iter().cloned();
+    fields.zip(unit.values.iter().cloned()).collect()
 }
 
 /// The unit at `position` of a walk, with everyone's work on it.
 fn page_unit(session: &Session, all: &[Placed], position: usize) -> Option<PageUnit> {
     let eff = session.effective();
     let p = all.get(position)?;
-    let id = &session.dataset().units().get(p.index)?.id;
+    let id = &p.unit.id;
     let neighbor = |at: Option<usize>| {
         at.and_then(|i| all.get(i))
             .filter(|other| other.group == p.group)
-            .and_then(|p| {
-                let id = session.dataset().units().get(p.index)?.id.clone();
-                Some(Neighbor {
-                    id,
-                    fields: fields_of(session, p.index),
-                })
+            .map(|p| Neighbor {
+                id: p.unit.id.clone(),
+                fields: fields_of(session, p.unit),
             })
     };
     Some(PageUnit {
         id: id.clone(),
         position,
         group: p.group.iter().map(|g| (*g).to_owned()).collect(),
-        fields: fields_of(session, p.index),
+        fields: fields_of(session, p.unit),
         codes: eff
             .coders
             .iter()
@@ -918,12 +889,10 @@ fn compare(
     let mut listed = Vec::new();
     let (mut unanimous, mut unanimous_replacing) = (0, 0);
     for (position, p) in all.iter().enumerate() {
-        let Some(unit) = session.dataset().units().get(p.index) else {
-            continue;
-        };
-        if !in_scope.contains(&p.index) {
+        if !in_scope.contains_key(&p.index) {
             continue;
         }
+        let unit = p.unit;
         let current = eff.consensus.get(&unit.id);
         if let Some(set) = eff.unanimous(&unit.id)
             && current.is_none_or(|c| &c.codes != set)
@@ -967,12 +936,7 @@ fn compare(
 fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>) -> Result<Tally> {
     let eff = session.effective();
     let in_scope = scope_units(scope, &session.view_context())?;
-    let units = || {
-        in_scope
-            .iter()
-            .filter_map(|i| session.dataset().units().get(*i))
-            .map(|u| &u.id)
-    };
+    let units = || in_scope.values().map(|u| &u.id);
     let coders: BTreeSet<CoderId> = match coders {
         Some(chosen) => chosen.iter().cloned().collect(),
         None => eff
@@ -997,13 +961,7 @@ fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>) -> Result
 
 fn locate(session: &Session, view: &View, keep: &[UnitId], unit: &UnitId) -> Result<LocateInfo> {
     let all = placed(session, view, keep)?;
-    let position = all.iter().position(|p| {
-        session
-            .dataset()
-            .units()
-            .get(p.index)
-            .is_some_and(|u| &u.id == unit)
-    });
+    let position = all.iter().position(|p| &p.unit.id == unit);
     Ok(LocateInfo {
         page: position.map(|p| p / (view.page_size as usize).max(1)),
         position,

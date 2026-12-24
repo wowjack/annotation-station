@@ -773,9 +773,9 @@ As built (M5):
 
 - `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
   switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
-  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`, `locked`; `message` is a
+  `wrong_project`, `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`, `locked`; `message` is a
   human-readable sentence; `detail` is a string map of structured context (`file`,
-  `row`, `option`, `node`, and for coder files `problem`).
+  `row`, `option`, `node`).
 - Bad files are **reports**, not errors (`put_file`); bad requests are errors.
 - A panic means a bug in the core. `crates/wasm` installs a panic hook that logs the
   message with `console.error`; the trap surfaces in JavaScript as a `RuntimeError`.

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Serialize;
 
 use crate::codes_column::ColumnState;
+use crate::error::{CoreError, Result};
 use crate::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
@@ -774,6 +775,13 @@ impl Effective {
     /// The codebook this state is seen through.
     pub fn book(&self) -> Option<&Book> {
         self.books.get(&self.codebook)
+    }
+
+    /// One of the project's codebooks, or an error if there is none with this id.
+    pub fn known_book(&self, id: &CodebookId) -> Result<&Book> {
+        (self.books.get(id)).filter(|b| !b.unknown).ok_or_else(|| {
+            CoreError::invalid_request(format!("there is no codebook {id}")).with("codebook", id)
+        })
     }
 
     pub fn node(&self, id: &NodeId) -> Option<&Node> {

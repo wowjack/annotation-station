@@ -239,16 +239,6 @@ impl Context<'_> {
             std::borrow::Cow::Owned((self.through)(id))
         }
     }
-
-    /// The codebook is one of the project's.
-    fn book(&self, id: &CodebookId) -> Result<&crate::merge::Book> {
-        (self.effective.books.get(id))
-            .filter(|b| !b.unknown)
-            .ok_or_else(|| {
-                CoreError::invalid_request(format!("there is no codebook {id}"))
-                    .with("codebook", id)
-            })
-    }
 }
 
 /// Refuses to change a locked codebook.
@@ -822,10 +812,7 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
                 me: Some(&ctx.mine.coder),
                 search_text: ctx.search_text,
             };
-            for index in engine::scope_units(scope, &view_context)? {
-                let Some(u) = ctx.dataset.units().get(index) else {
-                    continue;
-                };
+            for u in engine::scope_units(scope, &view_context)?.values() {
                 if let Some(set) = eff.unanimous(&u.id) {
                     agree(eff, &u.id, set, &mut p);
                 }
@@ -846,14 +833,14 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             p.writes
                 .push(Write::BookFrom(from.iter().cloned().collect()));
             if let Some(from) = from {
-                ctx.book(from)?;
+                ctx.effective.known_book(from)?;
                 copy(&ctx.state(from), &mut p);
             }
             p.created.push(id.to_string());
             p.affected = 1;
         }
         Command::RenameCodebook { codebook, name } => {
-            let book = ctx.book(codebook)?;
+            let book = ctx.effective.known_book(codebook)?;
             unlocked(ctx, codebook)?;
             codebook_name(name)?;
             if name != &book.name {
@@ -863,7 +850,7 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             }
         }
         Command::LockCodebook { codebook, locked } => {
-            let book = ctx.book(codebook)?;
+            let book = ctx.effective.known_book(codebook)?;
             if book.locked() != *locked {
                 p.codebook = codebook.clone();
                 p.writes.push(Write::BookLocked(*locked));
@@ -871,7 +858,7 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             }
         }
         Command::UseCodebook { codebook } => {
-            ctx.book(codebook)?;
+            ctx.effective.known_book(codebook)?;
             if &ctx.mine.uses() != codebook || ctx.mine.uses.is_none() {
                 p.writes.push(Write::Uses(codebook.clone()));
             }
@@ -905,8 +892,8 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             name,
             choices,
         } => {
-            ctx.book(a)?;
-            ctx.book(b)?;
+            ctx.effective.known_book(a)?;
+            ctx.effective.known_book(b)?;
             if a == b {
                 return Err(CoreError::invalid_request(
                     "a codebook cannot be merged with itself",

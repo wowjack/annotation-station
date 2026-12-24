@@ -11,6 +11,7 @@ pub mod diff;
 pub mod error;
 pub mod export;
 pub mod format;
+pub mod hash;
 pub mod ids;
 pub mod import;
 pub mod merge;

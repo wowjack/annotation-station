@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::json::{canonical, present, push_string, unique_map};
 use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
-use crate::error::{CoreError, Result};
+use crate::error::{CoreError, ErrorCode, Result};
+use crate::hash::fnv1a64;
 use crate::ids::{
     CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
 };
@@ -300,8 +301,8 @@ pub fn check_limits(doc: &CoderDoc) -> Result<()> {
     Ok(())
 }
 
-/// Strict parse: every rule of FORMATS §4.4. Errors carry `detail.problem` =
-/// `too_large`, `newer_version`, `wrong_project` or `invalid`.
+/// Strict parse: every rule of FORMATS §4.4. Errors are `limit_exceeded` (the file is too
+/// large), `newer_version`, `wrong_project` or `invalid_file`.
 pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<CoderDoc> {
     read(bytes, project, dataset).map(|r| r.doc)
 }
@@ -312,27 +313,18 @@ pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read
         return Err(CoreError::limit(format!(
             "the file is {} bytes; a coder file can be at most 20 MB",
             bytes.len()
-        ))
-        .with("problem", "too_large"));
+        )));
     }
     let Read {
         doc: raw,
         version,
         losses,
-    } = parse_versioned::<Raw>(bytes, "coder", &migrate::coder::CONVERSION).map_err(|e| {
-        let p = if e.code == crate::error::ErrorCode::NewerVersion {
-            "newer_version"
-        } else {
-            "invalid"
-        };
-        e.with("problem", p)
-    })?;
+    } = parse_versioned::<Raw>(bytes, "coder", &migrate::coder::CONVERSION)?;
     if &raw.project != project {
-        return Err(CoreError::invalid_file(format!(
-            "the file belongs to project {}, not {project}",
-            raw.project
-        ))
-        .with("problem", "wrong_project"));
+        return Err(CoreError::new(
+            ErrorCode::WrongProject,
+            format!("the file belongs to project {}, not {project}", raw.project),
+        ));
     }
     let doc = CoderDoc {
         project: raw.project,
@@ -343,8 +335,7 @@ pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read
         setup: raw.setup,
         codebooks: raw.codebooks,
     };
-    validate(&doc, dataset)
-        .map_err(|e| CoreError::invalid_file(e.message).with("problem", "invalid"))?;
+    validate(&doc, dataset).map_err(|e| CoreError::invalid_file(e.message))?;
     Ok(Read {
         doc,
         version,
@@ -355,15 +346,8 @@ pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read
 /// The id of the comment a note of version 1–4 becomes: the same for every copy of the file,
 /// so that copies read apart still join (FORMATS §4.7).
 pub fn note_comment(coder: &CoderId, unit: &UnitId) -> CommentId {
-    // 64-bit FNV-1a over the coder id, a 0 byte and the unit id; an id takes its first 50 bits.
-    let bytes = coder
-        .as_str()
-        .bytes()
-        .chain([0])
-        .chain(unit.as_str().bytes());
-    let hash = bytes.fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
-        (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
-    });
+    // Over the coder id, a 0 byte and the unit id; an id takes the hash's first 50 bits.
+    let hash = fnv1a64(&[coder.as_str().as_bytes(), &[0], unit.as_str().as_bytes()].concat());
     let mut entropy = [0; 16];
     entropy[..8].copy_from_slice(&hash.to_be_bytes());
     CommentId::generate(&entropy)
@@ -897,7 +881,7 @@ pub(crate) mod tests {
             ),
         ] {
             let err = read(&bad).unwrap_err();
-            assert_eq!(err.detail["problem"], "invalid");
+            assert_eq!(err.code, ErrorCode::InvalidFile);
             assert!(err.message.contains(member), "{}", err.message);
         }
     }
@@ -1146,25 +1130,14 @@ pub(crate) mod tests {
     #[test]
     fn problems_are_classified() {
         let newer = EXAMPLE.replace(r#""version": "2.0""#, r#""version": "99.0""#);
-        let err = parse(newer.as_bytes(), &project(), &dataset()).unwrap_err();
-        assert_eq!(err.detail["problem"], "newer_version");
+        let code = |bytes: &[u8]| parse(bytes, &project(), &dataset()).unwrap_err().code;
+        assert_eq!(code(newer.as_bytes()), ErrorCode::NewerVersion);
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");
         let other = EXAMPLE.replace(PROJECT, "p_0000000000");
-        assert_eq!(
-            parse(other.as_bytes(), &project(), &dataset())
-                .unwrap_err()
-                .detail["problem"],
-            "wrong_project"
-        );
+        assert_eq!(code(other.as_bytes()), ErrorCode::WrongProject);
         let big = vec![b' '; MAX_FILE_BYTES + 1];
-        assert_eq!(
-            parse(&big, &project(), &dataset()).unwrap_err().detail["problem"],
-            "too_large"
-        );
-        assert_eq!(
-            parse(b"{", &project(), &dataset()).unwrap_err().detail["problem"],
-            "invalid"
-        );
+        assert_eq!(code(&big), ErrorCode::LimitExceeded);
+        assert_eq!(code(b"{"), ErrorCode::InvalidFile);
     }
 
     #[test]

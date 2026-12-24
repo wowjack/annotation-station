@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::codes_column;
 use crate::command::{self, Command, Context};
 use crate::compat::{self, Compatibility};
-use crate::error::{CoreError, Result};
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::export::{self, ExportRequest, Exported};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
@@ -33,7 +33,7 @@ pub enum Identity {
     New { name: String },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub enum FileStatus {
@@ -43,6 +43,7 @@ pub enum FileStatus {
     WrongProject,
     TooLarge,
     /// The embedder could not read it at all.
+    #[default]
     Unreadable,
 }
 
@@ -91,7 +92,7 @@ pub struct Executed {
     pub affected: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct FileEntry {
     status: FileStatus,
     detail: Option<String>,
@@ -198,15 +199,7 @@ impl Session {
         }
         let parsed = coder::read(bytes, &self.project.project, &self.dataset);
         let previous = self.files.remove(name);
-        let mut entry = previous.unwrap_or(FileEntry {
-            status: FileStatus::Ok,
-            detail: None,
-            doc: None,
-            coder: None,
-            bytes: None,
-            ahead_ms: None,
-            version: None,
-        });
+        let mut entry = previous.unwrap_or_default();
         entry.bytes = Some(bytes.to_vec());
         match parsed {
             Ok(read) => {
@@ -229,10 +222,10 @@ impl Session {
                 entry.doc = Some(doc);
             }
             Err(e) => {
-                entry.status = match e.detail.get("problem").map(String::as_str) {
-                    Some("too_large") => FileStatus::TooLarge,
-                    Some("newer_version") => FileStatus::NewerVersion,
-                    Some("wrong_project") => FileStatus::WrongProject,
+                entry.status = match e.code {
+                    ErrorCode::LimitExceeded => FileStatus::TooLarge,
+                    ErrorCode::NewerVersion => FileStatus::NewerVersion,
+                    ErrorCode::WrongProject => FileStatus::WrongProject,
                     _ => FileStatus::Invalid,
                 };
                 if entry.status == FileStatus::NewerVersion {
@@ -249,15 +242,7 @@ impl Session {
 
     /// A file in `coders/` could not be read at all (an I/O error named `why`).
     pub fn file_unreadable(&mut self, name: &str, why: &str) {
-        let entry = self.files.entry(name.to_owned()).or_insert(FileEntry {
-            status: FileStatus::Unreadable,
-            detail: None,
-            doc: None,
-            coder: None,
-            bytes: None,
-            ahead_ms: None,
-            version: None,
-        });
+        let entry = self.files.entry(name.to_owned()).or_default();
         entry.status = FileStatus::Unreadable;
         entry.detail = Some(why.to_owned());
         entry.bytes = None;
@@ -615,17 +600,22 @@ impl Session {
     /// Sees the state through another codebook (for comparing, agreement and summaries), or
     /// with `None` through the one I code with again.
     pub fn set_viewing(&mut self, codebook: Option<CodebookId>) -> Result<()> {
-        if let Some(id) = &codebook
-            && !self.effective.books.get(id).is_some_and(|b| !b.unknown)
-        {
-            return Err(
-                CoreError::invalid_request(format!("there is no codebook {id}"))
-                    .with("codebook", id),
-            );
+        if let Some(id) = &codebook {
+            self.effective.known_book(id)?;
         }
         self.viewing = codebook;
         self.rebuild();
         Ok(())
+    }
+
+    /// The state seen through one of the project's codebooks.
+    pub fn seen_through(&self, codebook: &CodebookId) -> Result<Cow<'_, Effective>> {
+        self.effective.known_book(codebook)?;
+        Ok(if &self.effective.codebook == codebook {
+            Cow::Borrowed(&self.effective)
+        } else {
+            Cow::Owned(self.effective_of(codebook))
+        })
     }
 
     /// The effective state seen through `codebook`, computed afresh.

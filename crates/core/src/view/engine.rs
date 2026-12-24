@@ -3,12 +3,13 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::natural::{NaturalKey, fnv1a64};
+use super::natural::NaturalKey;
 use super::{Filter, Order, Scope, View, Who};
 use crate::error::{CoreError, Result};
+use crate::hash::fnv1a64;
 use crate::ids::{CodeId, CoderId, NodeId, UnitId};
 use crate::merge::Effective;
-use crate::model::Dataset;
+use crate::model::{Dataset, Unit};
 
 /// What a view is evaluated against.
 pub struct Context<'a> {
@@ -36,25 +37,17 @@ pub fn search_text(dataset: &Dataset) -> Vec<String> {
         .collect()
 }
 
-/// A unit in view order: its index in the dataset and its group key, one value per field
+/// A unit in view order, with its index in the dataset and its group key, one value per field
 /// the view groups by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Placed<'a> {
     pub index: usize,
+    pub unit: &'a Unit,
     pub group: Vec<&'a str>,
 }
 
-fn value<'a>(ctx: &Context<'a>, unit: usize, field: usize) -> &'a str {
-    ctx.dataset
-        .units()
-        .get(unit)
-        .and_then(|u| u.values.get(field))
-        .map_or("", String::as_str)
-}
-
-fn field_index(ctx: &Context, name: &str) -> Option<usize> {
-    ctx.dataset.fields().iter().position(|f| f == name)
-}
+/// The units a scope holds, by their index in the dataset.
+pub type InScope<'a> = BTreeMap<usize, &'a Unit>;
 
 /// The coder a `Who` names, if it names one.
 pub fn who_coder<'a>(ctx: &Context<'a>, who: &'a Who) -> Option<&'a CoderId> {
@@ -111,16 +104,13 @@ fn any_coding(
     })
 }
 
-fn matches(prepared: &Prepared, unit: usize, ctx: &Context) -> bool {
-    let Some(id) = ctx.dataset.units().get(unit).map(|u| &u.id) else {
-        return false;
-    };
+fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> bool {
+    let id = &unit.id;
     let eff = ctx.effective;
     match prepared.filter {
-        Filter::FieldIs { field, values } => {
-            field_index(ctx, field).is_some_and(|f| values.iter().any(|v| v == value(ctx, unit, f)))
-        }
-        Filter::Text { query } => contains(ctx, unit, query),
+        Filter::FieldIs { field, values } => (ctx.dataset.field_index(field))
+            .is_some_and(|f| values.iter().any(|v| v == unit.value(f))),
+        Filter::Text { query } => contains(ctx, index, query),
         // What a coder has is never empty (`merge`).
         Filter::Coded { by, coded } => any_coding(ctx, by, id, |_| true) == Some(*coded),
         Filter::HasCode { by, has, .. } => {
@@ -222,50 +212,45 @@ pub fn walk<'a>(view: &View, keep: &[UnitId], ctx: &Context<'a>) -> Vec<Placed<'
         .map(|f| prepare(f, ctx.effective))
         .collect();
     let keep: BTreeSet<&UnitId> = keep.iter().collect();
-    let kept_back = |unit: usize| {
-        let id = ctx.dataset.units().get(unit).map(|u| &u.id);
-        id.is_some_and(|id| keep.contains(id))
-    };
     let group_fields: Vec<usize> = view
         .group_by
         .iter()
-        .filter_map(|g| field_index(ctx, g))
+        .filter_map(|g| ctx.dataset.field_index(g))
         .collect();
     let keys: Vec<(usize, bool)> = match &view.order {
         Order::Sorted { keys } => keys
             .iter()
-            .filter_map(|k| field_index(ctx, &k.field).map(|f| (f, k.descending)))
+            .filter_map(|k| Some((ctx.dataset.field_index(&k.field)?, k.descending)))
             .collect(),
         _ => Vec::new(),
     };
 
-    let mut kept: Vec<(usize, Vec<&'a str>, OrderKey)> = Vec::new();
-    for unit in 0..ctx.dataset.len() {
-        if !filters.iter().all(|f| matches(f, unit, ctx)) && !kept_back(unit) {
+    let mut kept: Vec<(Placed<'a>, OrderKey)> = Vec::new();
+    for (index, unit) in ctx.dataset.units().iter().enumerate() {
+        if !filters.iter().all(|f| matches(f, index, unit, ctx)) && !keep.contains(&unit.id) {
             continue;
         }
-        let group = group_fields.iter().map(|f| value(ctx, unit, *f)).collect();
+        let group = group_fields.iter().map(|f| unit.value(*f)).collect();
         let key = match &view.order {
             Order::Source {} => OrderKey::Source,
             Order::Sorted { .. } => OrderKey::Sorted(
                 keys.iter()
-                    .map(|(f, d)| (NaturalKey::new(value(ctx, unit, *f)), *d))
+                    .map(|(f, d)| (NaturalKey::new(unit.value(*f)), *d))
                     .collect(),
             ),
             Order::Shuffled { seed } => {
-                let id = ctx.dataset.units().get(unit).map_or("", |u| u.id.as_str());
                 let mut bytes = u64::from(*seed).to_le_bytes().to_vec();
-                bytes.extend_from_slice(id.as_bytes());
+                bytes.extend_from_slice(unit.id.as_str().as_bytes());
                 OrderKey::Shuffled(fnv1a64(&bytes))
             }
         };
-        kept.push((unit, group, key));
+        kept.push((Placed { index, unit, group }, key));
     }
 
     // Groups in natural order of their values, field by field, empty values last.
     let ranks: Vec<BTreeMap<&str, usize>> = (0..group_fields.len())
         .map(|level| {
-            natural_groups(kept.iter().filter_map(|(_, g, _)| g.get(level).copied()))
+            natural_groups(kept.iter().filter_map(|(p, _)| p.group.get(level).copied()))
                 .into_iter()
                 .enumerate()
                 .map(|(rank, g)| (g, rank))
@@ -280,50 +265,42 @@ pub fn walk<'a>(view: &View, keep: &[UnitId], ctx: &Context<'a>) -> Vec<Placed<'
             .find(|o| *o != Ordering::Equal)
             .unwrap_or(Ordering::Equal)
     };
-    let id = |unit: usize| ctx.dataset.units().get(unit).map_or("", |u| u.id.as_str());
 
-    kept.sort_by(|(ua, ga, ka), (ub, gb, kb)| {
-        by_group(ga, gb).then_with(|| match (ka, kb) {
+    kept.sort_by(|(pa, ka), (pb, kb)| {
+        by_group(&pa.group, &pb.group).then_with(|| match (ka, kb) {
             (OrderKey::Sorted(a), OrderKey::Sorted(b)) => a
                 .iter()
                 .zip(b)
                 .map(|((x, desc), (y, _))| if *desc { y.cmp(x) } else { x.cmp(y) })
                 .find(|o| *o != Ordering::Equal)
                 .unwrap_or(Ordering::Equal)
-                .then(ua.cmp(ub)),
+                .then(pa.index.cmp(&pb.index)),
             (OrderKey::Shuffled(a), OrderKey::Shuffled(b)) => {
-                a.cmp(b).then_with(|| id(*ua).cmp(id(*ub)))
+                a.cmp(b).then_with(|| pa.unit.id.cmp(&pb.unit.id))
             }
-            _ => ua.cmp(ub),
+            _ => pa.index.cmp(&pb.index),
         })
     });
-    kept.into_iter()
-        .map(|(index, group, _)| Placed { index, group })
-        .collect()
+    kept.into_iter().map(|(placed, _)| placed).collect()
 }
 
-/// The units a scope holds, by their index in the dataset, each once. Rejects an invalid
-/// view and unknown units.
-pub fn scope_units(scope: &Scope, ctx: &Context) -> Result<BTreeSet<usize>> {
+/// The units a scope holds. Rejects an invalid view and unknown units.
+pub fn scope_units<'a>(scope: &Scope, ctx: &Context<'a>) -> Result<InScope<'a>> {
+    let all = ctx.dataset.units().iter().enumerate();
     match scope {
-        Scope::All {} => Ok((0..ctx.dataset.len()).collect()),
+        Scope::All {} => Ok(all.collect()),
         Scope::View { view } => {
             view.validate(ctx.dataset.fields())?;
-            Ok(walk(view, &[], ctx).into_iter().map(|p| p.index).collect())
+            Ok((walk(view, &[], ctx).into_iter())
+                .map(|p| (p.index, p.unit))
+                .collect())
         }
         Scope::Units { ids } => {
             let wanted: BTreeSet<&UnitId> = ids.iter().collect();
             if let Some(unknown) = wanted.iter().find(|id| ctx.dataset.unit(id).is_none()) {
                 return Err(CoreError::unknown_unit(unknown));
             }
-            Ok(ctx
-                .dataset
-                .units()
-                .iter()
-                .enumerate()
-                .filter(|(_, u)| wanted.contains(&u.id))
-                .map(|(i, _)| i)
-                .collect())
+            Ok(all.filter(|(_, u)| wanted.contains(&u.id)).collect())
         }
     }
 }

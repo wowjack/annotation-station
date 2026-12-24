@@ -18,6 +18,8 @@ pub enum ErrorCode {
     InvalidFile,
     /// A project file was written by a newer version of the app.
     NewerVersion,
+    /// A coder file belongs to another project.
+    WrongProject,
     /// A limit of FORMATS §1.6 was exceeded.
     LimitExceeded,
     /// A source file cannot be imported as asked.

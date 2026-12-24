@@ -74,10 +74,6 @@ fn with_member(bytes: &[u8], member: &str) -> Vec<u8> {
     format!("{head}{member}, \"format\"{rest}").into_bytes()
 }
 
-fn problem(e: &CoreError) -> &str {
-    e.detail.get("problem").map_or("", String::as_str)
-}
-
 /// A minimal codebook file of this build.
 fn codebook_bytes() -> Vec<u8> {
     let text = r##"{"format":"annotation-station/codebook","version":1,"nodes":[
@@ -261,10 +257,7 @@ fn same_rules(kind: &str, files: &[ProjectFile], bytes: &[u8], last: u64, read: 
     let b = read(files, old_text.as_bytes());
     match (&a, &b) {
         (Ok((x, _)), Ok((y, _))) => assert_eq!(x, y, "{kind}"),
-        (Err(x), Err(y)) => {
-            assert_eq!(x.code, y.code, "{kind}: {x:?} / {y:?}");
-            assert_eq!(problem(x), problem(y), "{kind}: {x:?} / {y:?}");
-        }
+        (Err(x), Err(y)) => assert_eq!(x.code, y.code, "{kind}: {x:?} / {y:?}"),
         _ => panic!("{kind}: 2.0 gives {a:?}\nbut {last} gives {b:?}\nfor {text}"),
     }
 }
