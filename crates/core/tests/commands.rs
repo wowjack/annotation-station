@@ -615,3 +615,28 @@ impl ParseCoder for str {
         annotation_station_core::ids::CoderId::parse(self).unwrap()
     }
 }
+
+/// A file over the limit could be written, but not read again.
+#[test]
+fn nothing_is_kept_that_would_make_the_file_too_large() {
+    let units: Vec<String> = (0..20_000).map(|i| format!("unit-{i:05}")).collect();
+    let mut s = Session::new(common::project_of(units.iter().cloned()), 1);
+    let me = Identity::New { name: "Al".into() };
+    s.set_identity(me, 2, entropy(2)).unwrap();
+    let codes: Vec<NodeId> = (0..70)
+        .map(|i| create(&mut s, 10 + i, "code", &format!("Code {i}"), None))
+        .collect();
+    let before = common::own_bytes(&s);
+    let (revision, clock) = (s.revision(), s.clock());
+    let everywhere = json!({"command": "set_codes", "units": units, "add": codes});
+    let e = s.execute(command(everywhere), 100, entropy(100));
+    assert_eq!(e.unwrap_err().code, ErrorCode::LimitExceeded);
+    assert_eq!(common::own_bytes(&s), before);
+    assert_eq!((s.revision(), s.clock()), (revision, clock));
+    // Half of them fit.
+    run(
+        &mut s,
+        110,
+        json!({"command": "set_codes", "units": units, "add": codes[..35]}),
+    );
+}

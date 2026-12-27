@@ -325,8 +325,8 @@ set it. Rejections carry the codes of §15 (`unknown_unit`, `not_live`,
 All nodes of one import carry the same stamp, so unlike `CreateNode` it must write the
 order lists. Their ids count up from the one the entropy gives (`ids::nth`).
 
-A command that creates something is refused (`limit_exceeded`) if my coder file would then
-break a limit of FORMATS §1.6: such a file could be written but never read back.
+A command is refused (`limit_exceeded`) if my coder file would then break a limit of FORMATS §1.6:
+such a file could be written but never read back.
 
 `command::plan` turns a command into a *plan* of register writes by a pure function of the
 current state, then applies the plan with one stamp. Validation therefore cannot leave

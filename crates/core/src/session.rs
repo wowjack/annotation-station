@@ -153,7 +153,8 @@ impl Session {
                 .ok_or_else(|| {
                     CoreError::invalid_request("no free coder id was found; try again")
                 })?;
-                let name = Reg::new(self.next_stamp(now_ms)?, name);
+                self.clock = self.next_stamp(now_ms)?;
+                let name = Reg::new(self.clock, name);
                 let doc = CoderDoc::new(self.project.info.project.clone(), id.clone(), name);
                 self.project.coders.insert(id.clone(), doc);
                 id
@@ -164,14 +165,13 @@ impl Session {
         Ok(me)
     }
 
-    fn next_stamp(&mut self, now_ms: u64) -> Result<u64> {
+    fn next_stamp(&self, now_ms: u64) -> Result<u64> {
         let t = now_ms.max(self.clock.saturating_add(1));
         if t > MAX_TIME_MS {
             return Err(CoreError::invalid_request(
                 "no stamp is left: a file's clock is at the end of time",
             ));
         }
-        self.clock = t;
         Ok(t)
     }
 
@@ -197,18 +197,14 @@ impl Session {
             through: &through,
         };
         let plan = command::plan(&command, &ctx)?;
-        // Only creating things can take a file past the limits: never write one that
-        // could not be read back. The stamp does not matter here, only its length.
-        if !plan.created.is_empty() {
-            let mut next = mine.clone();
-            command::apply(plan.writes.clone(), MAX_TIME_MS, &mut next);
-            coder::check_limits(&next)?;
-        }
         if !plan.writes.is_empty() {
             let t = self.next_stamp(now_ms)?;
-            if let Some(mine) = (self.me.as_ref()).and_then(|me| self.project.coders.get_mut(me)) {
-                command::apply(plan.writes, t, mine);
-            }
+            let mut mine = mine.clone();
+            command::apply(plan.writes, t, &mut mine);
+            // Never keep what could not be read back from the file.
+            coder::check_limits(&mine)?;
+            self.clock = t;
+            self.project.coders.insert(mine.coder.clone(), mine);
             self.rebuild();
         }
         Ok(Executed {
