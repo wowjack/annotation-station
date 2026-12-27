@@ -3,7 +3,6 @@ person's attempts at one task."""
 
 import re
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from helpers import (
@@ -16,18 +15,13 @@ from helpers import (
     join_as,
     read_file,
     reopen_as,
+    saved,
     show_one_field,
     shown_units,
 )
 
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
-
 # The units of e2e/fixtures/attempts.csv, by task, then person, then attempt.
 BY_TASK = ["r6", "r2", "r7", "r10", "r8", "r4", "r3", "r9", "r5"]
-
-
-def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def start(page: Page, app_url: str) -> str:
@@ -215,9 +209,8 @@ def test_staying_within_a_group_never_changes_the_project(page: Page, app_url: s
     expect(page.get_by_test_id("position")).to_have_text("6 of 9")
     assert read_file(page, f"coders/{coder}.json") == before
     # Someone else, in another browser, starts with everything from the beginning.
-    page.get_by_role("button", name="Close project").click()
     page.evaluate("localStorage.clear()")
-    join_as(page, app_url, "Bo")
+    join_as(page, "Bo")
     expect(page.get_by_test_id("position")).to_have_text("1 of 9")
 
 

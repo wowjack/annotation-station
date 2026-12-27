@@ -236,8 +236,7 @@ search instead.
 | Web: storage, driver, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
 | Accessibility | axe-core on every screen in both themes; by hand with a screen reader (`TESTING.md`) | `e2e/test_accessibility.py` |
 | Content-Security-Policy, Trusted Types | Attempts to break the policy in all three browsers | `e2e/test_security.py` |
-| Whole app | pytest-playwright; the folder picker is replaced by a browser-private directory, so no native dialog appears; two pages act as two coders | `e2e/` |
-| Projects in the browser | `test_project_file.py` in all three engines; `test_browser_mode.py` on Playwright's Firefox and, with a stand-in for OPFS, WebKit; Safari itself by hand (`TESTING.md`) | `e2e/` |
+| Whole app | pytest-playwright on Chromium, Firefox and, with a stand-in for OPFS, WebKit; people exchange `.zip` files between browsers of their own; Safari itself by hand (`TESTING.md`) | `e2e/` |
 | Real disks and sync clients | Manual checklist | `TESTING.md` |
 
 Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md`

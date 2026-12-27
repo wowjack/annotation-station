@@ -2,7 +2,7 @@
 descriptions, and everyone's codes side by side."""
 
 import pytest
-from playwright.sync_api import BrowserContext, Page, expect
+from playwright.sync_api import Page, expect
 
 from helpers import (
     add_node,
@@ -12,17 +12,12 @@ from helpers import (
     node,
     node_action,
     reopen_as,
-    sync_now,
+    saved,
+    switch_to,
 )
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
 BLUE = "rgb(28, 113, 216)"  # the first palette color, of the group "Affect"
 WIDE = {"width": 1500, "height": 900}
-
-
-def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def background(page: Page, name: str) -> str:
@@ -43,49 +38,47 @@ def go_to(page: Page, unit: str) -> None:
     page.locator(f"[data-testid=unit][data-unit='{unit}']").click(position={"x": 60, "y": 5})
 
 
-def two_coders(context: BrowserContext, app_url: str) -> tuple[Page, Page]:
-    """Alex applied Joy and Fear to r1; Bo is on r1 too and has coded nothing."""
-    alex, bo = context.new_page(), context.new_page()
-    for page in (alex, bo):
-        page.set_viewport_size(WIDE)
-    create_project(alex, app_url)
-    add_node(alex, "group", "Affect")
+def two_coders(page: Page, app_url: str) -> str:
+    """Alex applied Joy and Fear to the first unit, whose id this returns; now Bo is on it, who
+    has coded nothing."""
+    page.set_viewport_size(WIDE)
+    create_project(page, app_url)
+    add_node(page, "group", "Affect")
     for name in ["Joy", "Fear", "Calm"]:
-        add_node(alex, "code", name, inside="Affect")
-    unit = alex.get_by_test_id("unit").first.get_attribute("data-unit")
-    go_to(alex, unit)
-    code(alex, "Joy").click()
-    code(alex, "Fear").click()
-    saved(alex)
-    join_as(bo, app_url, "Bo")
-    go_to(bo, unit)
-    expect(node(bo, "Joy").get_by_role("img")).to_have_count(1)
-    return alex, bo
+        add_node(page, "code", name, inside="Affect")
+    unit = page.get_by_test_id("unit").first.get_attribute("data-unit")
+    go_to(page, unit)
+    code(page, "Joy").click()
+    code(page, "Fear").click()
+    join_as(page, "Bo")
+    go_to(page, unit)
+    expect(node(page, "Joy").get_by_role("img")).to_have_count(1)
+    return unit
 
 
-def test_rows_are_filled_for_what_is_on_the_unit(context: BrowserContext, app_url: str) -> None:
-    _, bo = two_coders(context, app_url)
-    bo.get_by_role("button", name="Side by side").click()
-    expect(bo.get_by_test_id("side-by-side")).to_have_count(0)
+def test_rows_are_filled_for_what_is_on_the_unit(page: Page, app_url: str) -> None:
+    two_coders(page, app_url)
+    page.get_by_role("button", name="Side by side").click()
+    expect(page.get_by_test_id("side-by-side")).to_have_count(0)
 
     # Alex's codes are pale in the group's color and say whose they are; a click makes one mine.
-    pale = background(bo, "Joy")
+    pale = background(page, "Joy")
     assert pale not in (BLUE, "rgba(0, 0, 0, 0)")
-    assert background(bo, "Calm") == "rgba(0, 0, 0, 0)"
-    expect(node(bo, "Joy")).to_contain_text("Alex")
-    expect(code(bo, "Joy")).to_have_attribute("aria-label", "Joy (by Alex)")
-    code(bo, "Joy").click()
-    expect(code(bo, "Joy")).to_have_attribute("aria-label", "Joy (applied) (by Alex)")
-    code(bo, "Calm").click()
-    bo.mouse.move(10, 10)
-    assert background(bo, "Joy") == background(bo, "Calm") == BLUE
-    assert background(bo, "Fear") == pale
+    assert background(page, "Calm") == "rgba(0, 0, 0, 0)"
+    expect(node(page, "Joy")).to_contain_text("Alex")
+    expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy (by Alex)")
+    code(page, "Joy").click()
+    expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy (applied) (by Alex)")
+    code(page, "Calm").click()
+    page.mouse.move(10, 10)
+    assert background(page, "Joy") == background(page, "Calm") == BLUE
+    assert background(page, "Fear") == pale
 
     # They follow the current unit.
-    other = bo.get_by_test_id("unit").nth(1).get_attribute("data-unit")
-    go_to(bo, other)
-    expect(code(bo, "Joy")).to_have_attribute("aria-label", "Joy")
-    assert background(bo, "Joy") == background(bo, "Fear") == "rgba(0, 0, 0, 0)"
+    other = page.get_by_test_id("unit").nth(1).get_attribute("data-unit")
+    go_to(page, other)
+    expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy")
+    assert background(page, "Joy") == background(page, "Fear") == "rgba(0, 0, 0, 0)"
 
 
 def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> None:
@@ -118,44 +111,42 @@ def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> Non
     expect(tooltip).to_have_count(0)
 
 
-def test_everyones_codes_side_by_side(context: BrowserContext, app_url: str) -> None:
-    alex, bo = two_coders(context, app_url)
-    expect(bo.get_by_test_id("side-column")).to_have_text(["Bo", "Alex", "Consensus"])
-    assert applied_by(bo, "Joy") == ["Alex"]
-    code(bo, "Joy").click()
-    code(bo, "Calm").click()
-    expect(code(bo, "Calm")).to_have_attribute("aria-label", "Calm (applied)")
-    assert [applied_by(bo, n) for n in ["Affect", "Joy", "Fear", "Calm"]] == [
+def test_everyones_codes_side_by_side(page: Page, app_url: str) -> None:
+    unit = two_coders(page, app_url)
+    expect(page.get_by_test_id("side-column")).to_have_text(["Bo", "Alex", "Consensus"])
+    assert applied_by(page, "Joy") == ["Alex"]
+    code(page, "Joy").click()
+    code(page, "Calm").click()
+    expect(code(page, "Calm")).to_have_attribute("aria-label", "Calm (applied)")
+    assert [applied_by(page, n) for n in ["Affect", "Joy", "Fear", "Calm"]] == [
         [],
         ["Bo", "Alex"],
         ["Alex"],
         ["Bo"],
     ]
-    circle = node(bo, "Joy").get_by_role("img", name="Applied by Alex")
+    circle = node(page, "Joy").get_by_role("img", name="Applied by Alex")
     assert circle.evaluate("e => getComputedStyle(e).backgroundColor") == BLUE
 
     # Every circle is under its name, whatever the row is inside of.
     middle = "e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; }"
-    columns = bo.get_by_test_id("side-column").evaluate_all(f"els => els.map({middle})")
+    columns = page.get_by_test_id("side-column").evaluate_all(f"els => els.map({middle})")
     for name in ["Affect", "Joy"]:
-        cells = node(bo, name).get_by_test_id("side-cell")
+        cells = node(page, name).get_by_test_id("side-cell")
         assert cells.evaluate_all(f"els => els.map({middle})") == pytest.approx(columns, abs=1)
 
     # Alex sees the same from their side.
-    saved(bo)
-    sync_now(alex)
-    expect(node(alex, "Calm").get_by_role("img", name="Applied by Bo")).to_be_visible()
-    expect(alex.get_by_test_id("side-column")).to_have_text(["Alex", "Bo", "Consensus"])
-    assert applied_by(alex, "Joy") == ["Alex", "Bo"]
+    switch_to(page, "Alex")
+    go_to(page, unit)
+    expect(node(page, "Calm").get_by_role("img", name="Applied by Bo")).to_be_visible()
+    expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Bo", "Consensus"])
+    assert applied_by(page, "Joy") == ["Alex", "Bo"]
 
 
 def test_side_by_side_is_for_more_than_one_coder_and_remembered(page: Page, app_url: str) -> None:
     create_project(page, app_url)
     add_node(page, "code", "Joy")
     expect(page.get_by_role("button", name="Side by side")).to_have_count(0)
-    saved(page)
-    page.get_by_role("button", name="Close project").click()
-    join_as(page, app_url, "Bo")
+    join_as(page, "Bo")
     expect(page.get_by_test_id("side-by-side")).to_be_visible()
     code(page, "Joy").click()
     expect(node(page, "Joy").get_by_role("img", name="Applied by Bo")).to_be_visible()

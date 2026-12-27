@@ -2,7 +2,13 @@
 
 [tool.pytest.ini_options]
 addopts = "--browser chromium --browser firefox --browser webkit --strict-markers"
-markers = ["expects_violations: the test breaks the security policy on purpose"]
+# A browser that hangs fails its test by name instead of holding up the run.
+faulthandler_timeout = 600
+faulthandler_exit_on_timeout = true
+markers = [
+  "expects_violations: the test breaks the security policy on purpose",
+  "real_storage: the test is about the browser's own storage, without the stand-in for WebKit's",
+]
 
 [tool.ruff]
 line-length = 100

@@ -5,7 +5,7 @@ import csv
 import re
 
 import pytest
-from playwright.sync_api import BrowserContext, Page, expect
+from playwright.sync_api import Page, expect
 
 from helpers import (
     FIXTURES,
@@ -13,6 +13,7 @@ from helpers import (
     changed_setup,
     choose_layout,
     code,
+    coder_called,
     coder_file,
     coder_files,
     create_project,
@@ -21,20 +22,14 @@ from helpers import (
     join_as,
     node,
     node_action,
-    open_project,
     read_file,
+    saved,
     shown_units,
-    sync_now,
+    switch_to,
+    texts,
 )
 
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
-
 ROWS = list(csv.DictReader((FIXTURES / "responses.csv").open()))
-CYCLE_MS = 6_000  # one sync cycle and a second to redraw
-
-
-def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def apply(page: Page, name: str, *units: str) -> None:
@@ -46,26 +41,19 @@ def apply(page: Page, name: str, *units: str) -> None:
 
 
 @pytest.fixture
-def team(context: BrowserContext, app_url: str) -> tuple[Page, Page, str, str]:
-    """Alex and Bo on one folder. Both coded r2 and r5 with Joy; they differ on r3; only
-    Alex coded r4. Alex's page shows Bo's work."""
-    alex, bo = context.new_page(), context.new_page()
-    a = create_project(alex, app_url, "Alex", fixture="responses.csv", units=len(ROWS))
-    add_node(alex, "code", "Joy")
-    add_node(alex, "code", "Fear")
-    apply(alex, "Joy", "r2", "r3", "r4", "r5")
-    saved(alex)
-    join_as(bo, app_url, "Bo")
-    expect(node(bo, "Fear")).to_be_visible(timeout=CYCLE_MS)
-    apply(bo, "Joy", "r2", "r5")
-    apply(bo, "Fear", "r3")
-    saved(bo)
-    sync_now(alex)
-    expect(node(alex, "Fear").get_by_test_id("count")).to_have_attribute(
-        "title", re.compile("Bo: 1"), timeout=CYCLE_MS
-    )
-    b = next(c for c in (n.removesuffix(".json") for n in coder_files(alex)) if c != a)
-    return alex, bo, a, b
+def team(page: Page, app_url: str) -> tuple[Page, str, str]:
+    """What Alex sees after Alex and then Bo coded, and the ids of the two. Both coded r2 and
+    r5 with Joy; they differ on r3; only Alex coded r4."""
+    a = create_project(page, app_url, "Alex", fixture="responses.csv", units=len(ROWS))
+    add_node(page, "code", "Joy")
+    add_node(page, "code", "Fear")
+    apply(page, "Joy", "r2", "r3", "r4", "r5")
+    join_as(page, "Bo")
+    apply(page, "Joy", "r2", "r5")
+    apply(page, "Fear", "r3")
+    b = coder_called(page, "Bo")
+    switch_to(page, "Alex")
+    return page, a, b
 
 
 def compare(page: Page, units: str | None = None, show: str | None = None) -> None:
@@ -88,7 +76,7 @@ def row(page: Page, unit: str):
 
 
 def consensus(page: Page, unit: str) -> list[str]:
-    return row(page, unit).get_by_test_id("consensus").get_by_test_id("chip").all_inner_texts()
+    return texts(row(page, unit).get_by_test_id("consensus").get_by_test_id("chip"))
 
 
 def count(page: Page, text: str) -> None:
@@ -96,186 +84,174 @@ def count(page: Page, text: str) -> None:
 
 
 def test_compare_shows_everyone_and_marks_differences(team) -> None:
-    alex, _, a, b = team
-    compare(alex)
-    expect(alex.get_by_test_id("coder-column")).to_have_text(["Alex (you)", "Bo"])
-    count(alex, "240 of 240 units")
-    assert len(rows(alex)) == 50
-    expect(alex.get_by_test_id("pager")).to_contain_text("Page 1 of 5")
+    page, a, b = team
+    compare(page)
+    expect(page.get_by_test_id("coder-column")).to_have_text(["Alex (you)", "Bo"])
+    count(page, "240 of 240 units")
+    assert len(rows(page)) == 50
+    expect(page.get_by_test_id("pager")).to_contain_text("Page 1 of 5")
     for coder, name in [(a, "Joy"), (b, "Fear")]:
-        cell = row(alex, "r3").locator(f"[data-testid=coding][data-coder='{coder}']")
+        cell = row(page, "r3").locator(f"[data-testid=coding][data-coder='{coder}']")
         expect(cell.get_by_test_id("chip")).to_have_text([name])
-    expect(row(alex, "r3")).to_contain_text("Differs")
-    expect(row(alex, "r2")).not_to_contain_text("Differs")
-    expect(row(alex, "r4")).not_to_contain_text("Differs")  # only one coder
-    expect(row(alex, "r2")).to_contain_text(next(iter(ROWS[0].values())))
+    expect(row(page, "r3")).to_contain_text("Differs")
+    expect(row(page, "r2")).not_to_contain_text("Differs")
+    expect(row(page, "r4")).not_to_contain_text("Differs")  # only one coder
+    expect(row(page, "r2")).to_contain_text(next(iter(ROWS[0].values())))
 
-    compare(alex, show="disagreements")
-    count(alex, "1 of 240 units")
-    assert rows(alex) == ["r3"]
-    compare(alex, show="unresolved")
-    count(alex, "240 of 240 units")
+    compare(page, show="disagreements")
+    count(page, "1 of 240 units")
+    assert rows(page) == ["r3"]
+    compare(page, show="unresolved")
+    count(page, "240 of 240 units")
 
 
 def test_compare_scopes(team) -> None:
-    alex, _, _, _ = team
+    page, _, _ = team
     for u in ["r3", "r6"]:
-        alex.get_by_label(f"Select unit {u}", exact=True).click()
-    compare(alex, units="units")
-    count(alex, "2 of 2 units")
-    assert rows(alex) == ["r3", "r6"]
+        page.get_by_label(f"Select unit {u}", exact=True).click()
+    compare(page, units="units")
+    count(page, "2 of 2 units")
+    assert rows(page) == ["r3", "r6"]
     # The units shown, narrowed by the search box like the workspace.
     word = next(iter(ROWS[7].values()))
-    alex.get_by_label("Search").fill(word)
-    expect(alex.get_by_test_id("match-count")).to_be_visible()
-    matches = int(alex.get_by_test_id("match-count").inner_text().split()[0])
+    page.get_by_label("Search").fill(word)
+    expect(page.get_by_test_id("match-count")).to_be_visible()
+    matches = int(page.get_by_test_id("match-count").inner_text().split()[0])
     assert 0 < matches < 240
-    compare(alex, units="view")
-    count(alex, f"{matches} of {matches} units")
+    compare(page, units="view")
+    count(page, f"{matches} of {matches} units")
     # Leaving Compare returns to the same workspace, selection included.
-    alex.get_by_role("button", name="Compare", exact=True).click()
-    expect(alex.get_by_test_id("selected")).to_have_text("2 selected")
+    page.get_by_role("button", name="Compare", exact=True).click()
+    expect(page.get_by_test_id("selected")).to_have_text("2 selected")
 
 
 def test_consensus_never_changes_a_coding(team) -> None:
-    alex, bo, a, b = team
-    before = [coder_file(alex, c)["units"] for c in (a, b)]
-    compare(alex)
-    row(alex, "r3").get_by_role("button", name="Use Bo's").click()
-    assert consensus(alex, "r3") == ["Fear"]
-    expect(row(alex, "r3").get_by_test_id("consensus-by")).to_contain_text("Set by Alex, ")
+    page, a, b = team
+    before = [coder_file(page, c)["units"] for c in (a, b)]
+    compare(page)
+    row(page, "r3").get_by_role("button", name="Use Bo's").click()
+    assert consensus(page, "r3") == ["Fear"]
+    set_by = row(page, "r3").get_by_test_id("consensus-by")
+    expect(set_by).to_contain_text("Set by Alex, ")
     # Edit it directly: the picker adds Joy and removes Fear.
-    row(alex, "r3").get_by_role("button", name="Edit the consensus").click()
-    expect(alex.get_by_label("Find a code")).to_be_focused()
-    alex.keyboard.type("joy")
-    alex.keyboard.press("Enter")
-    alex.get_by_label("Find a code").fill("fear")
-    expect(alex.get_by_role("option").get_by_label("all")).to_have_text("✓")
-    alex.keyboard.press("Enter")
-    expect(alex.get_by_role("option").get_by_label("none")).to_have_count(1)
-    alex.keyboard.press("Escape")
-    expect(alex.get_by_role("dialog")).to_have_count(0)
-    assert consensus(alex, "r3") == ["Joy"]
-    row(alex, "r4").get_by_role("button", name="Use Alex's").click()
-    saved(alex)
+    row(page, "r3").get_by_role("button", name="Edit the consensus").click()
+    expect(page.get_by_label("Find a code")).to_be_focused()
+    page.keyboard.type("joy")
+    page.keyboard.press("Enter")
+    page.get_by_label("Find a code").fill("fear")
+    expect(page.get_by_role("option").get_by_label("all")).to_have_text("✓")
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("option").get_by_label("none")).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    assert consensus(page, "r3") == ["Joy"]
+    row(page, "r4").get_by_role("button", name="Use Alex's").click()
 
     # Bo sees it, changes one and clears the other.
-    compare(bo)
-    expect(row(bo, "r3").get_by_test_id("consensus-by")).to_contain_text(
-        "Set by Alex, ", timeout=CYCLE_MS
-    )
-    row(bo, "r3").get_by_role("button", name="Use Bo's").click()
-    expect(row(bo, "r3").get_by_test_id("consensus-by")).to_contain_text("Set by Bo, ")
-    row(bo, "r4").get_by_role("button", name="Clear the consensus").click()
-    assert consensus(bo, "r4") == []
-    saved(bo)
-    expect(row(alex, "r3").get_by_test_id("consensus-by")).to_contain_text(
-        "Set by Bo, ", timeout=CYCLE_MS
-    )
-    assert consensus(alex, "r3") == ["Fear"]
-    assert consensus(alex, "r4") == []
-    assert [coder_file(alex, c)["units"] for c in (a, b)] == before
+    switch_to(page, "Bo")
+    compare(page)
+    expect(set_by).to_contain_text("Set by Alex, ")
+    row(page, "r3").get_by_role("button", name="Use Bo's").click()
+    expect(set_by).to_contain_text("Set by Bo, ")
+    row(page, "r4").get_by_role("button", name="Clear the consensus").click()
+    assert consensus(page, "r4") == []
+
+    switch_to(page, "Alex")
+    compare(page)
+    expect(set_by).to_contain_text("Set by Bo, ")
+    assert consensus(page, "r3") == ["Fear"]
+    assert consensus(page, "r4") == []
+    assert [coder_file(page, c)["units"] for c in (a, b)] == before
 
 
 def test_accept_unanimous_reports_and_sets_exactly_its_units(team) -> None:
-    alex, _, a, b = team
-    before = [coder_file(alex, c)["units"] for c in (a, b)]
-    compare(alex)
+    page, a, b = team
+    before = [coder_file(page, c)["units"] for c in (a, b)]
+    compare(page)
     # r5 is unanimous (Joy), but the team had settled on Fear.
-    row(alex, "r5").get_by_role("button", name="Edit the consensus").click()
-    expect(alex.get_by_label("Find a code")).to_be_focused()
-    alex.keyboard.type("fear")
-    alex.keyboard.press("Enter")
-    alex.keyboard.press("Escape")
-    expect(alex.get_by_role("dialog")).to_have_count(0)
-    accept = alex.get_by_role("button", name="Accept unanimous")
+    row(page, "r5").get_by_role("button", name="Edit the consensus").click()
+    expect(page.get_by_label("Find a code")).to_be_focused()
+    page.keyboard.type("fear")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    accept = page.get_by_role("button", name="Accept unanimous")
     expect(accept).to_have_text("Accept unanimous (2)")
     accept.click()
-    dialog = alex.get_by_role("dialog")
+    dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("sets the consensus of 2 units")
     expect(dialog.get_by_test_id("replacing")).to_contain_text("1 unit of them already has")
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_have_count(0)
-    assert consensus(alex, "r5") == ["Fear"], "cancelling changes nothing"
+    assert consensus(page, "r5") == ["Fear"], "cancelling changes nothing"
     accept.click()
     dialog.get_by_role("button", name="Accept", exact=True).click()
-    expect(alex.get_by_test_id("accepted")).to_have_text("Consensus set for 2 units.")
+    expect(page.get_by_test_id("accepted")).to_have_text("Consensus set for 2 units.")
     expect(accept).to_have_text("Accept unanimous (0)")
     expect(accept).to_be_disabled()
-    saved(alex)
-    doc = coder_file(alex, a)
+    saved(page)
+    doc = coder_file(page, a)
     joy = doc["units"]["r2"]["codes"]["v"]
     agreed = doc["codebooks"]["b_0000000000"]["consensus"]
     assert {u: r["v"] for u, r in agreed.items()} == {"r2": joy, "r5": joy}
-    assert [coder_file(alex, c)["units"] for c in (a, b)] == before
+    assert [coder_file(page, c)["units"] for c in (a, b)] == before
 
 
 def test_resolving_by_keyboard_moves_on_to_the_next_row(team) -> None:
-    alex, _, _, _ = team
-    compare(alex, show="unresolved")
-    assert rows(alex)[:4] == ["r2", "r3", "r4", "r5"]
-    row(alex, "r3").get_by_role("button", name="Use Bo's").focus()
-    alex.keyboard.press("Enter")
-    count(alex, "239 of 240 units")
-    assert rows(alex)[:3] == ["r2", "r4", "r5"]
-    expect(row(alex, "r4").get_by_role("button", name="Use Alex's")).to_be_focused()
+    page, _, _ = team
+    compare(page, show="unresolved")
+    assert rows(page)[:4] == ["r2", "r3", "r4", "r5"]
+    row(page, "r3").get_by_role("button", name="Use Bo's").focus()
+    page.keyboard.press("Enter")
+    count(page, "239 of 240 units")
+    assert rows(page)[:3] == ["r2", "r4", "r5"]
+    expect(row(page, "r4").get_by_role("button", name="Use Alex's")).to_be_focused()
 
 
 def test_consensus_appears_in_units_and_filters(team) -> None:
-    alex, _, _, _ = team
-    compare(alex)
-    row(alex, "r3").get_by_role("button", name="Use Bo's").click()
-    alex.get_by_role("button", name="Compare", exact=True).click()
-    shown = alex.locator("[data-testid=unit][data-unit=r3]").get_by_test_id("consensus")
+    page, _, _ = team
+    compare(page)
+    row(page, "r3").get_by_role("button", name="Use Bo's").click()
+    page.get_by_role("button", name="Compare", exact=True).click()
+    shown = page.locator("[data-testid=unit][data-unit=r3]").get_by_test_id("consensus")
     expect(shown).to_have_text("Fear")
     expect(shown.locator("[title]")).to_have_attribute("title", re.compile("^Set by Alex, "))
 
-    choose_layout(alex, "list")
-    filter_by_code(alex, "Fear", "the consensus")
-    assert shown_units(alex) == ["r3"]
+    choose_layout(page, "list")
+    filter_by_code(page, "Fear", "the consensus")
+    assert shown_units(page) == ["r3"]
     # The codebook's consensus column shows it for the unit one is on.
-    alex.locator("[data-testid=unit][data-unit=r3]").click()
+    page.locator("[data-testid=unit][data-unit=r3]").click()
     expect(
-        node(alex, "Fear").locator("[data-testid=side-cell][data-coder=consensus] [role=img]")
+        node(page, "Fear").locator("[data-testid=side-cell][data-coder=consensus] [role=img]")
     ).to_be_visible()
-    alex.get_by_role("button", name="Remove filter").click()
-    with filter_menu(alex) as menu:
+    page.get_by_role("button", name="Remove filter").click()
+    with filter_menu(page) as menu:
         menu.get_by_role("button", name="No consensus").click()
-    assert shown_units(alex)[:3] == ["r2", "r4", "r5"]
+    assert shown_units(page)[:3] == ["r2", "r4", "r5"]
 
 
-RECORD_WRITES = """
-window.__touched = [];
-const { createWritable } = FileSystemFileHandle.prototype;
-FileSystemFileHandle.prototype.createWritable = function (...args) {
-  window.__touched.push(this.name);
-  return createWritable.apply(this, args);
-};
-for (const [type, method] of [[FileSystemDirectoryHandle, "removeEntry"],
-    [FileSystemHandle, "remove"], [FileSystemFileHandle, "move"]]) {
-  const original = type.prototype[method];
-  if (!original) continue;
-  type.prototype[method] = function (...args) {
-    window.__touched.push(`${method} ${this.name}`);
-    return original.apply(this, args);
-  };
-}
-"""
+RECORD_WRITES = """() => {
+  window.__touched = [];
+  for (const [type, method] of [["FileSystemFileHandle", "createWritable"],
+      ["FileSystemDirectoryHandle", "removeEntry"], ["FileSystemHandle", "remove"],
+      ["FileSystemFileHandle", "move"]]) {
+    const original = window[type]?.prototype[method];
+    if (!original) continue;
+    window[type].prototype[method] = function (...args) {
+      window.__touched.push(method === "createWritable" ? this.name : `${method} ${this.name}`);
+      return original.apply(this, args);
+    };
+  }
+}"""
 
 
-def test_the_app_touches_no_file_but_the_current_coders(
-    context: BrowserContext, team, app_url: str
-) -> None:
+def test_the_app_touches_no_file_but_the_current_coders(team) -> None:
     """SPEC §3.6, watched where the browser hands out file access, over an action of every
     kind: coding, the codebook, the setup, consensus, deleting what a teammate made."""
-    alex, bo, a, b = team
-    bo.close()
-    alex.close()
-    page = context.new_page()
-    page.add_init_script(RECORD_WRITES)
-    open_project(page, app_url)
-    page.get_by_label("Bo").check()
-    page.get_by_role("button", name="Continue").click()
+    page, a, b = team
+    switch_to(page, "Bo")
+    page.evaluate(RECORD_WRITES)
     others = {
         f: read_file(page, f) for f in ["project.json", "data/units.json", f"coders/{a}.json"]
     }

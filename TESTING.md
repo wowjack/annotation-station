@@ -28,7 +28,7 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just test` | Rust tests (`cargo test`) and Vitest |
 | `just test-deep` | The core's property tests and simulation with 10 000 cases each (release build) |
 | `just bench` | The core's performance budgets, timed in a release WASM build |
-| `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit |
+| `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit, up to eight at a time |
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
@@ -130,18 +130,20 @@ Run one file: `cd web && npx vitest run tests/core.test.ts`.
 
 ### End to end (pytest-playwright, `e2e/test_*.py`)
 
-The tests drive the production build served by `vite preview`. `just e2e` builds first;
-`pytest e2e` alone reuses the existing `web/dist`.
+The tests drive the production build served by `vite preview`. `just e2e` builds first and
+runs up to eight tests at a time (pytest-xdist), all on one server; `pytest e2e` alone reuses
+the existing `web/dist` and runs one at a time. Only one run at a time can use a checkout, since
+Vite serves it once.
 
 Fixtures (`e2e/conftest.py`):
 
 | Fixture | Gives |
 |---|---|
 | `page`, `context` | pytest-playwright's page and browser context |
-| `app_url` | URL of the served app (one server per test session) |
+| `app_url` | URL of the served app (one server per run) |
+| `new_browser` | Makes a page in a browser of its own, for somebody else who takes part. Files pass between the two as downloads |
 | `core_version` | The workspace version from `Cargo.toml` |
-| `fake_folder` | Makes `window.showDirectoryPicker` return a directory in the origin-private file system, shared by every page of the context: two pages are two coders on one folder |
-| `working_copies` | Lets projects be kept in the browser: nothing in Firefox, the stand-in for private storage in WebKit |
+| `storage` | Automatic. Lets the browser keep projects: a stand-in for private storage in WebKit, nothing in the others. Tests about the browser's own storage are marked `real_storage` |
 | `pages_stay_clean` | Automatic. Fails the test if any page of its context logs a console error, throws, violates the Content-Security-Policy, or requests another origin |
 
 Every test runs in all three browsers. Restrict a test with
@@ -150,12 +152,17 @@ reason=...)`, always with a reason when skipping.
 
 - Run one browser: `just e2e -k chromium` (or `pytest e2e -k chromium` without rebuilding).
 - Run one test: `pytest e2e -k test_shows_core_version`.
-- Watch it: add `--headed --slowmo 500`; step through it with `PWDEBUG=1`.
+- Watch it: `pytest e2e --headed --slowmo 500 -k …`; step through it with `PWDEBUG=1`.
 
-`e2e/test_projects.py` covers files and sessions (creating, opening, two coders, damaged
-files, a second tab, failing writes); `e2e/helpers.py` has the steps they share, including
-reading and writing files in the fake folder as another program would, and `sync_now`,
-which triggers a sync cycle the way regaining focus does.
+WebKit draws with OpenGL. `flake.nix` names a software driver for it (`E2E_EGL_DRIVER`), because
+the machine's own may be built for other packages than these: WebKit's page process then dies at
+the start, and Playwright waits for it for good. For the same reason a test that takes ten
+minutes ends its process and is reported by name.
+
+`e2e/test_projects.py` covers files and sessions (creating, opening, damaged files, a second
+tab, failing writes); `e2e/helpers.py` has the steps the tests share, including reading and
+writing the files of the project that the browser keeps. Two coders in one browser take turns
+(`join_as`, `switch_to`); two people with a browser each pass `.zip` files (`new_browser`).
 
 `e2e/test_workspace.py` covers the workspace (SPEC §4–§6: keyboard coding, bulk apply,
 search, the codebook panel by mouse and keyboard, delete/restore and merge/unmerge with
@@ -216,16 +223,13 @@ export fixture as a project folder, downloads every export through the app and c
 with the same golden files, compares the agreement and summary CSVs with the figures on
 screen, and imports a codebook into a new project.
 
-`e2e/test_project_file.py` covers projects as `.zip` files and the home screen in all three
-browsers: two coders passing a file back and forth, saving from the home screen, a folder zipped
-by hand, a damaged project. `e2e/test_browser_mode.py` covers the rest of SPEC §11, in Firefox
-and WebKit:
-opening a folder and a bundle, coding, putting the downloaded coder file into a folder-mode
-project, importing an older folder and one whose description changed, what Export says about
-downloads, the close-tab question, creating and
-removing a project. **In WebKit it runs on an in-memory stand-in for the private file
-system** (`e2e/fake_opfs.js`, installed by the `working_copies` fixture), because
-Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
+`e2e/test_project_file.py` covers projects as `.zip` files, projects in the browser and the
+home screen: two coders passing a file back and forth, saving from the home screen, a folder
+zipped by hand, a damaged project, an older file, what Export says about downloads, the
+close-tab question, removing a project.
+
+**WebKit runs on an in-memory stand-in for the private file system** (`e2e/fake_opfs.js`),
+because Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
 files; the Safari checklist below does.
 
 `e2e/test_accessibility.py` runs axe-core (WCAG 2.1 A and AA and its best practices) on
@@ -265,21 +269,21 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
 | | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
 | | The project comes with the setup described in the wizard | `import.rs`, `test_projects.py::test_a_project_says_itself_what_its_columns_are_for` |
-| §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `test_projects.py::test_two_coders_see_each_other_within_10_seconds`, `test_workspace.py::test_two_coders_adding_codes_to_one_group_both_keep_them` |
+| §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `driver.test.ts`, `simulation.rs` |
 | | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
-| | Truncated teammate's file; truncated own file | `test_projects.py::test_a_truncated_teammate_file_…`, `test_a_damaged_own_file_…` |
+| | Truncated teammate's file; truncated own file | `driver.test.ts`, `simulation.rs` |
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
 | §3.7 | What is merged, every reason for refusing, the same result in either order | `combine.rs`, `properties.rs::merging_two_copies_…`, `test_merge.py` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
-| | Others' chips update; last place | `test_workspace.py::test_other_coders_chips_…`, `test_the_last_place_is_restored` |
+| | Others' chips update; last place | `test_workspace.py::test_other_coders_codes_are_beside_mine`, `test_the_last_place_is_restored` |
 | §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
 | §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
-| | Concurrent edits | `test_workspace.py::test_two_coders_adding_…`, `worked_cases.rs`, `simulation.rs` |
+| | Concurrent edits | `worked_cases.rs`, `simulation.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |
 | §5.7 | Switching moves codings; deleted codes wait for review; locks; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
@@ -293,13 +297,13 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §9 | Manual count; group totals; the CSV | `summary.rs`, `test_agreement.py::test_summary_counts_…`, `properties.rs::no_summary_total_…`, `test_export.py::test_summary_csv_…` |
 | §10 | Golden files; codebook round trip; no formula | `export.rs`, `test_export.py` |
 | §3.1 | Back and forth as a file; figures on the home screen; a damaged project | `test_project_file.py`, `export.rs::a_project_folder_zipped_by_hand_is_a_bundle` |
-| §11 | Folder, bundle, download, older folder | `test_browser_mode.py` in Firefox; in WebKit with stand-in storage. **Safari itself: not checked** |
+| §11 | Bundle, download, an older file | `test_project_file.py`; in WebKit with stand-in storage. **Safari itself: not checked** |
 
 ## Manual checks
 
-Real disks and sync clients cannot be automated: the end-to-end tests replace the folder
-picker with a folder inside the browser (`e2e/conftest.py`). These checks need a person,
-Chrome or Edge on a desktop, and `just build && cd web && npx vite preview`.
+Real disks and sync clients cannot be automated, and the end-to-end tests only use projects
+kept in the browser. These checks need a person, Chrome or Edge on a desktop, and
+`just build && cd web && npx vite preview`.
 
 ### Real-disk checklist (`web/ARCHITECTURE.md` §4.2, §14.3)
 

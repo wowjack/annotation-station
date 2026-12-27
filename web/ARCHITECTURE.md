@@ -701,39 +701,27 @@ Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 
 ### 14.2 End-to-end (`/e2e`, pytest-playwright)
 
-The app is built and served with `vite preview`. **No native file dialog is ever
-opened:** a Playwright init script replaces `window.showDirectoryPicker` with a function
-returning a directory handle inside OPFS, which has the same API as a picked folder.
-Tests seed and inspect that directory with `page.evaluate`. Two pages in one browser
-context share it, which gives two real coders on one "folder".
+The app is built and served with `vite preview`. **No native file dialog is ever opened:**
+projects are created in the browser, files go in through the file inputs and come out as
+downloads. Tests seed and inspect the project the browser keeps with `page.evaluate`. Two
+coders in one browser take turns; two people each have a browser context of their own (the
+`new_browser` fixture) and pass `.zip` files.
 
-Scenarios (Chromium):
+Scenarios:
 
 - create a project from each fixture source file and importer;
 - code units in each layout; bulk apply; comments and flags; search and highlighting;
 - codebook: create, rename, recolor, move, reorder, delete, restore, merge, unmerge;
 - codebooks: copy, edit a copy, switch to it and review what waits, lock and unlock, what
   changed, merge two copies with a conflict (`test_codebooks.py`);
-- two coders: an edit by one appears for the other within a cycle;
-- a duplicated own file is folded in; a truncated teammate file raises the banner and
-  recovers; a truncated own file blocks saving and its bytes are left untouched; a
-  newer-version file blocks saving;
 - the same coder in a second tab is refused; switching identity;
 - injected `createWritable` failures raise and clear the "Not saved" banner;
 - compare and consensus; everybody starting one at a time with the disagreements, as a project
   can say (`test_starting_filters.py`); agreement numbers equal the fixtures;
-  every export equals its golden file (via Playwright's download API).
+  every export equals its golden file (via Playwright's download API);
+- projects as files, back and forth, and projects in the browser (`test_project_file.py`).
 
-Projects in the browser are tested in all three engines with bundles
-(`test_project_file.py`), and without folder mode on Playwright's Firefox and WebKit builds with the picker
-absent: open from a directory input and from a bundle, code, download the coder file,
-re-import and check that nothing is lost. WebKit runs on a stand-in for OPFS (§10).
-
-**Spike S3 (M0): the init-script approach works** in Chromium. The `fake_folder` fixture
-in `e2e/conftest.py` installs it; a file written through `createWritable` by one page is
-listed and read by another page of the same context, and `queryPermission` on the
-returned handle answers `granted`. Each test gets a fresh context, hence an empty
-folder. The build-flag fallback is not needed.
+All of it runs in Chromium, Firefox and WebKit; WebKit on a stand-in for OPFS (§10).
 
 Every end-to-end test also fails automatically if any page of its context logs a
 console error, throws, violates the Content-Security-Policy (recorded through

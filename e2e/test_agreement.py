@@ -16,11 +16,10 @@ from helpers import (
     coder_file,
     create_project,
     node_action,
-    sync_now,
+    reopen_as,
+    saved,
     write_file,
 )
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
 FIXTURES = Path(__file__).parents[1] / "crates/core/tests/fixtures/agreement"
 CODINGS = FIXTURES / "codings.csv"
@@ -46,7 +45,7 @@ def codes(rater: str, row: dict) -> set[str]:
 
 @pytest.fixture
 def project(page: Page, app_url: str) -> Page:
-    """A project whose folder holds the four coders' files. The codebook has the group
+    """A project that holds the four coders' files. The codebook has the group
     Topics with Loops and Recursion, then Tests, Rare, Never and Always. Whoever looks at
     it (Zoe) coded nothing."""
     zoe = create_project(page, app_url, "Zoe", fixture=str(CODINGS), units=len(ROWS))
@@ -55,7 +54,7 @@ def project(page: Page, app_url: str) -> Page:
         add_node(page, "code", name, inside="Topics")
     for name in ["Tests", "Rare", "Never", "Always"]:
         add_node(page, "code", name)
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+    saved(page)
     doc = coder_file(page, zoe)
     nodes = doc["codebooks"]["b_0000000000"]["nodes"]
     ids = {r["name"]["v"]: i for i, r in nodes.items()}
@@ -72,8 +71,8 @@ def project(page: Page, app_url: str) -> Page:
             "codebooks": {},
         }
         write_file(page, f"coders/{coder}.json", json.dumps(theirs))
-    sync_now(page)
-    expect(page.get_by_test_id("other-codes").first).to_contain_text("Ana", timeout=10_000)
+    reopen_as(page, "codings", "Zoe")
+    expect(page.get_by_test_id("other-codes").first).to_contain_text("Ana")
     return page
 
 
@@ -92,7 +91,7 @@ def figures(page: Page) -> dict[str, dict[str, str]]:
     """The values in the table, by code and column."""
     out = {}
     for row in page.get_by_test_id("agreement-row").all():
-        out[row.get_by_test_id("chip").inner_text()] = {
+        out[row.get_by_test_id("chip").inner_text().strip()] = {
             key: row.get_by_test_id(key).get_by_test_id("value").inner_text() for key in STATISTICS
         }
     return out

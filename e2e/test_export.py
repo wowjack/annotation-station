@@ -19,12 +19,9 @@ from helpers import (
     coder_file,
     create_project,
     menu,
-    open_project,
-    sync_now,
-    write_file,
+    open_export,
+    open_fixture,
 )
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
 FIXTURES = Path(__file__).parents[1] / "crates/core/tests/fixtures/export"
 PROJECT = FIXTURES / "project"
@@ -39,14 +36,7 @@ def golden(name: str) -> bytes:
 @pytest.fixture
 def project(page: Page, app_url: str) -> Page:
     """The fixture project, opened by Ana."""
-    page.goto(app_url)
-    expect(page.get_by_role("button", name="Open project folder")).to_be_visible()
-    for path in FILES:
-        write_file(page, path, (PROJECT / path).read_text())
-    open_project(page, app_url)
-    page.get_by_label("Ana").check()
-    page.get_by_role("button", name="Continue").click()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+    open_fixture(page, app_url)
     return page
 
 
@@ -55,13 +45,6 @@ def download(page: Page, button: str) -> tuple[str, bytes]:
     with page.expect_download() as info:
         page.get_by_role("button", name=button, exact=True).click()
     return info.value.suggested_filename, Path(info.value.path()).read_bytes()
-
-
-def open_export(page: Page):
-    page.get_by_role("button", name="Export", exact=True).click()
-    dialog = page.get_by_role("dialog")
-    expect(dialog.get_by_role("heading", name="Export")).to_be_visible()
-    return dialog
 
 
 def sheets(workbook: bytes) -> dict[str, list[list[str]]]:
@@ -144,7 +127,7 @@ def test_agreement_csv_has_the_numbers_shown(project: Page) -> None:
     shown = page.get_by_test_id("agreement-row").all()
     assert len(shown) == 6
     for row in shown:
-        check(row, row.get_by_test_id("chip").inner_text(), True)
+        check(row, row.get_by_test_id("chip").inner_text().strip(), True)
     for row in page.get_by_test_id("overall-row").all():
         check(row, row.get_attribute("data-row"), False)
 
@@ -236,15 +219,3 @@ def test_a_file_that_is_no_codebook_is_refused(page: Page, app_url: str) -> None
         expect(error).to_contain_text(message)
         expect(page.get_by_test_id("node")).to_have_count(1)
         error.get_by_role("button", name="Dismiss").click()
-
-
-def test_the_dialog_says_what_exports_leave_out(project: Page) -> None:
-    page = project
-    dialog = open_export(page)
-    expect(dialog.get_by_test_id("not-in-bundle")).to_have_count(0)
-    write_file(page, "coders/cy-0003.json", "{")
-    sync_now(page)
-    expect(dialog.get_by_test_id("not-in-bundle")).to_contain_text("cy-0003.json", timeout=10_000)
-    _, bundle = download(page, "Download project")
-    with zipfile.ZipFile(io.BytesIO(bundle)) as z:
-        assert z.namelist() == FILES

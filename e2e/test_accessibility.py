@@ -14,27 +14,22 @@ from helpers import (
     FIXTURES,
     add_node,
     changed_setup,
-    choose_folder,
     choose_layout,
     code,
     create_project,
     filter_menu,
+    leave,
     node_action,
+    open_export,
+    open_fixture,
     open_picker,
-    open_project,
-    sync_now,
-    write_file,
     zipped_fixture,
 )
 from test_renderers import show_code
 
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
-
 ROOT = Path(__file__).parents[1]
 AXE = (ROOT / "web/node_modules/axe-core/axe.min.js").read_text()
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
-PROJECT = ROOT / "crates/core/tests/fixtures/export/project"
-FILES = ["project.json", "data/units.json", "coders/ana-0001.json", "coders/bo-0002.json"]
 
 # Colors in the middle of a fade are not the ones to judge.
 STILL = """() => document.getAnimations().every(
@@ -80,25 +75,22 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     expect(page.get_by_test_id("core-version")).to_be_visible()
     audit.check("home")
     page.get_by_role("button", name="New project").click()
-    audit.check("new project, in the browser")
-    choose_folder(page)
+    audit.check("new project")
     page.set_input_files("#source-file", FIXTURES / "responses.csv")
     expect(page.get_by_test_id("preview-total")).to_be_visible()
-    audit.check("new project")
+    audit.check("new project, with a file")
     create_project(page, app_url, "Alex")
-    page.get_by_role("button", name="Close project").click()
+    leave(page)
     expect(page.get_by_role("list", name="Coders of reflections")).to_be_visible()
-    audit.check("home with a project folder")
-    page.set_input_files("#project-bundle", zipped_fixture())
-    page.get_by_label("Ana").check()
-    page.get_by_role("button", name="Continue").click()
-    page.get_by_role("button", name="Export").click()
+    audit.check("home with a project")
+    open_fixture(page, app_url)
+    open_export(page)
     expect(page.get_by_test_id("download-status")).to_be_visible()
-    audit.check("export from the browser")
+    audit.check("export")
     page.keyboard.press("Escape")
-    page.get_by_role("button", name="Close project").click()
+    leave(page)
     expect(page.get_by_test_id("progress")).to_have_count(2)
-    audit.check("home with both")
+    audit.check("home with two projects")
     page.get_by_role("button", name="Merge two projects").click()
     for label in ["First project (.zip)", "Second project (.zip)"]:
         page.get_by_label(label).set_input_files(zipped_fixture())
@@ -106,19 +98,13 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     expect(page.get_by_role("alert")).to_be_visible()
     audit.check("merge two projects")
     page.keyboard.press("Escape")
-    open_project(page, app_url)
+    page.get_by_role("button", name="Open reflections").click()
     page.get_by_label("I'm new to this project").check()
     audit.check("who are you")
 
 
 def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
-    page.goto(app_url)
-    expect(page.get_by_role("button", name="Open project folder")).to_be_visible()
-    for path in FILES:
-        write_file(page, path, (PROJECT / path).read_text())
-    open_project(page, app_url)
-    page.get_by_label("Ana").check()
-    page.get_by_role("button", name="Continue").click()
+    open_fixture(page, app_url)
     expect(page.get_by_test_id("unit")).to_have_count(1)
     audit.check("one unit at a time")
     choose_layout(page, "table")
@@ -193,29 +179,9 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
             expect(page.get_by_test_id("agreement")).to_be_visible()
         audit.check(screen)
         page.get_by_role("button", name=screen, exact=True).click()
-    page.get_by_role("button", name="Export", exact=True).click()
-    expect(page.get_by_role("dialog")).to_be_visible()
+    open_export(page)
     audit.check("export")
     page.keyboard.press("Escape")
-
-    write_file(page, "coders/bo-0002.json", "{ damaged")
-    sync_now(page)
-    expect(page.get_by_test_id("banner-file")).to_be_visible(timeout=10_000)
-    audit.check("banner")
-    write_file(page, "coders/ana-0001.json", "{ damaged")
-    sync_now(page)
-    blocked = page.get_by_role("alertdialog")
-    expect(blocked).to_be_visible(timeout=10_000)
-    audit.check("saving blocked")
-    # Keyboard focus is in the message, and stays there until it is answered.
-    for _ in range(3):
-        assert blocked.evaluate("(d) => d.contains(document.activeElement)")
-        page.keyboard.press("Tab")
-    page.keyboard.press("Escape")
-    expect(blocked).to_be_visible()
-    blocked.get_by_role("button", name="Continue in this tab").press("Enter")
-    expect(blocked).to_have_count(0)
-    audit.check("saving blocked, acknowledged")
 
 
 def test_codebooks(audit: Audit, page: Page, app_url: str) -> None:
@@ -351,13 +317,7 @@ def test_the_colors_can_be_chosen_and_are_remembered(page: Page, app_url: str) -
 
 def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
     """What the other tests show in the usual colors, at its busiest, in all the others."""
-    page.goto(app_url)
-    expect(page.get_by_role("button", name="Open project folder")).to_be_visible()
-    for path in FILES:
-        write_file(page, path, (PROJECT / path).read_text())
-    open_project(page, app_url)
-    page.get_by_label("Ana").check()
-    page.get_by_role("button", name="Continue").click()
+    open_fixture(page, app_url)
     page.get_by_test_id("unit").first.click(position={"x": 5, "y": 5})
     for theme in ["Slate and sand", "Neutral", "Forest", "Ocean", "Plum"]:
         dialog = settings(page)

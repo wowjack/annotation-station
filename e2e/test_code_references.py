@@ -1,12 +1,9 @@
 """Codes named in text as `[[name]]`, drawn as chips in their color (SPEC §4.2, §6.4), and the
 buttons that step through units one at a time (SPEC §4.1)."""
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from helpers import add_node, choose_layout, code, create_project
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
 STYLE = "(e, p) => getComputedStyle(e)[p]"
 

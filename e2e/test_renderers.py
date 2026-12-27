@@ -3,12 +3,9 @@ Shiki loaded only when a unit shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."
 
 import csv
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from helpers import changed_setup, create_project, show_one_field
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
 
 # Rows of e2e/fixtures/snapshots.csv are out of time order; grouped by student
 # and sorted by timestamp they come as: S1 09:00, 09:10, 09:20; S2 10:00, 10:05; S3.

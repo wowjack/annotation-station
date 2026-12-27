@@ -29,6 +29,7 @@
         ps.pytest
         ps.playwright
         ps.pytest-playwright
+        ps.pytest-xdist
       ]);
     in
     {
@@ -48,6 +49,10 @@
           # Playwright uses nixpkgs' browser builds, which match its driver version.
           PLAYWRIGHT_BROWSERS_PATH = pkgs.playwright-driver.browsers;
           PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS = "true";
+
+          # WebKit draws with OpenGL. The tests give it this driver (e2e/conftest.py), because the
+          # machine's own is built for other packages than these and may not load.
+          E2E_EGL_DRIVER = "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json";
         };
 
         # Only for `just agreement-reference`: the independent implementation that the

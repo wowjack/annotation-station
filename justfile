@@ -24,9 +24,9 @@ test: (wasm "debug") web-deps
     cargo test --workspace
     cd web && npm test
 
-# Build, serve and run the end-to-end tests (Chromium, Firefox, WebKit)
+# Build, serve and run the end-to-end tests (Chromium, Firefox, WebKit), several at a time
 e2e *args: build
-    pytest e2e {{ args }}
+    pytest e2e --numprocesses auto --maxprocesses 8 {{ args }}
 
 # Property tests and the multi-replica simulation with 10 000 cases each (release)
 test-deep:

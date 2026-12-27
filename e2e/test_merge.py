@@ -6,20 +6,9 @@ import json
 import zipfile
 from pathlib import Path
 
-import pytest
 from playwright.sync_api import Page, expect
 
-from helpers import zipped_fixture
-
-pytestmark = pytest.mark.usefixtures("working_copies")
-
-
-def zipped(name: str, files: dict[str, bytes]) -> dict:
-    made = io.BytesIO()
-    with zipfile.ZipFile(made, "w") as z:
-        for path, content in files.items():
-            z.writestr(path, content)
-    return {"name": name, "mimeType": "application/zip", "buffer": made.getvalue()}
+from helpers import zipped, zipped_fixture
 
 
 def parts(remove: str | None = None) -> dict[str, bytes]:

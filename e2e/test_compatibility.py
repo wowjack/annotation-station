@@ -7,10 +7,7 @@ import json
 import zipfile
 from pathlib import Path
 
-import pytest
 from playwright.sync_api import Page, expect
-
-from helpers import list_dir, read_file, write_file
 
 COMPAT = Path(__file__).parents[1] / "crates/core/tests/fixtures/compat"
 
@@ -53,7 +50,6 @@ def originals_from(page: Page, button: str, to: Path) -> dict[str, bytes]:
     return unzipped(to)
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_a_project_from_version_1_is_explained_kept_and_converted(
     page: Page, app_url: str, tmp_path: Path
 ) -> None:
@@ -88,7 +84,6 @@ def test_a_project_from_version_1_is_explained_kept_and_converted(
     expect(notice(page)).to_have_count(0)
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_cancel_goes_back_and_the_notice_comes_again(page: Page, app_url: str) -> None:
     bring_in(page, app_url, zipped(frozen("1.x")))
     expect(notice(page)).to_be_visible()
@@ -98,14 +93,12 @@ def test_cancel_goes_back_and_the_notice_comes_again(page: Page, app_url: str) -
     expect(notice(page)).to_be_visible()
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_a_project_of_this_version_opens_without_a_word(page: Page, app_url: str) -> None:
     bring_in(page, app_url, zipped(frozen("2.0")))
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     expect(notice(page)).to_have_count(0)
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_a_project_from_a_newer_version_is_refused(page: Page, app_url: str) -> None:
     files = frozen("2.0")
     project = json.loads(files["project.json"])
@@ -114,36 +107,6 @@ def test_a_project_from_a_newer_version_is_refused(page: Page, app_url: str) -> 
     bring_in(page, app_url, zipped(files))
     expect(page.get_by_role("alert")).to_contain_text("saved by Annotation Station 99.0")
     expect(page.get_by_role("alert")).to_contain_text("reload the page")
-
-
-@pytest.mark.only_browser("chromium")
-@pytest.mark.usefixtures("fake_folder")
-def test_a_folder_from_version_1_is_untouched_until_the_user_goes_on(
-    page: Page, app_url: str
-) -> None:
-    files = frozen("1.x")
-    page.goto(app_url)
-    for path, content in files.items():
-        write_file(page, path, content.decode())
-    page.get_by_role("button", name="Open project folder").click()
-    expect(notice(page)).to_be_visible()
-    page.get_by_role("button", name="Cancel").click()
-    for path, content in files.items():
-        assert read_file(page, path) == content.decode(), path
-
-    page.get_by_role("button", name="Open project folder").click()
-    page.get_by_role("button", name="Open and convert").click()
-    page.get_by_label("Eve").check()
-    page.get_by_role("button", name="Continue").click()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
-    # Only the coder's own file is converted; the others are theirs to convert.
-    assert json.loads(read_file(page, "coders/eve-6a7b.json"))["version"] == "2.0"
-    for path, content in files.items():
-        if path != "coders/eve-6a7b.json":
-            assert read_file(page, path) == content.decode(), path
-    assert sorted(list_dir(page, "coders")) == sorted(
-        p.removeprefix("coders/") for p in files if p.startswith("coders/")
-    )
 
 
 def kept_in_browser(page: Page) -> list[str]:
@@ -179,7 +142,6 @@ def convert_as(page: Page, who: str) -> None:
 NAME = "Intro CS reflections, Fall 2026"
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_kept_files_are_deleted_on_request_and_with_the_project(page: Page, app_url: str) -> None:
     files = frozen("1.x")
     bring_in(page, app_url, zipped(files))
@@ -214,7 +176,6 @@ def test_kept_files_are_deleted_on_request_and_with_the_project(page: Page, app_
     assert told_keys(page) == {}
 
 
-@pytest.mark.usefixtures("working_copies")
 def test_a_converted_project_sent_on_opens_without_a_word(
     page: Page, app_url: str, tmp_path: Path
 ) -> None:
@@ -240,30 +201,3 @@ def test_a_converted_project_sent_on_opens_without_a_word(
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     expect(notice(page)).to_have_count(0)
     assert kept_in_browser(page) == []
-
-
-@pytest.mark.only_browser("chromium")
-@pytest.mark.usefixtures("fake_folder")
-def test_a_folder_tells_each_browser_once_per_major_version(page: Page, app_url: str) -> None:
-    files = frozen("1.x")
-    page.goto(app_url)
-    for path, content in files.items():
-        write_file(page, path, content.decode())
-    open_folder = page.get_by_role("button", name="Open project folder")
-    open_folder.click()
-    convert_as(page, "Eve")
-    [(key, major)] = told_keys(page).items()
-    assert major == "2"
-
-    # The other coders' files are still 1.x, but this browser was told.
-    page.get_by_role("button", name="Close project").click()
-    open_folder.click()
-    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
-    expect(notice(page)).to_have_count(0)
-
-    # Told for an earlier major version only: told again.
-    page.get_by_role("button", name="Cancel").click()
-    page.evaluate("([k]) => localStorage.setItem(k, '1')", [key])
-    open_folder.click()
-    expect(notice(page)).to_be_visible()
-    expect(notice(page)).to_contain_text("What changed in version 2.0")

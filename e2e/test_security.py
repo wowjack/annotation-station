@@ -56,8 +56,6 @@ def test_html_from_strings_is_refused(attacked: Page) -> None:
     assert attacked.evaluate(TRUSTED_TYPES) == []
 
 
-@pytest.mark.only_browser("chromium")
-@pytest.mark.usefixtures("fake_folder")
 def test_dragging_a_panel_violates_nothing(page: Page, app_url: str) -> None:
     """paneforge writes a cursor rule into a <style>: the one string the default policy
     passes (web/src/lib/trusted-types.ts)."""

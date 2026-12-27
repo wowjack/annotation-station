@@ -7,7 +7,9 @@ that an engine update which breaks one fails here, by name, before it breaks the
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import BrowserContext, Page
+from playwright.sync_api import Page
+
+pytestmark = pytest.mark.real_storage
 
 WRITE_THEN_READ_BEFORE_AND_AFTER_CLOSE = """async () => {
   const root = await navigator.storage.getDirectory();
@@ -91,38 +93,4 @@ def test_s2_directory_input_reads_a_project_folder(
         "my-study/project.json": '{"format":"annotation-station/project"}\n',
         "my-study/data/units.json": "{}\n",
         "my-study/coders/alex-7f3a.json": '{"coder":"alex-7f3a"}\n',
-    }
-
-
-@pytest.mark.only_browser("chromium")
-@pytest.mark.usefixtures("fake_folder")
-def test_s3_fake_picker_gives_two_pages_one_folder(context: BrowserContext, app_url: str) -> None:
-    """Two pages in one context act as two coders on one folder (§14.2)."""
-    alex, bo = context.new_page(), context.new_page()
-    alex.goto(app_url)
-    bo.goto(app_url)
-    alex.evaluate("""async () => {
-      const folder = await window.showDirectoryPicker();
-      const coders = await folder.getDirectoryHandle("coders", { create: true });
-      const file = await coders.getFileHandle("alex-7f3a.json", { create: true });
-      const w = await file.createWritable();
-      await w.write('{"coder":"alex-7f3a"}');
-      await w.close();
-    }""")
-    seen = bo.evaluate("""async () => {
-      const folder = await window.showDirectoryPicker();
-      const coders = await folder.getDirectoryHandle("coders");
-      const names = [];
-      for await (const [name] of coders.entries()) names.push(name);
-      const file = await coders.getFileHandle("alex-7f3a.json");
-      return {
-        names,
-        text: await (await file.getFile()).text(),
-        permission: await folder.queryPermission({ mode: "readwrite" }),
-      };
-    }""")
-    assert seen == {
-        "names": ["alex-7f3a.json"],
-        "text": '{"coder":"alex-7f3a"}',
-        "permission": "granted",
     }

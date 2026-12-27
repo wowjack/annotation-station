@@ -1,7 +1,6 @@
 """Several codebooks in one project (SPEC §5.7): a copy, changed, coded with, reviewed where
 codes went away, locked, compared and merged."""
 
-import pytest
 from playwright.sync_api import Page, expect
 
 from helpers import (
@@ -11,14 +10,9 @@ from helpers import (
     create_project,
     node,
     node_action,
+    saved,
     shown_units,
 )
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
-
-
-def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def codebooks(page: Page) -> None:

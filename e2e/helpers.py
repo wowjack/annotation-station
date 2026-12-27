@@ -1,5 +1,5 @@
-"""Steps shared by the end-to-end tests: creating and opening projects through the UI,
-and reading or changing files in the fake project folder as other programs would."""
+"""Steps shared by the end-to-end tests: creating and opening projects through the UI, letting
+one coder after the other work in a browser, and reading or changing the files the app keeps."""
 
 import io
 import json
@@ -12,10 +12,9 @@ from pathlib import Path
 from playwright.sync_api import Locator, Page, expect
 
 FIXTURES = Path(__file__).parent / "fixtures"
-FOLDER = "e2e-project"  # the OPFS directory the fake picker returns (conftest.py)
 
-# Runs in the page; the folder is the one `showDirectoryPicker` returns.
-_FILE_JS = """async ([folder, path, mode, content]) => {
+# Runs in the page, on the only project kept in this browser (web/ARCHITECTURE.md §10).
+_FILE_JS = """async ([path, mode, content]) => {
   // The app may be writing the file right now; reading then fails briefly.
   for (let attempt = 0; ; attempt++) {
     try {
@@ -26,49 +25,48 @@ _FILE_JS = """async ([folder, path, mode, content]) => {
     }
   }
   async function once() {
-  const create = mode === "write";
-  let dir = await (await navigator.storage.getDirectory()).getDirectoryHandle(folder, { create });
-  const parts = path.split("/");
-  const name = parts.pop();
-  for (const p of parts) dir = await dir.getDirectoryHandle(p, { create });
-  if (mode === "list") {
-    const out = [];
-    for await (const [n, h] of (await dir.getDirectoryHandle(name)).entries()) {
-      if (h.kind === "file") out.push(n);
+    const root = await navigator.storage.getDirectory();
+    const projects = await root.getDirectoryHandle("projects");
+    const kept = [];
+    for await (const [, handle] of projects.entries()) kept.push(handle);
+    if (kept.length !== 1) throw new Error(`${kept.length} projects are kept in this browser`);
+    let dir = kept[0];
+    const create = mode === "write";
+    const parts = path.split("/");
+    const name = parts.pop();
+    for (const p of parts) dir = await dir.getDirectoryHandle(p, { create });
+    if (mode === "list") {
+      const out = [];
+      for await (const [n, h] of (await dir.getDirectoryHandle(name)).entries()) {
+        if (h.kind === "file") out.push(n);
+      }
+      return out.sort();
     }
-    return out.sort();
-  }
-  const handle = await dir.getFileHandle(name, { create });
-  if (mode === "read") return await (await handle.getFile()).text();
-  const w = await handle.createWritable();
-  await w.write(content);
-  await w.close();
-  return null;
+    const handle = await dir.getFileHandle(name, { create });
+    if (mode === "read") return await (await handle.getFile()).text();
+    const w = await handle.createWritable();
+    await w.write(content);
+    await w.close();
+    return null;
   }
 }"""
 
 
 def read_file(page: Page, path: str) -> str:
-    return page.evaluate(_FILE_JS, [FOLDER, path, "read", None])
+    return page.evaluate(_FILE_JS, [path, "read", None])
 
 
 def write_file(page: Page, path: str, content: str) -> None:
-    page.evaluate(_FILE_JS, [FOLDER, path, "write", content])
+    """Changes a file behind the app's back, which notices when it opens the project."""
+    page.evaluate(_FILE_JS, [path, "write", content])
 
 
 def list_dir(page: Page, path: str) -> list[str]:
-    return page.evaluate(_FILE_JS, [FOLDER, path, "list", None])
+    return page.evaluate(_FILE_JS, [path, "list", None])
 
 
-def sync_now(page: Page) -> None:
-    """Runs a sync cycle at once, as the app does when its window regains focus."""
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
-
-
-def choose_folder(page: Page) -> None:
-    """In the wizard: the project goes into the fake folder, not into the browser."""
-    page.get_by_label("In a folder").check()
-    page.get_by_role("button", name="Choose an empty folder").click()
+def saved(page: Page) -> None:
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def create_project(
@@ -84,15 +82,15 @@ def create_project(
     (`None`: the wizard's default)."""
     page.goto(app_url)
     page.get_by_role("button", name="New project").click()
-    choose_folder(page)
-    expect(page.get_by_test_id("destination")).to_have_text(FOLDER)
     page.set_input_files("#source-file", FIXTURES / fixture)
     expect(page.get_by_test_id("preview-total")).to_contain_text(f"{units} units")
     if layout is not None:
         page.locator("#setup-layout").select_option(layout)
     page.get_by_label("Your name").fill(your_name)
     page.get_by_role("button", name="Create project").click()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+    page.get_by_role("dialog").get_by_role("button", name="Later").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    saved(page)
     coders = coder_files(page)
     assert len(coders) == 1, coders
     return coders[0].removesuffix(".json")
@@ -105,19 +103,54 @@ def coder_files(page: Page) -> list[str]:
     ]
 
 
-def open_project(page: Page, app_url: str) -> None:
-    """Opens the project folder through the home screen, up to the identity picker."""
-    page.goto(app_url)
-    page.get_by_role("button", name="Open project folder").click()
+def coder_called(page: Page, name: str) -> str:
+    """The id of the coder with this name, which starts with it."""
+    (file,) = [n for n in coder_files(page) if n.startswith(f"{name.lower()}-")]
+    return file.removesuffix(".json")
+
+
+def bring_in(page: Page, app_url: str, file: dict | Path) -> None:
+    """Opens a project file from the home screen, up to the question who one is."""
+    if not page.url.startswith(app_url):
+        page.goto(app_url)
+    expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
+    page.set_input_files("#project-bundle", file)
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
 
 
-def join_as(page: Page, app_url: str, name: str) -> None:
-    open_project(page, app_url)
+def choose_coder(page: Page, name: str) -> None:
+    """Answers it with somebody the project knows."""
+    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
+    page.get_by_label(name).check()
+    page.get_by_role("button", name="Continue").click()
+    saved(page)
+
+
+def open_fixture(page: Page, app_url: str, coder: str = "Ana") -> None:
+    """Opens the export fixture, which Ana and Bo coded, as one of them."""
+    bring_in(page, app_url, zipped_fixture())
+    choose_coder(page, coder)
+
+
+def leave(page: Page) -> None:
+    """Closes the project, which the home screen then lists."""
+    page.get_by_role("button", name="Close project").click()
+    expect(page.get_by_test_id("project").first).to_be_visible()
+
+
+def switch_to(page: Page, name: str) -> None:
+    """Lets another coder of the project go on in this browser."""
+    page.get_by_role("button", name="Switch coder").click()
+    choose_coder(page, name)
+
+
+def join_as(page: Page, name: str) -> None:
+    """Lets somebody go on in this browser who is new to the project."""
+    page.get_by_role("button", name="Switch coder").click()
     page.get_by_label("I'm new to this project").check()
     page.get_by_label("Your name").fill(name)
     page.get_by_role("button", name="Continue").click()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+    saved(page)
 
 
 def coder_file(page: Page, coder: str) -> dict:
@@ -187,13 +220,19 @@ def open_picker(page: Page) -> None:
     expect(page.get_by_label("Find a code")).to_be_focused()
 
 
+def open_export(page: Page) -> Locator:
+    """Opens the Export dialog, whose button also says when there is something to download."""
+    page.get_by_role("button", name=re.compile("^Export")).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_role("heading", name="Export")).to_be_visible()
+    return dialog
+
+
 def reopen_as(page: Page, project: str, coder: str) -> None:
     """Closes the project and opens it again from the home screen as `coder`."""
-    page.get_by_role("button", name="Close project").click()
+    leave(page)
     page.get_by_role("button", name=f"Open {project}", exact=True).click()
-    page.get_by_label(coder).check()
-    page.get_by_role("button", name="Continue").click()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
+    choose_coder(page, coder)
 
 
 @contextmanager
@@ -237,15 +276,26 @@ def expect_here(page: Page, **values: str) -> None:
         expect(stepper(page, name).get_by_test_id("here")).to_have_text(value)
 
 
+def zipped(name: str, files: dict[str, bytes]) -> dict:
+    """These files as a .zip to choose in the app."""
+    made = io.BytesIO()
+    with zipfile.ZipFile(made, "w") as z:
+        for path, content in files.items():
+            z.writestr(path, content)
+    return {"name": name, "mimeType": "application/zip", "buffer": made.getvalue()}
+
+
 def zipped_fixture(around: str = "") -> dict:
     """The export fixture as a project file, or as a folder of this name zipped by hand."""
     root = Path(__file__).parents[1] / "crates/core/tests/fixtures/export/project"
-    made = io.BytesIO()
-    with zipfile.ZipFile(made, "w") as z:
-        for path in sorted(root.rglob("*")):
-            if path.is_file() or around:
-                z.write(path, f"{around}{path.relative_to(root)}")
-    return {"name": "study.zip", "mimeType": "application/zip", "buffer": made.getvalue()}
+    files = {
+        f"{around}{path.relative_to(root)}{'' if path.is_file() else '/'}": (
+            path.read_bytes() if path.is_file() else b""
+        )
+        for path in sorted(root.rglob("*"))
+        if path.is_file() or around
+    }
+    return zipped("study.zip", files)
 
 
 @contextmanager
@@ -274,6 +324,11 @@ def filter_by_code(page: Page, name: str, by: str, has: bool = True) -> None:
         choose_code(row, name)
         row.get_by_label("From").select_option(label=by)
         row.get_by_label("Codes").select_option("has" if has else "lacks")
+
+
+def texts(found: Locator) -> list[str]:
+    """What each of them says, without the line break that WebKit ends some with."""
+    return [text.strip() for text in found.all_inner_texts()]
 
 
 def shown_units(page: Page) -> list[str]:

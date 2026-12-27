@@ -2,8 +2,7 @@
 
 import re
 
-import pytest
-from playwright.sync_api import BrowserContext, Page, expect
+from playwright.sync_api import Page, expect
 
 from helpers import (
     add_node,
@@ -20,14 +19,9 @@ from helpers import (
     node_action,
     read_file,
     reopen_as,
+    saved,
     shown_units,
 )
-
-pytestmark = [pytest.mark.only_browser("chromium"), pytest.mark.usefixtures("fake_folder")]
-
-
-def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 
 
 def chips(page: Page):
@@ -85,23 +79,19 @@ def test_coding_everything_without_a_code_skips_nothing(page: Page, app_url: str
     expect(page.get_by_test_id("no-units")).to_have_text("No unit matches the filters.")
 
 
-def test_units_with_and_without_a_code_or_a_group_of_codes(
-    context: BrowserContext, app_url: str
-) -> None:
-    alex, bo = context.new_page(), context.new_page()
-    start(alex, app_url)
-    apply(alex, "Typed", "r3")
-    apply(alex, "Odd", "r3")
-    apply(alex, "Empty", "r5")
-    saved(alex)
-    join_as(bo, app_url, "Bo")
-    apply(bo, "Typed", "r3")
-    apply(bo, "Odd", "r7")
+def test_units_with_and_without_a_code_or_a_group_of_codes(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    apply(page, "Typed", "r3")
+    apply(page, "Odd", "r3")
+    apply(page, "Empty", "r5")
+    join_as(page, "Bo")
+    apply(page, "Typed", "r3")
+    apply(page, "Odd", "r7")
 
-    filter_by_code(bo, "Typed", "anyone")
-    expect(chips(bo)).to_have_text(re.compile('^has "Typed" from anyone'))
-    assert shown_units(bo) == ["r3"]
-    with filter_menu(bo) as menu:
+    filter_by_code(page, "Typed", "anyone")
+    expect(chips(page)).to_have_text(re.compile('^has "Typed" from anyone'))
+    assert shown_units(page) == ["r3"]
+    with filter_menu(page) as menu:
         codes, by = menu.get_by_label("Codes"), menu.get_by_label("From")
         for choice, label, who, units in [
             ("has", "Odd", "anyone", ["r3", "r7"]),
@@ -121,13 +111,13 @@ def test_units_with_and_without_a_code_or_a_group_of_codes(
             expect(menu.get_by_test_id("filter-count")).to_have_text(
                 f"{len(units)} of 9 units shown"
             )
-            assert shown_units(bo) == units, (choice, label, who)
+            assert shown_units(page) == units, (choice, label, who)
         # Filters add up, and changing one leaves the others alone.
         codes.select_option("any")
         menu.get_by_role("button", name="Disagreement").click()
-        assert shown_units(bo) == ["r3"]
+        assert shown_units(page) == ["r3"]
         menu.get_by_role("button", name="Remove filter 1").click()
-        assert shown_units(bo) == ["r3"]
+        assert shown_units(page) == ["r3"]
         menu.get_by_role("button", name="Clear all").click()
         menu.get_by_role("button", name="No consensus").click()
         expect(menu.get_by_test_id("filter-count")).to_have_text("9 of 9 units shown")
