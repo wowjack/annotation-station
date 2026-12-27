@@ -369,17 +369,18 @@ fn link_merges(nodes: &mut Nodes, wins: &Winners, flags: &mut Vec<StateFlag>) ->
     links
 }
 
+/// `id`, what it is merged into, what that is merged into, and so on.
+pub(super) fn merge_chain<'a>(
+    merged: &'a Links,
+    id: &'a NodeId,
+) -> impl Iterator<Item = &'a NodeId> {
+    // The links have no cycles, so a chain never has more steps than there are links.
+    std::iter::successors(Some(id), |at| merged.get(*at)).take(merged.len() + 1)
+}
+
 /// The end of the chain of merge links from `id`.
-pub(super) fn followed<'a>(merged: &'a Links, id: &'a NodeId) -> &'a NodeId {
-    let mut at = id;
-    // The links have no cycles, so a chain is never longer than there are links.
-    for _ in 0..merged.len() {
-        match merged.get(at) {
-            Some(next) => at = next,
-            None => break,
-        }
-    }
-    at
+fn followed<'a>(merged: &'a Links, id: &'a NodeId) -> &'a NodeId {
+    merge_chain(merged, id).last().unwrap_or(id)
 }
 
 /// Rules 3 and 4: every node's parent link, which goes to what the parent is merged into,

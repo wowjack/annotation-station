@@ -29,7 +29,7 @@
 	});
 	const choices = $derived(
 		mode.kind === "merge"
-			? ws.codebook.tree.filter((n) => n.kind === "code" && n.id !== mode.id)
+			? ws.codebook.tree.filter((n) => n.kind === node?.kind && n.id !== mode.id)
 			: ws.codebook.tree.filter((n) => n.kind === "group" && !beneath.has(n.id)),
 	);
 
@@ -37,7 +37,7 @@
 		const ok = ws.run(() => {
 			if (mode.kind === "delete") ws.app.execute({ command: "delete_node", id: mode.id });
 			else if (mode.kind === "merge")
-				ws.app.execute({ command: "merge_code", from: mode.id, into: target });
+				ws.app.execute({ command: "merge_node", from: mode.id, into: target });
 			else ws.app.execute({ command: "move_node", id: mode.id, parent: target || undefined });
 		});
 		if (ok) onClose();
@@ -59,6 +59,8 @@
 					coders{impact.consensus > 0
 						? ` and ${count(impact.consensus, "consensus entry", "consensus entries")}`
 						: ""}. You can restore it all from "Deleted / merged".
+				{:else if mode.kind === "merge" && node?.kind === "group"}
+					What is in this group will be in the group you choose. You can unmerge it later.
 				{:else if mode.kind === "merge" && impact}
 					This code has {count(impact.codings, "coding")} across all coders. They will all count as
 					the code you choose. You can unmerge it later.
@@ -74,12 +76,17 @@
 					{#if mode.kind === "move"}
 						<option value="">Top level</option>
 					{:else}
-						<option value="" disabled>Choose a code</option>
+						<option value="" disabled>Choose a {node?.kind}</option>
 					{/if}
 					{#each choices as choice (choice.id)}
 						<option value={choice.id}>{"  ".repeat(choice.depth)}{choice.name}</option>
 					{/each}
 				</select>
+				{#if mode.kind === "merge" && beneath.has(target)}
+					<p class="text-sm text-muted-foreground">
+						"{ws.nodes.get(target)?.name}" is inside "{node?.name}", and will take its place.
+					</p>
+				{/if}
 			</div>
 		{/if}
 		<div class="flex gap-2">

@@ -119,13 +119,14 @@ pub enum Command {
     RestoreNode {
         id: NodeId,
     },
-    /// From now on, `from`'s codings count as `into`'s.
-    MergeCode {
-        from: CodeId,
-        into: CodeId,
+    /// From now on, `from`'s codings count as `into`'s, or for groups, what is in `from` shows in
+    /// `into`.
+    MergeNode {
+        from: NodeId,
+        into: NodeId,
     },
-    UnmergeCode {
-        id: CodeId,
+    UnmergeNode {
+        id: NodeId,
     },
     /// What the columns of the data are for, for everybody.
     PutSetup {
@@ -467,8 +468,8 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
         }
         Command::DeleteNode { id } => nodes::delete(id, ctx, p),
         Command::RestoreNode { id } => nodes::restore(id, ctx, p),
-        Command::MergeCode { from, into } => nodes::merge(from, into, ctx, p),
-        Command::UnmergeCode { id } => nodes::unmerge(id, ctx, p),
+        Command::MergeNode { from, into } => nodes::merge(from, into, ctx, p),
+        Command::UnmergeNode { id } => nodes::unmerge(id, ctx, p),
         Command::ImportCodebook { file } => nodes::import(file, ctx, p),
 
         Command::CreateCodebook { name, from } => books::create(name, from.as_ref(), ctx, p),

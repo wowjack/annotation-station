@@ -5,6 +5,8 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::merge::{StateFlag, UNKNOWN_CODE};
 use annotation_station_core::session::Session;
@@ -151,12 +153,12 @@ fn crossed_merges() {
     run(
         &mut alex,
         200,
-        json!({"command": "merge_code", "from": a, "into": b}),
+        json!({"command": "merge_node", "from": a, "into": b}),
     );
     run(
         &mut bo,
         210,
-        json!({"command": "merge_code", "from": b, "into": a}),
+        json!({"command": "merge_node", "from": b, "into": a}),
     );
     f.sync(&mut alex, 300);
     f.sync(&mut bo, 300);
@@ -181,7 +183,7 @@ fn merge_into_a_deleted_code() {
     run(
         &mut alex,
         200,
-        json!({"command": "merge_code", "from": a, "into": b}),
+        json!({"command": "merge_node", "from": a, "into": b}),
     );
     run(&mut bo, 210, json!({"command": "delete_node", "id": b}));
     f.sync(&mut alex, 300);
@@ -252,6 +254,68 @@ fn equal_stamps() {
         let cy = s.identity().unwrap();
         assert_eq!(common::comments(s, cy, "u1"), ["banana"]);
     }
+}
+
+/// Alex merges group G1 into G2 while Bo adds a code to G1: Bo's code shows under G2, and goes
+/// back to G1 if the merge is undone.
+#[test]
+fn merge_a_group_while_adding_to_it() {
+    let mut f = Pool::default();
+    let (mut alex, _) = coder("Alex", &f, 100);
+    let g1 = create(&mut alex, 110, "group", "G1", None);
+    let g2 = create(&mut alex, 111, "group", "G2", None);
+    let old = create(&mut alex, 112, "code", "Old", Some(&g1));
+    f.sync(&mut alex, 120);
+    let (mut bo, _) = coder("Bo", &f, 130);
+    let merge = json!({"command": "merge_node", "from": g1, "into": g2});
+    run(&mut alex, 200, merge);
+    let new = create(&mut bo, 210, "code", "New", Some(&g1));
+    f.sync(&mut alex, 300);
+    f.sync(&mut bo, 300);
+    f.sync(&mut alex, 301);
+    for s in [&alex, &bo] {
+        assert_eq!(s.effective().roots, std::slice::from_ref(&g2));
+        let children = s.effective().children(g2.as_group());
+        assert_eq!(children, [old.clone(), new.clone()]);
+    }
+    run(&mut bo, 400, json!({"command": "unmerge_node", "id": g1}));
+    assert_eq!(bo.effective().children(g1.as_group()), [old, new]);
+    assert!(bo.effective().children(g2.as_group()).is_empty());
+}
+
+/// Alex merges G1 into G2, which is inside a group that Bo moves into G1: Bo's move is the
+/// newest link of a cycle and is cancelled. Undoing the merge moves nothing else.
+#[test]
+fn merge_a_group_into_one_being_moved_into_it() {
+    let mut f = Pool::default();
+    let (mut alex, _) = coder("Alex", &f, 100);
+    let g1 = create(&mut alex, 110, "group", "G1", None);
+    let outer = create(&mut alex, 111, "group", "Outer", None);
+    let g2 = create(&mut alex, 112, "group", "G2", Some(&outer));
+    f.sync(&mut alex, 120);
+    let (mut bo, _) = coder("Bo", &f, 130);
+    let merge = json!({"command": "merge_node", "from": g1, "into": g2});
+    run(&mut alex, 200, merge);
+    let into = json!({"command": "move_node", "id": outer, "parent": g1});
+    run(&mut bo, 210, into);
+    f.sync(&mut alex, 300);
+    f.sync(&mut bo, 300);
+    f.sync(&mut alex, 301);
+    let cancelled = StateFlag::ParentCycle {
+        node: outer.clone(),
+    };
+    for s in [&alex, &bo] {
+        assert_eq!(s.effective().roots, std::slice::from_ref(&outer));
+        let inside = s.effective().children(outer.as_group());
+        assert_eq!(inside, std::slice::from_ref(&g2));
+        assert!(s.effective().flags.contains(&cancelled));
+    }
+    run(&mut bo, 400, json!({"command": "unmerge_node", "id": g1}));
+    let eff = bo.effective();
+    let roots: BTreeSet<_> = eff.roots.iter().collect();
+    assert_eq!(roots, BTreeSet::from([&g1, &outer]));
+    assert_eq!(eff.children(outer.as_group()), [g2]);
+    assert!(eff.flags.is_empty());
 }
 
 /// Alex reorders a group while Bo adds a code to it: Alex's order applies; Bo's code
@@ -444,16 +508,16 @@ fn unmerging_in_a_crossed_merge_merges_nothing_else() {
     run(
         &mut alex,
         200,
-        json!({"command": "merge_code", "from": a, "into": b}),
+        json!({"command": "merge_node", "from": a, "into": b}),
     );
     run(
         &mut bo,
         210,
-        json!({"command": "merge_code", "from": b, "into": a}),
+        json!({"command": "merge_node", "from": b, "into": a}),
     );
     f.sync(&mut alex, 300);
     f.sync(&mut bo, 300);
-    run(&mut bo, 400, json!({"command": "unmerge_code", "id": a}));
+    run(&mut bo, 400, json!({"command": "unmerge_node", "id": a}));
     let eff = bo.effective();
     assert_eq!(eff.resolve(&code(&a)), Some(&code(&a)));
     assert_eq!(

@@ -533,13 +533,18 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         Seed::Restore(n) => Command::RestoreNode {
             id: pick(&all, *n)?,
         },
-        Seed::Merge(a, b) => Command::MergeCode {
-            from: pick(&codes, *a)?,
-            into: pick(&codes, *b)?,
-        },
-        Seed::Unmerge(a) => Command::UnmergeCode {
-            id: pick(&codes, *a)?,
-        },
+        Seed::Merge(a, b) => {
+            let from = pick(&all, *a)?;
+            let same = all.iter().filter(|id| id.kind() == from.kind());
+            let into = pick(&same.cloned().collect::<Vec<_>>(), *b)?;
+            Command::MergeNode { from, into }
+        }
+        Seed::Unmerge(a) => {
+            let merged: Vec<NodeId> = eff.merged.keys().cloned().collect();
+            Command::UnmergeNode {
+                id: pick(&merged, *a).or_else(|| pick(&all, *a))?,
+            }
+        }
         Seed::Setup(n) => Command::PutSetup {
             setup: setup_with(10 + u32::from(*n)),
         },
@@ -778,7 +783,7 @@ proptest! {
             // bring back a cycle that concurrent edits made before it was deleted.)
             let writes_links = matches!(
                 cmd,
-                Command::MoveNode { .. } | Command::MergeCode { .. } | Command::UnmergeCode { .. } | Command::CreateNode { .. }
+                Command::MoveNode { .. } | Command::MergeNode { .. } | Command::UnmergeNode { .. } | Command::CreateNode { .. }
             );
             if writes_links {
                 prop_assert!(cycle_flags(s.effective()).is_subset(&cycles), "{cmd:?} made a cycle");
@@ -821,11 +826,40 @@ proptest! {
                     }
                 }
             }
-            if let Command::UnmergeCode { id } = &cmd {
+            if let Command::MergeNode { from, into } = &cmd {
+                let eff = s.effective();
+                let (place, inside) = (&old.nodes[from].displayed_parent, old.beneath(from).contains(into));
+                // What is in a group goes along with it, and a group inside it takes its place.
+                for (other, n) in eff.nodes.iter().filter(|(_, n)| n.live) {
+                    let was = &old.nodes[other].displayed_parent;
+                    let expected = match was.clone().map(NodeId::Group) {
+                        _ if other == into && inside => place.clone(),
+                        Some(group) if &group == from => into.as_group().cloned(),
+                        _ => was.clone(),
+                    };
+                    prop_assert_eq!(&n.displayed_parent, &expected, "merging {} into {} moved {}", from, into, other);
+                }
+                let both = old.nodes[into].children.iter().chain(&old.nodes[from].children);
+                let together: Vec<_> = both.filter(|id| ![from, into].contains(id)).cloned().collect();
+                prop_assert_eq!(&eff.nodes[into].children, &together);
+                if place.as_ref() != into.as_group() {
+                    let there = old.children(place.as_ref()).iter();
+                    let swapped = there.filter_map(|id| if id != from { Some(id) } else { inside.then_some(into) });
+                    prop_assert_eq!(eff.children(place.as_ref()).iter().collect::<Vec<_>>(), swapped.collect::<Vec<_>>());
+                }
+            }
+            if let Command::UnmergeNode { id } = &cmd {
+                let eff = s.effective();
                 // Only codes whose merge chain ran through `id` change what they count as.
-                for (c, r) in &s.effective().resolved {
-                    if r.as_ref() != Some(id) {
+                for (c, r) in &eff.resolved {
+                    if r.clone().map(NodeId::Code).as_ref() != Some(id) {
                         prop_assert_eq!(old.resolved.get(c), Some(r), "unmerging {} changed {}", id, c);
+                    }
+                }
+                // Only what was put into it, or into what is merged into it, goes back to it.
+                for (other, n) in eff.nodes.iter().filter(|(other, n)| n.live && *other != id) {
+                    if n.displayed_parent.clone().map(NodeId::Group).as_ref() != Some(id) {
+                        prop_assert_eq!(&n.displayed_parent, &old.nodes[other].displayed_parent, "unmerging {} moved {}", id, other);
                     }
                 }
             }

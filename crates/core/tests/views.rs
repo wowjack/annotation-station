@@ -223,7 +223,7 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
     run(
         &mut alex,
         300,
-        json!({"command": "merge_code", "from": fear, "into": joy}),
+        json!({"command": "merge_node", "from": fear, "into": joy}),
     );
     assert_eq!(
         ids(
@@ -235,7 +235,7 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
     run(
         &mut alex,
         301,
-        json!({"command": "unmerge_code", "id": fear}),
+        json!({"command": "unmerge_node", "id": fear}),
     );
     run(
         &mut alex,
@@ -484,7 +484,7 @@ fn selection_and_impact() {
     run(
         &mut alex,
         403,
-        json!({"command": "merge_code", "from": other, "into": joy}),
+        json!({"command": "merge_node", "from": other, "into": joy}),
     );
     let QueryResult::Impact(i) = alex.query(&Query::Impact { id: g.clone() }).unwrap() else {
         panic!()
@@ -715,7 +715,7 @@ fn a_column_of_codes_is_shown_as_one_more_coder() {
     run(
         &mut s,
         16,
-        json!({"command": "merge_code", "from": joy, "into": fear}),
+        json!({"command": "merge_node", "from": joy, "into": fear}),
     );
     assert_eq!(
         suggested(&s).0[1..],

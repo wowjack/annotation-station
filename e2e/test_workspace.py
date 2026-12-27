@@ -415,6 +415,40 @@ def test_merged_codes_count_as_their_target_until_unmerged(page: Page, app_url: 
     expect(unit(page, "r2").get_by_test_id("my-codes")).to_contain_text("Happy")
 
 
+def test_merged_groups_are_one_until_unmerged(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    add_node(page, "group", "Affect")
+    add_node(page, "code", "Joy", inside="Affect")
+    add_node(page, "group", "Mixed", inside="Affect")
+    add_node(page, "code", "Both", inside="Mixed")
+    add_node(page, "group", "Feelings")
+    add_node(page, "code", "Calm", inside="Feelings")
+    shape = tree(page)
+
+    node_action(page, "Affect", "Merge into…")
+    dialog = page.get_by_role("dialog")
+    target = dialog.get_by_label("Merge into")
+    # Groups only, and not the group itself.
+    expect(target.locator("option")).to_have_text(
+        ["Choose a group", re.compile("Mixed"), "Feelings"]
+    )
+    # One that is inside takes the place of the group.
+    target.select_option(value=target.locator("option").nth(1).get_attribute("value"))
+    expect(dialog).to_contain_text('"Mixed" is inside "Affect", and will take its place.')
+    target.select_option(label="Feelings")
+    expect(dialog).not_to_contain_text("take its place")
+    dialog.get_by_role("button", name="Merge", exact=True).click()
+    expect(node(page, "Affect")).to_have_count(0)
+    assert names(page) == ["Feelings", "Calm", "Joy", "Mixed", "Both"]
+
+    trash = page.get_by_test_id("trash")
+    trash.get_by_text("Deleted / merged").click()
+    expect(trash).to_contain_text("Affect → Feelings")
+    trash.get_by_role("button", name="Unmerge").click()
+    expect(node(page, "Affect")).to_have_count(1)
+    assert tree(page) == shape
+
+
 def test_a_code_can_be_renamed_and_recolored(page: Page, app_url: str) -> None:
     start(page, app_url)
     add_node(page, "code", "Joy")

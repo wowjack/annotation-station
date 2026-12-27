@@ -130,7 +130,7 @@ fn set_codes() {
     run(
         &mut s,
         202,
-        json!({"command": "merge_code", "from": fear, "into": joy}),
+        json!({"command": "merge_node", "from": fear, "into": joy}),
     );
     assert_eq!(codes(&s, "u1"), vec![joy.as_code().unwrap().clone()]);
     run(
@@ -139,7 +139,7 @@ fn set_codes() {
         json!({"command": "set_codes", "units": ["u2"], "remove": [joy]}),
     );
     assert!(codes(&s, "u2").is_empty());
-    run(&mut s, 204, json!({"command": "unmerge_code", "id": fear}));
+    run(&mut s, 204, json!({"command": "unmerge_node", "id": fear}));
     assert!(
         codes(&s, "u2").is_empty(),
         "fear was removed from u2 as joy's merged code"
@@ -370,7 +370,7 @@ fn delete_restore_merge() {
     run(
         &mut s,
         201,
-        json!({"command": "merge_code", "from": other, "into": fear}),
+        json!({"command": "merge_node", "from": other, "into": fear}),
     );
     run(
         &mut s,
@@ -409,24 +409,142 @@ fn delete_restore_merge() {
     assert_eq!(
         rejected(
             &mut s,
-            json!({"command": "merge_code", "from": joy, "into": joy})
+            json!({"command": "merge_node", "from": joy, "into": joy})
         ),
         ErrorCode::InvalidRequest
     );
     assert_eq!(
         rejected(
             &mut s,
-            json!({"command": "merge_code", "from": other, "into": joy})
+            json!({"command": "merge_node", "from": other, "into": joy})
         ),
         ErrorCode::NotLive,
         "already merged away"
     );
     assert_eq!(
-        rejected(&mut s, json!({"command": "unmerge_code", "id": joy})),
+        rejected(&mut s, json!({"command": "unmerge_node", "id": joy})),
         ErrorCode::InvalidRequest
     );
-    run(&mut s, 205, json!({"command": "unmerge_code", "id": other}));
+    run(&mut s, 205, json!({"command": "unmerge_node", "id": other}));
     assert!(s.effective().node(&other).unwrap().live);
+}
+
+/// What is in each group, and at the top level, by name.
+fn tree(s: &Session) -> String {
+    let eff = s.effective();
+    let mut out = String::new();
+    let mut stack: Vec<(&NodeId, usize)> = eff.roots.iter().rev().map(|id| (id, 0)).collect();
+    while let Some((id, depth)) = stack.pop() {
+        let node = eff.node(id).unwrap();
+        out += &format!("{}{} ", ">".repeat(depth), node.name);
+        stack.extend(node.children.iter().rev().map(|c| (c, depth + 1)));
+    }
+    out.trim_end().to_owned()
+}
+
+/// The groups and codes of `names`, as [`tree`] writes them.
+fn planted(names: &str) -> (Session, impl Fn(&str) -> NodeId + use<>) {
+    let (mut s, _) = coder("Alex", &Pool::default(), 100);
+    let mut ids: Vec<(String, NodeId)> = Vec::new();
+    let mut open: Vec<NodeId> = Vec::new();
+    for (now, entry) in (110..).zip(names.split(' ')) {
+        let name = entry.trim_start_matches('>');
+        open.truncate(entry.len() - name.len());
+        let group = name.starts_with(char::is_uppercase);
+        let kind = if group { "group" } else { "code" };
+        let id = create(&mut s, now, kind, name, open.last());
+        ids.push((name.to_owned(), id.clone()));
+        if group {
+            open.push(id);
+        }
+    }
+    assert_eq!(tree(&s), names);
+    let id_of = move |name: &str| ids.iter().find(|(n, _)| n == name).unwrap().1.clone();
+    (s, id_of)
+}
+
+fn merge(s: &mut Session, now: u64, from: &NodeId, into: &NodeId) {
+    let command = json!({"command": "merge_node", "from": from, "into": into});
+    assert_eq!(run(s, now, command).affected, 1);
+}
+
+fn unmerge(s: &mut Session, now: u64, id: &NodeId) {
+    let command = json!({"command": "unmerge_node", "id": id});
+    assert_eq!(run(s, now, command).affected, 1);
+}
+
+#[test]
+fn a_merged_group_brings_along_what_is_in_it() {
+    let before = "A >x >B >>y >z C >u >v";
+    let (mut s, id) = planted(before);
+    merge(&mut s, 200, &id("A"), &id("C"));
+    assert_eq!(tree(&s), "C >u >v >x >B >>y >z");
+    // It goes where the merged group is merged into.
+    let late = create(&mut s, 201, "group", "D", None);
+    merge(&mut s, 202, &id("C"), &late);
+    assert_eq!(tree(&s), "D >u >v >x >B >>y >z");
+    unmerge(&mut s, 203, &id("C"));
+    assert_eq!(tree(&s), "C >u >v >x >B >>y >z D");
+    unmerge(&mut s, 204, &id("A"));
+    assert_eq!(tree(&s), format!("{before} D"));
+
+    // What somebody moved meanwhile stays where they put it.
+    merge(&mut s, 300, &id("A"), &id("C"));
+    run(
+        &mut s,
+        301,
+        json!({"command": "move_node", "id": id("x"), "parent": id("C"), "before": id("u")}),
+    );
+    unmerge(&mut s, 302, &id("A"));
+    assert_eq!(tree(&s), "A >B >>y >z C >x >u >v D");
+
+    for (from, into) in [("x", "C"), ("C", "x"), ("C", "C")] {
+        let command = json!({"command": "merge_node", "from": id(from), "into": id(into)});
+        assert_eq!(rejected(&mut s, command), ErrorCode::InvalidRequest);
+    }
+}
+
+#[test]
+fn a_group_merged_into_one_inside_it_gives_it_its_place() {
+    let (mut s, id) = planted("First A >x >B >>C >>>y >z Last");
+    merge(&mut s, 200, &id("A"), &id("C"));
+    assert_eq!(tree(&s), "First C >y >x >B >z Last");
+    unmerge(&mut s, 201, &id("A"));
+    assert_eq!(tree(&s), "First A >x >B >z C >y Last");
+}
+
+#[test]
+fn a_group_merged_into_the_one_it_is_in_is_dissolved() {
+    let before = "A >B >>x >>y >z";
+    let (mut s, id) = planted(before);
+    merge(&mut s, 200, &id("B"), &id("A"));
+    assert_eq!(tree(&s), "A >z >x >y");
+    unmerge(&mut s, 201, &id("B"));
+    assert_eq!(tree(&s), before);
+}
+
+/// A group that is unmerged cannot go back to a place that was moved into it meanwhile.
+#[test]
+fn an_unmerged_group_goes_beside_the_other_if_its_place_is_in_it() {
+    let (mut s, id) = planted("Place >A >>B >>x Other >y Last");
+    merge(&mut s, 200, &id("A"), &id("Other"));
+    assert_eq!(tree(&s), "Place Other >y >B >x Last");
+    run(
+        &mut s,
+        201,
+        json!({"command": "move_node", "id": id("Place"), "parent": id("B")}),
+    );
+    assert_eq!(tree(&s), "Other >y >B >>Place >x Last");
+    unmerge(&mut s, 202, &id("A"));
+    assert_eq!(tree(&s), "Other >y A >B >>Place >x Last");
+    assert!(s.effective().flags.is_empty(), "{:?}", s.effective().flags);
+
+    // If its place was merged into the same group, it goes back to it there.
+    let (mut s, id) = planted("Place >A >>x >y Other Last");
+    merge(&mut s, 200, &id("A"), &id("Other"));
+    merge(&mut s, 201, &id("Place"), &id("Other"));
+    unmerge(&mut s, 202, &id("A"));
+    assert_eq!(tree(&s), "Other >y >A >>x Last");
 }
 
 #[test]

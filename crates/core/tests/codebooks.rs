@@ -165,7 +165,7 @@ fn a_locked_codebook_can_be_coded_with_but_not_changed() {
         json!({"command": "edit_node", "id": joy, "name": "Renamed"}),
         json!({"command": "move_node", "id": joy}),
         json!({"command": "delete_node", "id": g}),
-        json!({"command": "merge_code", "from": joy, "into": fear}),
+        json!({"command": "merge_node", "from": joy, "into": fear}),
         json!({"command": "import_codebook", "file": "{\"format\":\"annotation-station/codebook\",\"version\":1,\"nodes\":[]}"}),
         json!({"command": "rename_codebook", "codebook": original, "name": "Other name"}),
     ] {
@@ -237,7 +237,7 @@ fn switching_codebooks_moves_codings_that_keep_every_code() {
     run(
         &mut s,
         134,
-        json!({"command": "merge_code", "from": fear, "into": bad}),
+        json!({"command": "merge_node", "from": fear, "into": bad}),
     );
     run(&mut s, 135, json!({"command": "delete_node", "id": other}));
     // Seen through Version 2, the codings made with the original wait.
@@ -348,7 +348,7 @@ fn comparing_two_codebooks_lists_what_changed() {
     run(
         &mut s,
         133,
-        json!({"command": "merge_code", "from": fear, "into": joy}),
+        json!({"command": "merge_node", "from": fear, "into": joy}),
     );
     run(
         &mut s,

@@ -407,17 +407,33 @@ impl Effective {
         out
     }
 
-    /// The end of the chain of merge links from `id`: itself if it is not merged into another.
-    pub fn followed<'a>(&'a self, id: &'a NodeId) -> &'a NodeId {
-        build::followed(&self.merged, id)
+    /// `id`, what it is merged into, what that is merged into, and so on.
+    pub fn merge_chain<'a>(&'a self, id: &'a NodeId) -> impl Iterator<Item = &'a NodeId> {
+        build::merge_chain(&self.merged, id)
     }
 
-    /// Nodes whose link was cancelled to break a cycle that also runs through `id`'s
-    /// link (rule 4 for parents, rule 6 for merges). Changing `id`'s link breaks that
-    /// cycle and would bring the cancelled link back into effect.
-    pub fn cancelled_in_cycle_with(&self, id: &NodeId, merge: bool) -> Vec<NodeId> {
-        let link = |n: &NodeId| -> Option<NodeId> {
-            let node = self.nodes.get(n)?;
+    /// The end of the chain of merge links from `id`: itself if it is not merged into another.
+    pub fn followed<'a>(&'a self, id: &'a NodeId) -> &'a NodeId {
+        self.merge_chain(id).last().unwrap_or(id)
+    }
+
+    /// The groups a node is in, deleted ones too, from the inside out.
+    pub fn ancestors(&self, id: &NodeId) -> impl Iterator<Item = &Node> {
+        let above = |node: &Node| self.node(&NodeId::Group(node.parent.clone()?));
+        let first = self.node(id).and_then(above);
+        // The links have no cycles, so there are never more steps than nodes.
+        std::iter::successors(first, move |node| above(node)).take(self.nodes.len())
+    }
+
+    /// Nodes whose link was cancelled to break a cycle (rule 4 for parents, rule 6 for merges) in
+    /// which the link of some node changes, going by `changes`. That breaks the cycle and would
+    /// bring the cancelled link back into effect.
+    pub fn cancelled_in_cycle_with(
+        &self,
+        merge: bool,
+        changes: impl Fn(&Node) -> bool,
+    ) -> Vec<NodeId> {
+        let link = |node: &Node| -> Option<NodeId> {
             if merge {
                 node.merged_value.clone().flatten()
             } else {
@@ -425,26 +441,28 @@ impl Effective {
                 Some(self.followed(&parent).clone())
             }
         };
-        self.flags
-            .iter()
-            .filter_map(|f| match f {
-                StateFlag::ParentCycle { node } if !merge => Some(node.clone()),
-                StateFlag::MergeCycle { node } if merge => Some(node.clone()),
-                _ => None,
-            })
-            .filter(|flagged| flagged != id)
-            .filter(|flagged| {
-                let mut at = link(flagged);
-                for _ in 0..self.nodes.len() {
-                    match at {
-                        Some(n) if &n == id => return true,
-                        Some(n) if &n == flagged => return false,
-                        Some(n) => at = link(&n),
-                        None => return false,
-                    }
+        let in_a_cycle_that_breaks = |flagged: &NodeId| {
+            let mut at = flagged.clone();
+            for _ in 0..self.nodes.len() {
+                let Some(node) = self.node(&at) else { break };
+                if changes(node) {
+                    return true;
                 }
-                false
-            })
+                match link(node) {
+                    Some(next) if &next != flagged => at = next,
+                    _ => break,
+                }
+            }
+            false
+        };
+        let cancelled = self.flags.iter().filter_map(|f| match f {
+            StateFlag::ParentCycle { node } if !merge => Some(node),
+            StateFlag::MergeCycle { node } if merge => Some(node),
+            _ => None,
+        });
+        cancelled
+            .filter(|id| in_a_cycle_that_breaks(id))
+            .cloned()
             .collect()
     }
 

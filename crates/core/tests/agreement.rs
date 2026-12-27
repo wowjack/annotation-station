@@ -339,7 +339,7 @@ fn merged_codes_count_as_their_target_and_deleted_ones_not_at_all() {
     run(
         &mut s,
         9_000,
-        json!({"command": "merge_code", "from": codes["Never"], "into": codes["Loops"]}),
+        json!({"command": "merge_node", "from": codes["Never"], "into": codes["Loops"]}),
     );
     run(
         &mut s,
@@ -362,7 +362,7 @@ fn merged_codes_count_as_their_target_and_deleted_ones_not_at_all() {
     run(
         &mut s,
         9_002,
-        json!({"command": "merge_code", "from": codes["Tests"], "into": codes["Loops"]}),
+        json!({"command": "merge_node", "from": codes["Tests"], "into": codes["Loops"]}),
     );
     let merged = agreement(&s, json!({"kind": "all"}), None);
     assert_ne!(row(&merged, "Loops"), row(&after, "Loops"));

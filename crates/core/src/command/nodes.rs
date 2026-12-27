@@ -3,14 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use super::{
-    BookWrite, Context, NodeWrite, Plan, Write, fresh, live_code, live_node, not_live, unlocked,
-};
+use super::{BookWrite, Context, NodeWrite, Plan, Write, fresh, live_node, not_live, unlocked};
 use crate::codes_column;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::codebook_file;
 use crate::ids::{CodeId, GroupId, NodeId, nth};
-use crate::merge::Effective;
+use crate::merge::{Effective, Node};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, check_text};
 use crate::setup::name_key;
 
@@ -226,26 +224,48 @@ pub(super) fn move_to(
     let parent_changes = node.parent_value.as_ref().map(Option::as_ref) != Some(parent);
     if parent_changes {
         p.node(id, NodeWrite::Parent(parent.cloned()));
-        // Moving a node out of a cycle would revive the cycle's cancelled link
-        // and move another node; keep that node at top level, where it is shown.
-        let pinned = eff.cancelled_in_cycle_with(id, false);
-        for other in &pinned {
-            p.node(other, NodeWrite::Parent(None));
-        }
-        if !pinned.is_empty() && parent.is_some() {
+        let pinned = pin(eff, p, |n| &n.id == id, &[id]);
+        if pinned && parent.is_some() {
             p.book(BookWrite::RootChildren(eff.roots.clone()));
         }
     }
     // Unlisted siblings are ordered by the stamp of their `parent` register, which
     // a new `parent` write changes: list the destination whenever `parent` changes.
     if parent_changes || order != eff.children(parent) {
-        match parent {
-            Some(g) => p.node(&NodeId::Group(g.clone()), NodeWrite::Children(order)),
-            None => p.book(BookWrite::RootChildren(order)),
-        }
+        list(p, parent, order);
     }
     p.affected = usize::from(!p.writes.is_empty());
     Ok(())
+}
+
+/// Writes the order of what is in `container`, or at the top level.
+fn list(p: &mut Plan, container: Option<&GroupId>, order: Vec<NodeId>) {
+    match container {
+        Some(g) => p.node(&NodeId::Group(g.clone()), NodeWrite::Children(order)),
+        None => p.book(BookWrite::RootChildren(order)),
+    }
+}
+
+/// Changing the parent links for which `changes` holds breaks the cycles they are part of, which
+/// would bring back those cycles' cancelled links and move other nodes. Keeps these nodes at the
+/// top level, where they are shown. Returns whether there are any; the order there has to be
+/// written then. `but` are nodes the command puts somewhere itself.
+fn pin(eff: &Effective, p: &mut Plan, changes: impl Fn(&Node) -> bool, but: &[&NodeId]) -> bool {
+    let mut pinned = eff.cancelled_in_cycle_with(false, changes);
+    pinned.retain(|id| !but.contains(&id));
+    for id in &pinned {
+        p.node(id, NodeWrite::Parent(None));
+    }
+    !pinned.is_empty()
+}
+
+/// Whether a node is in `group`, or in one that is merged into it: these show elsewhere once
+/// `group` is merged or unmerged.
+fn put_into<'a>(eff: &'a Effective, group: &'a NodeId) -> impl Fn(&Node) -> bool + 'a {
+    move |node| {
+        let parent = node.parent_value.clone().flatten().map(NodeId::Group);
+        parent.is_some_and(|parent| eff.merge_chain(&parent).any(|id| id == group))
+    }
 }
 
 pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
@@ -285,32 +305,87 @@ pub(super) fn restore(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn merge(from: &CodeId, into: &CodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
+pub(super) fn merge(from: &NodeId, into: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     unlocked(ctx, &ctx.effective.codebook)?;
-    live_code(ctx, from)?;
-    live_code(ctx, into)?;
-    if from == into {
+    live_node(ctx, from)?;
+    live_node(ctx, into)?;
+    if from == into || from.kind() != into.kind() {
         return Err(CoreError::invalid_request(
-            "a code cannot be merged into itself",
+            "a code can only be merged into another code, and a group into another group",
         ));
     }
-    let into = NodeId::Code(into.clone());
-    p.node(&from.clone().into(), NodeWrite::MergedInto(Some(into)));
+    p.node(from, NodeWrite::MergedInto(Some(into.clone())));
+    if let (Some(from), Some(into)) = (from.as_group(), into.as_group()) {
+        merge_groups(from, into, ctx.effective, p);
+    }
     p.affected = 1;
     Ok(())
 }
 
-pub(super) fn unmerge(id: &CodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
+/// What is in `from` shows in `into`, after what is there. If `into` is inside `from`, it takes
+/// the place of `from`.
+fn merge_groups(from: &GroupId, into: &GroupId, eff: &Effective, p: &mut Plan) {
+    let (from_id, into_id) = (NodeId::Group(from.clone()), NodeId::Group(into.clone()));
+    let coming = eff.children(Some(from)).iter().filter(|id| **id != into_id);
+    let coming: Vec<NodeId> = coming.cloned().collect();
+    if !coming.is_empty() {
+        let order = [eff.children(Some(into)), &coming].concat();
+        p.node(&into_id, NodeWrite::Children(order));
+    }
+    let mut top_is_listed = false;
+    if eff.beneath(&from_id).contains(&into_id) {
+        let place = eff.node(&from_id).and_then(|n| n.displayed_parent.clone());
+        p.node(&into_id, NodeWrite::Parent(place.clone()));
+        // `from` stays in the list, so it finds its place again when it is unmerged.
+        list_after(eff, p, place.as_ref(), &from_id, &into_id);
+        top_is_listed = place.is_none();
+    }
+    let pinned = pin(eff, p, put_into(eff, &from_id), &[&from_id]);
+    if pinned && !top_is_listed {
+        p.book(BookWrite::RootChildren(eff.roots.clone()));
+    }
+}
+
+/// Writes the order of what is in `container` with `new` right after `there`.
+fn list_after(
+    eff: &Effective,
+    p: &mut Plan,
+    container: Option<&GroupId>,
+    there: &NodeId,
+    new: &NodeId,
+) {
+    let mut order = eff.children(container).to_vec();
+    let at = order.iter().position(|id| id == there);
+    order.insert(at.map_or(order.len(), |at| at + 1), new.clone());
+    list(p, container, order);
+}
+
+pub(super) fn unmerge(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     unlocked(ctx, &ctx.effective.codebook)?;
     let eff = ctx.effective;
-    let id = &NodeId::Code(id.clone());
     if !eff.merged.contains_key(id) {
         return Err(CoreError::invalid_request(format!("{id} is not merged")).with("node", id));
     }
     p.node(id, NodeWrite::MergedInto(None));
     // Unmerging a node in a merge cycle would revive the cancelled merge.
-    for other in eff.cancelled_in_cycle_with(id, true) {
+    for other in eff.cancelled_in_cycle_with(true, |n| &n.id == id) {
         p.node(&other, NodeWrite::MergedInto(None));
+    }
+    let comes_back = put_into(eff, id);
+    let mut from_here_up = eff.node(id).into_iter().chain(eff.ancestors(id));
+    let mut top_is_listed = false;
+    if from_here_up.any(&comes_back) {
+        // Where the group was has meanwhile been moved into what comes back to it: it goes
+        // beside the group it was merged into.
+        let into = eff.followed(id);
+        let place = eff.node(into).and_then(|n| n.displayed_parent.clone());
+        p.node(id, NodeWrite::Parent(place.clone()));
+        list_after(eff, p, place.as_ref(), into, id);
+        top_is_listed = place.is_none();
+    }
+    let pinned = pin(eff, p, comes_back, &[id]);
+    if pinned && !top_is_listed {
+        p.book(BookWrite::RootChildren(eff.roots.clone()));
     }
     p.affected = 1;
     Ok(())

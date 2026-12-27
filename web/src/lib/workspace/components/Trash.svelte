@@ -39,7 +39,7 @@
 						variant="outline"
 						size="xs"
 						disabled={locked}
-						onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.node.id }))}
+						onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_node", id: entry.node.id }))}
 						>Unmerge</Button
 					>
 				</li>

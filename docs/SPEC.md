@@ -454,8 +454,8 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 | Move, reorder | Drag: onto a group = into it (at the end); between nodes = that position | Works across groups |
 | Delete | Menu; confirmation states how many codes are beneath and how many codings will be hidden, across all coders | The node and everything beneath it disappear from the tree and from every coding |
 | Restore | From the **Deleted / merged** list, which shows each deletion with who and when | Everything deleted in that action returns, codings included |
-| Merge into… | Menu → choose a target of the same kind; confirmation states how many codings will count as the target | The source disappears. A code's codings, by every coder, count as the target; what is in a group shows in the target |
-| Unmerge | From the **Deleted / merged** list | The source returns with its codings, or with what was in it |
+| Merge into… | Menu → choose a target of the same kind; confirmation states how many codings will count as the target | The source disappears. A code's codings, by every coder, count as the target; what is in a group shows in the target. A group merged into one that is inside it gives it its place |
+| Unmerge | From the **Deleted / merged** list | The source returns to its place with its codings, or with what was in it and nobody moved since |
 | Import codebook | Menu → choose a codebook file | Its nodes are added at top level as new nodes |
 
 - A code cannot be turned into a group. To subdivide a code, create a group, move the

@@ -292,8 +292,8 @@ returns an error and changes nothing.
 | `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last, whenever that differs from the displayed order **or `parent` is written** (unlisted siblings are ordered by their `parent` stamp, which the write changes). If the node's old link was part of a cycle whose newest link was cancelled, that cancelled node is pinned with `parent := null` (and the top-level order) so it does not move (see below). |
 | `DeleteNode` | `id` | node not live | `deleted := true` on the node, on every node beneath it in the displayed tree, and on every code merged into any of them |
 | `RestoreNode` | `id` | node not deleted | `deleted := false` on every node whose winning `deleted` register is `true` with the same `(stamp, coder)` as this node's |
-| `MergeCode` | `from`, `into` | either is not a live code; same code | `from.merged_into := into` |
-| `UnmergeCode` | `id` | no accepted merge link | `merged_into := null`; a code whose merge in the same cycle was cancelled gets `merged_into := null` too (see below) |
+| `MergeNode` | `from`, `into` | either is not live; same node; one is a code and the other a group | `from.merged_into := into`. For a group also `into`'s `children` := those it has and those of `from`; and if `into` is beneath `from`, its `parent` := that of `from`, right after it in the order there |
+| `UnmergeNode` | `id` | no accepted merge link | `merged_into := null`; a node whose merge in the same cycle was cancelled gets `merged_into := null` too (see below). If the group it was in is now inside something that comes back to it, its `parent` := that of the node it was merged into, right after it in the order there |
 | `PutSetup` | `setup` | invalid setup; unknown field | the `setup` register, if it differs |
 | `SetConsensus` | `units[]`, `codes[]` or `null` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]`: nothing applies; `null` clears it) |
 | `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
@@ -313,7 +313,7 @@ starts from nothing (FORMATS §5.12).
 
 **Which codebook a command writes to.** Node, order and consensus registers go to the
 codebook the session is viewing (§5.2). Every command that writes node or order registers
-(`CreateNode` to `UnmergeCode`, and `ImportCodebook`) is refused with `locked` if that codebook
+(`CreateNode` to `UnmergeNode`, and `ImportCodebook`) is refused with `locked` if that codebook
 is locked; consensus is not locked. `SetCodes` and `SetNothingApplies` write `codes` with
 `codebook` := the one I code with, and are refused while another one is viewed. `SetCodes` first
 moves a stored coding made with another codebook to mine (dropping what does not come through),
@@ -346,9 +346,10 @@ it was deleted, together with its flag.)
 its newest link and flags that node. Changing *another* link of the same cycle breaks
 the cycle, and the cancelled link would come back into effect: moving the inner group
 out of a crossed pair of moves would put the flagged group inside it, and unmerging one
-side of a crossed merge would merge the other way. `MoveNode` and `UnmergeCode`
-therefore also write the flagged node's link where it is shown (top level, or not
-merged), found with `Effective::cancelled_in_cycle_with`.
+side of a crossed merge would merge the other way. Merging or unmerging a group changes the links
+of everything in it. `MoveNode`, `MergeNode` and `UnmergeNode` therefore also write the flagged
+node's link where it is shown (top level, or not merged), found with
+`Effective::cancelled_in_cycle_with`.
 
 ## 7. Queries
 
@@ -419,7 +420,7 @@ The rules are FORMATS §5. Implementation notes:
 - Placeholders (rule 1) come from every coder's `codes` sets and from the *winning*
   consensus sets; a losing consensus register is invisible and creates nothing.
 - Each node also records its raw winning `parent` and `merged_into` values, which
-  `MoveNode` and `UnmergeCode` need (§6).
+  the commands that move and merge need (§6).
 - **Through one codebook.** `Effective::build(docs, codebook, absent)` reads that codebook's registers
   only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`, not
   to their codes. `books(docs)` collects every codebook's metadata; a locked codebook ignores
@@ -822,8 +823,9 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - after any accepted command, every register it wrote has a stamp above everything
     seen, and no command closes a parent or merge cycle with a link it writes;
   - after `MoveNode`, the node is displayed exactly where requested and no other node
-    moves except those beneath it; after `UnmergeCode`, only codes whose merge chain ran
-    through the unmerged code change what they count as.
+    moves except those beneath it; after `UnmergeNode`, only codes whose merge chain ran
+    through the unmerged code change what they count as, and only what was in a merged group goes
+    back to it; after `MergeNode`, only what was in the merged group shows elsewhere.
   - for any state, the exported codebook imported into an empty project exports to the same
     bytes, and the unpacked bundle has the same effective state;
   - `bundle::unpack` refuses arbitrary and mutated archives without panicking.

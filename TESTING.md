@@ -272,7 +272,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
-| | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
+| | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `test_merged_groups_…`, `commands.rs`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
 | | Concurrent edits | `worked_cases.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |

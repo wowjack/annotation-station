@@ -57,11 +57,9 @@
 		<DropdownMenu.Item onSelect={() => onDialog({ kind: "move", id: node.id })}
 			>Move to…</DropdownMenu.Item
 		>
-		{#if node.kind === "code"}
-			<DropdownMenu.Item onSelect={() => onDialog({ kind: "merge", id: node.id })}
-				>Merge into…</DropdownMenu.Item
-			>
-		{/if}
+		<DropdownMenu.Item onSelect={() => onDialog({ kind: "merge", id: node.id })}
+			>Merge into…</DropdownMenu.Item
+		>
 		<DropdownMenu.Separator />
 		<DropdownMenu.Item onSelect={() => onDialog({ kind: "delete", id: node.id })}
 			>Delete…</DropdownMenu.Item

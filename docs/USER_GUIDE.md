@@ -122,8 +122,8 @@ also drag entries.
 
 - **Delete** hides an entry and its codings for everyone. **Restore** it under "Deleted /
   merged", and everything comes back.
-- **Merge into…** makes all codings of one code count as another. **Unmerge** separates them
-  again.
+- **Merge into…** makes all codings of one code count as another, or puts everything in one group
+  into another. **Unmerge** separates them again.
 - There is no undo. Restore, Unmerge and clicking a code again are how you take things back.
 - To split a code: create a group, move the code into it, and add the new codes beside it.
 
