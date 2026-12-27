@@ -58,7 +58,6 @@ crates/core/src/
 ├─ compat.rs           the versions of a project's files and what converting them changes
 ├─ setup.rs            what the columns are for: Setup and its rules
 ├─ codes_column.rs     the codes a column lists, as one more coder
-├─ combine.rs          two bundles of one project as one, or why not
 ├─ merge/
 │  ├─ mod.rs           Effective: the effective state, and what can be asked of it
 │  └─ build.rs         making it from coder documents, one function per rule of FORMATS §5
@@ -290,7 +289,6 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
 | `isNewerProjectJson(a, b) → boolean` | `format::project::is_newer`: which `project.json` counts when a project is brought into a copy that is there already |
 | `new FilePack()`, `.add(path, bytes)`, `.zip() → Uint8Array` | `export::bundle::pack` of files as they are, unread: the copy kept before converting |
-| `combineProjects(firstName, first, secondName, second) → CombinedProject` (`report() → string`, `file() → ExportedFile`) | `combine::combine` → `CombineReport` JSON |
 | `diffLines(old, new) → string` | `diff::lines` |
 
 `ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes
@@ -747,19 +745,6 @@ As built (M8):
 - Everything is built in memory. At the design size a release WASM build takes 10 ms for
   `codes.csv`, 124 ms for the workbook and 29 ms for the bundle.
 
-**Merging two bundles** (`combine.rs`, SPEC §3.7) does not decide register by register what
-conflicts. It unpacks both, joins everything into one session as opening them would, and then
-compares the effective state with that of each bundle: nodes, setup, consensus, and the state of
-every coder whose document was taken from it. Any difference is a reason to refuse, so a way of
-conflicting that nobody thought of is refused too. Three things are checked before:
-
-- the two `project.json` and the data agree;
-- a coder in both bundles went on in only one. Stamps rise above everything seen (§5), so if one
-  document continues the other, whatever differs is later than all of the other. What cannot be
-  told is that a coder changed only the same registers in both copies, all of them later in one:
-  that looks like one copy continuing the other, and the report names the copy taken;
-- no code or group was added to both under the same name.
-
 ## 14. Diff (`diff.rs`)
 
 `diff::lines(old, new)` returns a list of `{ tag: equal | delete | insert, old_line?,
@@ -788,7 +773,7 @@ As built (M5):
 
 - `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
   switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
-  `wrong_project`, `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `cannot_merge`, `locked`; `message` is a
+  `wrong_project`, `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `locked`; `message` is a
   human-readable sentence; `detail` is a string map of structured context (`file`,
   `row`, `option`, `node`).
 - Bad files are **reports**, not errors (`put_file`); bad requests are errors.

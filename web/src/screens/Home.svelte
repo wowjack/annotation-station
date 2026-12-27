@@ -21,7 +21,6 @@
 		rememberRecent,
 	} from "$lib/storage/recent";
 	import BrowserProjects from "./BrowserProjects.svelte";
-	import MergeProjects from "./MergeProjects.svelte";
 
 	let { onOpened, onNew }: { onOpened: (project: OpenedProject) => void; onNew: () => void } =
 		$props();
@@ -33,7 +32,6 @@
 	let recent = $state.raw<(RecentProject & { store: DirectoryHandleStore | null })[]>([]);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
-	let merging = $state(false);
 	let folderInput = $state<HTMLInputElement | null>(null);
 	let bundleInput = $state<HTMLInputElement | null>(null);
 
@@ -131,9 +129,6 @@
 					disabled={busy}
 					>Open project folder</Button
 				>
-				<Button variant="outline" onclick={() => (merging = true)} disabled={busy}
-					>Merge two projects</Button
-				>
 			</div>
 			<p class="text-sm text-muted-foreground">
 				A project travels as one .zip file. Everything is static, no data leaves your machine.
@@ -204,10 +199,6 @@
 				{/each}
 			</ul>
 		</section>
-	{/if}
-
-	{#if merging}
-		<MergeProjects onClose={() => (merging = false)} />
 	{/if}
 
 	<footer class="mt-auto flex items-center gap-2 text-sm text-muted-foreground">

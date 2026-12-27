@@ -23,7 +23,6 @@ from helpers import (
     open_export,
     open_fixture,
     open_picker,
-    zipped_fixture,
 )
 from test_renderers import show_code
 
@@ -91,13 +90,6 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     leave(page)
     expect(page.get_by_test_id("progress")).to_have_count(2)
     audit.check("home with two projects")
-    page.get_by_role("button", name="Merge two projects").click()
-    for label in ["First project (.zip)", "Second project (.zip)"]:
-        page.get_by_label(label).set_input_files(zipped_fixture())
-    page.get_by_role("button", name="Merge", exact=True).click()
-    expect(page.get_by_role("alert")).to_be_visible()
-    audit.check("merge two projects")
-    page.keyboard.press("Escape")
     page.get_by_role("button", name="Open reflections").click()
     page.get_by_label("I'm new to this project").check()
     audit.check("who are you")

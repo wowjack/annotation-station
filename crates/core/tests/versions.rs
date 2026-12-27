@@ -10,7 +10,6 @@ mod common;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use annotation_station_core::combine::{NamedBundle, combine};
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::history::HISTORY;
@@ -21,7 +20,7 @@ use annotation_station_core::ids::{CoderId, ProjectId};
 use annotation_station_core::model::Dataset;
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{FileStatus, Identity, SaveBlock, Session};
-use common::{Folder, entropy, run};
+use common::{Folder, entropy};
 use proptest::prelude::*;
 use serde_json::{Value, json};
 
@@ -747,76 +746,6 @@ fn a_bundle_of_an_older_project_opens_as_the_same_project() {
     }
     assert_eq!(again.effective(), s.effective());
     assert_eq!(again.project_files(), written);
-}
-
-#[test]
-fn an_older_copy_merges_with_a_converted_one() {
-    let old = frozen("1.x");
-    // `who` opens the 1.x project, comments, and saves: in 2.0, or as a 1.x app would.
-    let work = |who: &str, text: &str, as_1_x: bool| {
-        let mut s = Session::open(&old[0].bytes, &old[1].bytes).unwrap();
-        let mut dir = folder(&old);
-        dir.load(&mut s, NOW);
-        let me = CoderId::parse(who).unwrap();
-        s.set_identity(Identity::Existing { coder: me }, NOW, entropy(3))
-            .unwrap();
-        run(
-            &mut s,
-            NOW,
-            json!({"command": "add_comment", "unit": "R_1a2b|Q1", "text": text}),
-        );
-        dir.sync(&mut s, NOW);
-        let mut files = old.clone();
-        let name = format!("coders/{who}.json");
-        let bytes = s.own_file_bytes();
-        let bytes = if as_1_x {
-            with_version(&bytes, "5")
-        } else {
-            bytes
-        };
-        files.iter_mut().find(|f| f.path == name).unwrap().bytes = bytes;
-        if !as_1_x {
-            files = s.project_files();
-        }
-        bundle::pack(&files).unwrap()
-    };
-    let older = work("eve-6a7b", "Written in 1.x", true);
-    let newer = work("bo-91be", "Written in 2.0", false);
-    for (a, b) in [(&older, &newer), (&newer, &older)] {
-        let merged = combine(
-            NamedBundle {
-                name: "a.zip",
-                bytes: a,
-            },
-            NamedBundle {
-                name: "b.zip",
-                bytes: b,
-            },
-        )
-        .unwrap_or_else(|e| panic!("{e:?}"));
-        let files = bundle::unpack(&merged.file.bytes).unwrap();
-        let mut m =
-            Session::open(get(&files, "project.json"), get(&files, "data/units.json")).unwrap();
-        for f in files.iter().filter(|f| f.path.starts_with("coders/")) {
-            let r = m.put_file(f.path.trim_start_matches("coders/"), &f.bytes, NOW);
-            assert_eq!(r.status, FileStatus::Ok, "{}", f.path);
-        }
-        for (who, text) in [
-            ("eve-6a7b", "Written in 1.x"),
-            ("bo-91be", "Written in 2.0"),
-        ] {
-            let id = CoderId::parse(who).unwrap();
-            assert_eq!(
-                common::comments(&m, &id, "R_1a2b|Q1")
-                    .last()
-                    .map(String::as_str),
-                Some(text)
-            );
-        }
-        let mut before = Session::open(&old[0].bytes, &old[1].bytes).unwrap();
-        folder(&old).load(&mut before, NOW);
-        assert_eq!(m.effective().coders.len(), before.effective().coders.len());
-    }
 }
 
 #[test]

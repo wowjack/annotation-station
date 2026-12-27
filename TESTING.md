@@ -273,7 +273,6 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
 | | Truncated teammate's file; truncated own file | `driver.test.ts`, `simulation.rs` |
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
-| §3.7 | What is merged, every reason for refusing, the same result in either order | `combine.rs`, `properties.rs::merging_two_copies_…`, `test_merge.py` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Others' chips update; last place | `test_workspace.py::test_other_coders_codes_are_beside_mine`, `test_the_last_place_is_restored` |

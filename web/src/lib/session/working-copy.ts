@@ -4,13 +4,7 @@
  * importing never loses anything that is already there.
  */
 import { sameBytes } from "$lib/bytes";
-import {
-	combineProjects,
-	isNewerProjectJson,
-	type ProjectFile,
-	Session,
-	unpackBundle,
-} from "$lib/core";
+import { isNewerProjectJson, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
 import { deleteBackups } from "$lib/storage/backups";
 import {
@@ -54,17 +48,6 @@ export async function filesOfFolder(chosen: Iterable<File>): Promise<ProjectFile
 
 export async function filesOfBundle(file: File): Promise<ProjectFile[]> {
 	return unpackBundle(await read(file));
-}
-
-/** Merges two project files into a third. Reads the two and keeps nothing (SPEC §3.7). */
-export async function combineBundles(
-	first: File,
-	second: File,
-): Promise<ReturnType<typeof combineProjects>> {
-	return combineProjects(
-		{ name: first.name, bytes: await read(first) },
-		{ name: second.name, bytes: await read(second) },
-	);
 }
 
 /** Files by their path in the project folder. */

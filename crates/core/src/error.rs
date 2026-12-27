@@ -30,8 +30,6 @@ pub enum ErrorCode {
     NotLive,
     /// A move would put a group inside itself.
     WouldCycle,
-    /// Merging two projects would change or lose something in one of them.
-    CannotMerge,
     /// A command would change a locked codebook.
     Locked,
 }
