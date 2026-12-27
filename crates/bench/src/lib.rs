@@ -180,9 +180,7 @@ impl Bench {
                         posted: t,
                         deleted: false,
                     };
-                    let mut entropy = [ci as u8; 16];
-                    entropy[..8].copy_from_slice(&t.to_be_bytes());
-                    let id = CommentId::generate(&entropy);
+                    let id = CommentId::generate(&rng.bytes());
                     regs.comments.insert(id, Reg::new(t, comment));
                 }
                 if rng.below(20) == 0 {
