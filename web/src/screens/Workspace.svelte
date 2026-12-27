@@ -163,6 +163,9 @@
 			case "c":
 				ws.pickerOpen = true;
 				break;
+			case "0":
+				ws.toggleNothing();
+				break;
 			case "n":
 				writeComment();
 				break;
@@ -286,8 +289,10 @@
 		description={ws.target().length === 1
 			? "For the current unit."
 			: `For ${ws.target().length} selected units.`}
-		states={ws.pickerOpen ? ws.codeStates() : new Map()}
+		states={ws.codeStates()}
+		nothing={ws.nothing()}
 		onToggle={(code) => ws.toggleCode(code)}
+		onNothing={() => ws.toggleNothing()}
 	/>
 	{#if offering}
 		<Dialog.Root

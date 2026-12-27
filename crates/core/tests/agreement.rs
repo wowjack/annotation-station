@@ -369,6 +369,36 @@ fn merged_codes_count_as_their_target_and_deleted_ones_not_at_all() {
     assert_eq!(row(&merged, "Tests"), None);
 }
 
+/// Where nothing applies, every code is absent: SPEC §8.2.
+#[test]
+fn nothing_applies_counts_as_no_code() {
+    let mut f = common::Pool::default();
+    let (mut alex, a) = common::coder("Alex", &f, 100);
+    let joy = create(&mut alex, 101, "code", "Joy", None);
+    f.sync(&mut alex, 110);
+    let (mut bo, b) = common::coder("Bo", &f, 120);
+    let code = |units: Value| json!({"command": "set_codes", "units": units, "add": [joy]});
+    let nothing =
+        |units: Value| json!({"command": "set_nothing_applies", "units": units, "on": true});
+    run(&mut alex, 200, code(json!(["u1", "u3"])));
+    run(&mut alex, 201, nothing(json!(["u2", "u4"])));
+    run(&mut bo, 202, code(json!(["u1"])));
+    run(&mut bo, 203, nothing(json!(["u2", "u3"])));
+    f.sync(&mut bo, 210);
+    f.sync(&mut alex, 211);
+
+    let (a, b) = (a.to_string(), b.to_string());
+    let info = agreement(&alex, json!({"kind": "all"}), Some(&[&a, &b]));
+    // They compare on u1 to u3, and differ on u3; Bo has not coded u4.
+    assert_eq!((info.in_scope, info.one_coder, info.no_coder), (4, 1, 0));
+    let figures = &info.codes[0];
+    assert_eq!(figures.percent.n, 3);
+    same(figures.percent.value, Some(2.0 / 3.0), "percent");
+    // By hand: 2/3 agree; by chance 2/3 · 1/3 + 1/3 · 2/3 = 4/9.
+    same(figures.cohen.value, Some(0.4), "kappa");
+    same(info.exact_set.value, Some(2.0 / 3.0), "the same coding");
+}
+
 #[test]
 fn undefined_statistics_say_why_and_requests_are_checked() {
     let (s, coders, codes) = project();

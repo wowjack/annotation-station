@@ -154,8 +154,10 @@ def test_summary_csv_has_the_numbers_shown(project: Page) -> None:
     _, content = download(page, "Download CSV")
     exported = rows(content)
     shown = page.get_by_test_id("summary-row").all()
-    assert len(shown) == len(exported) == 9
+    assert len(shown) == len(exported) == 10
     values = [c for c in exported[0] if c.startswith("condition=")]
+    assert exported[-1]["kind"] == "nothing"
+    exported[-1]["name"] = "Nothing applies"
     for row, file_row in zip(shown, exported, strict=True):
         assert row.get_by_test_id("name").inner_text() == file_row["name"]
         assert row.get_by_test_id("total").inner_text() == file_row["total"]

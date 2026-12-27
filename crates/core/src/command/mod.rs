@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::codebooks::MergeChoice;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Coding, Comment, NodeRegs};
-use crate::format::json::double_option;
+use crate::format::json::{double_option, exactly};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half};
 use crate::merge::{Effective, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, check_text};
@@ -35,6 +35,12 @@ pub enum Command {
         add: Vec<CodeId>,
         #[serde(default)]
         remove: Vec<CodeId>,
+    },
+    /// I looked at each of these units and nothing applies, or take that back. Units with codes
+    /// of mine are left alone.
+    SetNothingApplies {
+        units: Vec<UnitId>,
+        on: bool,
     },
     /// A new comment of mine on a unit, starting a thread or answering one. Returns its id.
     AddComment {
@@ -118,10 +124,12 @@ pub enum Command {
     PutSetup {
         setup: Setup,
     },
-    /// The consensus of each unit becomes `codes`; empty clears it.
+    /// The consensus of each unit becomes `codes`, none of them where nothing applies; `null`
+    /// clears it.
     SetConsensus {
         units: Vec<UnitId>,
-        codes: Vec<CodeId>,
+        #[serde(deserialize_with = "exactly")]
+        codes: Option<Vec<CodeId>>,
     },
     /// The consensus of each of these units that `coder` has coded becomes their coding.
     AcceptCoder {
@@ -347,7 +355,10 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
     let p = &mut plan;
     match command {
         Command::SetCodes { units, add, remove } => coding::set_codes(units, add, remove, ctx, p),
-        Command::SetConsensus { units, codes } => coding::set_consensus(units, codes, ctx, p),
+        Command::SetNothingApplies { units, on } => coding::set_nothing_applies(units, *on, ctx, p),
+        Command::SetConsensus { units, codes } => {
+            coding::set_consensus(units, codes.as_deref(), ctx, p)
+        }
         Command::AcceptCoder { units, coder } => coding::accept_coder(units, coder, ctx, p),
         Command::AcceptUnanimous { scope } => coding::accept_unanimous(scope, ctx, p),
         Command::AddComment {

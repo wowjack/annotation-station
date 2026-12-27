@@ -71,6 +71,7 @@ def status(page: Page, text: str) -> None:
 
 def progress(page: Page) -> dict[str, str]:
     """How far each coder of the only project on the home screen is."""
+    expect(page.get_by_test_id("progress")).to_be_visible()  # once the project has been read
     rows = page.get_by_role("list", name="Coders of").get_by_role("listitem")
     return dict(filter(None, text.split("\n")) for text in rows.all_inner_texts())
 
@@ -117,7 +118,6 @@ def test_a_project_travels_as_a_file(
     code_unit(bo, 0, "Relief")
     code_unit(bo, 1, "Relief")
     leave(bo)
-    expect(bo.get_by_test_id("progress").first).to_be_visible()
     assert progress(bo) == {"Alex": "33%", "Bo": "66%"}
     # Both coded one unit: it counts once.
     expect(bo.get_by_test_id("progress")).to_contain_text("66% coded")
@@ -264,7 +264,7 @@ def test_a_dialog_fits_a_small_window(page: Page, app_url: str) -> None:
 def test_a_project_folder_zipped_by_hand_opens(page: Page, app_url: str) -> None:
     bring_in(page, app_url, zipped_fixture("study/"))
     page.get_by_role("button", name="Cancel").click()
-    expect(page.get_by_test_id("progress")).to_contain_text("of 6 units")
+    expect(page.get_by_test_id("progress")).to_contain_text("of 7 units")
     assert list(progress(page)) == ["Ana", "Bo"]
 
 

@@ -488,10 +488,70 @@ fn consensus() {
     run(
         &mut s,
         202,
-        json!({"command": "set_consensus", "units": ["u1"], "codes": []}),
+        json!({"command": "set_consensus", "units": ["u1"], "codes": null}),
     );
     assert!(!s.effective().consensus.contains_key(&unit("u1")));
     assert!(s.effective().consensus.contains_key(&unit("u2")));
+    // One can agree that nothing applies, and what is to be agreed on has to be said.
+    run(
+        &mut s,
+        203,
+        json!({"command": "set_consensus", "units": ["u1"], "codes": []}),
+    );
+    assert!(s.effective().consensus[&unit("u1")].codes.is_empty());
+    assert_eq!(
+        rejected(&mut s, json!({"command": "set_consensus", "units": ["u1"]})),
+        ErrorCode::InvalidRequest
+    );
+}
+
+#[test]
+fn nothing_applies() {
+    let (mut s, _, joy, fear) = setup();
+    let mark = |units: &[&str], on: bool| json!({"command": "set_nothing_applies", "units": units, "on": on});
+    let coded = |s: &Session| -> Vec<(String, usize)> {
+        let mine = &s.effective().coders[s.identity().unwrap()];
+        let codes = mine.codes.iter();
+        codes.map(|(u, c)| (u.to_string(), c.len())).collect()
+    };
+    let is = |expected: &[(&str, usize)]| -> Vec<(String, usize)> {
+        expected.iter().map(|(u, n)| ((*u).into(), *n)).collect()
+    };
+    assert_eq!(
+        rejected(&mut s, mark(&["u1", "nope"], true)),
+        ErrorCode::UnknownUnit
+    );
+
+    // Units with codes stay as they are, marked ones too: no new stamp.
+    let add =
+        |code: &NodeId, unit: &str| json!({"command": "set_codes", "units": [unit], "add": [code]});
+    run(&mut s, 200, add(&joy, "u1"));
+    assert_eq!(
+        run(&mut s, 201, mark(&["u1", "u2", "u3"], true)).affected,
+        2
+    );
+    assert_eq!(coded(&s), is(&[("u1", 1), ("u2", 0), ("u3", 0)]));
+    let revision = s.revision();
+    assert_eq!(run(&mut s, 202, mark(&["u1", "u2"], true)).affected, 0);
+    assert_eq!(s.revision(), revision);
+
+    // The mark goes with the first code, and does not come back with taking that away.
+    run(&mut s, 203, add(&fear, "u2"));
+    assert_eq!(coded(&s), is(&[("u1", 1), ("u2", 1), ("u3", 0)]));
+    let command = json!({"command": "set_codes", "units": ["u2"], "remove": [fear]});
+    run(&mut s, 204, command);
+    assert_eq!(coded(&s), is(&[("u1", 1), ("u3", 0)]));
+
+    // Taking marks away leaves codes alone.
+    assert_eq!(run(&mut s, 205, mark(&["u1", "u3"], false)).affected, 1);
+    assert_eq!(coded(&s), is(&[("u1", 1)]));
+
+    // A unit whose only code was deleted is not coded: nothing may apply to it now.
+    let command = json!({"command": "delete_node", "id": joy});
+    run(&mut s, 206, command);
+    assert_eq!(coded(&s), []);
+    assert_eq!(run(&mut s, 207, mark(&["u1"], true)).affected, 1);
+    assert_eq!(coded(&s), is(&[("u1", 0)]));
 }
 
 #[test]

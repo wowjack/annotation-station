@@ -11,6 +11,6 @@ coded: number,
  */
 values: Array<string>, 
 /**
- * Every live node, in codebook order.
+ * Every live node, in codebook order; then the units on which nothing applies.
  */
 rows: Array<SummaryRow>, };

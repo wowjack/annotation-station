@@ -1,5 +1,6 @@
 <script lang="ts">
-	// Codes in codebook order, as chips.
+	// What a coding or a consensus says: its codes in codebook order, as chips, or that nothing
+	// applies.
 	import type { WorkspaceState } from "../state.svelte";
 	import CodeChip from "./CodeChip.svelte";
 
@@ -16,5 +17,7 @@
 	{#each ordered as code (code)}
 		{@const node = ws.nodes.get(code)}
 		<CodeChip name={node?.name ?? code} color={node?.color ?? null} />
+	{:else}
+		<span class="text-xs italic" data-testid="nothing-applies">Nothing applies</span>
 	{/each}
 </span>

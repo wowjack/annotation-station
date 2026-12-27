@@ -149,6 +149,6 @@
 		{/if}
 	</div>
 	{#if ws.sideBySide}
-		<SideBySideCells {ws} {node} />
+		<SideBySideCells {ws} who={ws.appliedBy.get(node.id) ?? []} color={node.color} />
 	{/if}
 </li>

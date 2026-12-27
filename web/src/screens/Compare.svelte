@@ -17,7 +17,7 @@
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
-	import type { WorkspaceState } from "$lib/workspace/state.svelte";
+	import type { Nothing, WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
@@ -47,9 +47,9 @@
 			return { info: null, error: messageOf(e) };
 		}
 	});
-	/** The consensus being edited, whether or not its row is still listed. */
-	const edited = $derived.by((): string[] => {
-		if (!picking) return [];
+	/** The consensus being edited, whether or not its row is still listed; `null` if none is. */
+	const edited = $derived.by((): string[] | null => {
+		if (!picking) return null;
 		const one = ws.app.query({
 			query: "compare",
 			view: ws.walk.everything,
@@ -57,7 +57,11 @@
 			show: "all",
 			page: 0,
 		});
-		return one.units[0]?.unit.consensus?.codes ?? [];
+		return one.units[0]?.unit.consensus?.codes ?? null;
+	});
+	const nothing = $derived.by((): Nothing => {
+		if (edited === null) return "none";
+		return edited.length === 0 ? "all" : "coded";
 	});
 
 	const sameCodes = (a: string[], b: string[] | undefined) =>
@@ -75,9 +79,14 @@
 		rows[Math.min(index, rows.length - 1)]?.querySelector("button")?.focus();
 	}
 
-	function toggle(code: string) {
-		const codes = edited.includes(code) ? edited.filter((c) => c !== code) : [...edited, code];
+	const agree = (codes: string[] | null) =>
 		ws.run(() => ws.app.execute({ command: "set_consensus", units: [editing], codes }));
+
+	function toggle(code: string) {
+		const now = edited ?? [];
+		const codes = now.includes(code) ? now.filter((c) => c !== code) : [...now, code];
+		// Without its last code there is no consensus any more.
+		agree(codes.length > 0 ? codes : null);
 	}
 
 	function acceptUnanimous() {
@@ -236,7 +245,7 @@
 													size="xs"
 													aria-label={`Clear the consensus of unit ${unit.id}`}
 													onclick={() =>
-														fromRow(i, { command: "set_consensus", units: [unit.id], codes: [] })}
+														fromRow(i, { command: "set_consensus", units: [unit.id], codes: null })}
 													>Clear</Button
 												>
 											{/if}
@@ -273,8 +282,10 @@
 	{ws}
 	bind:open={picking}
 	description={`For the consensus of unit ${editing}. Nobody's own codes change.`}
-	states={new Map(edited.map((c) => [c, "all"]))}
+	states={new Map(edited?.map((c) => [c, "all"]))}
+	{nothing}
 	onToggle={toggle}
+	onNothing={() => agree(edited ? null : [])}
 />
 
 <Dialog.Root bind:open={confirming}>

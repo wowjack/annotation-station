@@ -196,6 +196,7 @@ def test_summary_counts_equal_a_manual_count(project: Page) -> None:
             (c, counted("rater2", c))
             for c in ["Loops", "Recursion", "Tests", "Rare", "Never", "Always"]
         ),
+        ("Nothing applies", 0),
     ]
     assert all(n <= coded for _, n in table)
     first = page.get_by_test_id("summary-row").first
@@ -232,6 +233,7 @@ def test_merged_codes_count_as_their_target_and_the_consensus_is_a_source(projec
         "Rare": counted("rater2", "Rare"),
         "Never": 0,
         "Always": counted("rater2", "Always"),
+        "Nothing applies": 0,
     }
     page.get_by_label("Codes of").select_option(label="Consensus")
     expect(page.get_by_test_id("summary-header")).to_contain_text("1 of 60 units are coded.")

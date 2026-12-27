@@ -30,7 +30,7 @@ results.
 | **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
 | **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
-| **Filter** | A condition on the units one coder looks at, for example "no codes from me". Personal and never saved. |
+| **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
 | **Renderer** | A module that draws one field of one unit (`text`, `code`, `diff-prev`). |
 | **Scope** | A set of units an analysis runs on: all units, the units shown, or a selection. |
@@ -342,6 +342,8 @@ Keys act only when focus is not in a text field. There are no per-code hotkeys.
 
 - A unit can be coded, uncoded, annotated and flagged using the keyboard alone.
 - Applying a code to 200 selected units results in one save and all 200 codings.
+- A unit on which nothing applies counts as coded in every filter, count, agreement figure and
+  export; one without any mark or code counts in none.
 - Other coders' codings are shown beside mine.
 - The last place, layout and order of the groups are restored when the project is reopened in the same
   browser.
@@ -387,7 +389,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
 
 | Button | Filter |
 |---|---|
-| Coded | Units *not coded* / *coded* by me, another coder or anyone, or without / with a consensus |
+| Not coded | Units *not coded* / *coded* by me, another coder or anyone, or without / with a consensus |
 | Nothing applies | Units on which nothing applies, for any of these |
 | A specific code | Units that *have* / *do not have* a code, or any code of a group, from any of these |
 | A column value | Units with one value of a field. A field with over 100 different values is for the search instead |
@@ -471,7 +473,8 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 - **What is on the current unit.** A code's row is filled with the code's color: solid if
   the current coder applied it, pale if only others did. Solid rows also have a check mark,
   and rows that others applied say by whom, so color is never the only cue. With several
-  units selected only the current coder's codes are shown (§4.4).
+  units selected only the current coder's codes are shown (§4.4). **Nothing applies**, above the
+  codes, is filled in gray the same way.
 - **What a code means.** Pointing at a code or group that has a description, or reaching it
   with the keyboard, shows the description beside the panel. `Esc` hides it.
 - **Counts.** Each code shows how many units carry it for the current coder and, on hover,

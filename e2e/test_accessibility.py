@@ -103,7 +103,7 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     expect(page.get_by_test_id("unit")).to_have_count(1)
     audit.check("one unit at a time")
     choose_layout(page, "table")
-    expect(page.get_by_test_id("unit")).to_have_count(6)
+    expect(page.get_by_test_id("unit")).to_have_count(7)
     page.get_by_label("Select unit r1", exact=True).click()
     page.get_by_test_id("trash").locator("summary").click()
     audit.check("table")

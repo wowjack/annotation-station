@@ -48,9 +48,9 @@ def test_coding_everything_without_a_code_skips_nothing(page: Page, app_url: str
     apply(page, "Typed", "r3")
     choose_layout(page, "focus")
     with filter_menu(page) as menu:
-        menu.get_by_role("button", name="No codes").click()
+        menu.get_by_role("button", name="Not coded").click()
         expect(menu.get_by_test_id("filter-count")).to_have_text("8 of 9 units shown")
-    expect(chips(page)).to_have_text(re.compile("^no codes from Alex"))
+    expect(chips(page)).to_have_text(re.compile("^not coded by Alex"))
     unit, position = page.get_by_test_id("unit"), page.get_by_test_id("position")
     expect(unit).to_have_attribute("data-unit", "r2")
     position.click()
@@ -74,7 +74,7 @@ def test_coding_everything_without_a_code_skips_nothing(page: Page, app_url: str
     page.get_by_role("button", name="Remove filter").click()
     expect(position).to_have_text("9 of 9")
     with filter_menu(page) as menu:
-        menu.get_by_role("button", name="No codes").click()
+        menu.get_by_role("button", name="Not coded").click()
         expect(menu.get_by_test_id("filter-count")).to_have_text("0 of 9 units shown")
     expect(page.get_by_test_id("no-units")).to_have_text("No unit matches the filters.")
 
@@ -113,7 +113,7 @@ def test_units_with_and_without_a_code_or_a_group_of_codes(page: Page, app_url: 
             )
             assert shown_units(page) == units, (choice, label, who)
         # Filters add up, and changing one leaves the others alone.
-        codes.select_option("any")
+        codes.select_option("coded")
         menu.get_by_role("button", name="Disagreement").click()
         assert shown_units(page) == ["r3"]
         menu.get_by_role("button", name="Remove filter 1").click()
@@ -177,8 +177,8 @@ def test_a_column_with_very_many_values_is_for_searching(page: Page, app_url: st
         expect(column).to_have_value(was)
         # With nothing left, every value can still be chosen.
         menu.get_by_role("button", name="Clear all").click()
-        menu.get_by_role("button", name="No codes").click()
-        menu.get_by_label("Codes").select_option("any")
+        menu.get_by_role("button", name="Not coded").click()
+        menu.get_by_label("Codes").select_option("coded")
         menu.get_by_role("button", name="A column value").click()
         menu.get_by_label("Column").select_option("question")
         expect(menu.get_by_label("Value").locator("option")).to_have_text(
@@ -229,7 +229,7 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     first.click(position={"x": 60, "y": 5})
     expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Suggested", "Consensus"])
     suggested = page.locator("[data-testid=side-cell][data-coder='suggested-0000']")
-    expect(suggested).to_have_count(4)
+    expect(suggested).to_have_count(5)  # four codes, and that nothing applies
     expect(suggested.get_by_role("img", name="Applied by Suggested")).to_have_count(2)
     units = shown_units(page)
     filter_by_code(page, "Joy", "Suggested")
@@ -243,7 +243,7 @@ def test_codes_in_the_data_are_shown_like_one_more_coders(page: Page, app_url: s
     assert shown_units(page) == [units[0], units[3]]
     page.get_by_role("button", name="Remove filter").click()
     with filter_menu(page) as menu:
-        menu.get_by_role("button", name="No codes").click()
+        menu.get_by_role("button", name="Not coded").click()
         menu.get_by_label("From").select_option(label="Suggested")
     assert shown_units(page) == [units[2]]
 

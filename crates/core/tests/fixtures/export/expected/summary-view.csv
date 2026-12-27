@@ -8,3 +8,4 @@ code,=1+1,,consensus,"units where: condition is ""treatment""; contains ""n""",3
 code,Rien du tout — ∅,,consensus,"units where: condition is ""treatment""; contains ""n""",3,1,0
 group,Process,,consensus,"units where: condition is ""treatment""; contains ""n""",3,1,0
 code,(unknown code),,consensus,"units where: condition is ""treatment""; contains ""n""",3,1,0
+nothing,,,consensus,"units where: condition is ""treatment""; contains ""n""",3,1,0

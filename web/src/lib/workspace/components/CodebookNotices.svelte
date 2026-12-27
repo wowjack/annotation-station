@@ -23,8 +23,12 @@
 	{#if ws.outdated?.codebook}
 		{@const book = ws.outdated.codebook}
 		<div class="rounded-lg border border-warning p-2 text-sm" data-testid="outdated" role="status">
-			<p>You coded this unit with "{book.name}". In "{ws.codebook.codebook.name}":</p>
-			<ul class="my-1 pl-4">
+			{#if ws.outdated.codes.length === 0}
+				<p class="mb-1">You said with "{book.name}" that nothing applies to this unit.</p>
+			{:else}
+				<p>You coded this unit with "{book.name}". In "{ws.codebook.codebook.name}":</p>
+			{/if}
+			<ul class="my-1 pl-4 empty:hidden">
 				{#each ws.outdated.codes as code, i (i)}
 					<li class="list-disc">
 						{#if code.becomes}

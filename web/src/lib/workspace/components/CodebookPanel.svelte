@@ -15,6 +15,7 @@
 	import ConfirmDialog from "./ConfirmDialog.svelte";
 	import Description from "./Description.svelte";
 	import NodeDialog from "./NodeDialog.svelte";
+	import NothingApplies from "./NothingApplies.svelte";
 	import SideBySideHeader from "./SideBySideHeader.svelte";
 	import Trash from "./Trash.svelte";
 
@@ -133,6 +134,7 @@
 		{#if ws.sideBySide}
 			<SideBySideHeader {ws} />
 		{/if}
+		<NothingApplies {ws} />
 		<ul role="tree" aria-label="Codes and groups" class="flex flex-col empty:hidden">
 			{#each ws.codebook.tree as node (node.id)}
 				<CodebookRow

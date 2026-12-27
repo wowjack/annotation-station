@@ -16,6 +16,7 @@
     {"id": "r,3", "fields": {"text": "Fun,\nbut long.", "condition": "treatment"}},
     {"id": "r4", "fields": {"text": "=SUM(A1:A9) is what I typed", "condition": "treatment"}},
     {"id": "r5", "fields": {"text": "Ça va.", "condition": ""}},
-    {"id": "r6", "fields": {"text": "No idea.", "condition": "treatment"}}
+    {"id": "r6", "fields": {"text": "No idea.", "condition": "treatment"}},
+    {"id": "r7", "fields": {"text": "Lunch.", "condition": "control"}}
   ]
 }

@@ -22,7 +22,8 @@ struct Project {
 
 /// Week is W10, W2, W2, W10, (empty), W2 for u1–u6. The codebook is
 /// Feelings > (Joy, Bad > (Fear, Anger)), Other. Alex coded u1 Joy+Fear, u2 Fear+Anger,
-/// u3 Other, u5 Joy; Bo coded u1 Other. The consensus of u2 is Fear, of u6 Joy.
+/// u3 Other, u5 Joy, and nothing applies to u6; Bo coded u1 Other. The consensus of u2 is Fear,
+/// of u6 Joy.
 fn project() -> Project {
     let weeks = ["W10", "W2", "W2", "W10", "", "W2"];
     let project = common::project_with(
@@ -61,6 +62,8 @@ fn project() -> Project {
         let command = json!({"command": "set_codes", "units": [unit], "add": codes});
         run(&mut s, 110 + i as u64, command);
     }
+    let command = json!({"command": "set_nothing_applies", "units": ["u6"], "on": true});
+    run(&mut s, 119, command);
     for (t, unit, code) in [(120, "u2", &fear), (121, "u6", &joy)] {
         let command = json!({"command": "set_consensus", "units": [unit], "codes": [code]});
         run(&mut s, t, command);
@@ -104,7 +107,10 @@ fn summary(p: &Project, request: Value) -> SummaryInfo {
 fn rows(p: &Project, s: &SummaryInfo) -> Vec<(&'static str, usize, Vec<usize>)> {
     s.rows
         .iter()
-        .map(|r| (p.names[&r.id], r.total, r.by_value.clone()))
+        .map(|r| {
+            let name = r.id.as_ref().map_or("nothing applies", |id| p.names[id]);
+            (name, r.total, r.by_value.clone())
+        })
         .collect()
 }
 
@@ -112,7 +118,7 @@ fn rows(p: &Project, s: &SummaryInfo) -> Vec<(&'static str, usize, Vec<usize>)> 
 fn counts_equal_a_manual_count() {
     let p = project();
     let s = summary(&p, json!({"source": "me", "by_field": "week"}));
-    assert_eq!((s.in_scope, s.coded), (6, 4));
+    assert_eq!((s.in_scope, s.coded), (6, 5));
     assert_eq!(s.values, ["W2", "W10", ""], "natural order, empty last");
     // Codebook order; a group counts a unit once however many of its codes it has.
     assert_eq!(
@@ -124,6 +130,7 @@ fn counts_equal_a_manual_count() {
             ("Fear", 2, vec![1, 1, 0]),
             ("Anger", 1, vec![1, 0, 0]),
             ("Other", 1, vec![1, 0, 0]),
+            ("nothing applies", 1, vec![1, 0, 0]),
         ]
     );
     assert!(s.rows.iter().all(|r| r.total <= s.coded));
@@ -135,17 +142,17 @@ fn sources_and_scopes() {
     let totals = |s: &SummaryInfo| s.rows.iter().map(|r| r.total).collect::<Vec<_>>();
     let consensus = summary(&p, json!({"source": "consensus"}));
     assert_eq!((consensus.coded, consensus.values.len()), (2, 0));
-    assert_eq!(totals(&consensus), [2, 1, 1, 1, 0, 0]);
+    assert_eq!(totals(&consensus), [2, 1, 1, 1, 0, 0, 0]);
     let bo = summary(&p, json!({"source": p.bo}));
     assert_eq!(bo.coded, 1);
-    assert_eq!(totals(&bo), [0, 0, 0, 0, 0, 1]);
+    assert_eq!(totals(&bo), [0, 0, 0, 0, 0, 1, 0]);
     let some = summary(
         &p,
         json!({"source": "me", "by_field": "week", "scope": {"kind": "units", "ids": ["u1", "u4"]}}),
     );
     assert_eq!((some.in_scope, some.coded), (2, 1));
     assert_eq!(some.values, ["W10"], "only the values in scope");
-    assert_eq!(totals(&some), [1, 1, 1, 1, 0, 0]);
+    assert_eq!(totals(&some), [1, 1, 1, 1, 0, 0, 0]);
 }
 
 #[test]

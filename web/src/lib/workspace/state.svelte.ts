@@ -13,6 +13,7 @@ import type { OutdatedInfo } from "$lib/core/types/OutdatedInfo";
 import type { PageUnit } from "$lib/core/types/PageUnit";
 import type { ProjectInfo } from "$lib/core/types/ProjectInfo";
 import type { Scope } from "$lib/core/types/Scope";
+import type { SelectionInfo } from "$lib/core/types/SelectionInfo";
 import type { Setup } from "$lib/core/types/Setup";
 import type { ShownField } from "$lib/core/types/ShownField";
 import type { TreeNode } from "$lib/core/types/TreeNode";
@@ -30,6 +31,12 @@ export interface Column {
 
 /** The key of the consensus among coders: no coder id can be this (FORMATS §1.3). */
 export const CONSENSUS = "consensus";
+
+/**
+ * Whether nothing applies to all, some or none of the units a click is for; `coded` if all of
+ * them have codes, which would have to go first.
+ */
+export type Nothing = "all" | "some" | "none" | "coded";
 
 export class WorkspaceState {
 	readonly selection = new SvelteSet<string>();
@@ -63,6 +70,10 @@ export class WorkspaceState {
 	readonly currentUnit: PageUnit | null;
 	/** For each code on it, who applied it; `consensus` for the consensus. */
 	readonly appliedBy: Map<string, string[]>;
+	/** Who says that nothing applies to it, likewise. */
+	readonly nothingBy: string[];
+	/** My coding of the units a click applies to. */
+	private readonly applied: SelectionInfo;
 	/** The columns of the side-by-side codebook: me, then the others, then the consensus. */
 	readonly columns: Column[];
 
@@ -93,15 +104,21 @@ export class WorkspaceState {
 			const found = app.query({ query: "outdated", unit });
 			return found.codebook ? found : null;
 		});
+		const codings = $derived.by((): [string, string[]][] => {
+			const unit = this.currentUnit;
+			const all: [string, string[]][] = Object.entries(unit?.codes ?? {});
+			return unit?.consensus ? [...all, [CONSENSUS, unit.consensus.codes]] : all;
+		});
 		this.appliedBy = $derived.by(() => {
 			const by = new Map<string, string[]>();
-			const unit = this.currentUnit;
-			const codings = Object.entries(unit?.codes ?? {});
-			if (unit?.consensus) codings.push([CONSENSUS, unit.consensus.codes]);
 			for (const [coder, codes] of codings)
-				for (const code of codes ?? []) by.set(code, [...(by.get(code) ?? []), coder]);
+				for (const code of codes) by.set(code, [...(by.get(code) ?? []), coder]);
 			return by;
 		});
+		this.nothingBy = $derived(
+			codings.filter(([, codes]) => codes.length === 0).map(([coder]) => coder),
+		);
+		this.applied = $derived(app.query({ query: "selection", units: this.target() }));
 		this.columns = $derived.by(() => {
 			const consensus = { id: CONSENSUS, name: "Consensus" };
 			const me = this.coders.filter((c) => c.id === app.coderId);
@@ -155,32 +172,25 @@ export class WorkspaceState {
 		return this.walk.activeUnit ? [this.walk.activeUnit] : [];
 	}
 
-	/** My codes on a unit of the current page. */
-	myCodes(unit: string): string[] {
-		const found = this.walk.result.page?.units.find((u) => u.id === unit);
-		return found?.codes[this.app.coderId] ?? [];
-	}
-
 	/** For each code, whether all, some or none of the target units carry it in my coding. */
 	codeStates(): Map<string, "all" | "some"> {
-		const target = this.target();
-		const states = new Map<string, "all" | "some">();
-		if (target.length === 0) return states;
-		const counts =
-			target.length === 1 && this.walk.result.page?.units.some((u) => u.id === target[0])
-				? new Map(this.myCodes(target[0] as string).map((c) => [c, 1]))
-				: new Map(Object.entries(this.app.query({ query: "selection", units: target }).codes));
-		for (const [code, n] of counts) states.set(code, n >= target.length ? "all" : "some");
-		return states;
+		const { units, codes } = this.applied;
+		return new Map(
+			Object.entries(codes).map(([code, n]) => [code, n >= units ? "all" : "some"] as const),
+		);
+	}
+
+	/** Whether nothing applies to the target units, as far as I said. */
+	nothing(): Nothing {
+		const { units, with_codes, nothing_applies } = this.applied;
+		if (nothing_applies > 0) return nothing_applies >= units ? "all" : "some";
+		return units > 0 && with_codes >= units ? "coded" : "none";
 	}
 
 	/** Adds a code to every target unit, or removes it from all if all have it: one command. */
 	toggleCode(code: string): void {
-		const units = this.target();
-		if (units.length === 0) {
-			this.error = "Choose a unit first: click one, or select some with their checkboxes.";
-			return;
-		}
+		const units = this.targetOrSay();
+		if (units.length === 0) return;
 		const all = this.codeStates().get(code) === "all";
 		this.run(() =>
 			this.app.execute({
@@ -190,6 +200,32 @@ export class WorkspaceState {
 				remove: all ? [code] : [],
 			}),
 		);
+	}
+
+	/**
+	 * Says that nothing applies to the target units without codes of mine, or takes that back if
+	 * I said so of all of them: one command.
+	 */
+	toggleNothing(): void {
+		const units = this.targetOrSay();
+		if (units.length === 0) return;
+		const { with_codes, nothing_applies } = this.applied;
+		const all = nothing_applies > 0 && with_codes + nothing_applies >= this.applied.units;
+		this.run(() => {
+			const done = this.app.execute({ command: "set_nothing_applies", units, on: !all });
+			if (done.affected === 0)
+				throw new Error(
+					"Nothing applies only where there are no codes of yours: take them off first.",
+				);
+		});
+	}
+
+	/** The target units, or none and an error that says to choose some. */
+	private targetOrSay(): string[] {
+		const units = this.target();
+		if (units.length === 0)
+			this.error = "Choose a unit first: click one, or select some with their checkboxes.";
+		return units;
 	}
 
 	/** Runs a command, showing a refusal instead of throwing it. */

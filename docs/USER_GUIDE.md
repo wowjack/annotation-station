@@ -85,6 +85,7 @@ the table, the comments column says how many a unit has; click it to read and wr
 | Key | Does |
 |---|---|
 | `c` | Find a code by typing; Enter applies it and keeps the list open |
+| `0` | Nothing applies |
 | `→` `←` or `j` `k` | Next or previous unit (focus layout) or page (list, table) |
 | `]` `[` | Next or previous value of the inner grouping column, such as the participant |
 | `}` `{` | Next or previous value of the outer one, such as the task |
@@ -104,8 +105,9 @@ too.
 In one-at-a-time view, **Previous** and **Next** at the top of the unit go back and on, as the
 arrow keys do.
 
-**If no code fits, use a code that says so**, such as "None". A unit without any code counts
-as *not coded yet*, not as "nothing applies", and is left out of agreement.
+**If no code fits**, click **Nothing applies** above the codes, or press `0`. The unit then counts
+as coded: you looked at it, and none of the codes is right. A unit where you do neither counts as
+*not coded yet* and is left out of agreement.
 
 Everybody sees everybody's codes all the time; the app cannot hide them.
 
@@ -177,10 +179,11 @@ and Summary follow it when their units are "Units where …".
 
 | You want to see | Add |
 |---|---|
-| What you still have to code | "No codes", from me |
+| What you still have to code | "Not coded", by me |
+| Where you found no code that fits | "Nothing applies" |
 | Everything with a certain code | "A specific code"; a group means any of its codes |
 | Where a code is missing | "A specific code", does not have the code |
-| What somebody else coded | "No codes", changed to *any code*, from that person |
+| What somebody else coded | "Not coded", changed to *coded*, by that person |
 | Only units that failed to build, for example | "A column value" |
 | What to talk about | "Flagged", "Disagreement" or "No consensus" |
 
@@ -246,15 +249,15 @@ code, over all units, the units shown or the ticked units, and for the coders yo
 - Because you can see each other's codes, the figures describe agreement, not *independent*
   agreement. Say so when you report them.
 
-**Summary** counts how many units carry each code and group, for one coder or the consensus,
-and by the values of a field if you choose one.
+**Summary** counts how many units carry each code and group, and on how many nothing applies, for
+one coder or the consensus, and by the values of a field if you choose one.
 
 ## Export
 
 | Export | For |
 |---|---|
 | **Project (.zip)** | [Sharing](#share-a-project) and backup: the whole project, comments included |
-| Codes (CSV) | Statistics software: one row per applied code |
+| Codes (CSV) | Statistics software: one row per applied code, and one with an empty code where nothing applies |
 | Workbook (XLSX) | Excel and other spreadsheet programs |
 | Codebook | Another project: "Import codebook…" in the codebook's "⋯" menu there |
 

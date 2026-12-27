@@ -148,7 +148,7 @@ def test_applying_a_code_to_200_selected_units_is_one_save(page: Page, app_url: 
     # A selection outlives the filter it was made with.
     page.get_by_role("button", name='Remove filter: question is "Q1"').click()
     with filter_menu(page) as menu:
-        menu.get_by_role("button", name="No codes").click()
+        menu.get_by_role("button", name="Not coded").click()
     page.get_by_role("button", name="Select all 240 shown").click()
     for i in range(2, 42):
         page.get_by_label(f"Select unit r{i}", exact=True).click()
@@ -177,6 +177,64 @@ def test_codes_show_all_some_or_none_of_a_selection(page: Page, app_url: str) ->
     expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy")
     for unit_id in ("r2", "r3"):
         expect(unit(page, unit_id).get_by_test_id("my-codes")).not_to_contain_text("Joy")
+
+
+def test_saying_that_nothing_applies(page: Page, app_url: str) -> None:
+    me = start(page, app_url)
+    add_node(page, "code", "Joy")
+    row = page.get_by_test_id("nothing")
+    mine = unit(page, "r2").get_by_test_id("my-codes")
+    page.keyboard.press("0")
+    expect(page.get_by_test_id("command-error")).to_contain_text("Choose a unit first")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("0")
+    expect(mine).to_have_text("Nothing applies")
+    expect(row).to_have_attribute("data-mine", "all")
+    expect(row.get_by_test_id("count")).to_have_text("1")
+    saved(page)
+    assert my_codings(page, me)["r2"]["v"] == []
+    # It counts as coded; saying it again takes it back.
+    page.keyboard.press("u")
+    expect(unit(page, "r3")).to_have_class(re.compile("bg-accent"))
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("0")
+    expect(mine).to_have_text("")
+    saved(page)
+    assert my_codings(page, me)["r2"]["v"] is None
+
+    # In the picker it is above the codes, which come first. A code takes its place.
+    open_picker(page)
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    expect(mine).to_have_text("Nothing applies")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(mine).to_have_text("Joy")
+    option = page.get_by_role("option", name="Nothing applies")
+    expect(option).to_have_attribute("aria-disabled", "true")
+    option.click(force=True)
+    page.keyboard.press("Escape")
+    expect(mine).to_have_text("Joy")
+    page.keyboard.press("0")
+    expect(page.get_by_test_id("command-error")).to_contain_text("take them off first")
+
+    # Of a selection, it is said of the units without codes, and taken back from all of them.
+    page.get_by_label("Select unit r2", exact=True).click()
+    page.get_by_label("Select unit r4", exact=True).click(modifiers=["Shift"])
+    button = row.get_by_role("button")
+    button.click()
+    expect(button).to_have_attribute("aria-label", "Nothing applies (on some)")
+    for unit_id, codes in [("r2", "Joy"), ("r3", "Nothing applies"), ("r4", "Nothing applies")]:
+        expect(unit(page, unit_id).get_by_test_id("my-codes")).to_have_text(codes)
+    with filter_menu(page) as menu:
+        menu.get_by_role("button", name="Nothing applies").click()
+        expect(menu.get_by_test_id("filter-count")).to_have_text("2 of 240 units shown")
+    expect(page.get_by_test_id("filter-chip")).to_have_text(
+        re.compile("^nothing applies, says Alex")
+    )
+    button.click()
+    expect(row.get_by_test_id("count")).to_have_text("0")
+    expect(node(page, "Joy").get_by_test_id("count")).to_have_text("1")
 
 
 def test_shift_click_selects_a_range(page: Page, app_url: str) -> None:

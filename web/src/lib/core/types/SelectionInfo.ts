@@ -9,4 +9,12 @@ units: number,
 /**
  * For each live code, how many of them carry it in my coding.
  */
-codes: { [key in CodeId]: number }, };
+codes: { [key in CodeId]: number }, 
+/**
+ * How many of them have codes of mine, be they of another codebook.
+ */
+with_codes: number, 
+/**
+ * On how many of them I said that nothing applies.
+ */
+nothing_applies: number, };

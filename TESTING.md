@@ -263,9 +263,10 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | A second tab | `projects.test.ts`, `test_projects.py::test_a_project_is_open_in_one_tab_at_a_time` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
+| | Nothing applies | `test_workspace.py::test_saying_that_nothing_applies`, `test_compare.py::test_agreeing_that_nothing_applies`, `commands.rs::nothing_applies`, `views.rs::nothing_applies_is_a_coding_like_any_other`, `agreement.rs::nothing_applies_counts_as_no_code`, `summary.rs`, `export.rs` |
 | | Others' codings are beside mine; last place | `test_workspace.py::test_other_coders_codes_are_beside_mine`, `test_the_last_place_is_restored` |
 | §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
-| §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
+| §4.9 | Nothing is skipped under "not coded"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |

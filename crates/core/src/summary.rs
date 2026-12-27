@@ -23,14 +23,15 @@ pub struct SummaryInfo {
     pub coded: usize,
     /// The chosen field's values in scope, in natural order, an empty one last.
     pub values: Vec<String>,
-    /// Every live node, in codebook order.
+    /// Every live node, in codebook order; then the units on which nothing applies.
     pub rows: Vec<SummaryRow>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct SummaryRow {
-    pub id: NodeId,
+    /// `null` for the units on which nothing applies.
+    pub id: Option<NodeId>,
     /// Units carrying the code; for a group, any code beneath it, each unit once.
     pub total: usize,
     /// The same for each of `values`.
@@ -85,14 +86,15 @@ pub fn summarize<'a>(
     let column: BTreeMap<&str, usize> = values.iter().enumerate().map(|(i, v)| (*v, i)).collect();
 
     let mut coded = 0;
-    let mut counts: BTreeMap<NodeId, (usize, Vec<usize>)> = BTreeMap::new();
+    let mut counts: BTreeMap<Option<NodeId>, (usize, Vec<usize>)> = BTreeMap::new();
     for unit in units.values().copied() {
         let Some(codes) = codings.get(&unit.id) else {
             continue;
         };
         coded += 1;
         let at = value(unit).and_then(|v| column.get(v)).copied();
-        for node in ctx.effective.carried(codes) {
+        let carried = ctx.effective.carried(codes).into_iter().map(Some);
+        for node in carried.chain(codes.is_empty().then_some(None)) {
             let (total, by_value) = counts
                 .entry(node)
                 .or_insert_with(|| (0, vec![0; values.len()]));
@@ -109,6 +111,8 @@ pub fn summarize<'a>(
             .effective
             .displayed()
             .into_iter()
+            .map(Some)
+            .chain([None])
             .map(|id| {
                 let (total, by_value) = counts
                     .remove(&id)

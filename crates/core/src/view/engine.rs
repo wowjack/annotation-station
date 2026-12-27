@@ -111,8 +111,8 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
         Filter::FieldIs { field, values } => (ctx.dataset.field_index(field))
             .is_some_and(|f| values.iter().any(|v| v == unit.value(f))),
         Filter::Text { query } => contains(ctx, index, query),
-        // What a coder has is never empty (`merge`).
         Filter::Coded { by, coded } => any_coding(ctx, by, id, |_| true) == Some(*coded),
+        Filter::NothingApplies { by } => any_coding(ctx, by, id, BTreeSet::is_empty) == Some(true),
         Filter::HasCode { by, has, .. } => {
             any_coding(ctx, by, id, |set| !set.is_disjoint(&prepared.codes)) == Some(*has)
         }
@@ -158,9 +158,11 @@ pub fn describe(filter: &Filter, ctx: &Context) -> String {
         }
         .into(),
         Filter::Coded { by, coded } => {
-            let what = if *coded { "has codes" } else { "no codes" };
-            format!("{what} from {}", name(by))
+            let what = if *coded { "coded" } else { "not coded" };
+            format!("{what} by {}", name(by))
         }
+        Filter::NothingApplies { by: Who::Consensus } => "nothing applies by consensus".into(),
+        Filter::NothingApplies { by } => format!("nothing applies, says {}", name(by)),
         Filter::HasCode { code, by, has } => {
             let node = ctx.effective.node(code);
             let code = node.map_or_else(|| code.to_string(), |n| n.name.clone());

@@ -93,8 +93,8 @@
 				</Table.Header>
 				<Table.Body>
 					{#each info.rows as row (row.id)}
-						{@const node = ws.nodes.get(row.id)}
-						<Table.Row data-testid="summary-row" data-kind={node?.kind}>
+						{@const node = row.id ? ws.nodes.get(row.id) : undefined}
+						<Table.Row data-testid="summary-row" data-kind={node?.kind ?? "nothing"}>
 							<Table.Cell>
 								<span
 									class="flex items-center gap-2 {node?.kind === 'group' ? 'font-medium' : ''}"
@@ -105,7 +105,9 @@
 										style:background-color={node?.color ?? "var(--muted)"}
 										aria-hidden="true"
 									></span>
-									<span data-testid="name">{node?.name ?? row.id}</span>
+									<span data-testid="name" class={{ italic: !row.id }}
+										>{row.id ? (node?.name ?? row.id) : "Nothing applies"}</span
+									>
 									{#if node?.kind === "group"}
 										<span class="text-xs font-normal text-muted-foreground">any code in it</span>
 									{/if}
@@ -120,12 +122,6 @@
 							{#each row.by_value as n, i (i)}
 								<Table.Cell class="text-right tabular-nums" data-testid="by-value">{n}</Table.Cell>
 							{/each}
-						</Table.Row>
-					{:else}
-						<Table.Row>
-							<Table.Cell colspan={3} class="text-muted-foreground"
-								>The codebook has no codes.</Table.Cell
-							>
 						</Table.Row>
 					{/each}
 				</Table.Body>

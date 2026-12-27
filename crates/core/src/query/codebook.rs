@@ -102,6 +102,10 @@ pub struct SelectionInfo {
     pub units: usize,
     /// For each live code, how many of them carry it in my coding.
     pub codes: BTreeMap<CodeId, usize>,
+    /// How many of them have codes of mine, be they of another codebook.
+    pub with_codes: usize,
+    /// On how many of them I said that nothing applies.
+    pub nothing_applies: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -126,6 +130,8 @@ pub struct CodebookInfo {
     pub mine: bool,
     /// Every live node, depth first in display order.
     pub tree: Vec<TreeNode>,
+    /// Units on which nothing applies, per coder.
+    pub nothing_applies: BTreeMap<CoderId, usize>,
     /// Restorable deletions, newest first.
     pub trash: Vec<TrashEntry>,
     /// Codes and groups merged into others.
@@ -294,11 +300,16 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
             into: node_ref(session, into),
         })
         .collect();
+    let nothing_applies = eff.coders.iter().filter_map(|(coder, state)| {
+        let units = state.codes.values().filter(|c| c.is_empty()).count();
+        (units > 0).then(|| (coder.clone(), units))
+    });
     CodebookInfo {
         codebook: book_ref(eff, &eff.codebook),
         locked: eff.book().is_some_and(Book::locked),
         mine: eff.codebook == session.my_codebook(),
         tree,
+        nothing_applies: nothing_applies.collect(),
         trash,
         merged,
         palette: crate::model::PALETTE
@@ -435,14 +446,22 @@ pub(super) fn selection(session: &Session, units: &[UnitId]) -> SelectionInfo {
         .iter()
         .filter(|u| session.dataset().unit(u).is_some())
         .collect();
-    let mut codes: BTreeMap<CodeId, usize> = BTreeMap::new();
-    for unit in &known {
-        for code in mine.and_then(|m| m.codes.get(*unit)).into_iter().flatten() {
-            *codes.entry(code.clone()).or_default() += 1;
+    let mut info = SelectionInfo {
+        units: known.len(),
+        codes: BTreeMap::new(),
+        with_codes: 0,
+        nothing_applies: 0,
+    };
+    for unit in known {
+        let codes = mine.and_then(|m| m.codes.get(unit));
+        if codes.is_some_and(BTreeSet::is_empty) {
+            info.nothing_applies += 1;
+        } else if codes.is_some() || mine.is_some_and(|m| m.elsewhere.contains_key(unit)) {
+            info.with_codes += 1;
+        }
+        for code in codes.into_iter().flatten() {
+            *info.codes.entry(code.clone()).or_default() += 1;
         }
     }
-    SelectionInfo {
-        units: known.len(),
-        codes,
-    }
+    info
 }

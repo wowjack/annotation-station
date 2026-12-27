@@ -256,6 +256,77 @@ fn merged_codes_stand_for_their_target_and_deleted_ones_match_nothing() {
     );
 }
 
+/// Alex: nothing applies to u3 and u4; Bo: nothing applies to u4, and u3 is Joy.
+#[test]
+fn nothing_applies_is_a_coding_like_any_other() {
+    let (mut alex, joy, _, _, bo) = two_coders();
+    let mut other = Session::new(alex.project().clone(), 300);
+    let coder = CoderId::parse(&bo).unwrap();
+    other
+        .set_identity(Identity::Existing { coder }, 300, entropy(300))
+        .unwrap();
+    let (alex, other, mut f) = (&mut alex, &mut other, Pool::default());
+    let nothing =
+        |units: Value| json!({"command": "set_nothing_applies", "units": units, "on": true});
+    run(alex, 301, nothing(json!(["u1", "u3", "u4"])));
+    run(other, 302, nothing(json!(["u4"])));
+    run(
+        other,
+        303,
+        json!({"command": "set_codes", "units": ["u3"], "add": [joy]}),
+    );
+    f.sync(other, 310);
+    f.sync(alex, 311);
+
+    for (filter, expected) in [
+        (
+            json!({"kind": "nothing_applies", "by": "me"}),
+            &["u3", "u4"][..],
+        ),
+        (json!({"kind": "nothing_applies", "by": bo}), &["u4"]),
+        (
+            json!({"kind": "nothing_applies", "by": "anyone"}),
+            &["u3", "u4"],
+        ),
+        (json!({"kind": "nothing_applies", "by": "consensus"}), &[]),
+        (json!({"kind": "nothing_applies", "by": "zed-0000"}), &[]),
+        (
+            json!({"kind": "coded", "by": "me", "coded": true}),
+            &["u1", "u2", "u3", "u4"],
+        ),
+        (
+            json!({"kind": "has_code", "code": joy, "by": "me", "has": false}),
+            &["u3", "u4"],
+        ),
+        (json!({"kind": "disagreement"}), &["u2", "u3"]),
+    ] {
+        assert_eq!(ids(alex, json!([filter])), expected, "{filter}");
+    }
+
+    // Both say so of u4, which is as good as the same codes.
+    let rows = compare(alex, json!({"kind": "all"}), "all", 0);
+    assert_eq!(rows.unanimous, 1);
+    let codes = &rows.units[3].unit.codes;
+    assert!(codes.len() == 2 && codes.values().all(Vec::is_empty));
+    run(
+        alex,
+        320,
+        json!({"command": "accept_unanimous", "scope": {"kind": "all"}}),
+    );
+    assert_eq!(
+        ids(
+            alex,
+            json!([{"kind": "nothing_applies", "by": "consensus"}])
+        ),
+        ["u4"]
+    );
+    assert_eq!(
+        compare(alex, json!({"kind": "all"}), "unresolved", 0).total,
+        2,
+        "u1 and u4 have a consensus"
+    );
+}
+
 #[test]
 fn a_group_stands_for_the_codes_beneath_it() {
     let (mut alex, joy, fear, ..) = two_coders();
@@ -391,6 +462,17 @@ fn selection_and_impact() {
     assert_eq!(s.units, 3);
     assert_eq!(s.codes[joy.as_code().unwrap()], 2);
     assert_eq!(s.codes[fear.as_code().unwrap()], 1);
+    assert_eq!((s.with_codes, s.nothing_applies), (2, 0));
+    run(
+        &mut alex,
+        399,
+        json!({"command": "set_nothing_applies", "units": ["u3", "u4"], "on": true}),
+    );
+    let units = ["u2", "u3"].map(common::unit).to_vec();
+    let QueryResult::Selection(s) = alex.query(&Query::Selection { units }).unwrap() else {
+        panic!()
+    };
+    assert_eq!((s.with_codes, s.nothing_applies), (1, 1));
 
     let g = create(&mut alex, 400, "group", "Feelings", None);
     run(

@@ -103,7 +103,7 @@ def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> Non
 
     # By keyboard, and Esc puts it away.
     page.mouse.move(10, 10)
-    page.get_by_role("button", name="Codebook actions").focus()
+    page.get_by_role("button", name="Nothing applies").focus()
     page.keyboard.press("Tab")
     expect(code(page, "Joy")).to_be_focused()
     expect(tooltip).to_be_visible()
@@ -130,8 +130,8 @@ def test_everyones_codes_side_by_side(page: Page, app_url: str) -> None:
     # Every circle is under its name, whatever the row is inside of.
     middle = "e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; }"
     columns = page.get_by_test_id("side-column").evaluate_all(f"els => els.map({middle})")
-    for name in ["Affect", "Joy"]:
-        cells = node(page, name).get_by_test_id("side-cell")
+    for row in [node(page, "Affect"), node(page, "Joy"), page.get_by_test_id("nothing")]:
+        cells = row.get_by_test_id("side-cell")
         assert cells.evaluate_all(f"els => els.map({middle})") == pytest.approx(columns, abs=1)
 
     # Alex sees the same from their side.
@@ -140,6 +140,26 @@ def test_everyones_codes_side_by_side(page: Page, app_url: str) -> None:
     expect(node(page, "Calm").get_by_role("img", name="Applied by Bo")).to_be_visible()
     expect(page.get_by_test_id("side-column")).to_have_text(["Alex", "Bo", "Consensus"])
     assert applied_by(page, "Joy") == ["Alex", "Bo"]
+
+
+def test_who_says_that_nothing_applies(page: Page, app_url: str) -> None:
+    two_coders(page, app_url)
+    other = page.get_by_test_id("unit").nth(1).get_attribute("data-unit")
+    go_to(page, other)
+    row = page.get_by_test_id("nothing")
+    expect(row.get_by_role("img")).to_have_count(0)
+    page.keyboard.press("0")
+    expect(row.get_by_role("img")).to_have_accessible_name("Applied by Bo")
+    switch_to(page, "Alex")
+    go_to(page, other)
+    expect(row.get_by_role("img")).to_have_accessible_name("Applied by Bo")
+    button = row.get_by_role("button")
+    expect(button).to_have_attribute("aria-label", "Nothing applies (by Bo)")
+    page.get_by_role("button", name="Side by side").click()
+    expect(row).to_contain_text("Bo")
+    code(page, "Joy").click()  # Alex differs
+    expect(row).to_contain_text("Bo")
+    expect(row).to_have_attribute("data-mine", "coded")
 
 
 def test_side_by_side_is_for_more_than_one_coder_and_remembered(page: Page, app_url: str) -> None:

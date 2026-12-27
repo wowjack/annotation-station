@@ -27,16 +27,27 @@
 	const replace = (i: number, filter: Filter) =>
 		ws.walk.setFilters(ws.walk.filters.map((f, at) => (at === i ? filter : f)));
 
-	type Coding = Extract<Filter, { kind: "coded" | "has_code" }>;
-	type Condition = "none" | "any" | "has" | "lacks";
-	const condition = (f: Coding): Condition =>
-		f.kind === "coded" ? (f.coded ? "any" : "none") : f.has ? "has" : "lacks";
+	type Coding = Extract<Filter, { kind: "coded" | "nothing_applies" | "has_code" }>;
+	type Condition = "uncoded" | "coded" | "nothing" | "has" | "lacks";
+	function condition(f: Coding): Condition {
+		if (f.kind === "nothing_applies") return "nothing";
+		if (f.kind === "coded") return f.coded ? "coded" : "uncoded";
+		return f.has ? "has" : "lacks";
+	}
+	/** Between a condition and whose coding it is about. */
+	const JOINED: Record<Coding["kind"], string> = {
+		coded: "by",
+		nothing_applies: "says",
+		has_code: "from",
+	};
 
 	function setCondition(i: number, filter: Coding, next: Condition) {
 		const by = filter.by;
 		const code =
 			filter.kind === "has_code" ? filter.code : nodes.find((n) => n.kind === "code")?.id;
-		if (next === "any" || next === "none") replace(i, { kind: "coded", by, coded: next === "any" });
+		if (next === "nothing") replace(i, { kind: "nothing_applies", by });
+		else if (next === "coded" || next === "uncoded")
+			replace(i, { kind: "coded", by, coded: next === "coded" });
 		else if (code) replace(i, { kind: "has_code", by, code, has: next === "has" });
 	}
 
@@ -110,15 +121,16 @@
 
 			{#each ws.walk.filters as filter, i (i)}
 				<div class="flex flex-wrap items-center gap-1.5 rounded-lg border p-2" data-testid="filter">
-					{#if filter.kind === "coded" || filter.kind === "has_code"}
+					{#if filter.kind === "coded" || filter.kind === "nothing_applies" || filter.kind === "has_code"}
 						<select
 							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Codes"
 							value={condition(filter)}
 							onchange={(e) => setCondition(i, filter, e.currentTarget.value as Condition)}
 						>
-							<option value="none">no codes</option>
-							<option value="any">any code</option>
+							<option value="uncoded">not coded</option>
+							<option value="coded">coded</option>
+							<option value="nothing">nothing applies</option>
 							<option value="has" disabled={nodes.length === 0}>has the code</option>
 							<option value="lacks" disabled={nodes.length === 0}>does not have the code</option>
 						</select>
@@ -142,7 +154,7 @@
 								{/each}
 							</select>
 						{/if}
-						<span>from</span>
+						<span>{JOINED[filter.kind]}</span>
 						<select
 							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="From"
@@ -240,7 +252,13 @@
 					variant="outline"
 					size="xs"
 					onclick={() => add({ kind: "coded", by: "me", coded: false })}
-					>No codes</Button
+					>Not coded</Button
+				>
+				<Button
+					variant="outline"
+					size="xs"
+					onclick={() => add({ kind: "nothing_applies", by: "me" })}
+					>Nothing applies</Button
 				>
 				<Button
 					variant="outline"

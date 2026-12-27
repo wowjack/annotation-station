@@ -23,7 +23,7 @@ export class Walk {
 	private page = $state(0);
 	/**
 	 * The units on the page when it was turned to. They stay there even if they no longer
-	 * match the filters, so that coding a unit under "no codes" does not take it away.
+	 * match the filters, so that coding a unit under "not coded" does not take it away.
 	 */
 	private keep = $state<string[]>([]);
 	activeUnit = $state<string | null>(null);

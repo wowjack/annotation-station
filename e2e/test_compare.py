@@ -165,6 +165,40 @@ def test_consensus_never_changes_a_coding(team) -> None:
     assert [coder_file(page, c)["units"] for c in (a, b)] == before
 
 
+def test_agreeing_that_nothing_applies(team) -> None:
+    page, a, _ = team
+    for name in ["Alex", "Bo"]:
+        switch_to(page, name)
+        page.get_by_label("Select unit r7", exact=True).click()
+        page.keyboard.press("0")
+        expect(page.get_by_test_id("nothing").get_by_test_id("count")).to_have_text("1")
+    compare(page)
+    agreed = row(page, "r7").get_by_test_id("consensus")
+    said = row(page, "r7").get_by_test_id("coding")
+    expect(said.get_by_test_id("nothing-applies")).to_have_count(2)
+    expect(page.get_by_role("button", name="Accept unanimous")).to_have_text("Accept unanimous (3)")
+    row(page, "r7").get_by_role("button", name="Use Alex's").click()
+    expect(agreed.get_by_test_id("nothing-applies")).to_be_visible()
+
+    # In the picker it is the first entry, for as long as there are no codes.
+    row(page, "r7").get_by_role("button", name="Edit the consensus").click()
+    option = page.get_by_role("option", name="Nothing applies")
+    expect(option.get_by_label("all")).to_have_text("✓")
+    page.keyboard.press("Enter")  # Joy, the first code
+    expect(option).to_have_attribute("aria-disabled", "true")
+    expect(agreed.get_by_test_id("chip")).to_have_text(["Joy"])
+    page.keyboard.press("Enter")
+    expect(agreed.get_by_test_id("nothing-applies")).to_have_count(0)
+    expect(agreed.get_by_test_id("consensus-by")).to_have_count(0)
+    page.keyboard.press("ArrowUp")
+    page.keyboard.press("Enter")
+    expect(agreed.get_by_test_id("nothing-applies")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    row(page, "r7").get_by_role("button", name="Clear the consensus").click()
+    expect(agreed.get_by_test_id("consensus-by")).to_have_count(0)
+
+
 def test_accept_unanimous_reports_and_sets_exactly_its_units(team) -> None:
     page, a, b = team
     before = [coder_file(page, c)["units"] for c in (a, b)]

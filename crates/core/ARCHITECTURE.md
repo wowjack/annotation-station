@@ -281,7 +281,8 @@ returns an error and changes nothing.
 
 | Command | Parameters | Rejected when | Writes (in the current coder's document) |
 |---|---|---|---|
-| `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. |
+| `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. Without its last code it becomes `null`; where nothing applied, it stays `[]`. |
+| `SetNothingApplies` | `units[]`, `on` | unknown unit | On: `codes := []` for each unit without codes of mine, in any codebook. Off: `codes := null` for each unit where nothing applies. The others are left alone. |
 | `AddComment` | `unit`, `text`, `reply_to?` | unknown unit; empty or too long; `reply_to` is no comment on the unit, or a deleted one | `comments[id]` on a fresh comment id, `posted` := the stamp; a reply to a reply answers its thread's first comment. Returns the id. |
 | `EditComment` | `unit`, `comment`, `text` | not one of my comments on the unit, or deleted; empty or too long | its `text` |
 | `DeleteComment` | `unit`, `comment` | not one of my comments on the unit, or deleted | its `text := ""`, `deleted := true` |
@@ -294,7 +295,7 @@ returns an error and changes nothing.
 | `MergeCode` | `from`, `into` | either is not a live code; same code | `from.merged_into := into` |
 | `UnmergeCode` | `id` | no accepted merge link | `merged_into := null`; a code whose merge in the same cycle was cancelled gets `merged_into := null` too (see below) |
 | `PutSetup` | `setup` | invalid setup; unknown field | the `setup` register, if it differs |
-| `SetConsensus` | `units[]`, `codes[]` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]` clears) |
+| `SetConsensus` | `units[]`, `codes[]` or `null` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]`: nothing applies; `null` clears it) |
 | `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
 | `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
@@ -308,9 +309,10 @@ returns an error and changes nothing.
 **Which codebook a command writes to.** Node, order and consensus registers go to the
 codebook the session is viewing (§5.2). Every command that writes node or order registers
 (`CreateNode` to `UnmergeCode`, and `ImportCodebook`) is refused with `locked` if that codebook
-is locked; consensus is not locked. `SetCodes` writes `codes` with `codebook` := the one I code with, and is refused while
-another one is viewed; a stored coding made with another codebook is first moved to mine
-(dropping what does not come through), then changed.
+is locked; consensus is not locked. `SetCodes` and `SetNothingApplies` write `codes` with
+`codebook` := the one I code with, and are refused while another one is viewed. `SetCodes` first
+moves a stored coding made with another codebook to mine (dropping what does not come through),
+then changes it.
 
 `Executed` = `{ revision, created: [ids] , affected: number }`. Commands cross the
 boundary as JSON tagged by `"command"` (`{"command": "set_codes", …}`); unknown members
@@ -348,7 +350,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | Query | Parameters | Result |
 |---|---|---|
 | `Project` (M2) | — | name, the batches with their import recipes, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
-| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
+| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted), discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
@@ -359,6 +361,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `Agreement` | `scope`, `coders[]?` (everyone who coded a unit in scope if left out) | §9; rejected for fewer than two coders |
 | `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
+| `Selection` | `units[]` | how many of them carry each code in my coding, how many have codes of mine at all, and on how many nothing applies |
 | `Diff` | `old`, `new` | §14 |
 | `Codebooks` | — | every codebook, oldest first (id, name, where it came from, who made it and when, locked and who last locked or unlocked it and when, its codes, who codes with it, codings made with it, unknown); mine; the one viewed |
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
@@ -679,8 +682,9 @@ the source layer) contains the code; for a group, units whose set contains **any
 beneath it (a unit counts once). If a field is given, the same count per distinct value
 of that field (values in natural order; more than 50 distinct values is an error asking
 for a different field; the values are those of all units in scope, coded or not). The
-roll-up (`Effective::carried`) is the one the codebook panel's counts use. Also returned: the number of units in scope the source has
-coded, to serve as the denominator for percentages.
+roll-up (`Effective::carried`) is the one the codebook panel's counts use. The last row, without
+an id, counts the units on which nothing applies the same way. Also returned: the number of units
+in scope the source has coded, to serve as the denominator for percentages.
 
 ## 13. Exports and bundles (`export/`)
 

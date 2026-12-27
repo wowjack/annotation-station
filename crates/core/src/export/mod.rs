@@ -143,6 +143,11 @@ fn displayed(eff: &Effective) -> Vec<(&Node, String)> {
     out
 }
 
+fn displayed_by_id(eff: &Effective) -> BTreeMap<&NodeId, (&Node, String)> {
+    let nodes = displayed(eff).into_iter();
+    nodes.map(|(node, path)| (&node.id, (node, path))).collect()
+}
+
 fn kind_name(node: &Node) -> &'static str {
     match node.id.kind() {
         NodeKind::Group => "group",
@@ -168,6 +173,10 @@ fn code_rows(session: &Session) -> Vec<Row<'_>> {
             .filter_map(|(coder, state)| Some((coder.as_str(), state.codes.get(id)?)));
         let agreed = eff.consensus.get(id).map(|c| ("consensus", &c.codes));
         for (coder, codes) in coded.chain(agreed) {
+            if codes.is_empty() {
+                // Nothing applies.
+                rows.push(vec![id.as_str().into(), coder.into(), "".into(), "".into()]);
+            }
             let places: BTreeSet<usize> = codes
                 .iter()
                 .filter_map(|c| position.get(c).copied())
@@ -301,10 +310,7 @@ fn agreement_rows<'s>(
         "krippendorff_alpha",
         "alpha_units",
     ])];
-    let nodes: BTreeMap<&NodeId, (&'s Node, String)> = displayed(session.effective())
-        .into_iter()
-        .map(|(n, path)| (&n.id, (n, path)))
-        .collect();
+    let nodes = displayed_by_id(session.effective());
     for code in &codes {
         let id = NodeId::Code(code.code.clone());
         let (name, path) = nodes
@@ -370,14 +376,18 @@ fn summary_rows<'s>(
     let field = by_field.unwrap_or_default();
     head.extend(info.values.iter().map(|v| format!("{field}={v}").into()));
     let mut rows = vec![head];
-    let counts: BTreeMap<&NodeId, _> = info.rows.iter().map(|r| (&r.id, r)).collect();
-    for (node, path) in displayed(session.effective()) {
-        let Some(count) = counts.get(&node.id) else {
-            continue;
+    let nodes = displayed_by_id(session.effective());
+    for count in &info.rows {
+        let (kind, name, path) = match &count.id {
+            None => ("nothing", "", String::new()),
+            Some(id) => match nodes.get(id) {
+                Some((node, path)) => (kind_name(node), node.name.as_str(), path.clone()),
+                None => continue,
+            },
         };
         let mut row: Row = vec![
-            kind_name(node).into(),
-            node.name.as_str().into(),
+            kind.into(),
+            name.into(),
             path.into(),
             source.clone().into(),
             scope_text(session, scope).into(),

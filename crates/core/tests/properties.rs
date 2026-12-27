@@ -426,6 +426,7 @@ fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, Value)> {
 #[derive(Debug, Clone)]
 enum Seed {
     Codes(u8, Vec<u8>, Vec<u8>),
+    NothingApplies(Vec<u8>, bool),
     Comment(u8, bool),
     Discuss(u8, bool),
     Create(bool, Option<u8>),
@@ -436,7 +437,7 @@ enum Seed {
     Merge(u8, u8),
     Unmerge(u8),
     Setup(u8),
-    Consensus(u8, Vec<u8>),
+    Consensus(u8, Option<Vec<u8>>),
     AcceptCoder(u8),
     AcceptUnanimous,
 }
@@ -446,6 +447,7 @@ fn seed() -> impl Strategy<Value = Seed> {
     let list = || prop::collection::vec(any::<u8>(), 0..3);
     prop_oneof![
         (i(), list(), list()).prop_map(|(u, a, r)| Seed::Codes(u, a, r)),
+        (list(), any::<bool>()).prop_map(|(u, on)| Seed::NothingApplies(u, on)),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Comment(u, b)),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
         (any::<bool>(), prop::option::of(i())).prop_map(|(g, p)| Seed::Create(g, p)),
@@ -457,7 +459,7 @@ fn seed() -> impl Strategy<Value = Seed> {
         (i(), i()).prop_map(|(a, b)| Seed::Merge(a, b)),
         i().prop_map(Seed::Unmerge),
         i().prop_map(Seed::Setup),
-        (i(), list()).prop_map(|(u, c)| Seed::Consensus(u, c)),
+        (i(), prop::option::weighted(0.8, list())).prop_map(|(u, c)| Seed::Consensus(u, c)),
         i().prop_map(Seed::AcceptCoder),
         Just(Seed::AcceptUnanimous),
     ]
@@ -484,6 +486,10 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
             units: vec![pick(&units, *u)?],
             add: many(a),
             remove: many(r),
+        },
+        Seed::NothingApplies(u, on) => Command::SetNothingApplies {
+            units: u.iter().filter_map(|i| pick(&units, *i)).collect(),
+            on: *on,
         },
         Seed::Comment(u, b) => Command::AddComment {
             unit: pick(&units, *u)?,
@@ -534,7 +540,7 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         },
         Seed::Consensus(u, c) => Command::SetConsensus {
             units: vec![pick(&units, *u)?],
-            codes: many(c),
+            codes: c.as_ref().map(|c| many(c)),
         },
         Seed::AcceptCoder(c) => Command::AcceptCoder {
             units,
@@ -618,10 +624,10 @@ proptest! {
         check_invariants(other.effective());
         prop_assert_eq!(export(&other, "codebook"), file);
 
-        // One row per code of every coding and consensus, and the header.
+        // One row per code of every coding and consensus, or one where nothing applies.
         let eff = s.effective();
-        let applied: usize = eff.coders.values().flat_map(|c| c.codes.values()).map(BTreeSet::len).sum::<usize>()
-            + eff.consensus.values().map(|c| c.codes.len()).sum::<usize>();
+        let sets = eff.coders.values().flat_map(|c| c.codes.values()).chain(eff.consensus.values().map(|c| &c.codes));
+        let applied: usize = sets.map(|codes| codes.len().max(1)).sum();
         let rows = csv::ReaderBuilder::new().from_reader(&export(&s, "codes")[..]).into_records().map(Result::unwrap).count();
         prop_assert_eq!(rows, applied);
     }
@@ -645,7 +651,8 @@ proptest! {
             let Ok(QueryResult::Codebook(codebook)) = s.query(&Query::Codebook {}) else {
                 panic!("no codebook");
             };
-            let panel: Vec<usize> = codebook.tree.iter().map(|n| n.counts.get(coder).copied().unwrap_or(0)).collect();
+            let counts = codebook.tree.iter().map(|n| &n.counts).chain([&codebook.nothing_applies]);
+            let panel: Vec<usize> = counts.map(|n| n.get(coder).copied().unwrap_or(0)).collect();
             let totals: Vec<usize> = summary.rows.iter().map(|r| r.total).collect();
             prop_assert_eq!(panel, totals);
         }

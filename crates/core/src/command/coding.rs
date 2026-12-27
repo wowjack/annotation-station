@@ -22,13 +22,7 @@ pub(super) fn set_codes(
 ) -> Result<()> {
     let eff = ctx.effective;
     units.iter().try_for_each(|u| unit(ctx, u))?;
-    let book = ctx.mine.uses();
-    if eff.codebook != book {
-        return Err(CoreError::invalid_request(
-            "codes can only be applied with the codebook you code with",
-        )
-        .with("codebook", &eff.codebook));
-    }
+    let book = coding_with(ctx)?;
     add.iter().try_for_each(|c| live_code(ctx, c))?;
     let removed: BTreeSet<&CodeId> = remove.iter().filter_map(|c| eff.resolve(c)).collect();
     let mut states: BTreeMap<CodebookId, Effective> = BTreeMap::new();
@@ -59,19 +53,58 @@ pub(super) fn set_codes(
     Ok(())
 }
 
+/// The codebook I code with, unless another one is shown: a coding is made with what one sees.
+fn coding_with(ctx: &Context) -> Result<CodebookId> {
+    let book = ctx.mine.uses();
+    if ctx.effective.codebook == book {
+        Ok(book)
+    } else {
+        Err(
+            CoreError::invalid_request("units can only be coded with the codebook you code with")
+                .with("codebook", &ctx.effective.codebook),
+        )
+    }
+}
+
+pub(super) fn set_nothing_applies(
+    units: &[UnitId],
+    on: bool,
+    ctx: &Context,
+    p: &mut Plan,
+) -> Result<()> {
+    units.iter().try_for_each(|u| unit(ctx, u))?;
+    let book = coding_with(ctx)?;
+    let me = ctx.effective.coders.get(&ctx.mine.coder);
+    for u in units.iter().collect::<BTreeSet<_>>() {
+        let codes = me.and_then(|s| s.codes.get(u));
+        let to_review = me.is_some_and(|s| s.elsewhere.contains_key(u));
+        let changes = if on {
+            codes.is_none() && !to_review
+        } else {
+            codes.is_some_and(BTreeSet::is_empty)
+        };
+        if changes {
+            let coding = on.then(CodeSet::default);
+            p.writes.push(Write::Codes(u.clone(), book.clone(), coding));
+            p.affected += 1;
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn set_consensus(
     units: &[UnitId],
-    codes: &[CodeId],
+    codes: Option<&[CodeId]>,
     ctx: &Context,
     p: &mut Plan,
 ) -> Result<()> {
     let eff = ctx.effective;
     units.iter().try_for_each(|u| unit(ctx, u))?;
-    codes.iter().try_for_each(|c| live_code(ctx, c))?;
-    let set: BTreeSet<CodeId> = codes.iter().cloned().collect();
-    let agreed = (!set.is_empty()).then_some(&set);
+    let mut listed = codes.into_iter().flatten();
+    listed.try_for_each(|c| live_code(ctx, c))?;
+    let agreed: Option<BTreeSet<CodeId>> = codes.map(|c| c.iter().cloned().collect());
     for u in units.iter().collect::<BTreeSet<_>>() {
-        agree(eff, u, agreed, p);
+        agree(eff, u, agreed.as_ref(), p);
     }
     Ok(())
 }

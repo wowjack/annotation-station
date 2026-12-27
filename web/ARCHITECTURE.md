@@ -244,7 +244,8 @@ query, and as state the filters, page, active unit, search text, and the coder's
 of the groups if they chose any.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
-together.
+together. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
+the units carry, for the panel and the picker, is one `Selection` query.
 
 The filters start as the setup's (SPEC §6.1), and the remembered place, one among all units, is
 looked up among the units they leave. From these it makes the one `View` every query of the
@@ -261,7 +262,7 @@ stays in stays within the next one.
 Two rules keep coders from losing their place:
 
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
-  whether or not they still match. So coding a unit under "no codes" does not take it away.
+  whether or not they still match. So coding a unit under "not coded" does not take it away.
   When units before them leave or join, the page shown is the one the first kept unit is on now
   (`locate` with `keep`), not the same page number.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
@@ -324,7 +325,8 @@ comes from one `Compare` query and every button is one command. Editing a consen
 sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
 its row may already have left the list. When an action removes the row holding the
 focused button, focus moves to the row that takes its place. The code picker is shared:
-`CodePicker` is told what it is for, which codes are on, and what a toggle does.
+`CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
+toggle of either does.
 
 Screen switching between the others is a `$state` value in `App.svelte`. Layout and interaction details are
 in `SPEC.md` §4–§9.

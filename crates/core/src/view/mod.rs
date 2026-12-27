@@ -59,8 +59,10 @@ pub enum Filter {
     FieldIs { field: String, values: Vec<String> },
     /// Any field contains the query (literal, case-insensitive).
     Text { query: String },
-    /// `by` has any code, or no code, on the unit.
+    /// `by` has coded the unit, or has not.
     Coded { by: Who, coded: bool },
+    /// `by` says that nothing applies to the unit.
+    NothingApplies { by: Who },
     /// The code, or for a group any code beneath it, is (`has`) or is not among the codes
     /// of `by` on the unit.
     HasCode { code: NodeId, by: Who, has: bool },

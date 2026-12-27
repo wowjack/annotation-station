@@ -189,9 +189,12 @@
 										/></Table.Cell
 									>
 								{/each}
-								<Table.Cell class="align-top" data-testid="my-codes"
-									><Chips {ws} codes={unit.codes[me] ?? []} /></Table.Cell
-								>
+								{@const mine = unit.codes[me]}
+								<Table.Cell class="align-top" data-testid="my-codes">
+									{#if mine}
+										<Chips {ws} codes={mine} />
+									{/if}
+								</Table.Cell>
 								<Table.Cell class="align-top" data-testid="other-codes">
 									{#each Object.entries(unit.codes).filter(([c]) => c !== me) as [ coder, codes ] (coder)}
 										<div class="text-xs" title={ws.nameOf(coder)}>
