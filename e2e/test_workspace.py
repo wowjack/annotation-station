@@ -97,6 +97,17 @@ def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) ->
     page.keyboard.press("x")
     expect(page.get_by_test_id("selected")).to_have_text("1 selected")
     expect(page.get_by_label("Select unit r3", exact=True)).to_be_checked()
+    # Ticking a unit with the mouse leaves the keys working.
+    page.get_by_label("Select unit r5", exact=True).click()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("x")
+    expect(page.get_by_test_id("selected")).to_have_text("3 selected")
+    page.get_by_label("Select unit r5", exact=True).click()
+    page.keyboard.press("x")
+    expect(page.get_by_test_id("selected")).to_have_text("3 selected")
+    page.keyboard.press("x")
+    page.get_by_label("Select unit r6", exact=True).click()
+    expect(page.get_by_test_id("selected")).to_have_text("1 selected")
     # Keys typed into a text field stay there.
     page.keyboard.press("/")
     page.keyboard.type("xj")

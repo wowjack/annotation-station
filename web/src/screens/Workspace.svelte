@@ -114,7 +114,10 @@
 	function keydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || shown !== "units") return;
 		const target = e.target instanceof HTMLElement ? e.target : null;
-		const typing = target?.closest("input, textarea, select, [contenteditable='true']") != null;
+		// One can go on with the keys after ticking a unit.
+		const typing =
+			target?.closest("input:not([type='checkbox']), textarea, select, [contenteditable='true']") !=
+			null;
 		// Dialogs stay in the page while they animate closed; only open ones count.
 		const dialogOpen =
 			document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
