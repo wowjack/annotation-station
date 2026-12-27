@@ -16,6 +16,7 @@ pub mod import;
 pub mod merge;
 pub mod model;
 pub mod options;
+pub mod project;
 pub mod query;
 pub mod session;
 pub mod setup;

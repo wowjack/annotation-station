@@ -17,7 +17,7 @@ use annotation_station_core::query::{
     BookInfo, CodebooksInfo, MergePreview, OutdatedInfo, Query, QueryResult,
 };
 use annotation_station_core::session::Session;
-use common::{Folder, coder, command, create, entropy, run, unit};
+use common::{Pool, coder, command, create, entropy, run, unit};
 use serde_json::{Value, json};
 
 fn query(s: &Session, json: Value) -> QueryResult {
@@ -37,11 +37,11 @@ fn book<'a>(info: &'a CodebooksInfo, name: &str) -> &'a BookInfo {
 }
 
 fn rejected(s: &mut Session, json: Value) -> ErrorCode {
-    let bytes = s.own_file_bytes();
+    let bytes = common::own_bytes(s);
     let err = s
         .execute(command(json.clone()), 50_000, entropy(7))
         .expect_err(&json.to_string());
-    assert_eq!(s.own_file_bytes(), bytes, "nothing written: {json}");
+    assert_eq!(common::own_bytes(s), bytes, "nothing written: {json}");
     err.code
 }
 
@@ -76,7 +76,7 @@ fn apply(s: &mut Session, now: u64, u: &str, codes: &[&NodeId]) {
 
 /// Alex with an original codebook: Affect { Joy, Fear }, Other, and two coded units.
 fn start() -> (Session, [NodeId; 4]) {
-    let (mut s, _) = coder("Alex", &Folder::default(), 100);
+    let (mut s, _) = coder("Alex", &Pool::default(), 100);
     let g = create(&mut s, 110, "group", "Affect", None);
     let joy = create(&mut s, 111, "code", "Joy", Some(&g));
     let fear = create(&mut s, 112, "code", "Fear", Some(&g));
@@ -188,7 +188,7 @@ fn a_locked_codebook_can_be_coded_with_but_not_changed() {
 #[test]
 fn an_edit_made_after_the_lock_waits_for_the_unlock() {
     let (mut alex, [_, joy, _, _]) = start();
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     f.sync(&mut alex, 125);
     let (mut bo, _) = coder("Bo", &f, 126);
     // Bo renames Joy without having seen Alex lock the codebook.
@@ -428,14 +428,7 @@ fn preview(s: &Session, a: &CodebookId, b: &CodebookId, choices: Value) -> Merge
 }
 
 /// Two reviewers' copies of one locked codebook.
-fn two_copies() -> (
-    Session,
-    Session,
-    Folder,
-    [NodeId; 4],
-    CodebookId,
-    CodebookId,
-) {
+fn two_copies() -> (Session, Session, Pool, [NodeId; 4], CodebookId, CodebookId) {
     let (mut alex, nodes) = start();
     let original = CodebookId::original();
     run(
@@ -443,7 +436,7 @@ fn two_copies() -> (
         125,
         json!({"command": "lock_codebook", "codebook": original, "locked": true}),
     );
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     f.sync(&mut alex, 126);
     let (mut bo, _) = coder("Bo", &f, 127);
     let a = make(&mut alex, 130, "Alex's", Some(&original));
@@ -597,15 +590,13 @@ fn merging_a_copy_back_takes_what_changed_in_it() {
 
 #[test]
 fn the_codes_column_counts_in_its_own_codebook() {
-    use annotation_station_core::format::project;
     use annotation_station_core::setup::{CodesColumn, Setup};
     use std::collections::BTreeMap;
     let rows = [("u1", "Joy"), ("u2", "Joy")]
         .iter()
         .map(|(id, labels)| ((*id).to_owned(), vec![(*labels).to_owned()]));
-    let (project_json, units) = common::project_files_with(&["labels"], rows);
-    let mut parsed = project::parse(&project_json).unwrap();
-    parsed.setup = Some(Setup {
+    let mut project = common::project_with(&["labels"], rows);
+    project.info.setup = Some(Setup {
         codes: Some(CodesColumn {
             field: "labels".into(),
             separator: ",".into(),
@@ -615,7 +606,7 @@ fn the_codes_column_counts_in_its_own_codebook() {
         }),
         ..Setup::default_for(&["labels".into()])
     });
-    let mut s = Session::open(&project::write(&parsed), &units).unwrap();
+    let mut s = Session::new(project, 1);
     s.set_identity(
         annotation_station_core::session::Identity::New {
             name: "Alex".into(),

@@ -1,6 +1,5 @@
 <script lang="ts">
-	// The import recipe, the coders and every file in coders/ (SPEC §3.5).
-	import { Badge } from "$lib/components/ui/badge";
+	// The coders, what the columns are for and the import recipe (SPEC §3.5).
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Table from "$lib/components/ui/table";
@@ -92,42 +91,6 @@
 			<Button class="mt-2 w-fit" variant="outline" size="sm" onclick={() => (editing = true)}
 				>Change…</Button
 			>
-		</Card.Content>
-	</Card.Root>
-
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h2>Files in coders/</h2></Card.Title>
-			<Card.Description
-				>Copies marked redundant hold nothing the main file lacks: they are safe to delete by hand.</Card.Description
-			>
-		</Card.Header>
-		<Card.Content>
-			<Table.Root data-testid="files">
-				<Table.Header>
-					<Table.Row
-						><Table.Head>File</Table.Head><Table.Head>Coder</Table.Head
-						><Table.Head>Status</Table.Head></Table.Row
-					>
-				</Table.Header>
-				<Table.Body>
-					{#each info.files as file (file.name)}
-						<Table.Row>
-							<Table.Cell class="font-mono text-xs">{file.name}</Table.Cell>
-							<Table.Cell>{file.coder ?? "—"}</Table.Cell>
-							<Table.Cell>
-								{file.status}
-								{#if file.redundant}
-									<Badge variant="secondary" class="ml-2">redundant</Badge>
-								{/if}
-								{#if file.detail}
-									<span class="block text-xs text-muted-foreground">{file.detail}</span>
-								{/if}
-							</Table.Cell>
-						</Table.Row>
-					{/each}
-				</Table.Body>
-			</Table.Root>
 		</Card.Content>
 	</Card.Root>
 

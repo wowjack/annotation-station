@@ -154,52 +154,13 @@ impl ImportJob {
     }
 }
 
-/// Files of a project: paths relative to the project folder, and their bytes.
+/// Files by their path in a project, and their bytes.
 #[wasm_bindgen]
+#[derive(Default)]
 pub struct ProjectFiles(Vec<ProjectFile>);
 
 #[wasm_bindgen]
 impl ProjectFiles {
-    pub fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    #[wasm_bindgen(js_name = isEmpty)]
-    pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
-    }
-
-    pub fn path(&self, i: usize) -> Result<String, JsError> {
-        self.0
-            .get(i)
-            .map(|f| f.path.clone())
-            .ok_or_else(|| error(CoreError::invalid_request("no such file")))
-    }
-
-    pub fn bytes(&self, i: usize) -> Result<Vec<u8>, JsError> {
-        self.0
-            .get(i)
-            .map(|f| f.bytes.clone())
-            .ok_or_else(|| error(CoreError::invalid_request("no such file")))
-    }
-}
-
-/// The files in a project bundle, after checking all of them. `project.json` comes first.
-#[wasm_bindgen(js_name = unpackBundle)]
-pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
-    export::bundle::unpack(bytes)
-        .map(ProjectFiles)
-        .map_err(error)
-}
-
-/// Files to put into a `.zip` exactly as they are, without reading them: a project that this
-/// version cannot open.
-#[wasm_bindgen]
-#[derive(Default)]
-pub struct FilePack(Vec<ProjectFile>);
-
-#[wasm_bindgen]
-impl FilePack {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self::default()
@@ -212,10 +173,41 @@ impl FilePack {
         });
     }
 
-    /// The `.zip`, also of files that a project bundle could not hold.
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    #[wasm_bindgen(js_name = isEmpty)]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn get(&self, i: usize) -> Result<&ProjectFile, JsError> {
+        self.0
+            .get(i)
+            .ok_or_else(|| error(CoreError::invalid_request("no such file")))
+    }
+
+    pub fn path(&self, i: usize) -> Result<String, JsError> {
+        Ok(self.get(i)?.path.clone())
+    }
+
+    pub fn bytes(&self, i: usize) -> Result<Vec<u8>, JsError> {
+        Ok(self.get(i)?.bytes.clone())
+    }
+
+    /// A `.zip` of the files exactly as they are, without reading them: for a project that
+    /// this version cannot open.
     pub fn zip(&self) -> Result<Vec<u8>, JsError> {
         export::bundle::pack_as_is(&self.0).map_err(error)
     }
+}
+
+/// The files in a project bundle, after checking all of them. `project.json` comes first.
+#[wasm_bindgen(js_name = unpackBundle)]
+pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
+    let project = export::bundle::unpack(bytes).map_err(error)?;
+    Ok(ProjectFiles(project.files()))
 }
 
 /// A file to download.
@@ -243,26 +235,11 @@ pub struct Session(session::Session);
 
 #[wasm_bindgen]
 impl Session {
-    pub fn open(project_json: &[u8], units_json: &[u8]) -> Result<Session, JsError> {
-        session::Session::open(project_json, units_json)
+    /// Opens a project from all of its files; none of them may be damaged.
+    pub fn open(files: &ProjectFiles, now_ms: f64) -> Result<Session, JsError> {
+        session::Session::open(&files.0, time(now_ms)?)
             .map(Session)
             .map_err(error)
-    }
-
-    /// JSON `FileReport`.
-    #[wasm_bindgen(js_name = putFile)]
-    pub fn put_file(&mut self, name: &str, bytes: &[u8], now_ms: f64) -> Result<String, JsError> {
-        json(&self.0.put_file(name, bytes, time(now_ms)?))
-    }
-
-    #[wasm_bindgen(js_name = fileUnreadable)]
-    pub fn file_unreadable(&mut self, name: &str, why: &str) {
-        self.0.file_unreadable(name, why);
-    }
-
-    #[wasm_bindgen(js_name = fileGone)]
-    pub fn file_gone(&mut self, name: &str) {
-        self.0.file_gone(name);
     }
 
     /// `identity_json` is an `Identity`; returns the coder id.
@@ -319,10 +296,9 @@ impl Session {
         json(&self.0.query(&request(query_json)?).map_err(error)?)
     }
 
-    /// `project.json`, `data/units.json` and one joined file per coder, as in a bundle.
-    #[wasm_bindgen(js_name = projectFiles)]
-    pub fn project_files(&self) -> ProjectFiles {
-        ProjectFiles(self.0.project_files())
+    /// Every file of the project, with what was done since it was opened.
+    pub fn files(&self) -> ProjectFiles {
+        ProjectFiles(self.0.project().files())
     }
 
     /// `request_json` is an `ExportRequest`.
@@ -333,21 +309,10 @@ impl Session {
             .map_err(error)
     }
 
-    /// JSON `SavePlan`.
-    #[wasm_bindgen(js_name = savePlan)]
-    pub fn save_plan(&self) -> Result<String, JsError> {
-        json(&self.0.save_plan())
-    }
-
-    #[wasm_bindgen(js_name = ownFileBytes)]
-    pub fn own_file_bytes(&self) -> Vec<u8> {
-        self.0.own_file_bytes()
-    }
-
-    /// The current coder's file name in `coders/`, once an identity is chosen.
-    #[wasm_bindgen(js_name = ownFileName)]
-    pub fn own_file_name(&self) -> Option<String> {
-        self.0.own_file_name()
+    /// The current coder's file, as it is to be saved; nothing before an identity is chosen.
+    #[wasm_bindgen(js_name = ownFile)]
+    pub fn own_file(&self) -> ProjectFiles {
+        ProjectFiles(self.0.own_file().into_iter().collect())
     }
 
     pub fn revision(&self) -> f64 {
@@ -357,6 +322,6 @@ impl Session {
     /// The project id (from `project.json`).
     #[wasm_bindgen(js_name = projectId)]
     pub fn project_id(&self) -> String {
-        self.0.project().project.to_string()
+        self.0.project().info.project.to_string()
     }
 }

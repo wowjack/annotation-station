@@ -11,7 +11,6 @@ import type { DiffLine } from "./types/DiffLine";
 import type { ErrorCode } from "./types/ErrorCode";
 import type { Executed } from "./types/Executed";
 import type { ExportRequest } from "./types/ExportRequest";
-import type { FileReport } from "./types/FileReport";
 import type { Identity } from "./types/Identity";
 import type { ImporterInfo } from "./types/ImporterInfo";
 import type { OptionSpec } from "./types/OptionSpec";
@@ -19,7 +18,6 @@ import type { OptionValue } from "./types/OptionValue";
 import type { Preview } from "./types/Preview";
 import type { Query } from "./types/Query";
 import type { QueryResult } from "./types/QueryResult";
-import type { SavePlan } from "./types/SavePlan";
 import type { Setup } from "./types/Setup";
 
 /** Answers to an options form, by option key. */
@@ -126,10 +124,21 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
 	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
 }
 
-/** A file of a project, by path relative to the project folder. */
+/** A file of a project, by its path (`docs/FORMATS.md` §1.1). */
 export interface ProjectFile {
 	path: string;
 	bytes: Uint8Array;
+}
+
+/** Copies files into WASM memory for one call. */
+function withFiles<T>(files: ProjectFile[], use: (given: wasm.ProjectFiles) => T): T {
+	const given = new wasm.ProjectFiles();
+	try {
+		for (const f of files) given.add(f.path, f.bytes);
+		return use(given);
+	} finally {
+		given.free();
+	}
 }
 
 /** Copies the files out of WASM memory and frees them there. */
@@ -149,15 +158,7 @@ export function unpackBundle(bytes: Uint8Array): ProjectFile[] {
 
 /** The files exactly as they are, as a `.zip`, without reading them. */
 export function packFiles(files: ProjectFile[]): Uint8Array {
-	return call(() => {
-		const pack = new wasm.FilePack();
-		try {
-			for (const f of files) pack.add(f.path, f.bytes);
-			return pack.zip();
-		} finally {
-			pack.free();
-		}
-	});
+	return call(() => withFiles(files, (given) => given.zip()));
 }
 
 /** A file to download. */
@@ -215,20 +216,9 @@ type ResultOf<Q extends Query> = Extract<QueryResult, { query: Q["query"] }>;
 export class Session {
 	private constructor(private readonly inner: wasm.Session) {}
 
-	static open(projectJson: Uint8Array, unitsJson: Uint8Array): Session {
-		return new Session(call(() => wasm.Session.open(projectJson, unitsJson)));
-	}
-
-	putFile(name: string, bytes: Uint8Array, nowMs: number): FileReport {
-		return JSON.parse(call(() => this.inner.putFile(name, bytes, nowMs)));
-	}
-
-	fileUnreadable(name: string, why: string): void {
-		call(() => this.inner.fileUnreadable(name, why));
-	}
-
-	fileGone(name: string): void {
-		call(() => this.inner.fileGone(name));
+	/** Opens a project from all of its files; a damaged one refuses the whole project. */
+	static open(files: ProjectFile[], nowMs: number): Session {
+		return new Session(call(() => withFiles(files, (given) => wasm.Session.open(given, nowMs))));
 	}
 
 	setIdentity(identity: Identity, nowMs: number, entropy: Uint8Array): string {
@@ -248,9 +238,16 @@ export class Session {
 		return JSON.parse(call(() => this.inner.query(JSON.stringify(query))));
 	}
 
-	/** The project folder's files, with everything known of each coder's work in one file. */
-	projectFiles(): ProjectFile[] {
-		return call(() => takeFiles(this.inner.projectFiles()));
+	/** Every file of the project, with what was done since it was opened. */
+	files(): ProjectFile[] {
+		return call(() => takeFiles(this.inner.files()));
+	}
+
+	/** My coder file as it is now: the only one a command changes. */
+	ownFile(): ProjectFile {
+		const [file] = call(() => takeFiles(this.inner.ownFile()));
+		if (file === undefined) throw new Error("no identity was chosen");
+		return file;
 	}
 
 	export(request: ExportRequest): ExportedFile {
@@ -260,18 +257,6 @@ export class Session {
 			file.free();
 			return out;
 		});
-	}
-
-	savePlan(): SavePlan {
-		return JSON.parse(call(() => this.inner.savePlan()));
-	}
-
-	ownFileBytes(): Uint8Array {
-		return call(() => this.inner.ownFileBytes());
-	}
-
-	ownFileName(): string | undefined {
-		return call(() => this.inner.ownFileName());
 	}
 
 	revision(): number {

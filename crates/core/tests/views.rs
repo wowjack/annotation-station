@@ -8,14 +8,15 @@ mod common;
 use std::collections::BTreeMap;
 
 use annotation_station_core::error::ErrorCode;
-use annotation_station_core::format::project;
+use annotation_station_core::format::coder::CoderDoc;
 use annotation_station_core::ids::{CoderId, NodeId, UnitId};
 use annotation_station_core::model::PALETTE;
+use annotation_station_core::project::Project;
 use annotation_station_core::query::{CompareInfo, Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::{CodesColumn, Layout, Setup};
 use annotation_station_core::view::View;
-use common::{Folder, coder, command, create, entropy, run};
+use common::{Pool, coder, command, create, entropy, run};
 use serde_json::{Value, json};
 
 fn view(filters: Value) -> View {
@@ -32,7 +33,7 @@ fn ids(s: &Session, filters: Value) -> Vec<String> {
 /// Alex codes u1 with Joy and u2 with Joy+Fear and flags u3; Bo codes u2 with Joy only and
 /// flags u4; the consensus of u1 is Joy.
 fn two_coders() -> (Session, NodeId, NodeId, String, String) {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = coder("Alex", &f, 100);
     let joy = create(&mut alex, 110, "code", "Joy", None);
     let fear = create(&mut alex, 111, "code", "Fear", None);
@@ -206,8 +207,7 @@ fn every_filter() {
         .is_empty()
     );
     // Without an identity, "me" matches nothing.
-    let mut nobody = common::open();
-    nobody.put_file("x.json", &alex.own_file_bytes(), 200);
+    let nobody = Session::new(alex.project().clone(), 200);
     assert!(
         ids(
             &nobody,
@@ -417,7 +417,7 @@ fn selection_and_impact() {
 
 #[test]
 fn new_top_level_nodes_get_the_next_unused_palette_color() {
-    let (mut s, _) = coder("Alex", &Folder::default(), 100);
+    let (mut s, _) = coder("Alex", &Pool::default(), 100);
     let first = create(&mut s, 110, "group", "A", None);
     let second = create(&mut s, 111, "code", "B", None);
     let inner = create(&mut s, 112, "code", "C", Some(&first));
@@ -445,12 +445,11 @@ fn new_top_level_nodes_get_the_next_unused_palette_color() {
     );
 }
 
-/// The project of `common` with this setup in `project.json`, and its other file.
-fn files_with(setup: Setup) -> (Vec<u8>, Vec<u8>) {
-    let (project, units) = common::project_files();
-    let mut project = project::parse(&project).unwrap();
-    project.setup = Some(setup);
-    (project::write(&project), units)
+/// The project of `common` with this setup in `project.json`.
+fn project_with_setup(setup: Setup) -> Project {
+    let mut project = common::project();
+    project.info.setup = Some(setup);
+    project
 }
 
 #[test]
@@ -461,9 +460,9 @@ fn coders_can_change_the_projects_setup() {
         page_size,
         ..Setup::default_for(&["text".into()])
     };
-    let (bytes, units) = files_with(grouped(50));
-    let open = |folder: &Folder| {
-        let mut s = Session::open(&bytes, &units).unwrap();
+    let project = project_with_setup(grouped(50));
+    let open = |folder: &Pool| {
+        let mut s = Session::new(project.clone(), 1);
         folder.load(&mut s, 100);
         s
     };
@@ -473,7 +472,7 @@ fn coders_can_change_the_projects_setup() {
     };
 
     // Before anybody has joined it is the project's; without one, the default.
-    let mut folder = Folder::default();
+    let mut folder = Pool::default();
     let mut alex = open(&folder);
     assert_eq!(info(&alex), (grouped(50), None, None));
     assert_eq!(
@@ -493,18 +492,18 @@ fn coders_can_change_the_projects_setup() {
     );
     folder.sync(&mut alex, 3);
     assert_eq!(info(&open(&folder)), (grouped(20), Some(a), Some(2)));
-    assert_eq!(alex.project_files()[0].bytes, bytes);
+    assert_eq!(alex.project().info, project.info);
     // Without Alex's file, the project's is back.
-    assert_eq!(info(&open(&Folder::default())).0, grouped(50));
+    assert_eq!(info(&open(&Pool::default())).0, grouped(50));
 }
 
 #[test]
 fn a_project_whose_setup_does_not_fit_its_data_is_refused() {
-    let (project, units) = files_with(Setup {
+    let project = project_with_setup(Setup {
         group_by: vec!["nope".into()],
         ..Setup::default_for(&["text".into()])
     });
-    let err = Session::open(&project, &units).unwrap_err();
+    let err = Session::open(&project.files(), 1).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidFile);
     assert_eq!(err.detail["file"], "project.json");
     assert!(err.message.contains("nope"), "{}", err.message);
@@ -521,9 +520,8 @@ fn with_codes_column() -> Session {
     let rows = rows
         .iter()
         .map(|(id, labels)| ((*id).to_owned(), vec![(*labels).to_owned()]));
-    let (project, units) = common::project_files_with(&["labels"], rows);
-    let mut project = project::parse(&project).unwrap();
-    project.setup = Some(Setup {
+    let mut project = common::project_with(&["labels"], rows);
+    project.info.setup = Some(Setup {
         codes: Some(CodesColumn {
             field: "labels".into(),
             separator: ",".into(),
@@ -533,7 +531,7 @@ fn with_codes_column() -> Session {
         }),
         ..Setup::default_for(&["labels".into()])
     });
-    let mut s = Session::open(&project::write(&project), &units).unwrap();
+    let mut s = Session::new(project, 1);
     let new = Identity::New {
         name: "Alex".into(),
     };
@@ -604,9 +602,9 @@ fn a_column_of_codes_is_shown_as_one_more_coder() {
     // Its codes count like anybody's: Alex coded two units, the column three, one of them alone.
     assert_eq!(info["coders"][0]["units_coded"], 2);
     assert_eq!(info["units_coded"], 3);
-    assert_eq!(s.project_files().len(), 3);
+    assert_eq!(s.project().files().len(), 3);
     assert!(
-        !String::from_utf8(s.own_file_bytes())
+        !String::from_utf8(common::own_bytes(&s))
             .unwrap()
             .contains(SUGGESTED)
     );
@@ -645,21 +643,31 @@ fn a_column_of_codes_is_shown_as_one_more_coder() {
     assert_eq!(suggested(&s), (vec![], vec!["Gone".into()]));
 }
 
+/// The project with one more coder, who did what its only coder did, changed by `change`.
+fn joined_by(
+    mut project: Project,
+    id: &str,
+    name: &str,
+    change: impl Fn(&mut CoderDoc),
+) -> Session {
+    let mut doc = project.coders.values().next().unwrap().clone();
+    doc.coder = CoderId::parse(id).unwrap();
+    doc.name.v = name.into();
+    change(&mut doc);
+    project.coders.insert(doc.coder.clone(), doc);
+    Session::new(project, 12)
+}
+
 #[test]
 fn nobody_can_be_the_codes_column() {
-    let (mut s, mut again) = (with_codes_column(), with_codes_column());
-    let bytes = s.own_file_bytes();
-    s = Session::open(&s.project_files()[0].bytes, &s.project_files()[1].bytes).unwrap();
-    s.put_file("alex.json", &bytes, 1);
+    let project = with_codes_column().project().clone();
+    let mut s = Session::new(project.clone(), 1);
     let who = Identity::Existing {
         coder: CoderId::parse(SUGGESTED).unwrap(),
     };
     assert!(s.set_identity(who, 2, entropy(2)).is_err());
     // A coder file with that id keeps it: the column gets the next one.
-    let mut doc: Value = serde_json::from_slice(&bytes).unwrap();
-    doc["coder"] = json!(SUGGESTED);
-    doc["name"]["v"] = json!("Sue");
-    again.put_file("suggested-0000.json", &serde_json::to_vec(&doc).unwrap(), 3);
+    let again = joined_by(project, SUGGESTED, "Sue", |_| {});
     let names: BTreeMap<&str, &str> = again
         .effective()
         .coders
@@ -679,29 +687,24 @@ fn a_coder_called_like_the_column_takes_its_place() {
         11,
         json!({"command": "set_codes", "units": ["u2"], "add": [joy]}),
     );
-    let mut doc: Value = serde_json::from_slice(&s.own_file_bytes()).unwrap();
-    doc["coder"] = json!("suggested-0001");
-    doc["name"]["v"] = json!("suggested");
-    let file = serde_json::to_vec(&doc).unwrap();
-    s.put_file("suggested-0001.json", &file, 12);
+    let project = s.project().clone();
+    let s = joined_by(project.clone(), "suggested-0001", "suggested", |_| {});
     let names = |s: &Session| -> Vec<String> {
         let coders = s.effective().coders.values();
         coders.map(|c| c.name.clone()).collect()
     };
     assert_eq!(names(&s), ["Alex", "suggested"]);
     // Not if they have coded nothing.
-    doc["units"] = json!({});
-    doc["coder"] = json!("suggested-0002");
-    let mut other = with_codes_column();
-    let file = serde_json::to_vec(&doc).unwrap();
-    other.put_file("suggested-0002.json", &file, 12);
+    let other = joined_by(project, "suggested-0002", "suggested", |doc| {
+        doc.units.clear();
+    });
     assert_eq!(names(&other), ["Alex", "Suggested", "suggested"]);
 }
 
 /// Three coders. u1: Alex and Bo agree on Joy. u2: they differ. u3: all three agree on
 /// Joy+Fear, but the consensus is Fear. u4: only Alex coded it.
 fn three_coders() -> (Session, [String; 3], String, String) {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = coder("Alex", &f, 100);
     let joy = create(&mut alex, 110, "code", "Joy", None).to_string();
     let fear = create(&mut alex, 111, "code", "Fear", None).to_string();
@@ -938,7 +941,7 @@ fn accept_coder_copies_one_coding() {
 
 #[test]
 fn the_later_consensus_wins_as_a_whole() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let joy = create(&mut alex, 110, "code", "Joy", None).to_string();
     let fear = create(&mut alex, 111, "code", "Fear", None).to_string();
@@ -982,8 +985,7 @@ fn attempts() -> Session {
             [p, t, n].map(|v| (*v).to_owned()).to_vec(),
         )
     });
-    let (project, units) = common::project_files_with(&["person", "task", "try"], rows);
-    Session::open(&project, &units).unwrap()
+    Session::new(common::project_with(&["person", "task", "try"], rows), 1)
 }
 
 fn ask(s: &Session, query: Value) -> Value {

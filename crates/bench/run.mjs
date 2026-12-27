@@ -8,7 +8,7 @@ initSync({ module: readFileSync(new URL("../../target/bench-pkg/annotation_stati
 const [units, coders, nodes] = [5000, 5, 300];
 let t = performance.now();
 const bench = new Bench(units, coders, nodes);
-console.log(`setup: ${units} units × ${coders} coders, ${nodes} nodes (${(performance.now() - t).toFixed(0)} ms; a coder file is ${(bench.other_file_size() / 1024).toFixed(0)} KB)`);
+console.log(`setup: ${units} units × ${coders} coders, ${nodes} nodes (${(performance.now() - t).toFixed(0)} ms; its files are ${(bench.files_size() / 1024).toFixed(0)} KB)`);
 
 function time(label, budget, fn, runs = 30) {
   for (let i = 0; i < 3; i++) fn();
@@ -28,8 +28,9 @@ function time(label, budget, fn, runs = 30) {
 
 const ok = [
   time("command (plan + apply + rebuild effective state)", 20, () => bench.command()),
-  time("own_file_bytes", 30, () => bench.own_file_bytes()),
-  time("put_file of another coder (parse + rebuild)", null, () => bench.put_other_file()),
+  time("Session::own_file: my coder file", 30, () => bench.own_file()),
+  time("Session::open: read every file, rebuild", null, () => bench.open()),
+  time("Project::files: write every file", null, () => bench.files()),
   time("Page: grouped by question, sorted", 5, () => bench.page(0)),
   time("Page: filtered (uncoded by me), shuffled", 5, () => bench.page(1)),
   time("Page: search over every field", 5, () => bench.page(2)),

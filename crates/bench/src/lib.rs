@@ -4,13 +4,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use annotation_station_core::command::Command;
-use annotation_station_core::format::coder::{self, CodeSet, CoderDoc, NodeRegs, UnitRegs};
-use annotation_station_core::format::project::{self, ImportRecipe, ProjectJson, SourceInfo};
-use annotation_station_core::format::units;
+use annotation_station_core::format::ProjectFile;
+use annotation_station_core::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs, UnitRegs};
+use annotation_station_core::format::project::{ImportRecipe, ProjectJson, SourceInfo};
 use annotation_station_core::ids::{
     CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
 };
 use annotation_station_core::model::{Dataset, Reg, Unit};
+use annotation_station_core::project::Project;
 use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::view::View;
@@ -46,9 +47,8 @@ fn err(e: impl std::fmt::Debug) -> JsError {
 
 #[wasm_bindgen]
 pub struct Bench {
+    files: Vec<ProjectFile>,
     session: Session,
-    other_name: String,
-    other: CoderDoc,
     step: u64,
 }
 
@@ -78,7 +78,7 @@ impl Bench {
                 .collect(),
         )
         .map_err(err)?;
-        let p = ProjectJson {
+        let info = ProjectJson {
             project: project.clone(),
             name: "Benchmark".into(),
             created: 1,
@@ -95,8 +95,6 @@ impl Bench {
             },
             setup: None,
         };
-        let mut session =
-            Session::open(&project::write(&p), &units::write(&project, &dataset)).map_err(err)?;
 
         let groups: Vec<GroupId> = (0..nodes / 5)
             .map(|_| GroupId::generate(&rng.bytes()))
@@ -168,7 +166,7 @@ impl Bench {
                 };
                 if rng.below(10) == 0 {
                     let t = stamp();
-                    let comment = coder::Comment {
+                    let comment = Comment {
                         text: "A short comment about this answer.".into(),
                         reply_to: None,
                         posted: t,
@@ -193,9 +191,14 @@ impl Bench {
             }
             docs.push(doc);
         }
-        for doc in &docs {
-            session.put_file(&doc.coder.file_name(), &coder::write(doc), t);
+        let coders = docs.iter().map(|d| (d.coder.clone(), d.clone())).collect();
+        let files = Project {
+            info,
+            dataset,
+            coders,
         }
+        .files();
+        let mut session = Session::open(&files, t).map_err(err)?;
         let first = coder_ids
             .first()
             .cloned()
@@ -203,14 +206,9 @@ impl Bench {
         session
             .set_identity(Identity::Existing { coder: first }, t, rng.bytes())
             .map_err(err)?;
-        let other = docs
-            .last()
-            .cloned()
-            .ok_or_else(|| JsError::new("no coders"))?;
         Ok(Bench {
+            files,
             session,
-            other_name: other.coder.file_name(),
-            other,
             step: t,
         })
     }
@@ -246,16 +244,19 @@ impl Bench {
     }
 
     /// The canonical bytes of the current coder's file; returns their length.
-    pub fn own_file_bytes(&self) -> usize {
-        self.session.own_file_bytes().len()
+    pub fn own_file(&self) -> usize {
+        self.session.own_file().map_or(0, |f| f.bytes.len())
     }
 
-    /// Another coder's file changed: parse it and rebuild.
-    pub fn put_other_file(&mut self) {
-        self.step += 1;
-        self.other.name = Reg::new(self.step, format!("Renamed {}", self.step));
-        let bytes = coder::write(&self.other);
-        self.session.put_file(&self.other_name, &bytes, self.step);
+    /// Opens the project from its files: every one is read and checked.
+    pub fn open(&self) -> Result<(), JsError> {
+        Session::open(&self.files, self.step).map(drop).map_err(err)
+    }
+
+    /// Writes every file of the project; returns how long they are together.
+    pub fn files(&self) -> usize {
+        let files = self.session.project().files();
+        files.iter().map(|f| f.bytes.len()).sum()
     }
 
     /// A page of a view over every unit: `kind` 0 = grouped by question and sorted by
@@ -349,8 +350,8 @@ impl Bench {
         Ok(self.session.export(&request).map_err(err)?.bytes.len())
     }
 
-    /// The size in bytes of another coder's file.
-    pub fn other_file_size(&self) -> usize {
-        coder::write(&self.other).len()
+    /// The size in bytes of all files together.
+    pub fn files_size(&self) -> usize {
+        self.files.iter().map(|f| f.bytes.len()).sum()
     }
 }

@@ -1,4 +1,4 @@
-//! The project as a whole: its coders, its files and anything that needs attention.
+//! The project as a whole: its coders and anything that needs attention.
 
 use std::collections::BTreeSet;
 
@@ -8,10 +8,10 @@ use super::codebook::{BookRef, book_ref, codes_in};
 use crate::format::project::ImportRecipe;
 use crate::ids::{CodebookId, CoderId, ProjectId};
 use crate::merge::{StateFlag, coding_codebook};
-use crate::session::{FileReport, SavePlan, Session};
+use crate::session::Session;
 use crate::setup::Setup;
 
-/// The project, its coders, its files and anything that needs attention.
+/// The project, its coders and anything that needs attention.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct ProjectInfo {
@@ -42,9 +42,7 @@ pub struct ProjectInfo {
     pub setup_t: Option<u64>,
     /// Names in the codes column that no code has.
     pub unmatched_codes: Vec<String>,
-    pub files: Vec<FileReport>,
     pub flags: Vec<StateFlag>,
-    pub save: SavePlan,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -61,11 +59,11 @@ pub struct CoderInfo {
 }
 
 pub(super) fn project(session: &Session) -> ProjectInfo {
-    let p = session.project();
+    let p = &session.project().info;
     let (setup, saved) = session.setup();
     let eff = session.effective();
     let mut flags = eff.flags.clone();
-    flags.extend(session.file_flags());
+    flags.extend_from_slice(session.clocks_ahead());
     flags.sort();
     ProjectInfo {
         project: p.project.clone(),
@@ -117,8 +115,6 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
             .as_ref()
             .map(|c| c.unmatched.clone())
             .unwrap_or_default(),
-        files: session.file_reports(),
         flags,
-        save: session.save_plan(),
     }
 }

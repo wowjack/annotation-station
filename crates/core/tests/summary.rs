@@ -11,7 +11,7 @@ use annotation_station_core::ids::NodeId;
 use annotation_station_core::query::QueryResult;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::summary::SummaryInfo;
-use common::{Folder, create, entropy, run};
+use common::{Pool, create, entropy, run};
 use serde_json::{Value, json};
 
 struct Project {
@@ -25,7 +25,7 @@ struct Project {
 /// u3 Other, u5 Joy; Bo coded u1 Other. The consensus of u2 is Fear, of u6 Joy.
 fn project() -> Project {
     let weeks = ["W10", "W2", "W2", "W10", "", "W2"];
-    let (p, u) = common::project_files_with(
+    let project = common::project_with(
         &["week", "text"],
         weeks.iter().enumerate().map(|(i, w)| {
             (
@@ -34,14 +34,14 @@ fn project() -> Project {
             )
         }),
     );
-    let join = |folder: &Folder, name: &str, t: u64| {
-        let mut s = Session::open(&p, &u).unwrap();
+    let join = |folder: &Pool, name: &str, t: u64| {
+        let mut s = Session::new(project.clone(), t);
         folder.load(&mut s, t);
         let identity = Identity::New { name: name.into() };
         let id = s.set_identity(identity, t, entropy(t)).unwrap().to_string();
         (s, id)
     };
-    let mut folder = Folder::default();
+    let mut folder = Pool::default();
     let (mut s, _) = join(&folder, "Alex", 100);
     let feelings = create(&mut s, 101, "group", "Feelings", None);
     let joy = create(&mut s, 102, "code", "Joy", Some(&feelings));
@@ -164,8 +164,8 @@ fn requests_are_checked() {
 #[test]
 fn a_field_with_more_than_50_values_is_refused() {
     for (units, refused) in [(50, false), (51, true)] {
-        let (project, data) = common::project_files_for((0..units).map(|i| format!("u{i}")));
-        let mut s = Session::open(&project, &data).unwrap();
+        let project = common::project_of((0..units).map(|i| format!("u{i}")));
+        let mut s = Session::new(project, 1);
         let identity = Identity::New { name: "A".into() };
         s.set_identity(identity, 1, entropy(1)).unwrap();
         let query = json!({"query": "summary", "scope": {"kind": "all"}, "source": "me", "by_field": "text"});

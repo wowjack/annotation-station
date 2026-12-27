@@ -2,7 +2,7 @@
 	// Screen switching (web/ARCHITECTURE.md §7) and the fatal stop (§5.6).
 	import { onFatal } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
-	import { type OpenedProject, openProject } from "$lib/session/project";
+	import { type OpenedProject, openProject } from "$lib/session/projects";
 	import Fatal from "./screens/Fatal.svelte";
 	import Home from "./screens/Home.svelte";
 	import IdentityPicker from "./screens/IdentityPicker.svelte";
@@ -23,10 +23,10 @@
 		fatal = e.message;
 	});
 
-	/** Saves what can be saved; asks before dropping changes that could not be. */
+	/** Saves and closes; asks before dropping changes that could not be saved. */
 	async function leave(app: AppSession): Promise<boolean> {
-		await app.syncNow();
-		if (app.hasUnsavedChanges() && app.save.status !== "blocked") {
+		await app.flush();
+		if (app.save.status !== "saved") {
 			if (!confirm("Some changes are not saved yet. Leave anyway and lose them?")) return false;
 		}
 		await app.close();
@@ -34,8 +34,8 @@
 	}
 
 	async function switchCoder(app: AppSession) {
-		const store = app.project.store;
-		if (await leave(app)) current = { name: "identity", project: await openProject(store) };
+		const { projectId } = app.project;
+		if (await leave(app)) current = { name: "identity", project: await openProject(projectId) };
 	}
 
 	async function close(app: AppSession) {
@@ -53,7 +53,6 @@
 {:else if current.name === "new"}
 	<NewProject
 		onCreated={(app) => (current = { name: "workspace", app, created: true })}
-		onOpen={(project) => (current = { name: "identity", project })}
 		onCancel={() => (current = { name: "home" })}
 	/>
 {:else if current.name === "identity"}
@@ -61,8 +60,8 @@
 	<IdentityPicker
 		{project}
 		onChosen={(app) => (current = { name: "workspace", app })}
-		onCancel={() => {
-			project.session.free();
+		onCancel={async () => {
+			await project.close();
 			current = { name: "home" };
 		}}
 	/>

@@ -13,7 +13,7 @@ use annotation_station_core::command::Command;
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::session::{Identity, Session};
-use common::{Folder, coder, command, create, entropy, run, unit};
+use common::{Pool, coder, command, create, entropy, run, unit};
 
 use serde_json::{Value, json};
 
@@ -24,7 +24,7 @@ fn rejected(s: &mut Session, json: Value) -> ErrorCode {
         return ErrorCode::InvalidRequest;
     };
     let revision = s.revision();
-    let bytes = s.own_file_bytes();
+    let bytes = common::own_bytes(s);
     let err = s
         .execute(cmd, 10_000, entropy(1))
         .expect_err(&json.to_string());
@@ -34,7 +34,7 @@ fn rejected(s: &mut Session, json: Value) -> ErrorCode {
         "a rejected command changes nothing: {json}"
     );
     assert_eq!(
-        s.own_file_bytes(),
+        common::own_bytes(s),
         bytes,
         "a rejected command writes nothing: {json}"
     );
@@ -51,7 +51,7 @@ fn codes(s: &Session, u: &str) -> Vec<CodeId> {
 }
 
 fn setup() -> (Session, NodeId, NodeId, NodeId) {
-    let (mut s, _) = coder("Alex", &Folder::default(), 100);
+    let (mut s, _) = coder("Alex", &Pool::default(), 100);
     let g = create(&mut s, 110, "group", "Affect", None);
     let joy = create(&mut s, 111, "code", "Joy", Some(&g));
     let fear = create(&mut s, 112, "code", "Fear", Some(&g));
@@ -496,7 +496,7 @@ fn consensus() {
 
 #[test]
 fn identity_rules() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = coder("Alex", &f, 100);
     f.sync(&mut alex, 110);
     let mut s = common::open();

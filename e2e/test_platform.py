@@ -4,8 +4,6 @@ These tests do not exercise the app. They pin assumptions about the browser engi
 that an engine update which breaks one fails here, by name, before it breaks the app.
 """
 
-from pathlib import Path
-
 import pytest
 from playwright.sync_api import Page
 
@@ -60,37 +58,3 @@ def test_s2_webkit_build_still_lacks_opfs(page: Page, app_url: str) -> None:
         "undefined",
         "undefined",
     ]
-
-
-def test_s2_directory_input_reads_a_project_folder(
-    page: Page, app_url: str, tmp_path: Path
-) -> None:
-    """Without folder mode, the app opens a project folder through a directory file input (§10)."""
-    folder = tmp_path / "my-study"
-    (folder / "data").mkdir(parents=True)
-    (folder / "coders").mkdir()
-    (folder / "project.json").write_text('{"format":"annotation-station/project"}\n')
-    (folder / "data" / "units.json").write_text("{}\n")
-    (folder / "coders" / "alex-7f3a.json").write_text('{"coder":"alex-7f3a"}\n')
-
-    page.goto(app_url)
-    page.evaluate("""() => {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.id = "folder";
-      input.webkitdirectory = true;
-      document.body.append(input);
-    }""")
-    page.set_input_files("#folder", folder)
-    files = page.evaluate("""async () => {
-      const out = {};
-      for (const f of document.getElementById("folder").files) {
-        out[f.webkitRelativePath] = await f.text();
-      }
-      return out;
-    }""")
-    assert files == {
-        "my-study/project.json": '{"format":"annotation-station/project"}\n',
-        "my-study/data/units.json": "{}\n",
-        "my-study/coders/alex-7f3a.json": '{"coder":"alex-7f3a"}\n',
-    }

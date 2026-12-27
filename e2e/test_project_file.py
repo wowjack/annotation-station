@@ -96,11 +96,17 @@ def my_chips(page: Page, unit: str):
     return page.locator(f"[data-testid=unit][data-unit='{unit}']").get_by_test_id("my-codes")
 
 
-def test_a_project_goes_back_and_forth_as_a_file(
+def test_a_project_travels_as_a_file(
     page: Page, new_browser: Callable[[], Page], app_url: str, tmp_path: Path
 ) -> None:
     new_project(page, app_url, "Alex")
-    first = download(page, "Download the project", tmp_path)
+    page.get_by_role("button", name="Later").click()
+    add_node(page, "code", "Worry")
+    code_unit(page, 1, "Worry")
+    first = export_project(page, tmp_path)
+    leave(page)
+    assert progress(page) == {"Alex": "33%"}
+
     bo = new_browser()
     bring_in(bo, app_url, first)
     bo.get_by_label("I'm new to this project").check()
@@ -109,26 +115,19 @@ def test_a_project_goes_back_and_forth_as_a_file(
     add_node(bo, "code", "Relief")
     code_unit(bo, 0, "Relief")
     code_unit(bo, 1, "Relief")
-    saved(bo)
-    second = export_project(bo, tmp_path)
-
-    # Alex has gone on in the meantime. Bo's file adds to that.
-    add_node(page, "code", "Worry")
-    code_unit(page, 1, "Worry")
-    saved(page)
-    leave(page)
-    assert progress(page) == {"Alex": "33%"}
-    bring_in(page, app_url, second)
-    choose_coder(page, "Alex")
-    expect(code(page, "Relief")).to_be_visible()
-    expect(code(page, "Worry")).to_be_visible()
-    leave(page)
-    expect(page.get_by_test_id("progress").first).to_be_visible()
-    assert progress(page) == {"Alex": "33%", "Bo": "66%"}
+    leave(bo)
+    expect(bo.get_by_test_id("progress").first).to_be_visible()
+    assert progress(bo) == {"Alex": "33%", "Bo": "66%"}
     # Both coded one unit: it counts once.
-    expect(page.get_by_test_id("progress")).to_contain_text("66% coded")
-    expect(page.get_by_test_id("progress")).to_contain_text("2 of 3 units")
-    expect(page.get_by_test_id("project")).to_contain_text("2 codes in the codebook")
+    expect(bo.get_by_test_id("progress")).to_contain_text("66% coded")
+    expect(bo.get_by_test_id("progress")).to_contain_text("2 of 3 units")
+    expect(bo.get_by_test_id("project")).to_contain_text("2 codes in the codebook")
+
+    # Until the merge viewer exists, a file never touches a project that is there already.
+    second = download(bo, "Download reflections", tmp_path)
+    page.set_input_files("#project-file", second)
+    expect(page.get_by_role("alert")).to_contain_text("already in this browser")
+    assert progress(page) == {"Alex": "33%"}
 
 
 def test_creating_a_project_ends_by_offering_its_file(
@@ -232,7 +231,7 @@ def test_a_file_that_is_no_project_is_refused_with_the_reason(page: Page, app_ur
         ({"name": "not.zip", "mimeType": "application/zip", "buffer": b"x"}, "not a readable"),
     ]:
         expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
-        page.set_input_files("#project-bundle", file)
+        page.set_input_files("#project-file", file)
         expect(page.get_by_role("alert")).to_contain_text(reason)
     expect(page.get_by_test_id("project")).to_have_count(0)
 
@@ -242,7 +241,7 @@ def test_only_safari_warns_that_it_deletes_stored_data(
 ) -> None:
     open_fixture(page, app_url)
     open_export(page)
-    expect(page.get_by_test_id("working-copy")).to_contain_text("Your work is kept in this browser")
+    expect(page.get_by_test_id("download-status")).to_be_visible()
     warning = page.get_by_test_id("eviction")
     if browser_name == "webkit":
         expect(warning).to_contain_text("after seven days without use")
@@ -301,7 +300,8 @@ def test_a_damaged_project_is_named_and_can_be_removed(page: Page, app_url: str)
     expect(page.get_by_test_id("progress")).to_be_visible()
     write_file(page, "data/units.json", "{")
     page.reload()
-    expect(page.get_by_test_id("unreadable")).to_contain_text("cannot be read")
+    expect(page.get_by_test_id("unreadable")).to_contain_text("cannot be opened: data/units.json")
+    expect(page.get_by_role("button", name=f"Open {NAME}")).to_have_count(0)
     page.get_by_role("button", name="from this browser").click()
     page.get_by_role("button", name="Remove", exact=True).click()
     expect(page.get_by_test_id("project")).to_have_count(0)
@@ -322,7 +322,11 @@ def test_a_project_from_before_can_be_downloaded_as_it_is_and_removed(
       for await (const [id] of (await root.getDirectoryHandle("projects")).entries()) {
         const kept = await root.getDirectoryHandle("backups", { create: true });
         const project = await kept.getDirectoryHandle(id, { create: true });
-        await project.getDirectoryHandle("1.x", { create: true });
+        const original = await project.getDirectoryHandle("1.0", { create: true });
+        const file = await original.getFileHandle("project.json", { create: true });
+        const writable = await file.createWritable();
+        await writable.write("as it was");
+        await writable.close();
       }
     }""")
     files = {
@@ -335,6 +339,10 @@ def test_a_project_from_before_can_be_downloaded_as_it_is_and_removed(
     with zipfile.ZipFile(made) as z:
         held = {path: z.read(path).decode() for path in z.namelist()}
     assert held == {"project.json": old, **files}
+    kept = download(page, f"Download {NAME} as it was in version 1.0", tmp_path)
+    assert kept.name.endswith("-version-1.0.zip")
+    with zipfile.ZipFile(kept) as z:
+        assert {path: z.read(path) for path in z.namelist()} == {"project.json": b"as it was"}
 
     page.get_by_role("button", name=f"Remove {NAME} from this browser").click()
     page.get_by_role("button", name="Remove", exact=True).click()

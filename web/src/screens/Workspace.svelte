@@ -3,14 +3,13 @@
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// the bar for finding one's way below them, and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
-	import SavingBlocked from "$lib/components/SavingBlocked.svelte";
 	import Settings from "$lib/components/Settings.svelte";
-	import { blockMessage, STATUS_LABEL } from "$lib/components/save-status";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import type { SaveStatus } from "$lib/session/saver";
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
@@ -61,18 +60,17 @@
 		if (!counting.includes(shown)) untrack(() => app.view(book));
 	});
 	let exporting = $state(false);
-	/** A new project that is only in this browser has to be downloaded to be shared. */
-	let offering = $state(untrack(() => created && app.private));
+	/** A new project is only in this browser: it has to be downloaded to be shared. */
+	let offering = $state(untrack(() => created));
 	let searchBox = $state<HTMLInputElement | null>(null);
 
 	const info = $derived(app.query({ query: "project" }));
 	const me = $derived(info.coders.find((c) => c.id === app.coderId));
-	const statusClass: Record<string, string> = {
-		saved: "text-muted-foreground",
-		saving: "text-muted-foreground",
-		unsaved: "text-muted-foreground",
-		not_saved: "text-destructive font-medium",
-		blocked: "text-destructive font-medium",
+	const STATUS: Record<SaveStatus, string> = {
+		saved: "Saved",
+		unsaved: "Unsaved changes",
+		saving: "Saving…",
+		not_saved: "Not saved",
 	};
 
 	$effect(() => {
@@ -193,11 +191,14 @@
 			>
 		{/each}
 		<span
-			class="ml-auto text-sm {statusClass[app.save.status]}"
+			class={[
+				"ml-auto text-sm",
+				app.save.status === "not_saved" ? "font-medium text-destructive" : "text-muted-foreground",
+			]}
 			role="status"
 			data-testid="save-status"
 		>
-			{STATUS_LABEL[app.save.status]}
+			{STATUS[app.save.status]}
 		</span>
 		<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
 		<Button variant="outline" size="sm" onclick={onSwitch}>Switch coder</Button>
@@ -314,12 +315,5 @@
 	{/if}
 	{#if exporting}
 		<ExportDialog {ws} onClose={() => (exporting = false)} />
-	{/if}
-
-	{#if app.save.status === "blocked" && !app.blockAcknowledged && app.save.blocked}
-		<SavingBlocked
-			message={blockMessage(app.save.blocked, `${app.coderId}.json`)}
-			onAcknowledge={() => (app.blockAcknowledged = true)}
-		/>
 	{/if}
 </div>

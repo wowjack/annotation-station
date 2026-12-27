@@ -280,11 +280,6 @@ impl CoderId {
             .find(|id| !taken(id))
     }
 
-    /// The name of this coder's own file in `coders/`.
-    pub fn file_name(&self) -> String {
-        format!("{}.json", self.0)
-    }
-
     pub fn as_str(&self) -> &str {
         &self.0
     }

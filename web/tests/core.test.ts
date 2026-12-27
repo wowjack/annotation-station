@@ -8,6 +8,8 @@ import {
 	diffLines,
 	ImportJob,
 	importers,
+	type ProjectFile,
+	packFiles,
 	Session,
 	unpackBundle,
 } from "$lib/core";
@@ -17,25 +19,16 @@ beforeAll(loadCore);
 
 const CSV = bytes("id,text\na,first answer\nb,second answer\n");
 
-function newProject(): { project: Uint8Array; units: Uint8Array } {
+const T = 1_800_000_000_000;
+
+function newProject(): ProjectFile[] {
 	const job = new ImportJob();
 	job.addFile("answers.csv", CSV, 1_700_000_000_000);
 	const options = { id_columns: ["id"] };
-	const files = job.createProject(
-		"long-table",
-		options,
-		"Study",
-		job.preview("long-table", options).default_setup,
-		1_800_000_000_000,
-		entropy(),
-	);
+	const { default_setup } = job.preview("long-table", options);
+	const files = job.createProject("long-table", options, "Study", default_setup, T, entropy());
 	job.free();
-	const find = (path: string) => {
-		const file = files.find((f) => f.path === path);
-		if (file === undefined) throw new Error(`no ${path}`);
-		return file.bytes;
-	};
-	return { project: find("project.json"), units: find("data/units.json") };
+	return files;
 }
 
 describe("the core through WASM", () => {
@@ -61,55 +54,53 @@ describe("the core through WASM", () => {
 	});
 
 	it("creates, opens and works on a project", () => {
-		const { project, units } = newProject();
-		expect(text(project)).toContain('"importer": "long-table"');
-		const s = Session.open(project, units);
-		expect(s.savePlan()).toEqual({ write: false, blocked: "no_identity" });
-		const me = s.setIdentity({ kind: "new", name: "Alex" }, 1_800_000_000_100, entropy(2));
+		const files = newProject();
+		expect(files.map((f) => f.path)).toEqual(["project.json", "data/units.json"]);
+		const s = Session.open(files, T);
+		expect(() => s.ownFile()).toThrow("no identity");
+		const me = s.setIdentity({ kind: "new", name: "Alex" }, T + 100, entropy(2));
 		expect(me).toMatch(/^alex-[0-9a-f]{4}$/);
-		expect(s.ownFileName()).toBe(`${me}.json`);
+		expect(s.ownFile().path).toBe(`coders/${me}.json`);
 		const created = s.execute(
 			{ command: "create_node", kind: "code", name: "Joy" },
-			1_800_000_000_200,
+			T + 200,
 			entropy(3),
 		);
 		expect(created.created).toHaveLength(1);
-		const codebook = s.query({ query: "codebook" });
-		expect(codebook.tree.map((n) => n.name)).toEqual(["Joy"]);
-		expect(s.savePlan().write).toBe(true);
-		const report = s.putFile(`${me}.json`, s.ownFileBytes(), 1_800_000_000_300);
-		expect(report.status).toBe("ok");
-		expect(s.savePlan().write).toBe(false);
-		const info = s.query({ query: "project" });
-		expect(info.coders.map((c) => c.name)).toEqual(["Alex"]);
+		expect(s.query({ query: "codebook" }).tree.map((n) => n.name)).toEqual(["Joy"]);
+		expect(text(s.ownFile().bytes)).toContain('"Joy"');
+		expect(s.files()).toEqual([...files, s.ownFile()]);
+		const again = Session.open(s.files(), T);
+		expect(again.query({ query: "project" }).coders.map((c) => c.name)).toEqual(["Alex"]);
+		again.free();
 		s.free();
 	});
 
 	it("exports files, and unpacks the bundle it packs", () => {
-		const { project, units } = newProject();
-		const s = Session.open(project, units);
-		const me = s.setIdentity({ kind: "new", name: "Alex" }, 1_800_000_000_100, entropy(2));
+		const s = Session.open(newProject(), T);
+		s.setIdentity({ kind: "new", name: "Alex" }, T + 100, entropy(2));
 		const codes = s.export({ export: "codes" });
 		expect(codes.name).toBe("codes.csv");
 		expect(codes.mime).toBe("text/csv;charset=utf-8");
 		expect([...codes.bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 		// Creating a workbook reads the clock of the platform, which must exist here.
-		const workbook = () => s.export({ export: "workbook", created_ms: 1_800_000_000_000 }).bytes;
+		const workbook = () => s.export({ export: "workbook", created_ms: T }).bytes;
 		expect(workbook()).toEqual(workbook());
 		const bundle = s.export({ export: "bundle" });
 		expect(bundle.name).toBe("study.zip");
-		expect(unpackBundle(bundle.bytes)).toEqual([
-			{ path: "project.json", bytes: project },
-			{ path: "data/units.json", bytes: units },
-			{ path: `coders/${me}.json`, bytes: s.ownFileBytes() },
-		]);
+		expect(unpackBundle(bundle.bytes)).toEqual(s.files());
+		// Files that cannot be opened are packed as they are.
+		const odd = [{ path: "project.json", bytes: bytes("{}") }];
+		const packed = packFiles(odd);
+		expect([...packed.slice(0, 2)]).toEqual([0x50, 0x4b]);
+		expect(() => unpackBundle(packed)).toThrow("project.json: ");
 		expect(() => unpackBundle(workbook())).toThrow(CoreError);
 		s.free();
 	});
 
 	it("turns refusals into CoreError with their code", () => {
-		const { project, units } = newProject();
-		const s = Session.open(project, units);
+		const files = newProject();
+		const s = Session.open(files, T);
 		const refused = (fn: () => unknown) => {
 			try {
 				fn();
@@ -121,8 +112,11 @@ describe("the core through WASM", () => {
 		const noIdentity = refused(() => s.execute({ command: "set_name", name: "X" }, 1, entropy()));
 		expect(noIdentity).toBeInstanceOf(CoreError);
 		expect((noIdentity as CoreError).code).toBe("invalid_request");
-		const badFile = refused(() => Session.open(bytes("{}"), units));
+		const badFile = refused(() =>
+			Session.open([{ path: "project.json", bytes: bytes("{}") }, ...files.slice(1)], T),
+		);
 		expect((badFile as CoreError).code).toBe("invalid_file");
+		expect((badFile as CoreError).detail.file).toBe("project.json");
 		const badTime = refused(() => s.setIdentity({ kind: "new", name: "A" }, 1.5, entropy()));
 		expect((badTime as CoreError).message).toContain("not a time");
 		const badEntropy = refused(() =>

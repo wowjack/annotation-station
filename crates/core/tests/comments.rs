@@ -9,8 +9,8 @@ use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::coder;
 use annotation_station_core::ids::CommentId;
 use annotation_station_core::query::{Query, QueryResult};
-use annotation_station_core::session::{Identity, Session};
-use common::{Folder, coder as join, comments, entropy, run, unit};
+use annotation_station_core::session::Session;
+use common::{Pool, coder as join, comments, entropy, run, unit};
 use serde_json::{Value, json};
 
 fn rejected(s: &mut Session, now: u64, json: Value) -> (ErrorCode, String) {
@@ -53,7 +53,7 @@ fn listed(s: &Session, u: &str) -> Vec<(String, String, Option<String>, bool)> {
 
 #[test]
 fn comments_are_threads_one_level_deep() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = join("Alex", &f, 100);
     let first = add(&mut alex, 110, "u1", "Is this [[Joy]]?", None);
     f.sync(&mut alex, 120);
@@ -74,7 +74,7 @@ fn comments_are_threads_one_level_deep() {
     assert_eq!(listed(&alex, "u1"), expected);
     assert_eq!(listed(&bo, "u1"), expected);
     assert!(listed(&bo, "u2").is_empty());
-    let saved = coder::parse(&bo.own_file_bytes(), &common::project_id(), bo.dataset()).unwrap();
+    let saved = coder::parse(&common::own_bytes(&bo), &common::project_id(), bo.dataset()).unwrap();
     assert_eq!(
         saved.units[&unit("u1")].comments[&CommentId::parse(&again).unwrap()]
             .v
@@ -111,7 +111,7 @@ fn comments_are_threads_one_level_deep() {
 
 #[test]
 fn authors_edit_and_delete_their_own() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = join("Alex", &f, 100);
     let first = add(&mut alex, 110, "u1", "Frist", None);
     f.sync(&mut alex, 120);
@@ -191,14 +191,10 @@ fn authors_edit_and_delete_their_own() {
 
 #[test]
 fn two_copies_of_a_coder_keep_both_comments_and_the_later_edit() {
-    let f = Folder::default();
+    let f = Pool::default();
     let (mut phone, me) = join("Cy", &f, 100);
     let first = add(&mut phone, 110, "u1", "one", None);
-    let mut laptop = common::open();
-    laptop.put_file("x.json", &phone.own_file_bytes(), 120);
-    laptop
-        .set_identity(Identity::Existing { coder: me.clone() }, 120, entropy(1))
-        .unwrap();
+    let mut laptop = phone.clone();
     add(&mut phone, 200, "u1", "from the phone", None);
     add(&mut laptop, 201, "u1", "from the laptop", None);
     run(
@@ -211,9 +207,10 @@ fn two_copies_of_a_coder_keep_both_comments_and_the_later_edit() {
         310,
         json!({"command": "edit_comment", "unit": "u1", "comment": first, "text": "one (laptop)"}),
     );
-    let (p, l) = (phone.own_file_bytes(), laptop.own_file_bytes());
-    phone.put_file("laptop.json", &l, 400);
-    laptop.put_file("phone.json", &p, 400);
+    let mut f = Pool::default();
+    f.sync(&mut phone, 400);
+    f.sync(&mut laptop, 400);
+    f.sync(&mut phone, 400);
     for s in [&phone, &laptop] {
         assert_eq!(
             comments(s, &me, "u1"),

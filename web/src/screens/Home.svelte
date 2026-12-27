@@ -1,54 +1,27 @@
 <script lang="ts">
 	// Open a project file, start a new project, or go on with one (SPEC §3.1,
-	// web/ARCHITECTURE.md §7). Project files (.zip) come first; browsers that can work in a
-	// folder offer that too.
-	import ProjectCard from "$lib/components/ProjectCard.svelte";
+	// web/ARCHITECTURE.md §7).
 	import Settings from "$lib/components/Settings.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
-	import { coreVersion, type ProjectFile } from "$lib/core";
-	import { isCancelled, messageOf } from "$lib/errors";
-	import { type OpenedProject, openProject } from "$lib/session/project";
-	import { filesOfBundle, filesOfFolder, importProject } from "$lib/session/working-copy";
-	import { canKeepWorkingCopies, canOpenFolders } from "$lib/storage/capabilities";
-	import { DirectoryHandleStore } from "$lib/storage/directory-handle-store";
-	import {
-		forgetRecent,
-		hasPermission,
-		listRecent,
-		type RecentProject,
-		rememberRecent,
-	} from "$lib/storage/recent";
+	import { coreVersion } from "$lib/core";
+	import { messageOf } from "$lib/errors";
+	import { importProject, type OpenedProject } from "$lib/session/projects";
+	import { canKeepProjects } from "$lib/storage/capabilities";
 	import BrowserProjects from "./BrowserProjects.svelte";
 
 	let { onOpened, onNew }: { onOpened: (project: OpenedProject) => void; onNew: () => void } =
 		$props();
 
-	const folders = canOpenFolders();
-	/** Whether the browser can keep projects itself; `null` until it has said so. */
+	/** Whether the browser can keep projects; `null` until it has said so. */
 	let keeps = $state<boolean | null>(null);
-	/** Folders opened before. `store` is null where the browser has to ask for access first. */
-	let recent = $state.raw<(RecentProject & { store: DirectoryHandleStore | null })[]>([]);
 	let error = $state<string | null>(null);
 	let busy = $state(false);
-	let folderInput = $state<HTMLInputElement | null>(null);
-	let bundleInput = $state<HTMLInputElement | null>(null);
-
-	async function listFolders() {
-		recent = await Promise.all(
-			(await listRecent()).map(async (r) => ({
-				...r,
-				store: (await hasPermission(r.handle, false))
-					? new DirectoryHandleStore(r.handle, "folder")
-					: null,
-			})),
-		);
-	}
+	let fileInput = $state<HTMLInputElement | null>(null);
 
 	$effect(() => {
-		void canKeepWorkingCopies().then((able) => (keeps = able));
-		if (folders) listFolders().catch(() => (recent = []));
+		void canKeepProjects().then((able) => (keeps = able));
 	});
 
 	async function attempt(action: () => Promise<void>) {
@@ -57,48 +30,17 @@
 		try {
 			await action();
 		} catch (e) {
-			if (!isCancelled(e)) error = messageOf(e);
+			error = messageOf(e);
 		} finally {
 			busy = false;
 		}
 	}
 
-	/** Reads the files chosen in `input`, then clears it so the same choice works again. */
-	function bringIn(input: HTMLInputElement, read: (files: File[]) => Promise<ProjectFile[]>) {
-		const files = [...(input.files ?? [])];
+	/** Brings in the chosen file, and clears the input so that the same choice works again. */
+	function bringIn(input: HTMLInputElement) {
+		const file = input.files?.[0];
 		input.value = "";
-		if (files.length > 0)
-			void attempt(async () => onOpened(await importProject(await read(files))));
-	}
-
-	async function openFolder(handle: FileSystemDirectoryHandle) {
-		const project = await openProject(new DirectoryHandleStore(handle, "folder"));
-		await rememberRecent({
-			projectId: project.projectId,
-			name: project.name,
-			handle,
-			lastOpened: Date.now(),
-		});
-		onOpened(project);
-	}
-
-	async function pickFolder() {
-		const handle = await window.showDirectoryPicker?.({
-			id: "annotation-station",
-			mode: "readwrite",
-		});
-		if (handle) await openFolder(handle);
-	}
-
-	async function reopen(project: RecentProject) {
-		if (!(await hasPermission(project.handle, true)))
-			throw new Error(`The browser did not allow access to the folder of "${project.name}".`);
-		await openFolder(project.handle);
-	}
-
-	async function forget(project: RecentProject) {
-		await forgetRecent(project.projectId);
-		recent = recent.filter((r) => r.projectId !== project.projectId);
+		if (file) void attempt(async () => onOpened(await importProject(file)));
 	}
 </script>
 
@@ -108,51 +50,32 @@
 		<p class="text-muted-foreground">Hopefully useful data annotation tool.</p>
 	</header>
 
-	{#if keeps === false && !folders}
+	{#if keeps === false}
 		<Alert.Root>
 			<Alert.Title>This browser cannot keep projects</Alert.Title>
 			<Alert.Description>
-				It can neither open folders nor store a private copy. Use Chrome or Edge on a desktop
-				computer, or Firefox 111 or Safari 26 or newer, outside a private window.
+				Use a current version of Chrome, Edge, Firefox or Safari (26 or newer), outside a private
+				window.
 			</Alert.Description>
 		</Alert.Root>
-	{:else if keeps !== null}
+	{:else if keeps}
 		<div class="flex flex-col gap-2">
 			<div class="flex flex-wrap gap-3">
-				{#if keeps}
-					<Button onclick={() => bundleInput?.click()} disabled={busy}>Open project (.zip)</Button>
-				{/if}
+				<Button onclick={() => fileInput?.click()} disabled={busy}>Open project (.zip)</Button>
 				<Button variant="outline" onclick={onNew} disabled={busy}>New project</Button>
-				<Button
-					variant="outline"
-					onclick={() => (folders ? attempt(pickFolder) : folderInput?.click())}
-					disabled={busy}
-					>Open project folder</Button
-				>
 			</div>
 			<p class="text-sm text-muted-foreground">
 				A project travels as one .zip file. Everything is static, no data leaves your machine.
 			</p>
 			<input
-				bind:this={bundleInput}
-				id="project-bundle"
+				bind:this={fileInput}
+				id="project-file"
 				type="file"
 				accept=".zip,application/zip"
 				class="hidden"
 				aria-label="Project file"
-				onchange={(e) => bringIn(e.currentTarget, ([file]) => filesOfBundle(file as File))}
+				onchange={(e) => bringIn(e.currentTarget)}
 			>
-			{#if !folders}
-				<input
-					bind:this={folderInput}
-					id="project-folder"
-					type="file"
-					webkitdirectory
-					class="hidden"
-					aria-label="Project folder"
-					onchange={(e) => bringIn(e.currentTarget, filesOfFolder)}
-				>
-			{/if}
 		</div>
 	{/if}
 
@@ -165,40 +88,6 @@
 
 	{#if keeps}
 		<BrowserProjects {attempt} {busy} {onOpened} />
-	{/if}
-
-	{#if recent.length > 0}
-		<section class="flex flex-col gap-3" aria-labelledby="recent-projects">
-			<h2 id="recent-projects" class="text-lg font-medium">Project folders</h2>
-			<ul class="flex flex-col gap-3" aria-label="Project folders">
-				{#each recent as project (project.projectId)}
-					<ProjectCard
-						name={project.name}
-						about={`Folder "${project.handle.name}" · opened ${new Date(project.lastOpened).toLocaleDateString(undefined, { dateStyle: "medium" })}`}
-						store={project.store}
-					>
-						{#snippet actions()}
-							<Button
-								size="sm"
-								onclick={() => attempt(() => reopen(project))}
-								disabled={busy}
-								aria-label={`Open ${project.name}`}
-								>Open</Button
-							>
-							<Button
-								variant="ghost"
-								size="sm"
-								onclick={() => attempt(() => forget(project))}
-								disabled={busy}
-								aria-label={`Forget ${project.name}`}
-								title="Take it off this list. The folder stays as it is."
-								>Forget</Button
-							>
-						{/snippet}
-					</ProjectCard>
-				{/each}
-			</ul>
-		</section>
 	{/if}
 
 	<footer class="mt-auto flex items-center gap-2 text-sm text-muted-foreground">

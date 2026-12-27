@@ -178,14 +178,14 @@ const CODES: [&str; 6] = ["Always", "Loops", "Never", "Rare", "Recursion", "Test
 /// order. The session is the last coder's.
 fn project() -> (Session, Vec<String>, BTreeMap<&'static str, NodeId>) {
     let rows = csv_rows("codings.csv");
-    let (project, units) = common::project_files_for(rows.iter().map(|r| r[0].clone()));
-    let mut folder = common::Folder::default();
+    let project = common::project_of(rows.iter().map(|r| r[0].clone()));
+    let mut folder = common::Pool::default();
     let mut codes = BTreeMap::new();
     let mut coders = Vec::new();
     let mut session = None;
     for (k, name) in ["Ana", "Bo", "Cy", "Di"].iter().enumerate() {
         let t = 1_000 * (k as u64 + 1);
-        let mut s = Session::open(&project, &units).unwrap();
+        let mut s = Session::new(project.clone(), t);
         folder.load(&mut s, t);
         let identity = Identity::New {
             name: (*name).into(),

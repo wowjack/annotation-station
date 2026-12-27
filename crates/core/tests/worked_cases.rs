@@ -1,5 +1,5 @@
-//! FORMATS §5.8: every worked case of concurrent editing, and the writing rules of §6,
-//! with real sessions on a shared folder. "Without seeing each other" means between syncs.
+//! FORMATS §5.8: every worked case of concurrent editing, with real sessions that pass
+//! their work around. "Without seeing each other" means between syncs.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -7,8 +7,8 @@ mod common;
 
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::merge::{StateFlag, UNKNOWN_CODE};
-use annotation_station_core::session::{FileStatus, Identity, SaveBlock};
-use common::{Folder, coder, create, run, unit};
+use annotation_station_core::session::Session;
+use common::{Pool, coder, create, run, unit};
 use serde_json::json;
 
 fn code(id: &NodeId) -> CodeId {
@@ -19,7 +19,7 @@ fn code(id: &NodeId) -> CodeId {
 /// the new name and can be restored.
 #[test]
 fn rename_while_deleted() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let c = create(&mut alex, 110, "code", "Joy", None);
     f.sync(&mut alex, 120);
@@ -49,7 +49,7 @@ fn rename_while_deleted() {
 /// if the code is restored.
 #[test]
 fn apply_while_deleted() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = coder("Alex", &f, 100);
     let c = create(&mut alex, 110, "code", "Joy", None);
     f.sync(&mut alex, 120);
@@ -77,7 +77,7 @@ fn apply_while_deleted() {
 /// the nearest live ancestor, and returns to the group if the group is restored.
 #[test]
 fn add_under_a_group_being_deleted() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let outer = create(&mut alex, 110, "group", "Outer", None);
     let g = create(&mut alex, 111, "group", "Affect", Some(&outer));
@@ -101,7 +101,7 @@ fn add_under_a_group_being_deleted() {
 /// group shows at top level, flagged, with the other inside it. A later move clears it.
 #[test]
 fn crossed_moves() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let g1 = create(&mut alex, 110, "group", "G1", None);
     let g2 = create(&mut alex, 111, "group", "G2", None);
@@ -142,7 +142,7 @@ fn crossed_moves() {
 /// Alex merges A into B while Bo merges B into A: the later merge is cancelled.
 #[test]
 fn crossed_merges() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let a = create(&mut alex, 110, "code", "A", None);
     let b = create(&mut alex, 111, "code", "B", None);
@@ -172,7 +172,7 @@ fn crossed_merges() {
 /// Alex merges A into B while Bo deletes B: the merge link is ignored while B is deleted.
 #[test]
 fn merge_into_a_deleted_code() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let a = create(&mut alex, 110, "code", "A", None);
     let b = create(&mut alex, 111, "code", "B", None);
@@ -201,7 +201,7 @@ fn merge_into_a_deleted_code() {
 /// Two edits with the same stamp: decided by coder id, then by value bytes.
 #[test]
 fn equal_stamps() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let c = create(&mut alex, 110, "code", "Joy", None);
     f.sync(&mut alex, 120);
@@ -225,8 +225,7 @@ fn equal_stamps() {
     assert_eq!(bo.effective().node(&c).unwrap().name, "From Bo");
 
     // Two documents of one coder with the same stamp: the higher value bytes win.
-    let (mut phone, me) = coder("Cy", &Folder::default(), 100);
-    let mut laptop = common::open();
+    let (mut phone, _) = coder("Cy", &Pool::default(), 100);
     let comment = run(
         &mut phone,
         100,
@@ -234,11 +233,7 @@ fn equal_stamps() {
     )
     .created
     .remove(0);
-    let first = phone.own_file_bytes();
-    laptop.put_file("x.json", &first, 100);
-    laptop
-        .set_identity(Identity::Existing { coder: me }, 100, common::entropy(1))
-        .unwrap();
+    let mut laptop = phone.clone();
     run(
         &mut phone,
         700,
@@ -249,9 +244,10 @@ fn equal_stamps() {
         700,
         json!({"command": "edit_comment", "unit": "u1", "comment": comment, "text": "banana"}),
     );
-    let (p, l) = (phone.own_file_bytes(), laptop.own_file_bytes());
-    phone.put_file("laptop.json", &l, 800);
-    laptop.put_file("phone.json", &p, 800);
+    let mut f = Pool::default();
+    f.sync(&mut phone, 800);
+    f.sync(&mut laptop, 800);
+    f.sync(&mut phone, 800);
     for s in [&phone, &laptop] {
         let cy = s.identity().unwrap();
         assert_eq!(common::comments(s, cy, "u1"), ["banana"]);
@@ -262,7 +258,7 @@ fn equal_stamps() {
 /// appears at the end, and neither loses anything.
 #[test]
 fn reorder_while_adding() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let g = create(&mut alex, 110, "group", "G", None);
     let x = create(&mut alex, 111, "code", "X", Some(&g));
@@ -290,7 +286,7 @@ fn reorder_while_adding() {
 /// to the next-newest entry or to defaults; codes used but defined nowhere are unknown.
 #[test]
 fn missing_coder_file() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, a) = coder("Alex", &f, 100);
     let c = create(&mut alex, 110, "code", "Joy", None);
     let mine = create(&mut alex, 111, "code", "Only Alex's", None);
@@ -320,9 +316,9 @@ fn missing_coder_file() {
     f.sync(&mut bo, 300);
     assert_eq!(bo.effective().node(&c).unwrap().name, "Joy (Alex)");
 
-    let mut reader = common::open();
-    f.load(&mut reader, 400);
-    reader.file_gone(&a.file_name());
+    let mut project = bo.project().clone();
+    project.coders.remove(&a);
+    let reader = Session::new(project, 400);
     let eff = reader.effective();
     assert!(!eff.coders.contains_key(&a), "Alex's codings are absent");
     assert_eq!(
@@ -343,103 +339,10 @@ fn missing_coder_file() {
     );
 }
 
-/// A sync client leaves a conflicted copy: it is joined, folded into the next save, never
-/// deleted, and reported as redundant once the main file contains it.
-#[test]
-fn conflicted_copy() {
-    let mut f = Folder::default();
-    let (mut laptop, me) = coder("Alex", &f, 100);
-    f.sync(&mut laptop, 110);
-    let mut phone = common::open();
-    f.load(&mut phone, 120);
-    phone
-        .set_identity(
-            Identity::Existing { coder: me.clone() },
-            120,
-            common::entropy(2),
-        )
-        .unwrap();
-    run(
-        &mut phone,
-        200,
-        json!({"command": "add_comment", "unit": "u1", "text": "from the phone"}),
-    );
-    run(
-        &mut laptop,
-        210,
-        json!({"command": "add_comment", "unit": "u2", "text": "from the laptop"}),
-    );
-    // Both write alex's file; the sync client keeps the laptop's and renames the phone's.
-    let copy = format!("{} (conflicted copy).json", me);
-    f.0.insert(copy.clone(), phone.own_file_bytes());
-    f.0.insert(me.file_name(), laptop.own_file_bytes());
-
-    let mut laptop2 = common::open();
-    f.load(&mut laptop2, 300);
-    laptop2
-        .set_identity(
-            Identity::Existing { coder: me.clone() },
-            300,
-            common::entropy(3),
-        )
-        .unwrap();
-    let report = |s: &annotation_station_core::session::Session| {
-        s.file_reports()
-            .into_iter()
-            .find(|r| r.name == copy)
-            .unwrap()
-    };
-    assert!(!report(&laptop2).redundant, "not yet in the main file");
-    assert!(laptop2.save_plan().write, "the copy must be folded in");
-    f.sync(&mut laptop2, 310);
-    assert!(f.0.contains_key(&copy), "the app never deletes it");
-    assert!(report(&laptop2).redundant);
-    assert_eq!(common::comments(&laptop2, &me, "u1"), ["from the phone"]);
-    assert_eq!(common::comments(&laptop2, &me, "u2"), ["from the laptop"]);
-}
-
-/// A truncated file fails validation and is reported; its last valid content stays in
-/// use. A truncated own file blocks saving and is not overwritten.
-#[test]
-fn truncated_files() {
-    let mut f = Folder::default();
-    let (mut alex, a) = coder("Alex", &f, 100);
-    run(
-        &mut alex,
-        110,
-        json!({"command": "add_comment", "unit": "u1", "text": "kept"}),
-    );
-    f.sync(&mut alex, 120);
-    let (mut bo, _) = coder("Bo", &f, 130);
-    let full = f.0[&a.file_name()].clone();
-    let half = full[..full.len() / 2].to_vec();
-    let report = bo.put_file(&a.file_name(), &half, 200);
-    assert_eq!(report.status, FileStatus::Invalid);
-    assert_eq!(common::comments(&bo, &a, "u1"), ["kept"]);
-
-    let report = alex.put_file(&a.file_name(), &half, 200);
-    assert_eq!(report.status, FileStatus::Invalid);
-    run(
-        &mut alex,
-        210,
-        json!({"command": "add_comment", "unit": "u2", "text": "in memory"}),
-    );
-    let plan = alex.save_plan();
-    assert!(!plan.write);
-    assert_eq!(plan.blocked, Some(SaveBlock::OwnFileInvalid));
-    alex.put_file(&a.file_name(), &full, 300);
-    assert!(
-        alex.save_plan().write,
-        "a good read unblocks, and the edit is still there"
-    );
-    alex.file_unreadable(&a.file_name(), "NotReadableError");
-    assert_eq!(alex.save_plan().blocked, Some(SaveBlock::OwnFileUnreadable));
-}
-
 /// One machine's clock is behind: stamps continue from the highest stamp seen.
 #[test]
 fn clock_behind() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 1_000_000);
     let c = create(&mut alex, 1_000_100, "code", "Joy", None);
     f.sync(&mut alex, 1_000_200);
@@ -459,7 +362,7 @@ fn clock_behind() {
 /// after seeing it still win, and readers warn, naming the coder.
 #[test]
 fn clock_far_ahead() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let far = 10_000_000_000;
     let (mut alex, a) = coder("Alex", &f, far);
     let c = create(&mut alex, far + 10, "code", "Joy", None);
@@ -487,40 +390,11 @@ fn clock_far_ahead() {
     assert_eq!(alex.effective().node(&c).unwrap().name, "After seeing");
 }
 
-/// FORMATS §6: no write without an identity or while a newer version of my file exists;
-/// a write only when the bytes differ.
-#[test]
-fn writing_rules() {
-    let f = Folder::default();
-    let s = common::open();
-    assert_eq!(s.save_plan().blocked, Some(SaveBlock::NoIdentity));
-
-    let (mut alex, a) = coder("Alex", &f, 100);
-    assert!(
-        alex.save_plan().write,
-        "a new coder's file does not exist yet"
-    );
-    let bytes = alex.own_file_bytes();
-    alex.put_file(&a.file_name(), &bytes, 110);
-    assert!(!alex.save_plan().write, "quiet once written");
-
-    let text = String::from_utf8(bytes).unwrap();
-    let version = annotation_station_core::format::FORMAT_VERSION;
-    let newer = text.replace(
-        &format!("\"version\": \"{version}\""),
-        "\"version\": \"99.0\"",
-    );
-    let report = alex.put_file("from-a-new-app.json", newer.as_bytes(), 120);
-    assert_eq!(report.status, FileStatus::NewerVersion);
-    assert_eq!(report.coder.as_ref(), Some(&a));
-    assert_eq!(alex.save_plan().blocked, Some(SaveBlock::NewerVersion));
-}
-
 /// After crossed moves, moving the inner group out breaks the cycle; the cancelled link
 /// must not come back and move the flagged group (only what you move moves).
 #[test]
 fn breaking_a_cycle_moves_nothing_else() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let g1 = create(&mut alex, 110, "group", "G1", None);
     let g2 = create(&mut alex, 111, "group", "G2", None);
@@ -561,7 +435,7 @@ fn breaking_a_cycle_moves_nothing_else() {
 /// cancelled merge in the other direction.
 #[test]
 fn unmerging_in_a_crossed_merge_merges_nothing_else() {
-    let mut f = Folder::default();
+    let mut f = Pool::default();
     let (mut alex, _) = coder("Alex", &f, 100);
     let a = create(&mut alex, 110, "code", "A", None);
     let b = create(&mut alex, 111, "code", "B", None);

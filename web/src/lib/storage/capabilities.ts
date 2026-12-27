@@ -1,15 +1,10 @@
 /** What this browser can do (web/ARCHITECTURE.md §4.3). */
 
-/** Can it work in a folder in place? Otherwise projects are only kept in the browser (§10). */
-export function canOpenFolders(): boolean {
-	return typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
-}
-
 /**
- * Can it keep a working copy? Some versions lack the API, and private windows may refuse
- * it, which shows only when asking.
+ * Can it keep projects? Some versions lack the API, and private windows may refuse it,
+ * which shows only when asking.
  */
-export async function canKeepWorkingCopies(): Promise<boolean> {
+export async function canKeepProjects(): Promise<boolean> {
 	try {
 		if (!("createWritable" in FileSystemFileHandle.prototype)) return false;
 		await navigator.storage.getDirectory();

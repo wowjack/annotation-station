@@ -309,7 +309,7 @@ fn a_project_is_created_with_the_setup_it_is_given() {
         |setup: &Setup| job.create_project("long-table", &none, "Study", setup, NOW, [7; 16]);
 
     let files = create(&setup).unwrap();
-    let session = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
+    let session = Session::open(&files, NOW).unwrap();
     assert_eq!(session.setup(), (&setup, None));
 
     setup.group_by = vec!["nobody".into()];

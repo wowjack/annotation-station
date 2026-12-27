@@ -91,9 +91,9 @@ pub fn run(session: &Session, request: &ExportRequest) -> Result<Exported> {
             codebook_file::write(&file_nodes(eff))?,
         ),
         ExportRequest::Bundle {} => (
-            format!("{}.zip", slug(&session.project().name, "project")),
+            format!("{}.zip", slug(&session.project().info.name, "project")),
             "application/zip",
-            bundle::pack(&session.project_files())?,
+            bundle::pack(&session.project().files())?,
         ),
         ExportRequest::Agreement { scope, coders } => (
             "agreement.csv".into(),

@@ -114,7 +114,7 @@ def bring_in(page: Page, app_url: str, file: dict | Path) -> None:
     if not page.url.startswith(app_url):
         page.goto(app_url)
     expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
-    page.set_input_files("#project-bundle", file)
+    page.set_input_files("#project-file", file)
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
 
 

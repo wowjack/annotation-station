@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use annotation_station_core::export::bundle;
-use annotation_station_core::format::{codebook_file, project, units};
+use annotation_station_core::format::{ProjectFile, codebook_file, project, units};
 use annotation_station_core::import::ImportJob;
 use annotation_station_core::options::{OptionValue, Options};
 use annotation_station_core::session::Session;
@@ -165,14 +165,25 @@ const FILES: [(&str, &[u8]); 5] = [
 /// Gives the bytes to every parser of a JSON file, whatever kind of file they are.
 /// Returns how many accepted them.
 fn read_as_everything(bytes: &[u8]) -> usize {
-    let mut session = Session::open(FILES[0].1, FILES[1].1).unwrap();
-    let report = session.put_file("x.json", bytes, 1);
-    session.project_files();
+    // As a coder file, it is one of a whole project.
+    let files = [
+        ("project.json", FILES[0].1),
+        ("data/units.json", FILES[1].1),
+        ("coders/ana-0001.json", bytes),
+    ]
+    .map(|(path, bytes)| ProjectFile {
+        path: path.into(),
+        bytes: bytes.into(),
+    });
+    let session = Session::open(&files, 1);
+    if let Ok(s) = &session {
+        s.project().files();
+    }
     [
         project::parse(bytes).is_ok(),
         units::parse(bytes).is_ok(),
         codebook_file::parse(bytes).is_ok(),
-        report.status == annotation_station_core::session::FileStatus::Ok,
+        session.is_ok(),
     ]
     .into_iter()
     .filter(|accepted| *accepted)

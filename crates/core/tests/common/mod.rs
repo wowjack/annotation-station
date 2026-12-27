@@ -1,4 +1,4 @@
-//! Helpers shared by the session tests: a small project, a fake project folder, and
+//! Helpers shared by the session tests: a small project, passing work around, and
 //! commands written as JSON (which also exercises their JSON shape).
 
 #![allow(
@@ -11,10 +11,11 @@
 use std::collections::BTreeMap;
 
 use annotation_station_core::command::Command;
-use annotation_station_core::format::project::{self, ImportRecipe, ProjectJson, SourceInfo};
-use annotation_station_core::format::units;
+use annotation_station_core::format::coder::{self, CoderDoc};
+use annotation_station_core::format::project::{ImportRecipe, ProjectJson, SourceInfo};
 use annotation_station_core::ids::{CoderId, NodeId, ProjectId, UnitId};
 use annotation_station_core::model::{Dataset, Unit};
+use annotation_station_core::project::Project;
 use annotation_station_core::session::{Executed, Identity, Session};
 use serde_json::Value;
 
@@ -24,25 +25,22 @@ pub fn project_id() -> ProjectId {
     ProjectId::parse("p_0000000001").unwrap()
 }
 
-/// `project.json` and `data/units.json` of a four-unit project with one field.
-pub fn project_files() -> (Vec<u8>, Vec<u8>) {
-    project_files_for(UNITS.iter().map(|u| (*u).to_owned()))
+/// A project with four units, one field and no coders.
+pub fn project() -> Project {
+    project_of(UNITS.iter().map(|u| (*u).to_owned()))
 }
 
 /// The same with these units.
-pub fn project_files_for(ids: impl Iterator<Item = String>) -> (Vec<u8>, Vec<u8>) {
+pub fn project_of(ids: impl Iterator<Item = String>) -> Project {
     let rows = ids.map(|u| {
         let text = format!("text of {u}");
         (u, vec![text])
     });
-    project_files_with(&["text"], rows)
+    project_with(&["text"], rows)
 }
 
 /// The same with these fields and units (an id and a value per field).
-pub fn project_files_with(
-    fields: &[&str],
-    rows: impl Iterator<Item = (String, Vec<String>)>,
-) -> (Vec<u8>, Vec<u8>) {
+pub fn project_with(fields: &[&str], rows: impl Iterator<Item = (String, Vec<String>)>) -> Project {
     let units = rows
         .map(|(id, values)| Unit {
             id: UnitId::parse(&id).unwrap(),
@@ -50,7 +48,7 @@ pub fn project_files_with(
         })
         .collect();
     let dataset = Dataset::new(fields.iter().map(|f| (*f).to_owned()).collect(), units).unwrap();
-    let p = ProjectJson {
+    let info = ProjectJson {
         project: project_id(),
         name: "Test".into(),
         created: 1,
@@ -67,12 +65,21 @@ pub fn project_files_with(
         },
         setup: None,
     };
-    (project::write(&p), units::write(&project_id(), &dataset))
+    Project {
+        info,
+        dataset,
+        coders: BTreeMap::new(),
+    }
 }
 
+/// The four-unit project, before anybody has joined it.
 pub fn open() -> Session {
-    let (p, u) = project_files();
-    Session::open(&p, &u).unwrap()
+    Session::new(project(), 1)
+}
+
+/// The bytes of the current coder's file.
+pub fn own_bytes(s: &Session) -> Vec<u8> {
+    s.own_file().unwrap().bytes
 }
 
 /// Entropy that differs for every `n`.
@@ -88,27 +95,41 @@ pub fn entropy(n: u64) -> [u8; 16] {
     out
 }
 
-/// A project folder's `coders/` directory.
+/// What has been passed around so far: everything of each coder's work that has left their
+/// computer, as if everybody took in everybody's files.
 #[derive(Debug, Clone, Default)]
-pub struct Folder(pub BTreeMap<String, Vec<u8>>);
+pub struct Pool(pub BTreeMap<CoderId, CoderDoc>);
 
-impl Folder {
-    /// Reads every file into the session.
-    pub fn load(&self, s: &mut Session, now: u64) {
-        for (name, bytes) in &self.0 {
-            s.put_file(name, bytes, now);
+impl Pool {
+    /// Takes in what a session knows of anybody's work.
+    fn add(&mut self, s: &Session) {
+        for doc in s.project().coders.values() {
+            let joined = match self.0.get(&doc.coder) {
+                Some(known) => coder::join(known, doc).unwrap(),
+                None => doc.clone(),
+            };
+            self.0.insert(doc.coder.clone(), joined);
         }
     }
 
-    /// One driver cycle: read everything, then write the own file if the plan says so.
-    pub fn sync(&mut self, s: &mut Session, now: u64) {
-        self.load(s, now);
-        if s.save_plan().write {
-            let name = s.own_file_name().unwrap();
-            let bytes = s.own_file_bytes();
-            self.0.insert(name.clone(), bytes.clone());
-            s.put_file(&name, &bytes, now);
+    /// Opens the session's project again, with everything passed around so far.
+    pub fn load(&self, s: &mut Session, now: u64) {
+        let mut known = self.clone();
+        known.add(s);
+        let mut project = s.project().clone();
+        project.coders = known.0;
+        let me = s.identity().cloned();
+        *s = Session::new(project, now);
+        if let Some(coder) = me {
+            s.set_identity(Identity::Existing { coder }, now, entropy(now))
+                .unwrap();
         }
+    }
+
+    /// Passes on what the session knows, and gives it everything passed around so far.
+    pub fn sync(&mut self, s: &mut Session, now: u64) {
+        self.add(s);
+        self.load(s, now);
     }
 }
 
@@ -127,9 +148,9 @@ pub fn comments(s: &Session, coder: &CoderId, u: &str) -> Vec<String> {
 }
 
 /// A session joined as a new coder called `name`.
-pub fn coder(name: &str, folder: &Folder, now: u64) -> (Session, CoderId) {
+pub fn coder(name: &str, pool: &Pool, now: u64) -> (Session, CoderId) {
     let mut s = open();
-    folder.load(&mut s, now);
+    pool.load(&mut s, now);
     let id = s
         .set_identity(Identity::New { name: name.into() }, now, entropy(now))
         .unwrap();

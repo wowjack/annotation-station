@@ -79,6 +79,13 @@ impl CoreError {
         .with("unit", unit)
     }
 
+    /// Says which file of a project it is about.
+    #[must_use]
+    pub fn in_file(mut self, path: &str) -> Self {
+        self.message = format!("{path}: {}", self.message);
+        self.with("file", path)
+    }
+
     /// Adds one item of context.
     #[must_use]
     pub fn with(mut self, key: &str, value: impl ToString) -> Self {

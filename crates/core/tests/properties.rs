@@ -25,7 +25,7 @@ use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use annotation_station_core::view::Scope;
-use common::{UNITS, entropy, project_id};
+use common::{Pool, UNITS, entropy, project_id};
 use proptest::prelude::*;
 
 const CODERS: [&str; 3] = ["ann-0001", "bob-0002", "cat-0003"];
@@ -269,17 +269,16 @@ fn check_invariants(eff: &Effective) {
     }
 }
 
-fn session_with(files: &[(&str, &CoderDoc)]) -> Session {
-    let mut s = common::open();
-    for (name, doc) in files {
-        let report = s.put_file(name, &coder::write(doc), 1);
-        assert_eq!(
-            report.status,
-            annotation_station_core::session::FileStatus::Ok,
-            "{:?}",
-            report.detail
-        );
+/// The project with these documents; two of one coder are joined.
+fn session_with(docs: &[&CoderDoc]) -> Session {
+    let mut pool = Pool::default();
+    for doc in docs {
+        let known = pool.0.remove(&doc.coder);
+        let joined = known.map_or_else(|| (*doc).clone(), |k| coder::join(&k, doc).unwrap());
+        pool.0.insert(doc.coder.clone(), joined);
     }
+    let mut s = common::open();
+    pool.load(&mut s, 1);
     s
 }
 
@@ -480,7 +479,7 @@ fn cycle_flags(eff: &Effective) -> BTreeSet<StateFlag> {
 }
 
 fn own_doc(s: &Session) -> CoderDoc {
-    coder::parse(&s.own_file_bytes(), &s.project().project, s.dataset()).unwrap()
+    s.own_document().unwrap().clone()
 }
 
 proptest! {
@@ -516,28 +515,16 @@ proptest! {
     }
 
     #[test]
-    fn duplicated_and_joined_files_change_nothing(a1 in doc(0), a2 in doc(0), b in doc(1)) {
-        let split = session_with(&[("a1.json", &a1), ("b.json", &b), ("a2.json", &a2)]);
-        let joined = coder::join(&a1, &a2).unwrap();
-        let one = session_with(&[("b.json", &b), ("a.json", &joined)]);
-        let twice = session_with(&[("a.json", &joined), ("b.json", &b), ("b copy.json", &b), ("a copy.json", &joined)]);
-        prop_assert_eq!(split.effective(), one.effective());
-        prop_assert_eq!(one.effective(), twice.effective());
-    }
-
-    #[test]
     fn exports_carry_the_whole_state(a in doc(0), b in doc(1), c in doc(2), copy in doc(1)) {
-        let s = session_with(&[("a.json", &a), ("b.json", &b), ("c.json", &c), ("b copy.json", &copy)]);
+        let s = session_with(&[&a, &b, &c, &copy]);
         let export = |s: &Session, what: &str| {
             let request = serde_json::from_value(serde_json::json!({"export": what})).unwrap();
             s.export(&request).unwrap().bytes
         };
         // The bundle, opened as a project, shows the same state.
-        let files = bundle::unpack(&export(&s, "bundle")).unwrap();
-        let mut unpacked = Session::open(&files[0].bytes, &files[1].bytes).unwrap();
-        for f in &files[2..] {
-            unpacked.put_file(f.path.strip_prefix("coders/").unwrap(), &f.bytes, 1);
-        }
+        let project = bundle::unpack(&export(&s, "bundle")).unwrap();
+        prop_assert_eq!(&project, s.project());
+        let unpacked = Session::new(project, 1);
         prop_assert_eq!(unpacked.effective(), s.effective());
 
         // The codebook, imported into an empty project, is the same codebook.
@@ -560,7 +547,7 @@ proptest! {
     /// SPEC §9: a unit counts once for a group, so no total exceeds the units coded.
     #[test]
     fn no_summary_total_exceeds_the_units_coded(docs in (doc(0), doc(1))) {
-        let s = session_with(&[("a.json", &docs.0), ("b.json", &docs.1)]);
+        let s = session_with(&[&docs.0, &docs.1]);
         for coder in [&docs.0.coder, &docs.1.coder] {
             let query = serde_json::json!({
                 "query": "summary", "scope": {"kind": "all"}, "source": coder.to_string(),
@@ -583,14 +570,14 @@ proptest! {
     }
 
     #[test]
-    fn put_file_never_panics(bytes in prop::collection::vec(any::<u8>(), 0..400), d in doc(2), at in any::<prop::sample::Index>(), byte in any::<u8>()) {
-        let mut s = common::open();
-        s.put_file("x.json", &bytes, 1);
-        let mut mutated = coder::write(&d);
-        let i = at.index(mutated.len());
-        mutated[i] = byte;
-        s.put_file("y.json", &mutated, 1);
-        check_invariants(s.effective());
+    fn damaged_coder_files_never_panic(d in doc(2), at in any::<prop::sample::Index>(), byte in any::<u8>()) {
+        let mut files = session_with(&[&d]).project().files();
+        let bytes = &mut files.last_mut().unwrap().bytes;
+        let i = at.index(bytes.len());
+        bytes[i] = byte;
+        if let Ok(s) = Session::open(&files, 1) {
+            check_invariants(s.effective());
+        }
     }
 
     #[test]
@@ -598,7 +585,7 @@ proptest! {
         others in (doc(1), doc(2)),
         seeds in prop::collection::vec(seed(), 1..25),
     ) {
-        let mut s = session_with(&[("b.json", &others.0), ("c.json", &others.1)]);
+        let mut s = session_with(&[&others.0, &others.1]);
         s.set_identity(Identity::New { name: "Me".into() }, 100, entropy(0)).unwrap();
         for (i, seed) in seeds.iter().enumerate() {
             let Some(cmd) = command_for(seed, s.effective()) else { continue };

@@ -1,10 +1,10 @@
 /**
  * Whether a coder's work exists outside this browser (web/ARCHITECTURE.md §10): a SHA-256
- * of their file as last downloaded, or as last found in an imported project. Only the
+ * of their file as last downloaded, or as it was in the project file it came with. Only the
  * digest is kept, in `localStorage`.
  */
 import type { ProjectFile } from "$lib/core";
-import { coderOfPath, type ProjectStore } from "$lib/storage/store";
+import { coderOfPath } from "$lib/storage/project-store";
 
 const key = (projectId: string, coderId: string) =>
 	`annotation-station/downloaded/${projectId}/${coderId}`;
@@ -14,55 +14,37 @@ async function digest(bytes: Uint8Array): Promise<string> {
 	return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** These bytes of the coder's file are now outside this browser. */
-export async function recordDownloaded(
-	projectId: string,
-	coderId: string,
-	bytes: Uint8Array,
-): Promise<void> {
-	const value = await digest(bytes);
-	try {
-		localStorage.setItem(key(projectId, coderId), value);
-	} catch {
-		// Storage refused: the app keeps asking to download, which is the safe side.
-	}
-}
-
-/** A whole project, with the coder files among these, is now outside this browser. */
-export async function recordProjectDownloaded(
-	projectId: string,
-	files: ProjectFile[],
-): Promise<void> {
+/** The coder files among these are now outside this browser. */
+export async function recordDownloaded(projectId: string, files: ProjectFile[]): Promise<void> {
 	for (const { path, bytes } of files) {
 		const coderId = coderOfPath(path);
-		if (coderId !== null) await recordDownloaded(projectId, coderId, bytes);
+		if (coderId === null) continue;
+		const value = await digest(bytes);
+		try {
+			localStorage.setItem(key(projectId, coderId), value);
+		} catch {
+			// Storage refused: the app keeps asking to download, which is the safe side.
+		}
 	}
 }
 
-export async function isDownloaded(
-	projectId: string,
-	coderId: string,
-	bytes: Uint8Array,
-): Promise<boolean> {
-	const value = await digest(bytes);
-	try {
-		return localStorage.getItem(key(projectId, coderId)) === value;
-	} catch {
-		return false;
-	}
-}
-
-/** The coders whose files in a working copy have changes that are nowhere else. */
+/** The coders among whose files are changes that are nowhere else. */
 export async function undownloadedCoders(
 	projectId: string,
-	store: ProjectStore,
+	files: ProjectFile[],
 ): Promise<string[]> {
 	const out: string[] = [];
-	for (const { name } of await store.list("coders")) {
-		const coderId = coderOfPath(`coders/${name}`);
+	for (const { path, bytes } of files) {
+		const coderId = coderOfPath(path);
 		if (coderId === null) continue;
-		if (!(await isDownloaded(projectId, coderId, await store.read(`coders/${name}`))))
-			out.push(coderId);
+		const value = await digest(bytes);
+		let recorded: string | null = null;
+		try {
+			recorded = localStorage.getItem(key(projectId, coderId));
+		} catch {
+			// Unknown counts as not downloaded.
+		}
+		if (recorded !== value) out.push(coderId);
 	}
 	return out;
 }

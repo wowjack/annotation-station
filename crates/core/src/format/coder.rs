@@ -7,7 +7,7 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::json::{canonical, present, push_string, unique_map};
-use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
+use super::{FORMAT_VERSION, OLDEST_PROJECT, ProjectFile, parse_versioned};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::ids::{
     CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
@@ -326,6 +326,20 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
     };
     validate(&doc, dataset).map_err(|e| CoreError::invalid_file(e.message))?;
     Ok(doc)
+}
+
+/// The coder whose file `path` is: `coders/<coder id>.json`.
+pub fn of_path(path: &str) -> Option<CoderId> {
+    let id = path.strip_prefix("coders/")?.strip_suffix(".json")?;
+    CoderId::parse(id).ok()
+}
+
+/// The coder's file: where it is in the project, and its canonical bytes.
+pub fn file(doc: &CoderDoc) -> ProjectFile {
+    ProjectFile {
+        path: format!("coders/{}.json", doc.coder),
+        bytes: write(doc),
+    }
 }
 
 /// The rules of FORMATS §4.4 that the types do not already enforce.

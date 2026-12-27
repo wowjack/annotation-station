@@ -1,6 +1,8 @@
 """Files and sessions in the browser: the acceptance criteria of SPEC §2 and §3."""
 
 import json
+import zipfile
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import BrowserContext, Page, expect
@@ -9,6 +11,7 @@ from helpers import (
     FIXTURES,
     add_node,
     changed_setup,
+    choose_coder,
     coder_file,
     create_project,
     expect_here,
@@ -32,7 +35,7 @@ def test_create_a_project_from_a_fixture(page: Page, app_url: str) -> None:
     expect(page.get_by_test_id("unit")).to_have_count(3)
     page.get_by_role("button", name="Project info").click()
     expect(page.get_by_text("3 units")).to_be_visible()
-    expect(page.get_by_test_id("files")).to_contain_text(f"{me}.json")
+    expect(page.get_by_test_id("coders")).to_contain_text("Alex (you)")
 
 
 def describe(page: Page) -> None:
@@ -103,14 +106,22 @@ def test_the_new_project_is_remembered(page: Page, app_url: str) -> None:
 
 
 @pytest.mark.skip_browser("webkit")  # its stand-in for storage is not shared between tabs
-def test_a_second_tab_as_the_same_coder_is_refused(context: BrowserContext, app_url: str) -> None:
+def test_a_project_is_open_in_one_tab_at_a_time(context: BrowserContext, app_url: str) -> None:
     first, second = context.new_page(), context.new_page()
     create_project(first, app_url)
     second.goto(app_url)
-    second.get_by_role("button", name="Open reflections").click()
-    second.get_by_label("Alex").check()
-    second.get_by_role("button", name="Continue").click()
-    expect(second.get_by_role("alert")).to_contain_text("already open as Alex in another tab")
+    open_it = second.get_by_role("button", name="Open reflections")
+    open_it.click()
+    expect(second.get_by_role("alert")).to_contain_text("open in another tab")
+    # Switching the coder keeps it; the question who one is does too.
+    first.get_by_role("button", name="Switch coder").click()
+    expect(first.get_by_role("heading", name="Who are you?")).to_be_visible()
+    open_it.click()
+    expect(second.get_by_role("alert")).to_contain_text("open in another tab")
+    first.get_by_role("button", name="Cancel").click()
+    expect(first.get_by_test_id("project")).to_be_visible()
+    open_it.click()
+    choose_coder(second, "Alex")
 
 
 # Makes every write fail until the page says otherwise.
@@ -119,21 +130,29 @@ FAILING_WRITES = """() => {
   const original = FileSystemFileHandle.prototype.createWritable;
   FileSystemFileHandle.prototype.createWritable = function (...args) {
     if (window.__failWrites) {
-      return Promise.reject(new DOMException("injected failure", "NoModificationAllowedError"));
+      return Promise.reject(new DOMException("injected failure", "QuotaExceededError"));
     }
     return original.apply(this, args);
   };
 }"""
 
 
-def test_injected_write_failures_raise_and_clear_not_saved(page: Page, app_url: str) -> None:
+def test_changes_that_cannot_be_saved_can_be_downloaded(
+    page: Page, app_url: str, tmp_path: Path
+) -> None:
     me = create_project(page, app_url)
     page.evaluate(FAILING_WRITES)
     add_node(page, "code", "Joy")
-    expect(page.get_by_test_id("banner-not-saved")).to_contain_text(
-        "NoModificationAllowedError", timeout=20_000
-    )
+    banner = page.get_by_test_id("banner-not-saved")
+    expect(banner).to_contain_text("injected failure")
     expect(page.get_by_test_id("save-status")).to_have_text("Not saved")
+    with page.expect_download() as info:
+        banner.get_by_role("button", name="Download the project").click()
+    info.value.save_as(tmp_path / "study.zip")
+    with zipfile.ZipFile(tmp_path / "study.zip") as z:
+        assert '"Joy"' in z.read(f"coders/{me}.json").decode()
+    assert '"Joy"' not in read_file(page, f"coders/{me}.json")
+
     page.evaluate("window.__failWrites = false")
     saved(page)
     expect(page.get_by_test_id("banner-not-saved")).to_have_count(0)

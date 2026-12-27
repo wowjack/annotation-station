@@ -1,50 +1,64 @@
 /**
- * Private working copies of projects (web/ARCHITECTURE.md §10): one directory per project
- * in the origin-private file system. This is the only module that can delete, and it can
- * reach nothing but those directories, never a user's folder.
+ * The projects kept in this browser (web/ARCHITECTURE.md §4): one directory each in the
+ * origin-private file system. This is the only module that can delete, and it can reach
+ * nothing but those directories.
  */
 import { isNotFound } from "$lib/errors";
-import { DirectoryHandleStore } from "./directory-handle-store";
-import { PROJECT_FILE } from "./store";
+import { PROJECT_FILE, ProjectStore } from "./project-store";
 
-const ROOT = "projects";
+const PROJECTS = "projects";
 /** Where version 2.0 kept the files of 1.x projects as they were, one directory per version. */
 const ORIGINALS = "backups";
 
-async function root(name = ROOT): Promise<FileSystemDirectoryHandle> {
+async function root(name: string): Promise<FileSystemDirectoryHandle> {
 	return (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
 }
 
-/** The working copy of a project, or `null` if there is none and `create` is false. */
-export async function workingCopy(projectId: string, create: true): Promise<DirectoryHandleStore>;
-export async function workingCopy(
-	projectId: string,
-	create: false,
-): Promise<DirectoryHandleStore | null>;
-export async function workingCopy(
-	projectId: string,
-	create: boolean,
-): Promise<DirectoryHandleStore | null> {
+/** The directories in another, by name. */
+async function directories(
+	parent: FileSystemDirectoryHandle,
+): Promise<[string, FileSystemDirectoryHandle][]> {
+	const out: [string, FileSystemDirectoryHandle][] = [];
+	for await (const [name, handle] of parent.entries())
+		if (handle.kind === "directory") out.push([name, handle as FileSystemDirectoryHandle]);
+	return out;
+}
+
+/** The place of a project that is kept in this browser. */
+export async function workingCopy(projectId: string): Promise<ProjectStore> {
+	return new ProjectStore(await (await root(PROJECTS)).getDirectoryHandle(projectId));
+}
+
+/** Whether a project is kept here. An interrupted copy, which has no `project.json`, is not. */
+export async function hasWorkingCopy(projectId: string): Promise<boolean> {
 	try {
-		return new DirectoryHandleStore(
-			await (await root()).getDirectoryHandle(projectId, { create }),
-			"opfs",
-		);
+		await (await workingCopy(projectId)).read(PROJECT_FILE);
+		return true;
 	} catch (e) {
-		if (!create && isNotFound(e)) return null;
+		if (isNotFound(e)) return false;
 		throw e;
 	}
 }
 
+/** An empty place for a new project. */
+export async function createWorkingCopy(projectId: string): Promise<ProjectStore> {
+	await deleteWorkingCopy(projectId);
+	return new ProjectStore(
+		await (await root(PROJECTS)).getDirectoryHandle(projectId, { create: true }),
+	);
+}
+
 export interface WorkingCopy {
 	projectId: string;
-	/** `null` if opening it for the first time was interrupted: it can only be removed. */
+	/** `null` if bringing it in was interrupted: it can only be removed. */
 	name: string | null;
-	store: DirectoryHandleStore;
+	store: ProjectStore;
+	/** The files version 2.0 kept when it converted the project, by the version they are of. */
+	originals: { version: string; store: ProjectStore }[];
 }
 
 /** The name in `project.json`, only to label the list; the core checks the file on opening. */
-async function nameOf(store: DirectoryHandleStore): Promise<string | null> {
+async function nameOf(store: ProjectStore): Promise<string | null> {
 	let bytes: Uint8Array;
 	try {
 		bytes = await store.read(PROJECT_FILE);
@@ -62,22 +76,42 @@ async function nameOf(store: DirectoryHandleStore): Promise<string | null> {
 }
 
 export async function listWorkingCopies(): Promise<WorkingCopy[]> {
+	const kept = new Map(await directories(await root(ORIGINALS)));
 	const out: WorkingCopy[] = [];
-	for await (const [projectId, handle] of (await root()).entries()) {
-		if (handle.kind !== "directory") continue;
-		const store = new DirectoryHandleStore(handle as FileSystemDirectoryHandle, "opfs");
-		out.push({ projectId, name: await nameOf(store), store });
+	for (const [projectId, handle] of await directories(await root(PROJECTS))) {
+		const store = new ProjectStore(handle);
+		const versions = kept.get(projectId);
+		const originals = versions ? await directories(versions) : [];
+		out.push({
+			projectId,
+			name: await nameOf(store),
+			store,
+			originals: originals.map(([version, dir]) => ({ version, store: new ProjectStore(dir) })),
+		});
 	}
 	return out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }
 
-/** Deletes a working copy, everything in it and what version 2.0 kept of it. */
+/** Deletes a project and everything kept with it. */
 export async function deleteWorkingCopy(projectId: string): Promise<void> {
-	await (await root()).removeEntry(projectId, { recursive: true });
+	for (const place of [PROJECTS, ORIGINALS]) {
+		try {
+			await (await root(place)).removeEntry(projectId, { recursive: true });
+		} catch (e) {
+			if (!isNotFound(e)) throw e;
+		}
+	}
+}
+
+/**
+ * Forgets the folders that versions before 3.0 worked in: with their handles, those could be
+ * opened again.
+ */
+export function forgetFolders(): void {
 	try {
-		await (await root(ORIGINALS)).removeEntry(projectId, { recursive: true });
-	} catch (e) {
-		if (!isNotFound(e)) throw e;
+		indexedDB.deleteDatabase("annotation-station");
+	} catch {
+		// The browser gives this page no database: there is nothing to forget.
 	}
 }
 

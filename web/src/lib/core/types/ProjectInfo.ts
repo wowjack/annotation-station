@@ -3,15 +3,13 @@ import type { BookRef } from "./BookRef";
 import type { CodebookId } from "./CodebookId";
 import type { CoderId } from "./CoderId";
 import type { CoderInfo } from "./CoderInfo";
-import type { FileReport } from "./FileReport";
 import type { ImportRecipe } from "./ImportRecipe";
 import type { ProjectId } from "./ProjectId";
-import type { SavePlan } from "./SavePlan";
 import type { Setup } from "./Setup";
 import type { StateFlag } from "./StateFlag";
 
 /**
- * The project, its coders, its files and anything that needs attention.
+ * The project, its coders and anything that needs attention.
  */
 export type ProjectInfo = { project: ProjectId, name: string, created: number, app: string, import: ImportRecipe, fields: Array<string>, units: number, coders: Array<CoderInfo>, 
 /**
@@ -45,4 +43,4 @@ setup_by: CoderId | null, setup_t: number | null,
 /**
  * Names in the codes column that no code has.
  */
-unmatched_codes: Array<string>, files: Array<FileReport>, flags: Array<StateFlag>, save: SavePlan, };
+unmatched_codes: Array<string>, flags: Array<StateFlag>, };

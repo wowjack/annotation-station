@@ -1,12 +1,16 @@
 <script lang="ts">
 	// The projects kept in this browser (SPEC §11): go on with one, download it, or remove it.
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
-	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import { undownloadedCoders } from "$lib/session/downloads";
-	import { type OpenedProject, openProject } from "$lib/session/project";
-	import { downloadProject, removeProject } from "$lib/session/working-copy";
+	import {
+		downloadOriginal,
+		downloadProject,
+		type OpenedProject,
+		openProject,
+		removeProject,
+	} from "$lib/session/projects";
 	import { listWorkingCopies, type WorkingCopy } from "$lib/storage/working-copies";
 
 	let {
@@ -28,7 +32,7 @@
 		copies = await Promise.all(
 			(await listWorkingCopies()).map(async (copy) => ({
 				...copy,
-				undownloaded: await undownloadedCoders(copy.projectId, copy.store),
+				undownloaded: await undownloadedCoders(copy.projectId, await copy.store.files()),
 			})),
 		);
 	}
@@ -75,39 +79,16 @@
 		</div>
 		<ul class="flex flex-col gap-3" aria-label="Projects in this browser">
 			{#each copies as copy (copy.projectId)}
-				<ProjectCard name={label(copy)} store={copy.store}>
-					{#snippet badge()}
-						{#if copy.undownloaded.length > 0}
-							<Badge variant="secondary">changes not downloaded</Badge>
-						{/if}
-					{/snippet}
-					{#snippet actions()}
-						<Button
-							size="sm"
-							onclick={() => attempt(async () => onOpened(await openProject(copy.store)))}
-							disabled={busy || copy.name === null}
-							aria-label={`Open ${label(copy)}`}
-							>Open</Button
-						>
-						<Button
-							variant="outline"
-							size="sm"
-							onclick={() => save(copy)}
-							disabled={busy || copy.name === null}
-							aria-label={`Download ${label(copy)}`}
-							title="The whole project as one .zip file"
-							>Download</Button
-						>
-						<Button
-							variant="ghost"
-							size="sm"
-							disabled={busy}
-							onclick={() => (removing = copy)}
-							aria-label={`Remove ${label(copy)} from this browser`}
-							>Remove</Button
-						>
-					{/snippet}
-				</ProjectCard>
+				<ProjectCard
+					name={label(copy)}
+					{copy}
+					undownloaded={copy.undownloaded.length > 0}
+					{busy}
+					onOpen={() => attempt(async () => onOpened(await openProject(copy.projectId)))}
+					onDownload={() => save(copy)}
+					onDownloadOriginal={(original) => attempt(() => downloadOriginal(copy, original))}
+					onRemove={() => (removing = copy)}
+				/>
 			{/each}
 		</ul>
 	</section>

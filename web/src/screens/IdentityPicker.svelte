@@ -9,10 +9,9 @@
 	import { Label } from "$lib/components/ui/label";
 	import type { Identity } from "$lib/core/types/Identity";
 	import { messageOf } from "$lib/errors";
-	import type { AppSession } from "$lib/session/app-session.svelte";
-	import { begin } from "$lib/session/begin";
+	import { AppSession } from "$lib/session/app-session.svelte";
 	import { rememberedIdentity } from "$lib/session/identity";
-	import type { OpenedProject } from "$lib/session/project";
+	import type { OpenedProject } from "$lib/session/projects";
 
 	let {
 		project,
@@ -44,13 +43,7 @@
 				: { kind: "existing", coder: choice };
 		busy = true;
 		try {
-			const app = await begin(project, who);
-			if (app === null) {
-				const name = coders.find((c) => c.id === choice)?.name ?? choice;
-				error = `This project is already open as ${name} in another tab of this browser. Switch to that tab, or close it first.`;
-				return;
-			}
-			onChosen(app);
+			onChosen(await AppSession.begin(project, who));
 		} catch (e) {
 			error = messageOf(e);
 		} finally {
@@ -66,20 +59,6 @@
 			<Card.Description>{project.name}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
-			{#if project.skipped?.length}
-				<Alert.Root variant="destructive" role="alert" data-testid="skipped">
-					<Alert.Title>Some files could not be brought in</Alert.Title>
-					<Alert.Description>
-						<ul>
-							{#each project.skipped as file (file.name)}
-								<li>{file.name}: {file.why}</li>
-							{/each}
-						</ul>
-						If one of them is yours, restore it first (for example from the drive's version history)
-						and open the project again.
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
 			<fieldset class="flex flex-col gap-2" aria-label="Coder">
 				{#each coders as coder (coder.id)}
 					<label class="flex items-center gap-3">

@@ -16,8 +16,8 @@ use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::error::{CoreError, Result};
 use crate::format::{ProjectFile, coder, project, units};
-use crate::ids::{CoderId, truncate};
-use crate::session::Session;
+use crate::ids::truncate;
+use crate::project::Project;
 
 /// Coder files in a bundle (FORMATS §1.6).
 pub const MAX_CODERS: usize = 100;
@@ -36,12 +36,6 @@ const LIMITS: Limits = Limits {
     coder_file: coder::MAX_FILE_BYTES as u64,
     total: MAX_BYTES,
 };
-
-/// The coder whose file `path` is.
-fn coder_of(path: &str) -> Option<CoderId> {
-    let id = path.strip_prefix("coders/")?.strip_suffix(".json")?;
-    CoderId::parse(id).ok()
-}
 
 /// What systems add to a folder when they show or zip it. Never read.
 fn is_litter(path: &str) -> bool {
@@ -76,7 +70,7 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
     let mut coders = 0;
     let mut total: u64 = 0;
     for (path, size) in files {
-        if coder_of(path).is_some() {
+        if coder::of_path(path).is_some() {
             coders += 1;
             if size > limits.coder_file {
                 return Err(too_big(path));
@@ -137,12 +131,9 @@ pub fn pack_as_is(files: &[ProjectFile]) -> Result<Vec<u8>> {
     Ok(zip.finish().map_err(failed)?.into_inner())
 }
 
-/// Unpacks and validates a bundle: the files of a project folder, `project.json` first.
-/// Any problem with any file refuses the whole bundle.
-pub fn unpack(bytes: &[u8]) -> Result<Vec<ProjectFile>> {
-    let files = read(bytes, LIMITS)?;
-    validate(&files)?;
-    Ok(files)
+/// Reads a bundle. Any problem with any file refuses all of it.
+pub fn unpack(bytes: &[u8]) -> Result<Project> {
+    Project::read(&read(bytes, LIMITS)?)
 }
 
 fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
@@ -185,7 +176,7 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
     let mut left = limits.total;
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for (i, path, _) in declared {
-        let is_coder = coder_of(&path).is_some();
+        let is_coder = coder::of_path(&path).is_some();
         let limit = if is_coder {
             left.min(limits.coder_file)
         } else {
@@ -210,45 +201,10 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         }
     }
 
-    let mut ordered = Vec::with_capacity(files.len());
-    for path in [project::PATH, units::PATH] {
-        let bytes = files
-            .remove(path)
-            .ok_or_else(|| CoreError::invalid_file(format!("the .zip has no {path}")))?;
-        ordered.push(ProjectFile {
-            path: path.to_owned(),
-            bytes,
-        });
-    }
-    ordered.extend(
-        files
-            .into_iter()
-            .map(|(path, bytes)| ProjectFile { path, bytes }),
-    );
-    Ok(ordered)
-}
-
-/// Checks every file as if it had been read from a folder.
-fn validate(files: &[ProjectFile]) -> Result<()> {
-    let [project, units, coders @ ..] = files else {
-        return Err(damaged("files are missing"));
-    };
-    let session = Session::open(&project.bytes, &units.bytes)?;
-    for file in coders {
-        let doc = coder::parse(&file.bytes, &session.project().project, session.dataset())
-            .map_err(|e| {
-                CoreError::new(e.code, format!("{}: {}", file.path, e.message))
-                    .with("file", &file.path)
-            })?;
-        if Some(&doc.coder) != coder_of(&file.path).as_ref() {
-            return Err(CoreError::invalid_file(format!(
-                "{} holds the work of {}",
-                file.path, doc.coder
-            ))
-            .with("file", &file.path));
-        }
-    }
-    Ok(())
+    Ok(files
+        .into_iter()
+        .map(|(path, bytes)| ProjectFile { path, bytes })
+        .collect())
 }
 
 #[cfg(test)]

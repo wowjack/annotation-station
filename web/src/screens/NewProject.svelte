@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The new-project wizard (SPEC §2.1): destination → source file → importer → options →
-	// preview → what the columns are for → names. Every answer is checked by the core; the UI never parses a file.
+	// The new-project wizard (SPEC §2.1): source file → importer → options → preview → what
+	// the columns are for → names. Every answer is checked by the core; the UI never parses a file.
 	import { untrack } from "svelte";
 	import OptionsForm from "$lib/components/OptionsForm.svelte";
 	import * as Alert from "$lib/components/ui/alert";
@@ -10,26 +10,15 @@
 	import { Label } from "$lib/components/ui/label";
 	import type { Setup } from "$lib/core/types/Setup";
 	import { messageOf } from "$lib/errors";
-	import DestinationStep from "$lib/new-project/DestinationStep.svelte";
-	import { Destination } from "$lib/new-project/destination.svelte";
 	import PreviewTable from "$lib/new-project/PreviewTable.svelte";
 	import { Source } from "$lib/new-project/source.svelte";
-	import type { AppSession } from "$lib/session/app-session.svelte";
-	import { begin } from "$lib/session/begin";
-	import type { OpenedProject } from "$lib/session/project";
+	import { AppSession } from "$lib/session/app-session.svelte";
+	import { addProject, removeProject } from "$lib/session/projects";
 	import SetupForm from "$lib/workspace/components/SetupForm.svelte";
 
-	let {
-		onCreated,
-		onOpen,
-		onCancel,
-	}: {
-		onCreated: (app: AppSession) => void;
-		onOpen: (project: OpenedProject) => void;
-		onCancel: () => void;
-	} = $props();
+	let { onCreated, onCancel }: { onCreated: (app: AppSession) => void; onCancel: () => void } =
+		$props();
 
-	const destination = new Destination();
 	const source = new Source();
 	/** What the columns of the data are for. */
 	let setup = $state<Setup | null>(null);
@@ -52,8 +41,7 @@
 	});
 
 	const ready = $derived(
-		destination.ready &&
-			source.preview.result !== null &&
+		source.preview.result !== null &&
 			projectName.trim() !== "" &&
 			yourName.trim() !== "" &&
 			!creating,
@@ -70,11 +58,15 @@
 		creating = true;
 		try {
 			const files = source.files(projectName, $state.snapshot(setup) as Setup);
-			const project = await destination.store(files);
-			const app = await begin(project, { kind: "new", name: yourName.trim() });
-			if (app === null) throw new Error("Could not take the coder lock for the new project.");
+			const project = await addProject(files);
+			try {
+				onCreated(await AppSession.begin(project, { kind: "new", name: yourName.trim() }));
+			} catch (e) {
+				await project.close();
+				await removeProject(project.projectId);
+				throw e;
+			}
 			source.free();
-			onCreated(app);
 		} catch (e) {
 			createError = messageOf(e);
 		} finally {
@@ -84,16 +76,20 @@
 </script>
 
 <main class="mx-auto flex max-w-4xl flex-col gap-6 p-8">
-	<header class="flex items-center justify-between">
-		<h1 class="text-2xl font-semibold">New project</h1>
-		<Button variant="ghost" onclick={onCancel}>Cancel</Button>
+	<header class="flex flex-col gap-1">
+		<div class="flex items-center justify-between">
+			<h1 class="text-2xl font-semibold">New project</h1>
+			<Button variant="ghost" onclick={onCancel}>Cancel</Button>
+		</div>
+		<p class="text-muted-foreground">
+			The project is kept in this browser. Once it is created, you can download it as one .zip file
+			to share with your team.
+		</p>
 	</header>
-
-	<DestinationStep {destination} {onOpen} />
 
 	<Card.Root>
 		<Card.Header>
-			<Card.Title>2. Source file</Card.Title>
+			<Card.Title>1. Source file</Card.Title>
 			<Card.Description
 				>A .csv, .tsv or .xlsx file (CSV and TSV must be UTF-8). It is read here and never uploaded.</Card.Description
 			>
@@ -117,7 +113,7 @@
 	{#if source.job}
 		<Card.Root>
 			<Card.Header>
-				<Card.Title>3. Importer</Card.Title>
+				<Card.Title>2. Importer</Card.Title>
 				<Card.Description>How the rows of {source.fileName} become units.</Card.Description>
 			</Card.Header>
 			<Card.Content>
@@ -147,7 +143,7 @@
 
 	{#if source.job && source.importer}
 		<Card.Root>
-			<Card.Header><Card.Title>4. Options</Card.Title></Card.Header>
+			<Card.Header><Card.Title>3. Options</Card.Title></Card.Header>
 			<Card.Content>
 				{#if source.form.error}
 					<Alert.Root variant="destructive" role="alert"
@@ -160,7 +156,7 @@
 		</Card.Root>
 
 		<Card.Root>
-			<Card.Header><Card.Title>5. Preview</Card.Title></Card.Header>
+			<Card.Header><Card.Title>4. Preview</Card.Title></Card.Header>
 			<Card.Content class="flex flex-col gap-3">
 				{#if source.preview.error}
 					<Alert.Root variant="destructive" role="alert" data-testid="preview-error">
@@ -175,7 +171,7 @@
 		{#if source.preview.result && setup}
 			<Card.Root>
 				<Card.Header>
-					<Card.Title>6. What the columns are for</Card.Title>
+					<Card.Title>5. What the columns are for</Card.Title>
 					<Card.Description>
 						Which ones group the units, which put them in order, which to show and how, and whether
 						one holds codes. This is kept in the project itself, for everybody who opens it, and can
@@ -189,7 +185,7 @@
 		{/if}
 
 		<Card.Root>
-			<Card.Header><Card.Title>7. Names</Card.Title></Card.Header>
+			<Card.Header><Card.Title>6. Names</Card.Title></Card.Header>
 			<Card.Content class="flex flex-col gap-4">
 				<div class="flex flex-col gap-1.5">
 					<Label for="project-name">Project name</Label>
