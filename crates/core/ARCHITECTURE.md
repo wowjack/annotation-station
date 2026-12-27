@@ -56,7 +56,8 @@ crates/core/src/
 │  ├─ mod.rs           Effective: the effective state, and what can be asked of it
 │  └─ build.rs         making it from coder documents, one function per rule of FORMATS §5
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
-├─ session.rs          Session: loaded files, identity, clock, save plan, revision
+├─ project.rs          Project: every file of a project, read and written as a whole
+├─ session.rs          Session: a project opened by one coder: identity, clock, revision
 ├─ comments.rs         the comments on a unit, as threads
 ├─ command/
 │  ├─ mod.rs           Command, Plan and Write; applying writes to my document
@@ -97,7 +98,7 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `codebooks` depends on `merge`; `session` depends on `merge` and
 `command`; `query`
-depends on `session`, `view`, `agreement`, `summary`; `comments` depends on `merge`, and both
+depends on `session`, `view`, `agreement`, `summary`; `project` depends only on `format`; `comments` depends on `merge`, and both
 `command` and `query` use it; `export` is like `query` and uses it,
 so that a file holds the figures the screen shows. `import` depends only on `model`,
 `format` and `options`. `options` depends
@@ -161,26 +162,20 @@ current shape, so a version that changes a shape must raise the oldest or add a 
 
 ### 5.1 Responsibilities
 
-A `Session` holds one opened project **as seen by one coder**: the dataset, the latest
-valid document from every file in `coders/`, the current coder's own document, the
-effective state, the stamp clock and a revision counter. Switching coder means dropping
-the session and opening a new one.
+A `Project` is every file of a project, parsed and checked. `Project::read` takes all of them or
+none (FORMATS §5.1), and an error names the file; `files()` gives them back in canonical form.
+
+A `Session` holds one project **as seen by one coder**: the effective state, the stamp clock and a
+revision counter come on top. What the coder does changes their own document in it, and nothing
+else ever does. Switching coder means dropping the session and opening a new one.
 
 ### 5.2 API
 
 ```rust
 impl Session {
-    /// Parse project.json and data/units.json. Fails if either is invalid or ids differ.
-    pub fn open(project_json: &[u8], units_json: &[u8]) -> Result<Session, CoreError>;
-
-    /// A file in coders/ was read at `now_ms` (for the clock-ahead warning). Never fails
-    /// and never panics on bad bytes: the outcome is in the report. Replaces what was
-    /// known for this file name; re-reading identical bytes changes nothing.
-    pub fn put_file(&mut self, name: &str, bytes: &[u8], now_ms: u64) -> FileReport;
-    /// A file in coders/ could not be read at all (I/O error).
-    pub fn file_unreadable(&mut self, name: &str, why: &str);
-    /// A file in coders/ no longer exists.
-    pub fn file_gone(&mut self, name: &str);
+    /// Opens a project from all of its files. `now_ms` is for the clock-ahead warning.
+    pub fn open(files: &[ProjectFile], now_ms: u64) -> Result<Session, CoreError>;
+    pub fn new(project: Project, now_ms: u64) -> Session;
 
     /// Choose who "I" am: an existing coder, or a new one (id is generated from the
     /// name and entropy, and checked against known coder ids). Once per session.
@@ -198,46 +193,21 @@ impl Session {
     /// node-editing commands then use it; applying codes is refused meanwhile.
     pub fn set_viewing(&mut self, codebook: Option<CodebookId>) -> Result<(), CoreError>;
 
-    /// Should the embedder write the current coder's file now? (FORMATS §6)
-    pub fn save_plan(&self) -> SavePlan;
-    /// Canonical bytes of the current coder's file.
-    pub fn own_file_bytes(&self) -> Vec<u8>;
+    /// The current coder's file, to be written after a command (FORMATS §6).
+    pub fn own_file(&self) -> Option<ProjectFile>;
+    /// Every file, with what was done since the project was opened.
+    pub fn project(&self) -> &Project;
 
     /// Increases whenever a call changed anything observable through `query`.
     pub fn revision(&self) -> u64;
 }
-
-pub struct FileReport { pub name: String, pub status: FileStatus, pub coder: Option<CoderId>,
-                        pub redundant: bool, pub detail: Option<String> }
-pub enum FileStatus { Ok, Invalid, NewerVersion, WrongProject, TooLarge, Unreadable }
-
-pub struct SavePlan { pub write: bool, pub blocked: Option<SaveBlock> }
-pub enum SaveBlock { NoIdentity, OwnFileUnreadable, OwnFileInvalid, NewerVersion }
 ```
 
 Rules the implementation must keep:
 
-- **Other coders' files mirror the disk.** `put_file` replaces the stored document for
-  that file name. If the new bytes are invalid, the *previous valid* document for that
-  name stays in use for the rest of the session and the file is flagged.
-- **My own state is a join that only grows.** The current coder's document is the join
-  of everything they did in this session and every valid document with their coder id
-  read during it, including documents of files that later became invalid or vanished.
-  Nothing I did, and nothing of mine I saw, is ever dropped because a file on disk
-  changed; a rolled-back or half-deleted own file is therefore rewritten in full.
-- A newer-version file is attributed to a coder by peeking at its `coder` member, so
-  that it blocks that coder's saving (FORMATS §6 rule 4).
-- `coders/<me>.json` that holds another coder's document blocks saving
-  (`OwnFileInvalid`) rather than being overwritten.
-- **`save_plan().write`** is true iff an identity is set, no `SaveBlock` applies, and
-  `own_file_bytes()` differs from the bytes last passed to `put_file` for
-  `coders/<me>.json` (or that file has never existed). After a successful write the
-  embedder calls `put_file` with the bytes it wrote, which makes the plan quiet again.
-- **`redundant`** on a report is true when the file's coder id also appears in another
-  file and this file is not `<coder id>.json` and its document adds nothing to that
-  canonical file (`join(canonical, this) == canonical`).
-- The stamp clock is `max` over every stamp in every valid document seen plus every
-  stamp issued (FORMATS §1.4).
+- **A session only ever changes the document of its own coder.** Everybody else's stays as it was
+  read, and a project with a file that cannot be read has no session at all.
+- The stamp clock is `max` over every stamp in the project plus every stamp issued (FORMATS §1.4).
 - After every mutating call the effective state is rebuilt from scratch and `revision`
   increases. A full rebuild is the design; incremental update is a non-goal at this
   scale (§18).
@@ -249,25 +219,22 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 
 | Export | Maps to |
 |---|---|
-| `Session.open(project: Uint8Array, units: Uint8Array)` | `Session::open` |
-| `session.putFile(name, bytes, nowMs) → string` | `put_file` → `FileReport` JSON |
-| `session.fileUnreadable(name, why)`, `session.fileGone(name)` | same |
+| `Session.open(files: ProjectFiles, nowMs)` | `Session::open` |
 | `session.setIdentity(json, nowMs, entropy) → string` | `set_identity` |
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
-| `session.savePlan() → string`, `session.ownFileBytes() → Uint8Array`, `session.revision() → number` | same |
+| `session.ownFile() → ProjectFiles` (none before an identity is chosen), `session.revision() → number` | same |
 | `session.setViewing(id)` (`""` for my own codebook) | `set_viewing` |
-| `session.projectFiles() → ProjectFiles` | `project_files`: the two project files as loaded and one joined, canonical file per coder. Importing into a browser-private working copy puts both sides' files into a session and writes what this returns |
+| `session.files() → ProjectFiles` | `project().files()` |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
-| `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack` |
-| `new FilePack()`, `.add(path, bytes)`, `.zip() → Uint8Array` | `export::bundle::pack_as_is`: files as they are, unread, for a project this version cannot open |
+| `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack`, which checks them all |
+| `new ProjectFiles()`, `.add(path, bytes)`, `.zip() → Uint8Array` | files to open; `export::bundle::pack_as_is`: files as they are, unread, for a project this version cannot open |
 | `diffLines(old, new) → string` | `diff::lines` |
 
-`ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`. The session also exposes
-`ownFileName()` and `projectId()`, which the driver and the tab lock need. Times cross
-as JavaScript numbers and must be whole, non-negative and below 2^53; entropy must be
+`ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`; the session also exposes `projectId()`.
+Times cross as JavaScript numbers and must be whole, non-negative and below 2^53; entropy must be
 16 bytes; anything else is an `invalid_request` error, as is a malformed JSON request.
 The panic hook is installed by the module's start function. Debug builds also export
 `panicForTest` (cargo feature `test-hooks`) so the web tests can check the fatal path;
@@ -356,7 +323,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, import recipe, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, file reports, state flags, save plan |
+| `Project` (M2) | — | name, import recipe, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted), discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
@@ -408,8 +375,8 @@ The rules are FORMATS §5. Implementation notes:
   register; each group is one restorable deletion event, labeled by its topmost nodes.
 - State flags produced here: `ParentCycle(node)`, `MergeCycle(code)`,
   `MissingParent(node)`, `UnknownCode(code)`, `DuplicateName(nodes)`,
-  `ClockAhead(coder, by_ms)` (a stamp more than 5 minutes ahead of the `now_ms` of the
-  `put_file` call that loaded it; produced by the session, which knows the time).
+  `ClockAhead(coder, by_ms)` (a stamp more than 5 minutes ahead of when the project was
+  opened; produced by the session, which knows the time).
 - Placeholders (rule 1) come from every coder's `codes` sets and from the *winning*
   consensus sets; a losing consensus register is invisible and creates nothing.
 - Each node also records its raw winning `parent` and `merged_into` values, which
@@ -749,11 +716,11 @@ As built (M5):
   `wrong_project`, `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `locked`; `message` is a
   human-readable sentence; `detail` is a string map of structured context (`file`,
   `row`, `option`, `node`).
-- Bad files are **reports**, not errors (`put_file`); bad requests are errors.
+- An error about a file names it, in the message and as `file` in `detail`.
 - A panic means a bug in the core. `crates/wasm` installs a panic hook that logs the
   message with `console.error`; the trap surfaces in JavaScript as a `RuntimeError`.
   The embedder must then stop using the instance and must not write anything derived
-  from it (see `web/ARCHITECTURE.md` §5.6).
+  from it (see `web/ARCHITECTURE.md` §5.4).
 
 ## 16. Dependencies
 
@@ -809,7 +776,7 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - the effective state never panics on any schema-valid input; its tree is a forest;
     every live node appears exactly once; `resolve` is idempotent and never returns a
     deleted or merged-away code;
-  - `put_file` never panics on arbitrary bytes or on mutations of valid files;
+  - opening a project never panics, whatever the bytes of its files;
   - every proper prefix of a canonical file is rejected (truncation is always detected),
     except the one lacking only the final newline, which holds the complete document;
   - after any accepted command, every register it wrote has a stamp above everything
@@ -819,29 +786,19 @@ Everything here runs with `cargo test` on the native target; no browser is neede
     through the unmerged code change what they count as.
   - for any state, the exported codebook imported into an empty project exports to the same
     bytes, and the unpacked bundle has the same effective state;
-  - `bundle::unpack` refuses arbitrary and mutated archives without panicking;
-  - merging two copies after random commands is refused in both orders or in neither, and the
-    merged `codes.csv` has every row of both and no more.
-- **Multi-replica simulation** (seeded, in `tests/simulation.rs`): several real
-  `Session`s run random commands and their own save plans against a fake folder that
-  injects delay, reordering, skipped versions, duplicated ("conflicted") files,
-  truncation, brief disappearance, write failures, restarts and skewed clocks. At
-  quiescence: all replicas agree; the state equals the join of every version ever
-  written; no replica wrote a file other than its own; no replica wrote over an own file
-  it could not read. A write over a version the writing device had not seen becomes a
-  conflicted copy, as a sync client does; a raw network share that silently overwrites
-  is outside the guarantee when one person works on two devices at once.
-- **Worked cases**: every row of FORMATS §5.8 and the rules of §6 (`tests/worked_cases.rs`).
+  - `bundle::unpack` refuses arbitrary and mutated archives without panicking.
+- **Worked cases**: every row of FORMATS §5.8 (`tests/worked_cases.rs`), with sessions that pass
+  their work around through a `Pool` (`tests/common/mod.rs`).
 - **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
   review, locking (including edits stamped after a lock), comparing, merging with and without
   conflicts, the codes column in its own codebook.
-
-Property tests and the simulation run 256 cases in `just test` and 10 000 in
-`just test-deep`, which `just ci` includes.
 - **Golden files**: importer fixtures → expected `units.json`; every export → expected
   bytes (for the workbook, the cells read back; `tests/export.rs`); agreement fixtures
   (§9.7).
 - **Type generation check**: `just gen` leaves the working tree unchanged.
+
+Property tests run 256 cases in `just test` and 10 000 in `just test-deep`, which `just ci`
+includes.
 
 ## 18. Performance budget
 
@@ -852,7 +809,7 @@ release WASM build under Node by `just bench` (`crates/bench`):
 |---|---|
 | Rebuild effective state | < 20 ms |
 | `Page` query | < 5 ms |
-| `own_file_bytes` | < 30 ms |
+| `own_file` | < 30 ms |
 | `Agreement` over all units | < 100 ms |
 
 If the rebuild misses its budget, the first response is to move the WASM instance into a

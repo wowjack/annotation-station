@@ -26,7 +26,7 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just dev` | Build the WASM module (debug) and start the Vite dev server |
 | `just build` | Release WASM module and production web build into `web/dist` |
 | `just test` | Rust tests (`cargo test`) and Vitest |
-| `just test-deep` | The core's property tests and simulation with 10 000 cases each (release build) |
+| `just test-deep` | The core's property tests with 10 000 cases each (release build) |
 | `just bench` | The core's performance budgets, timed in a release WASM build |
 | `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit, up to eight at a time |
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
@@ -70,7 +70,7 @@ git diff crates/core/tests/fixtures
 ```
 
 Exports work the same way with `--test export`: `crates/core/tests/fixtures/export` has a
-project folder and what it exports to, described in its `README.md`.
+project and what it exports to, described in its `README.md`.
 
 **Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
@@ -80,17 +80,17 @@ The session tests (`crates/core/tests/`):
 
 | File | Checks |
 |---|---|
-| `worked_cases.rs` | Every row of FORMATS §5.8 and the writing rules of §6, with real sessions sharing a folder |
+| `worked_cases.rs` | Every row of FORMATS §5.8, with real sessions passing their work around |
+| `project.rs` | A project is read whole or not at all; a session writes one file |
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
 | `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
-| `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 
-`tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
-that does one driver cycle, `coder(…)` to join as a new coder, and `run(…)` to execute
-a command written as JSON.
+`tests/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
+last file (`sync` gives it mine and gets theirs), `coder(…)` to join as a new coder, and `run(…)`
+to execute a command written as JSON.
 
 **Benchmark.** `just bench` builds `crates/bench` for WASM in release mode and times it
 under Node against `crates/core/ARCHITECTURE.md` §18; it exits non-zero if a budget is
@@ -110,9 +110,9 @@ core panic is handled; release builds never include it.
 | `core.test.ts` | The wrapper: a full import → create → open → command round trip, error conversion |
 | `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
-| `storage.test.ts` | `DirectoryHandleStore` and `narrow` against `fake-fs.ts`, an in-memory directory handle |
-| `working-copy.test.ts` | Projects in the browser: importing joins and never loses, refuses changed project files, completes an interrupted import, locks; the download digests; removal |
-| `driver.test.ts` | The sync driver with fake timers: change detection, re-reads, the two-listing rule, save timing, folding in copies, blocked saving, failed writes, permission loss |
+| `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
+| `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, what counts as downloaded, removing it |
+| `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
 
@@ -147,8 +147,8 @@ the machine's own may be built for other packages than these: WebKit's page proc
 the start, and Playwright waits for it for good. For the same reason a test that takes ten
 minutes ends its process and is reported by name.
 
-`e2e/test_projects.py` covers files and sessions (creating, opening, damaged files, a second
-tab, failing writes); `e2e/helpers.py` has the steps the tests share, including reading and
+`e2e/test_projects.py` covers creating a project and saving (what the wizard makes, a second tab,
+failing writes); `e2e/helpers.py` has the steps the tests share, including reading and
 writing the files of the project that the browser keeps. Two coders in one browser take turns
 (`join_as`, `switch_to`); two people with a browser each pass `.zip` files (`new_browser`).
 
@@ -183,8 +183,8 @@ the one-at-a-time layout. `web/tests/references.test.ts` covers what counts as a
 `e2e/test_starting_filters.py` covers the filters and layout a setup says everybody starts
 with (SPEC §6.1) and the flag: a project set to start one at a time with the disagreements
 shows just those to whoever opens it next, the filter comes off with "×", and a flag is saved
-and shown to the others; and that the unit on the screen stays when one's own change or a
-teammate's makes it, or units before it, stop matching (SPEC §4.9), until one moves on.
+and shown to the others; and that the unit on the screen stays when one's own change makes it
+stop matching (SPEC §4.9), until one moves on.
 `crates/core/tests/starting_filters.rs` checks the setup's filters in
 `project.json` and coder files, and that one that does not fit the data is refused.
 
@@ -200,30 +200,29 @@ Tests that look at several units start the project in the table layout
 at a time.
 
 `e2e/test_agreement.py` covers Agreement and Summary (SPEC §8–§9). It puts the codings of
-the core's agreement fixture into the project folder as four coders' files and compares
+the core's agreement fixture into the project as four coders' files and compares
 every figure on screen with R's `irr`, and every summary count with a count of the
 fixture. When the fixture changes, run `just agreement-reference`: it recomputes
 `reference.csv` with R (a separate development shell, not needed for anything else).
 `crates/core/tests/fixtures/agreement/README.md` describes the cases and their sources.
 
 `e2e/test_export.py` covers exports and codebook import (SPEC §10). It opens the core's
-export fixture as a project folder, downloads every export through the app and compares it
+export fixture, downloads every export through the app and compares it
 with the same golden files, compares the agreement and summary CSVs with the figures on
 screen, and imports a codebook into a new project.
 
 `e2e/test_project_file.py` covers projects as `.zip` files, projects in the browser and the
-home screen: two coders passing a file back and forth, saving from the home screen, a folder
-zipped by hand, a damaged project, an older file, what Export says about downloads, the
-close-tab question, removing a project.
+home screen: a project passed on to somebody else, saving from the home screen, a folder
+zipped by hand, a damaged project and one from an older version, what Export says about
+downloads, the close-tab question, removing a project.
 
 **WebKit runs on an in-memory stand-in for the private file system** (`e2e/fake_opfs.js`),
 because Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
 files; the Safari checklist below does.
 
 `e2e/test_accessibility.py` runs axe-core (WCAG 2.1 A and AA and its best practices) on
-every screen and dialog in the light and the dark theme, checks that the "Saving is blocked"
-message keeps the keyboard focus, and covers the settings and every theme. When you add a screen, add a
-`check` for it.
+every screen and dialog in the light and the dark theme, and covers the settings and every
+theme. When you add a screen, add a `check` for it.
 
 `e2e/test_security.py` tries to break the Content-Security-Policy in all three browsers: a
 request elsewhere, inline scripts and handlers, HTML from strings. Tests marked
@@ -240,7 +239,7 @@ Rust type exported to TypeScript, run `just gen` and commit the result.
 
 ## Adding a test
 
-1. Decide the level: domain logic → Rust; storage, driver or wrapper logic → Vitest;
+1. Decide the level: domain logic → Rust; storage, saving or wrapper logic → Vitest;
    anything a user does in the browser → end to end.
 2. Put it where the section above says, named after the behavior it checks.
 3. Run it alone, watch it fail without the change it covers, then run `just ci`.
@@ -257,20 +256,21 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
 | | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
 | | The project comes with the setup described in the wizard | `import.rs`, `test_projects.py::test_a_project_says_itself_what_its_columns_are_for` |
-| §3.6 | Two coders see each other within 10 s; a hand-copied file has the same effect | `driver.test.ts`, `simulation.rs` |
-| | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
-| | Truncated teammate's file; truncated own file | `driver.test.ts`, `simulation.rs` |
+| §3.1 | A `.zip` has everyone's work; figures on the home screen; a project that cannot be opened | `test_project_file.py`, `project.rs`, `export.rs::a_project_folder_zipped_by_hand_is_a_bundle` |
+| §3.5 | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
+| | A change that cannot be stored | `saver.test.ts`, `test_projects.py::test_changes_that_cannot_be_saved_can_be_downloaded` |
+| | A second tab | `projects.test.ts`, `test_projects.py::test_a_project_is_open_in_one_tab_at_a_time` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
-| | Others' chips update; last place | `test_workspace.py::test_other_coders_codes_are_beside_mine`, `test_the_last_place_is_restored` |
+| | Others' codings are beside mine; last place | `test_workspace.py::test_other_coders_codes_are_beside_mine`, `test_the_last_place_is_restored` |
 | §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
 | §4.9 | Nothing is skipped under "no codes"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
 | | Merges count everywhere until unmerged | `test_workspace.py::test_merged_codes_…`, `agreement.rs`, `views.rs`, `test_agreement.py`, `export.rs` |
-| | Concurrent edits | `worked_cases.rs`, `simulation.rs` |
+| | Concurrent edits | `worked_cases.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |
 | §5.7 | Switching moves codings; deleted codes wait for review; locks; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
@@ -283,52 +283,9 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | The CSV has the numbers shown | `test_export.py::test_agreement_csv_…` |
 | §9 | Manual count; group totals; the CSV | `summary.rs`, `test_agreement.py::test_summary_counts_…`, `properties.rs::no_summary_total_…`, `test_export.py::test_summary_csv_…` |
 | §10 | Golden files; codebook round trip; no formula | `export.rs`, `test_export.py` |
-| §3.1 | Back and forth as a file; figures on the home screen; a damaged project | `test_project_file.py`, `export.rs::a_project_folder_zipped_by_hand_is_a_bundle` |
-| §11 | Bundle, download, an older file | `test_project_file.py`; in WebKit with stand-in storage. **Safari itself: not checked** |
+| §11 | Create, download, open, remove | `test_project_file.py`; in WebKit with stand-in storage. **Safari itself: not checked** |
 
 ## Manual checks
-
-Real disks and sync clients cannot be automated, and the end-to-end tests only use projects
-kept in the browser. These checks need a person, Chrome or Edge on a desktop, and
-`just build && cd web && npx vite preview`.
-
-### Real-disk checklist (`web/ARCHITECTURE.md` §4.2, §14.3)
-
-Run it on a local disk, and again on each kind of drive the lab uses. Record what you
-see in the findings table below, with the date, operating system and browser version.
-
-1. **Create.** New project → choose an empty folder on the disk → import
-   `e2e/fixtures/reflections.csv` → create. Check in the file manager: `project.json`,
-   `data/units.json`, `coders/<you>.json`, all readable JSON.
-2. **Swap file.** While the app is open, watch `coders/` in a terminal
-   (`ls -la coders` repeatedly, or `watch -n 0.2 ls -la coders`) and make the app save
-   (Switch coder, or join as a second coder in another window). Note the name of any
-   temporary file that appears (expected: `<you>.json.crswap`) and that it disappears.
-3. **Crash during a save.** Make the app save and kill the browser process at once
-   (`kill -9`). Restart. Note whether a swap file is left behind; reopen the project and
-   check that it opens, that the leftover is not listed as a coder file, and that the
-   next save succeeds.
-4. **Locked file** (Windows) or **read-only file** (macOS/Linux: `chmod a-w coders/<you>.json`).
-   Make the app save. Note the error name in the "Not saved" banner. Undo the lock; the
-   banner clears within a few seconds.
-5. **Full disk.** On a small removable drive or disk image, fill it up, then make the app
-   save. Note the error name. Free space; the banner clears.
-6. **Revoked permission.** In the site settings, remove the folder permission while the
-   project is open, then make the app save. Expected: "Not saved" with **Reconnect**;
-   pressing it asks for permission and the banner clears.
-7. **Permission across restarts.** Close the browser, reopen the app, click the project
-   under "Project folders". Note whether the browser asks again, and that it opens.
-8. **Removable drive.** With the project on a USB stick, unplug it while the project is
-   open. Note what the app shows. Plug it back in; note whether **Reconnect** or a
-   restart is needed.
-9. **Two windows on one disk.** Open the project in two windows as two coders. A new
-   coder in one appears in the other within 10 seconds.
-
-### Findings
-
-| Date | OS / browser | Step | Observation |
-|---|---|---|---|
-| — | — | — | Not run yet. |
 
 ### Accessibility by hand
 
@@ -342,18 +299,15 @@ Needs Safari 26 or newer on a Mac, and the app served over HTTPS or from `localh
 **Not done yet.** Record the date, macOS and Safari versions and what you saw in a table
 here.
 
-1. **Open a folder.** Home → "Open project folder" → choose a project folder. It opens, and
-   the files in the folder are unchanged.
+1. **Open a project.** Home → "Open project (.zip)" → choose a project file. It opens.
 2. **Code and reload.** Apply a code, wait for "Saved", reload, open the project from
    "Projects in this browser". The code is there, and the Export button has a dot.
 3. **Close the tab** right after clicking in it, with changes not downloaded. Safari asks.
-4. **Export → My coder file.** The name is `<coder id>.json` (not `.json.txt`, not opened in
-   a tab). Put it into `coders/`; a teammate in Chrome or Edge sees the codes.
+4. **Second tab.** Open the app in a second tab and try to open the same project. It is refused
+   until the first tab closes the project.
 5. **Project file.** Export → "Project". If Safari unpacks it ("Open safe files after
-   downloading"), the unpacked folder opens with "Open project folder". Open the `.zip`
-   itself with "Open project (.zip)" too.
-6. **Older folder.** Import the folder as it was before step 2. Nothing is lost.
-7. **The Export dialog** warns about seven days without use.
-8. **Remove from this browser.** The project is gone after a reload.
-9. **Private window**, in Safari and in Firefox. Either everything above works until the
+   downloading"), zip the unpacked folder in the Finder. Both files open in another browser.
+6. **The Export dialog** warns about seven days without use.
+7. **Remove from this browser.** The project is gone after a reload.
+8. **Private window**, in Safari and in Firefox. Either everything above works until the
    window closes, or the home screen says the browser cannot keep projects.

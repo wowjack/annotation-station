@@ -1,4 +1,4 @@
-//! A project as its files hold it (FORMATS §1.1): all of them read, checked and kept together.
+//! A project as its files hold it (FORMATS §5.1): all of them read, checked and kept together.
 
 use std::collections::BTreeMap;
 

@@ -2,28 +2,28 @@
 
 This document is normative and serves as the ground truth.
 
-A project is a folder. Everything Annotation Station knows about a study is in that folder
-as plain, human-readable JSON. There is no database, no server, and no browser-side state
-that matters for correctness.
+A project is a few files. Everything Annotation Station knows about a study is in them as
+plain, human-readable JSON. There is no database and no server, and nothing else that matters
+for correctness. The files are kept in the browser while someone works, and are passed on
+together as one `.zip` (§9).
 
 ```
-my-study/
-├─ project.json            written once, when the project is created
-├─ data/
-│  └─ units.json           written once, when the project is created
-└─ coders/
-   ├─ alex-7f3a.json       written only by Alex's app
-   └─ bo-91be.json         written only by Bo's app
+project.json               written once, when the project is created
+data/
+   units.json              written once, when the project is created
+coders/
+   alex-7f3a.json          written only by Alex's app
+   bo-91be.json            written only by Bo's app
 ```
 
 Two rules shape everything below:
 
 1. **One writer per file.** After creation, the only file an app instance ever writes is
-   the coder file of the person using it. Sync clients and hand-copying therefore never
-   have to resolve a conflict between two people.
+   the coder file of the person using it. Two copies of a project therefore never differ in
+   a file that two people wrote to.
 2. **State is a function of the files.** The effective project state (codebook, setup,
-   consensus, everyone's codings) is computed from the set of valid coder files currently
-   in `coders/`. There is no operation log and no history to replay.
+   consensus, everyone's codings) is computed from the coder files. There is no operation log
+   and no history to replay.
 
 ---
 
@@ -111,8 +111,8 @@ The author of a register is not stored in it: it is the `coder` of the file it i
 ### 1.5 Canonical form
 
 Coder files are always written in canonical form, so that the same state always yields
-the same bytes (which makes "does my file need saving?" a byte comparison and keeps
-diffs and sync traffic small):
+the same bytes (which makes "has this file changed?" a byte comparison and keeps
+diffs small):
 
 - top-level members in the order shown in §4.1, one per line, not indented;
 - every map sorted by key (byte order);
@@ -199,7 +199,7 @@ Written once at project creation; the app never modifies it.
 
 | Member | Meaning |
 |---|---|
-| `project` | Project id. Every other file in the folder must carry the same id. |
+| `project` | Project id. Every other file of the project must carry the same id. |
 | `name` | Display name. |
 | `created` | Creation time, ms since the Unix epoch. |
 | `app` | App version that created the project. |
@@ -211,8 +211,7 @@ Written once at project creation; the app never modifies it.
 A project whose setup names fields that `data/units.json` does not have is refused.
 
 The setup belongs to nobody. A coder who changes it writes a `setup` register into their own
-file, and that counts over the one here (§5.6), whenever it was made. With the app closed on
-every machine, it may be edited by hand.
+file, and that counts over the one here (§5.6), whenever it was made.
 
 `setup` may be left out; the default setup then applies (`SPEC.md` §6.6). The app always writes one.
 
@@ -305,7 +304,7 @@ Written once at project creation; never modified.
 | Member | Type | Meaning |
 |---|---|---|
 | `project` | project id | Must equal `project.json`'s. |
-| `coder` | coder id | Whose document this is. **Identity comes from this member, not from the file name.** |
+| `coder` | coder id | Whose document this is. The file is named after it. |
 | `name` | register of string | Display name. |
 | `units` | map unit id → unit registers | This coder's **personal** layer. |
 | `uses` | register of codebook id | The codebook this coder codes with. Optional; the first codebook if absent. |
@@ -346,12 +345,12 @@ file; it was posted at `1796400950000` and edited at `1796400960000`.
 
 ### 4.4 Validation
 
-A coder file is accepted only if **all** of the following hold; otherwise the whole file
-is rejected and reported (it is never partially used):
+A coder file is accepted only if **all** of the following hold; otherwise the whole file is
+rejected, and with it the project (§5.1). Nothing is ever partially used:
 
 - size within the limit; valid UTF-8; valid JSON; `format` and `version` as in §1.2;
 - no unknown members anywhere;
-- `project` equals the project's id;
+- `project` equals the project's id, and the file's name is its `coder` + `.json`;
 - every id matches its pattern (§1.3); every key of `codebooks` starts with `b_`, every key of
   `nodes` with `g_` or `c_`;
 - `from` has no duplicates and does not name its own codebook; a codebook has at most the
@@ -371,7 +370,7 @@ is rejected and reported (it is never partially used):
 - the setup is valid and names only fields that exist in `data/units.json`.
 
 Referencing a node id that no file defines is **not** a validation error (the defining
-file may simply not have arrived yet); §5.4 says how such references are shown.
+file may be missing); §5.4 says how such references are shown.
 
 ### 4.5 What a coder file contains
 
@@ -405,15 +404,13 @@ parent, with a new stamp.
 
 ### 5.1 Which files are read
 
-Every regular file directly inside `coders/` whose name ends in `.json` and does not
-start with `.` or `~`. File names are otherwise irrelevant. Each file is validated
-independently (§4.4). Other files (for example browser swap files or `desktop.ini`) are
-ignored.
+All of them. If `project.json` or `data/units.json` is missing, or any file is invalid, the
+project is not opened: nobody should go on without noticing that somebody's work is not there.
 
-### 5.2 Several files for one coder
+### 5.2 Two documents of one coder
 
-Several valid files may carry the same `coder` id: the same person on two devices, a
-sync client's "conflicted copy", a hand-made duplicate. They are **joined**: for every
+Two copies of a project can hold different documents of the same coder: an older and a newer
+one, or two that the same person wrote on two devices. They are **joined**: for every
 register, the entry with the highest `(t, canonical bytes of v)` is kept.
 
 Join is commutative, associative and idempotent.
@@ -507,8 +504,7 @@ with any codebook.
 The effective state
 
 - does not depend on the order in which files are read;
-- does not change if a file is read twice or duplicated;
-- does not change if two documents of one coder are replaced by their join.
+- does not change if a coder's document is joined with itself or with an older one.
 
 ### 5.8 Worked cases
 
@@ -523,10 +519,10 @@ The effective state
 | Two edits carry the same stamp | Decided by coder id, then by value bytes. |
 | Alex reorders a group while Bo adds a code to it | Alex's order applies; Bo's code appears at the end. |
 | A coder file is missing | That coder's codings are absent. Shared registers fall back to the next-newest entry from someone else, or to defaults. Codes used but defined nowhere show as "(unknown code)". |
-| A sync client leaves `alex-7f3a (conflicted copy).json` | It is joined with `alex-7f3a.json`. Alex's app folds it into its next save. The app never deletes it; it reports it as redundant once its content is contained in the main file. |
-| A file is truncated or half-written | It fails validation and is reported. Readers keep the last valid content they saw for that file during the session. |
+| Alex codes on two devices | The two documents are joined: of each register, the later change. |
+| A file is truncated | It fails validation, and the project is not opened. |
 | One machine's clock is behind | No effect: stamps continue from the highest stamp seen. |
-| One machine's clock is far ahead | Everyone's later stamps continue from that value, so edits made after seeing it still win. Readers warn, naming the file. Nothing is "healed". |
+| One machine's clock is far ahead | Everyone's later stamps continue from that value, so edits made after seeing it still win. The app warns, naming the coder. Nothing is "healed". |
 
 
 ### 5.9 Codebooks
@@ -581,23 +577,14 @@ no registers anywhere (its file is missing) is shown as "(unknown codebook)".
 
 ## 6. Writing a coder file
 
-An app instance acting as coder *X*:
+An app instance acting as coder *X*
 
-1. writes only `coders/X.json`. It never creates, changes or deletes any other file in an
-   existing project. (It also never deletes redundant copies; it only reports them.)
-2. writes the canonical form of: *X*'s in-memory registers joined with every valid
-   on-disk document whose `coder` is *X*.
-3. replaces the whole file, atomically where the platform allows.
-4. **must not write** when any of these holds:
-   - no identity has been chosen;
-   - `coders/X.json` exists but its most recent read failed or failed validation
-     (overwriting it could destroy recoverable work);
-   - any document for *X* has a newer `version`.
-5. writes only when the bytes would differ from the last content read from
-   `coders/X.json` (or when that file does not exist).
-
-Rule 5 covers three cases with one test: unsaved edits, a redundant copy that needs
-folding in, and a file that some tool rolled back to an older version.
+1. writes only `coders/X.json`. It never creates, changes or deletes any other file of an
+   existing project;
+2. writes the file whole, in canonical form, replacing the old one only once all of it is
+   written;
+3. writes nothing before *X* was chosen, and never writes to a project that could not be
+   opened.
 
 ---
 
@@ -693,7 +680,7 @@ The statistics are defined in `crates/core/ARCHITECTURE.md` §9.
 
 ## 9. Project bundle (`.zip`)
 
-A bundle is a zip of a project folder: the main way to keep a project and to pass it on.
+A bundle is a zip of a project's files: the way to keep a project and to pass it on.
 
 ```
 project.json
@@ -702,8 +689,8 @@ coders/<coder-id>.json        one per coder, canonical, already joined
 ```
 
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
-limits of §1.6 to the uncompressed sizes, and validates every file exactly as if it had
-been read from a folder. Links, encrypted entries and repeated names are errors too. One invalid file refuses the whole bundle.
+limits of §1.6 to the uncompressed sizes, and validates every file. Links, encrypted entries and
+repeated names are errors too. One invalid file refuses the whole bundle.
 
 So that a project folder zipped by hand opens too, reading one
 
@@ -715,10 +702,7 @@ So that a project folder zipped by hand opens too, reading one
 
 The app never writes any of these.
 
-Writing a bundle takes `project.json` and `data/units.json` exactly as they are and each
-coder's work as currently known, including changes not yet saved. A file in `coders/` that
-cannot be read is left out, except for the last valid version read in the session; the app
-says which files those are.
+Writing a bundle takes every file as it is now, including changes not yet saved.
 
 ---
 

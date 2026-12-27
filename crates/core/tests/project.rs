@@ -1,4 +1,4 @@
-//! A project is read from all of its files, or not at all (FORMATS §1.1).
+//! A project is read from all of its files, or not at all (FORMATS §5.1).
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 

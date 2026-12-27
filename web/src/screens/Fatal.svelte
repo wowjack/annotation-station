@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The core trapped (web/ARCHITECTURE.md §5.6): nothing more is written.
+	// The core trapped (web/ARCHITECTURE.md §5.4): nothing more is written.
 	let { message }: { message: string } = $props();
 </script>
 

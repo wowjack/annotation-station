@@ -23,15 +23,13 @@ Related documents:
 
 These decide most questions before they are asked.
 
-1. **Local-first, no server.** The app is static files. Study data stays in a folder the
-   user controls and never passes through any service of ours.
-2. **The folder is the database.** A project is a folder of plain JSON. Whoever can read
-   the folder can read the project, with or without this app.
-3. **One writer per file.** Each coder's app writes only that coder's file. Combining
-   people's work is therefore merging *files that never conflict*, which any sync client
-   or a USB stick can transport.
-4. **State is a function of the files.** No operation log, no hidden history. Delete the
-   browser's storage and nothing is lost.
+1. **Local-first, no server.** The app is static files. Study data stays in the browser and
+   in the files the user downloads, and never passes through any service of ours.
+2. **Files are the database.** A project is a few files of plain JSON, passed on as one
+   `.zip`. Whoever has it can read the project, with or without this app.
+3. **One writer per file.** Each coder's app writes only that coder's file, so two copies of
+   a project never differ in a file that two people wrote to.
+4. **State is a function of the files.** No operation log, no hidden history.
 5. **A pure core.** All domain logic is a Rust library with no I/O, no clock and no
    randomness of its own. The UI and the storage layer are replaceable shells around it.
 6. **The tool fits the data.** Two narrow plugin points — *importers* (how files become
@@ -50,8 +48,8 @@ These decide most questions before they are asked.
 │ web/   Svelte 5 + TypeScript                                                          │
 │   screens/    home · new project · identity · workspace · compare · agreement · …     │
 │   renderers/  text · code · diff-prev                         ← plugin point (Svelte) │
-│   session/    sync driver: list, read, ask the core, write own file                   │
-│   storage/    ProjectStore  →  DirectoryHandleStore (real folder | browser-private)   │
+│   session/    open a project, save my own file, download, remove                      │
+│   storage/    the projects kept in this browser                                       │
 │   core/       typed wrapper over the WASM module                                      │
 │         │  JSON requests and responses, byte arrays for file contents                 │
 │ crates/wasm   wasm-bindgen bindings, no logic                                         │
@@ -59,10 +57,9 @@ These decide most questions before they are asked.
 │   import/     long-table · wide-table · sheet-per-group        ← plugin point (Rust)  │
 │   format/  merge  session  command  query  view  agreement  summary  export  diff     │
 └───────────────────────────────────────────────────────────────────────────────────────┘
-        │ File System Access API                      │ origin-private file system
-        │ (Chrome, Edge)                              │ + .zip files passed on (every browser)
+        │ origin-private file system                  │ files chosen and downloaded
         ▼                                             ▼
-   project folder ── local disk today; a synced lab drive later ──► other coders
+   the projects in this browser                  project .zip ──► other coders
 ```
 
 ## 3. Components
@@ -71,8 +68,8 @@ These decide most questions before they are asked.
 |---|---|---|---|---|
 | `crates/core` | Everything about what the data *means*: importing, file formats, merging coder files, commands, view pages, agreement, summaries, exports | Rust | — | `crates/core/ARCHITECTURE.md` |
 | `crates/wasm` | Expose the core to JavaScript | Rust | core | `crates/core/ARCHITECTURE.md` §5.3 |
-| `web/src/lib/storage` | Read and write files in a project folder | TypeScript | browser file APIs | `web/ARCHITECTURE.md` §4 |
-| `web/src/lib/session` | Keep a core session and the folder in step; supply time and entropy | TypeScript | storage, core | `web/ARCHITECTURE.md` §5–§6 |
+| `web/src/lib/storage` | Keep the files of projects in the browser | TypeScript | origin-private file system | `web/ARCHITECTURE.md` §4 |
+| `web/src/lib/session` | Open a project for one tab, save the coder's own file; supply time and entropy | TypeScript | storage, core | `web/ARCHITECTURE.md` §5–§6 |
 | `web/src/lib/renderers` | Draw one field of one unit | Svelte | core (diff) | `web/ARCHITECTURE.md` §8 |
 | `web/src/screens`, `components` | Everything the user sees | Svelte | session | `web/ARCHITECTURE.md` §7, `docs/SPEC.md` |
 | `e2e/` | Browser end-to-end tests | Python | built app | `web/ARCHITECTURE.md` §14.2 |
@@ -81,7 +78,7 @@ These decide most questions before they are asked.
 
 ### 4.1 Creating a project
 
-1. The user picks a destination folder and one or more source files.
+1. The user picks a source file.
 2. The web app hands the files' bytes to an `ImportJob` in the core, asks the chosen
    importer for its options form, and re-asks after each change. The core returns a
    preview (first units, counts, warnings). The user describes what the columns are for: the
@@ -92,32 +89,21 @@ These decide most questions before they are asked.
 
 ### 4.2 Opening and coding
 
-1. Storage reads `project.json`, `data/units.json` and every file in `coders/`; the core
-   builds a session and reports on each file.
+1. The app takes the project for this tab alone and reads all its files. The core checks
+   every one and builds a session, or refuses the project.
 2. The user confirms who they are (an existing coder or a new one).
 3. Screens ask the core for what they show (`Page`, `Codebook`, …).
 4. A user action becomes one **command** to the core, with the current time and fresh
    entropy. The core updates the current coder's document, recomputes the effective
    state and bumps its revision; visible queries re-run.
-5. About two seconds later the driver asks the core for a **save plan**; if the canonical
-   bytes of the coder's file differ from what is on disk, it writes that one file.
+5. At most two seconds later the coder's own file is written. No other file ever is.
 
-### 4.3 Seeing other people's work
+### 4.3 Passing a project on
 
-Every five seconds, and when the tab regains focus, the driver lists `coders/`, re-reads
-files that changed and feeds them to the core. The effective state is recomputed from
-all files; the UI updates. Whether a changed file arrived through a sync client, a
-network share or someone copying it into the folder makes no difference.
-
-Conflicting edits are settled by rules, not by people: the latest edit to each field
-wins; structural contradictions (two groups moved into each other, a code merged both
-ways) are resolved deterministically and flagged. The rules are `docs/FORMATS.md` §5.
-
-### 4.4 Projects in the browser
-
-The main way to use the app, in every browser: the same app, core and driver run against a
-private working copy inside the browser. The user opens a project's `.zip`, which is joined into
-the copy, and downloads the project as a `.zip` to share it. See `web/ARCHITECTURE.md` §10.
+The core packs all files into one `.zip`, which the user downloads and sends. Whoever opens it
+has everyone's work as it was then. The state is computed from all coder files: the latest edit to
+each field wins, and structural contradictions (two groups moved into each other, a code merged
+both ways) are resolved deterministically and flagged. The rules are `docs/FORMATS.md` §5.
 
 ## 5. Repository layout
 
@@ -127,7 +113,7 @@ TESTING.md
 flake.nix  flake.lock  .envrc
 justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock  clippy.toml
 crates/
-  core/     ARCHITECTURE.md  src/  tests/ (fixtures, golden files, simulation)
+  core/     ARCHITECTURE.md  src/  tests/ (fixtures, golden files)
   wasm/     src/lib.rs
   bench/    src/lib.rs  run.mjs     performance budgets in a release WASM build
 web/        ARCHITECTURE.md  package.json  index.html  src/  tests/
@@ -141,7 +127,7 @@ docs/       SPEC.md  FORMATS.md  VERSIONING.md  USER_GUIDE.md  TODO.md
 | Choice | Reason | Alternatives considered |
 |---|---|---|
 | Static web app, no backend | Study data must stay under the lab's control; nothing to host or maintain | A hosted backend with accounts and live sync (rejected: hosting, maintenance, data on a server) |
-| Project folder + one file per coder | Works with any transport, never conflicts, human-readable | Single project file with manual merging; SQLite; an operation log; an off-the-shelf CRDT library (rejected: opaque formats or needless machinery at this scale) |
+| One file per coder, all in one `.zip` | Works with any transport, never conflicts, human-readable | Single project file with manual merging; SQLite; an operation log; an off-the-shelf CRDT library (rejected: opaque formats or needless machinery at this scale) |
 | Rust core compiled to WASM | Preferred language; one artifact shared by web, a future desktop shell and a future CLI; untrusted files parsed in a memory-safe language; property-testable | All-JavaScript core; TypeScript core; Rust UI framework |
 | Svelte 5 + TypeScript + Vite | Chosen by the project owner for the UI. Types generated from Rust keep the boundary checked | Vanilla JS with web components (the `CLAUDE.md` default); other frameworks |
 | shadcn-svelte | Accessible components whose source lives in the repo | Headless Bits UI only; Flowbite Svelte |
@@ -194,7 +180,7 @@ needs a sentence of justification in the relevant architecture document.
 | `just dev` | build the WASM module (debug) and start the Vite dev server |
 | `just build` | release WASM + production web build into `web/dist` |
 | `just test` | `cargo test` and Vitest |
-| `just test-deep` | the core's property tests and simulation at 10 000 cases (release) |
+| `just test-deep` | the core's property tests at 10 000 cases (release) |
 | `just bench` | time the core against its budgets in a release WASM build (not in `ci`) |
 | `just e2e` | build, serve, run the end-to-end tests |
 | `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
@@ -229,15 +215,13 @@ search instead.
 | Component | How it is tested | Where |
 |---|---|---|
 | Core: formats, merge, commands | Unit tests; property tests (join laws, order-independence, never panics, truncation always detected) | `crates/core` |
-| Core: sync correctness | Seeded multi-replica simulation against a fake folder with injected faults; replicas must converge and never write a foreign or unreadable file | `crates/core/tests/simulation.rs` |
 | Core: importers, exports | Fixture files compared with golden outputs | `crates/core/tests/fixtures` |
 | Core: agreement | Published reference values, cross-checked against an independent implementation | `crates/core/tests/fixtures/agreement` |
 | Rust ↔ TypeScript types | `just gen` must leave the tree unchanged | CI |
-| Web: storage, driver, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
+| Web: storage, saving, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
 | Accessibility | axe-core on every screen in both themes; by hand with a screen reader (`TESTING.md`) | `e2e/test_accessibility.py` |
 | Content-Security-Policy, Trusted Types | Attempts to break the policy in all three browsers | `e2e/test_security.py` |
 | Whole app | pytest-playwright on Chromium, Firefox and, with a stand-in for OPFS, WebKit; people exchange `.zip` files between browsers of their own; Safari itself by hand (`TESTING.md`) | `e2e/` |
-| Real disks and sync clients | Manual checklist | `TESTING.md` |
 
 Details: `crates/core/ARCHITECTURE.md` §17, `web/ARCHITECTURE.md` §14. `TESTING.md`
 says how to run tests, add new ones and start the development environment, and which tests
@@ -264,7 +248,7 @@ wrote it. The core refuses files from a newer version and from before 2.0.
 | a data layout | write an importer module | `crates/core/src/import/` only (`crates/core/ARCHITECTURE.md` §11.4) |
 | a way to display a field | write a renderer component | `web/src/lib/renderers/` only (`web/ARCHITECTURE.md` §8.4) |
 | a way to walk through data | change what the columns are for, when creating the project or in Project info | no code |
-| a storage back end (desktop shell) | implement `ProjectStore` | `web/src/lib/storage/` only |
+| another place for projects (desktop shell) | replace the modules that keep them | `web/src/lib/storage/` only |
 
 ## 12. Key decisions and their consequences
 
@@ -291,17 +275,15 @@ Decisions that are easy to forget the reason for.
   code into it.
 - **No undo.** Code toggles are self-inverse; deletions and merges are
   restorable from the "Deleted / merged" list.
-- **No encryption.** Access control is whatever protects the folder.
-- **Identity is self-declared.** Anyone with the folder can act as anyone.
+- **No encryption.** Access control is whatever protects the files.
+- **Identity is self-declared.** Anyone with the project can act as anyone.
 
 ## 13. Risks and early checks
 
 | Risk | Check | When |
 |---|---|---|
 | `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike S1: both work; rust_xlsxwriter needs its `wasm` feature (`crates/core/ARCHITECTURE.md` §16) | M0, done |
-| Real-disk behavior of `createWritable` (swap files, crash leftovers, error names, permission persistence) differs from the documentation | Manual checklist on a local disk | M3 |
 | OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10), so Safari needs the manual checklist in `TESTING.md` | M0 and M9, done; Safari check open |
 | Safari deletes browser-private storage after seven days without use | Documented; warning in the Export dialog; download prompt | M9 |
 | Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
-| A sync client mishandles swap files or replacements | Manual checklist for that client | when the lab picks one |
 | Wrong identity chosen on a shared machine | Picker at every open, name always visible | M3 |

@@ -18,10 +18,7 @@ A local web tool for qualitative coding. No data leaves your machine.
   κ, Krippendorff's α and code frequencies.
 - Exports codes, a workbook, the codebook, the figures, and the whole project.
 
-The project is kept in the browser while you work, and shared by sending its `.zip`; opening a
-teammate's file adds their work to yours. Two copies that were coded apart can also be merged into
-a new file, which is refused with the reasons if it would change anything in either. Chrome and Edge can also work directly in a project
-folder that the team syncs.
+The project is kept in the browser while you work, and shared by sending its `.zip`.
 
 ## Quick start
 
@@ -37,7 +34,7 @@ just dev        # http://localhost:5173/annotation-station/
 | `just dev` | Build the WASM core (debug) and start the dev server |
 | `just build` | Production build into `web/dist` |
 | `just test` | Rust tests and Vitest |
-| `just test-deep` | The core's property tests and simulation at 10 000 cases |
+| `just test-deep` | The core's property tests at 10 000 cases |
 | `just bench` | Time the core against its performance budgets |
 | `just e2e` | Build, then browser tests in Chromium, Firefox and WebKit |
 | `just lint` | All formatters (check mode), linters and type checkers |
@@ -61,7 +58,7 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 | [`docs/VERSIONING.md`](docs/VERSIONING.md)                   | Version numbers, what each kind of release may change, how to release          |
 | [`CHANGELOG.md`](CHANGELOG.md)                               | What changed in each release                                                   |
 | [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | The Rust core: modules, API, importer plugin interface, statistics             |
-| [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md)                 | The web app: storage, sync driver, renderer plugin interface, screens          |
+| [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md)                 | The web app: storage, saving, renderer plugin interface, screens               |
 | [`SECURITY.md`](SECURITY.md)                                 | Trust boundaries, threats, accepted risks                                      |
 | [`TESTING.md`](TESTING.md)                                   | Development environment and tests                                              |
 | [`CLAUDE.md`](CLAUDE.md)                                     | Development conventions for this repository                                    |

@@ -8,6 +8,8 @@ What changed in each release. Version numbers follow [`docs/VERSIONING.md`](docs
 that made them. A codebook file from any version can still be imported.
 
 - Merging two project files on the home screen is gone. Reviewing a teammate's file replaces it.
+- Working in a shared project folder is gone. Projects are kept in the browser, open in one tab at
+  a time, and travel as `.zip` files.
 
 ## 2.0.0
 

@@ -16,7 +16,7 @@ results.
 
 | Term | Meaning |
 |---|---|
-| **Project** | A folder holding one imported dataset and everything the team does with it. |
+| **Project** | One imported dataset and everything the team does with it. Kept in the browser, and passed on as one `.zip` file. |
 | **Unit** | One codable item, e.g. one participant's answer to one question, or one code snapshot. Has an id and named fields. |
 | **Field** | A named text value on a unit (`participant`, `question`, `response`, …). All fields are text. |
 | **Importer** | A module that turns source files plus a few options into units. |
@@ -38,24 +38,22 @@ results.
 
 ### 2.1 New-project wizard
 
-1. **Destination.** In the browser (§11; preselected, and the only choice in Firefox and
-   Safari) or, in folder mode, an empty folder the user picks. A folder that already contains `project.json` is refused with an offer to open
-   it instead; one that already has files in `data/` or `coders/` is refused too. Other
-   files in the folder are left alone.
-2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each importer reads
+The project is kept in the browser (§11).
+
+1. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each importer reads
    exactly one file.
-3. **Importer.** Choose from the importers that accept that file type. Each shows a
+2. **Importer.** Choose from the importers that accept that file type. Each shows a
    one-sentence description.
-4. **Options.** A form generated from the importer. It updates as choices are made
+3. **Options.** A form generated from the importer. It updates as choices are made
    (choosing a sheet determines the column choices).
-5. **Preview.** The first 20 units as they will appear, the total count, the field list,
+4. **Preview.** The first 20 units as they will appear, the total count, the field list,
    how many rows were skipped and why, and any warnings.
-6. **What the columns are for.** Which ones group the units, which put them in order, which
+5. **What the columns are for.** Which ones group the units, which put them in order, which
    are shown and how, and whether one holds codes: the setup (§6). It starts with the default
    (§6.6) and becomes part of the project itself, not of anyone's work. If a change above
    gives the data other fields, this step starts over.
-7. **Name and create.** Enter a project name, then your own name. The project files are
-   written and the project opens.
+6. **Name and create.** Enter a project name, then your own name. The project opens, and its
+   `.zip` is offered for download.
 
 Import happens once. There is no re-import: a newer source file means a new
 project (the codebook can be carried over, §10).
@@ -157,73 +155,60 @@ Only `.xlsx` files are accepted.
 
 ### 3.1 Opening
 
-- **Open project (.zip)**, in every browser, is the first way to open a project. The project is
-  then kept **in the browser** (§11). If it is there already, the work in the file is joined
-  into it. A project folder zipped by hand opens too, with a folder around the files and the
-  files that operating systems add (`FORMATS.md` §9).
-- **Open project folder**: in Chrome and Edge this is **folder mode**, where the app works in the
-  folder itself. It suits a team with a synced folder, since everyone's work appears by itself.
-  The browser may ask to re-confirm access. Firefox and Safari read the folder like a `.zip`.
-- A file or folder without a valid `project.json` and `data/units.json` is refused with the
-  reason.
-- The home screen lists the projects in the browser and, in folder mode, the folders opened
-  before. Each says how many of its units somebody has coded, in percent and as a number, the
-  same for each coder by name, how many codes the codebook has, and when it was created and last
-  saved here. These are read from the project each time and
-  remembered nowhere; a folder the browser has to ask about first is listed without them.
-- A project in the browser can be opened, downloaded as a `.zip` and removed there.
+- **Open project (.zip)** opens a project file. The project is then kept in the browser (§11).
+  A project folder zipped by hand opens too, with a folder around the files and the files that
+  operating systems add (`FORMATS.md` §9).
+- A file is taken in whole or not at all. If anything in it is damaged, missing or from another
+  version, it is refused with the reason and nothing is kept. So is a file of a project that is
+  already in the browser.
+- The home screen lists the projects in the browser. Each says how many of its units somebody
+  has coded, in percent and as a number, the same for each coder by name, how many codes the
+  codebook has, and when it was created and last saved here. These are read from the project
+  each time and remembered nowhere.
+- A project in the browser can be opened, downloaded as a `.zip` and removed. One that cannot
+  be opened says why.
 
-AC: a project sent back and forth as a `.zip` between two coders holds the work of both, also what
-each did in the meantime; the figures on the home screen are those of the project; a project
-that cannot be read is named as such and can be removed.
+AC: a project passed on as a `.zip` holds the work of everyone who had it; the figures on the
+home screen are those of the project; a project that cannot be opened is named as such, and can
+be downloaded and removed.
 
 ### 3.2 Identity
 
 - Every time a project opens, the app asks **who you are**: pick an existing coder or
   enter a name to join as a new one. The coder last used in this browser is preselected.
 - Your name is always visible in the top bar, with **Switch coder**.
-- The same coder cannot have the project open in two tabs of one browser.
-- Identity is not authenticated. Anyone with access to the folder can choose any coder.
+- A project is open in one tab of a browser at a time.
+- Identity is not authenticated. Anyone who has the project can choose any coder.
 
 ### 3.3 Saving
 
-- There is no save button. Changes are written to your coder file about two seconds
-  after you stop making them.
-- The top bar shows **Saved**, **Saving…**, **Unsaved changes**, **Not saved** or
-  **Saving blocked**. Closing the tab with unsaved changes asks for confirmation.
+- There is no save button. Changes are saved to your coder file, in the browser, half a second
+  after you stop making them and at most two seconds after the first.
+- The top bar shows **Saved**, **Saving…**, **Unsaved changes** or **Not saved**.
+- If the browser cannot store a change, a banner says so at once, with the reason, and offers
+  the download of the project, which has the change. Saving is tried again every few seconds.
+- Closing the tab asks for confirmation while there are changes that are not saved or not
+  downloaded (§11).
 
 ### 3.4 Seeing each other's work
 
-- The app re-reads the folder every few seconds and when the tab regains focus. New
-  codes, renames, setup changes, codings and consensus entries from other coders appear without
-  any action.
-- It does not matter how a coder file reaches the folder: a sync client, a network
-  share, or copying the file by hand into `coders/`.
+- Everyone works in their own copy of the project. A copy holds everybody's work as it was when
+  the copy was passed on.
 - Other coders' codings, comments and flags are always visible.
-- When two people change the same thing at once, the later change wins. Contradictions
-  that cannot both hold (two groups moved into each other; a code merged both ways) are
-  resolved automatically and marked in the codebook so someone can tidy up.
+- When two people change the same thing without seeing each other's change, the later change
+  wins. Contradictions that cannot both hold (two groups moved into each other; a code merged
+  both ways) are resolved automatically and marked in the codebook so someone can tidy up.
+- **Project info** lists the coders. One whose computer's clock is far ahead is named in a
+  banner, because times shown may then be off.
 
-### 3.5 Problems are shown, not hidden
+### 3.5 AC
 
-- A coder file that cannot be read keeps its last good state in use and raises a banner
-  naming the file.
-- If **your own** file cannot be read, or was written by a newer version of the app,
-  saving stops and a blocking banner explains what to do. The file is not overwritten.
-- **Project info** lists every file found in `coders/`, whose it is, its status, and any
-  redundant copies that are safe to delete by hand.
+- A project's files are readable JSON, in the browser and in the `.zip`.
+- The app never modifies any file of a project other than the current coder's.
+- A change that cannot be stored is said at once and can be downloaded.
+- A second tab cannot open the project, change it or remove it.
 
-### 3.6 AC
-
-- Two coders working on one folder each see the other's codebook edits and codings
-  within 10 seconds, with no conflict files created by the app.
-- Copying a coder file into `coders/` by hand has the same effect.
-- With the app closed, every project file is readable JSON.
-- A truncated teammate file raises a banner and leaves their previous codings visible;
-  a truncated own file blocks saving and its bytes remain unchanged.
-- The app never modifies or deletes any file other than the current coder's.
-
-### 3.8 Projects from another version
+### 3.6 Projects from another version
 
 - A project made by a **newer** version is refused with "reload the page".
 - A project made **before version 2.0** is refused, and the message says so (`VERSIONING.md`). One
@@ -326,7 +311,7 @@ Keys act only when focus is not in a text field. There are no per-code hotkeys.
 
 - A unit can be coded, uncoded, annotated and flagged using the keyboard alone.
 - Applying a code to 200 selected units results in one save and all 200 codings.
-- Other coders' chips update within a cycle of their file changing.
+- Other coders' codings are shown beside mine.
 - The last place, layout and order of the groups are restored when the project is reopened in the same
   browser.
 
@@ -383,9 +368,8 @@ of them. Each takes effect at once, and the menu says how many units are left.
   to remove it. "Show all" removes them all, and the search.
 - **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
   "no codes", a second code can so be applied to the same unit, and going to the next unit
-  skips none. Nothing but the coder's own moving changes which units are on the screen: not
-  their own changes, whatever filters they started with, nor a teammate's changes to units
-  before them, which only change the position shown.
+  skips none. Nothing but the coder's own moving changes which units are on the screen: their
+  own changes do not, whatever filters they started with.
 - Everybody starts with the filters of the setup (§6.1), if it has any.
 - Filters are the coder's own. They are saved nowhere, not even in the browser, because they
   can hold study data; they are gone when the project is closed. Only the setup's, which are
@@ -552,7 +536,7 @@ type Setup = {
 };
 ```
 
-It is described when the project is created (§2.1 step 6) and kept in `project.json`.
+It is described when the project is created (§2.1 step 5) and kept in `project.json`.
 **Project info** shows it, and "Change…" opens an editor with the same controls, where "Use the
 filters I have now" makes the coder's filters the ones everybody starts with. A change is
 part of the work of whoever saves it, like codebook edits: it counts for everyone, the latest
@@ -646,8 +630,8 @@ version) is shown this way too.
 
 - The walks in §6.3 can be set up without writing anything by hand.
 - The setup made in the wizard is in `project.json` and in no coder file; a new coder starts
-  with it. Changing it in the app leaves `project.json` as it was and counts for everyone
-  within 10 seconds.
+  with it. Changing it in the app leaves `project.json` as it was and counts for everyone who
+  gets the project afterwards.
 - A shuffled order is the same for two coders and after reopening.
 - A renderer this build does not know is drawn as text with a marker.
 - Codes in the data show up on exactly the units that list them, also after the code is
@@ -759,13 +743,10 @@ the number of coded units; the CSV equals the table.
 | Workbook (XLSX) | Sheet `codes`: the same rows. Sheet `codebook`: every group and code with its path, description and color |
 | Codebook file | The codebook's structure, names, descriptions and colors, for importing into another project |
 | **Project (.zip)** | The whole project in one file ("project bundle", `FORMATS.md` §9): the main way to keep and pass on a project. First in the Export dialog, and on each project in the browser on the home screen |
-| My coder file (JSON) | Only for a project in the browser (§11): the coder's own file, for a shared project folder |
 | Agreement, Summary (CSV) | From their own screens |
 
 - Exports contain what is currently effective: merges applied, deleted codes left out.
   The bundle instead holds the coders' files themselves, with everything in them.
-- A file in `coders/` that cannot be read is missing from every export, except for the
-  last version that could be read; the Export dialog names such files.
 - Exports are ordinary files the user chooses to create; the app does not track them.
 - Importing a codebook file adds its nodes as new top-level nodes; nothing is matched by
   name, so importing into a non-empty codebook can create duplicates (which are marked).
@@ -778,32 +759,22 @@ no cell of the workbook is a formula.
 
 ## 11. Projects in the browser
 
-A project opened from a `.zip`, or created "in this browser", is kept in a private working copy
-inside the browser. This works in every browser, and is the only way in Firefox and Safari,
-which cannot work in a folder.
+Every project is kept in private storage inside the browser, the same in Chrome, Edge, Firefox
+and Safari. The app has no access to the computer's files: it reads the ones the user chooses and
+gives the browser files to download.
 
-- **Open**: choose the project's `.zip`; in Firefox and Safari also a project folder. It is
-  read, not modified. Opening again later brings in other coders' newer work; no coding already
-  in the working copy is ever lost by doing so. What the opened `project.json` says about the
-  project replaces what the copy says, unless it is in an older format version. A project with
-  other units under the same project id is refused.
 - **Share your work**: in **Export** or on the home screen, download the project (.zip) and
-  send it. Whoever opens it gets everyone's work in it. For a team that has a project folder,
-  "My coder file" goes into its `coders/` folder instead.
+  send it. Whoever opens it gets everyone's work in it.
 - A dot on the Export button shows that there are changes since your last download; the
-  dialog says so in words, and that your work is kept in this browser. Closing the tab with
-  undownloaded changes asks for confirmation.
+  dialog says so in words. Closing the tab with undownloaded changes asks for confirmation.
 - **Safari may delete a site's stored data after seven days without use.** In Safari the
   Export dialog says so. Download the project at the end of every session.
 - Creating a project ends by offering its `.zip`.
-- **Remove from this browser** deletes the working copy (after warning about
-  undownloaded changes, and offering the download). Use it on computers that are not yours.
+- **Remove from this browser** deletes the project there (after warning about undownloaded
+  changes, and offering the download). Use it on computers that are not yours.
 
-Everything else behaves as in folder mode.
-
-**AC**: a project can be opened from a `.zip` in all three engines, and from a folder in
-Firefox and Safari's, coded, and the downloaded coder file, placed in a folder-mode project, shows
-those codings; re-importing an older copy of the folder loses nothing.
+**AC**: a project can be created, downloaded, and opened from its `.zip` in all three engines;
+removing it leaves nothing of it in the browser.
 
 ## 12. Not in the app
 

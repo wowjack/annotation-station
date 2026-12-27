@@ -124,7 +124,7 @@ export function diffLines(oldText: string, newText: string): DiffLine[] {
 	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
 }
 
-/** A file of a project, by its path (`docs/FORMATS.md` §1.1). */
+/** A file of a project, by its path (`docs/FORMATS.md`). */
 export interface ProjectFile {
 	path: string;
 	bytes: Uint8Array;

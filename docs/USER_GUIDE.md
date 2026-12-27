@@ -28,29 +28,27 @@ no server and no account: while you work, the project is kept in your browser, a
 anyone who uses your browser profile can open the project. Share it where only your team has
 access, and remove it from computers that are not yours.
 
-**Use a desktop computer**, with Chrome, Edge, Firefox or Safari. In Chrome and Edge, a team
-with a synced folder can also [work in that folder](#work-in-a-shared-folder).
+**Use a desktop computer**, with Chrome, Edge, Firefox or Safari.
 
 ## Start a project
 
-1. **New project → In this browser.** (Or [in a folder](#work-in-a-shared-folder) your team
-   shares, in Chrome and Edge.) When the project is made, download it as a `.zip` for your team.
-2. **Source file.** A `.csv`, `.tsv` or `.xlsx` file. CSV and TSV must be UTF-8 (in Excel:
-   "CSV UTF-8").
-3. **Importer.** How rows become units:
+1. **New project → Source file.** A `.csv`, `.tsv` or `.xlsx` file. CSV and TSV must be UTF-8
+   (in Excel: "CSV UTF-8").
+2. **Importer.** How rows become units:
    - **Long table**: your table already has one answer or snapshot per row;
    - **Wide table**: one row per participant and one column per question, as survey tools
      export it;
    - **Sheet per group**: a workbook with one sheet per participant.
-4. **Options.** Choose **ID columns** if your data has them: they make unit ids readable
+3. **Options.** Choose **ID columns** if your data has them: they make unit ids readable
    and stable. Survey exports often have a second header row with the question texts; give
    it as the label row.
-5. **Preview.** Check the number of units, the fields, and what was skipped and why.
-6. **What the columns are for.** Which ones [group the units](#find-your-way-through-the-units),
+4. **Preview.** Check the number of units, the fields, and what was skipped and why.
+5. **What the columns are for.** Which ones [group the units](#find-your-way-through-the-units),
    which put them in order, which to show and how (source code with syntax colors, for
    example), and whether one [already holds codes](#codes-that-came-with-the-data). This is
    kept in the project itself, for everybody who opens it.
-7. **Names.** The project's name and your own.
+6. **Names.** The project's name and your own. When the project is made, download it as a `.zip`
+   for your team.
 
 The data is imported once and cannot be changed or added to afterwards. For new data, start
 a new project; you can [carry the codebook over](#export).
@@ -64,8 +62,8 @@ shared computer.
 Projects you opened before are on the home screen. Each shows **how much is coded**: in all,
 and by each coder. **Open** goes on with it, **Download** saves it as a `.zip`.
 
-There is no save button. Your work is kept about two seconds after you stop; the top bar says
-**Saved**.
+A project is open in one tab at a time. There is no save button: your work is kept as you go, and
+the top bar says **Saved**.
 
 ## Code
 
@@ -189,7 +187,7 @@ and Summary follow it when their units are "Units where …".
 Above the bar you see which filters are on; "×" removes one, **Show all** removes everything.
 The unit in front of
 you stays until you go on, even when a change means it no longer fits the filters: you can give
-it more than one code, and a teammate's work never moves you elsewhere.
+it more than one code.
 The filters are gone when you close the project. A project can say which filters everybody
 starts with (next section).
 
@@ -269,28 +267,11 @@ workbook does not have this problem. Comments and flags are only in the project 
 1. **Export → Project → Download.** A dot on the Export button means there is something you have
    not downloaded.
 2. Send the `.zip` to your team, or put it where you share files.
-3. They choose **Open project (.zip)** and get everyone's work that is in it. When they send
-   theirs back, close the project and open their file the same way.
-
-**Opening a file only adds.** If you both coded in the meantime, you have both afterwards; nothing
-of yours is lost, whichever file is newer. With several people, open each one's file and send
-the result around.
+3. They choose **Open project (.zip)** and get everyone's work that is in it.
 
 **Download the project at the end of every session.** Until then, your work is in this browser
 only. **Safari may delete it if you do not visit the app for seven days.** On a computer that
 is not yours, use **Remove** on the home screen when you are done.
-
-### Work in a shared folder
-
-In Chrome and Edge the app can work in a project folder directly: **Open project folder**, or
-**In a folder** for a new project. If your team syncs that folder (OneDrive, Dropbox, Nextcloud, a
-network drive), everyone's codes, comments and codebook changes appear by themselves, and there are
-no files to send.
-
-- To start from a `.zip`, unpack it into the shared folder first.
-- Someone with Firefox or Safari opens the folder with **Open project folder** too, but only gets
-  a copy. They then put **Export → My coder file** into the project's `coders/` folder, in place
-  of the old one, and open the folder again for newer work.
 
 ## Change how it looks
 
@@ -302,21 +283,17 @@ Text stays readable whatever you choose. The settings are yours, in this browser
 
 | You see | Do this |
 |---|---|
-| **Not saved** | The file could not be written: it is locked, the disk is full, or the browser lost access. The app keeps trying. Keep the tab open; click **Reconnect** if it is offered |
-| **Saving is blocked** | Your own file is damaged or only half synced. Wait for the sync, or restore an earlier version from your drive's history. The app does not overwrite it |
-| A banner naming a teammate's file | Their last readable work stays in use. It usually goes away when the sync finishes |
-| "(unknown code)" | The file of the coder who made the code is missing from `coders/`. Put it back |
-| "already open as … in another tab" | Go to that tab, or close it |
-| `name (conflicted copy).json` in `coders/` | Leave it. The app combines it with your file. **Project info** says when it is safe to delete |
-
-**Never delete a file from `coders/`**, also when someone leaves the team: it holds the names
-of the codes they made.
+| **Not saved** | The browser could not store your work, often because its storage is full. Keep the tab open and click **Download the project** in the message: the file has everything. The app keeps trying |
+| "This project is open in another tab" | Go to that tab, or close the project there |
+| "This project cannot be opened: …" on the home screen | A stored file is damaged or from another version. **Download** saves the files as they are |
+| A banner about a teammate's clock | Their computer's time is far ahead. Ask them to correct it: when two people change the same thing, the later time wins |
+| "(unknown code)" | A coder's file is missing from the project, for example because somebody took it out of the `.zip` by hand |
 
 ### After the app is updated
 
 A project saved by a **newer** version than yours does not open: reload the page.
 
-Projects made **before version 2.0** do not open either. The home screen still lists the ones in
+Projects made **before version 3.0** do not open either. The home screen still lists the ones in
 this browser. **Download** saves their files as they are, and **Remove** deletes them. You can take
 the codebook with you: export it (`codebook.json`) in the old version and import it into a new
 project.

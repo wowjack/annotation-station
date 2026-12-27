@@ -2,13 +2,12 @@
 
 ## 1. Posture in one paragraph
 
-Annotation Station is a static web app with no server. Study data lives only in a folder
-the user chooses (or, in Firefox and Safari, in that browser's private storage) and is
-never sent anywhere. **The app does not provide access control.** Whoever can read the
-project folder can read the study data, and whoever can write to it can change anything,
-including other people's work. Protecting the folder is the job of the file system or
-sync service it lives on. This was a deliberate decision by the project owner; app-level
-encryption is listed as future work.
+Annotation Station is a static web app with no server. Study data lives only in the browser's
+private storage and in the `.zip` files the user downloads, and is never sent anywhere. **The app
+does not provide access control.** Whoever has a project's file can read the study data and change
+anything in it, including other people's work, and so can whoever uses the same browser profile.
+Protecting the files is the job of the disk or the service they are kept on and sent by. This was a
+deliberate decision by the project owner; app-level encryption is listed as future work.
 
 ## 2. What is being protected
 
@@ -24,8 +23,8 @@ encryption is listed as future work.
 |---|---|
 | The app's own code as served | Trusted. Its integrity depends on the repository, CI and hosting (§5). |
 | Source files to import (`.csv`, `.tsv`, `.xlsx`) | **Untrusted input.** |
-| Every file in a project folder, including coder files written by teammates | **Untrusted input** as bytes (may be malformed, truncated or crafted), even though teammates themselves are trusted collaborators. |
-| Project bundles (`.zip`) | **Untrusted input.** |
+| Project files (`.zip`) and every file in them, including coder files written by teammates | **Untrusted input** as bytes (may be malformed, truncated or crafted), even though teammates themselves are trusted collaborators. |
+| Projects in the browser's storage | Checked like any other input each time they are opened. |
 | Coder identity | **Unverified.** Self-declared. |
 | The browser and its sandbox | Trusted. |
 
@@ -34,17 +33,17 @@ encryption is listed as future work.
 | # | Threat | Controls | What remains |
 |---|---|---|---|
 | T1 | A crafted or broken source file crashes or exploits the parser | All parsing is in Rust (memory-safe), using maintained parsers; the file size is checked before parsing, and rows, columns and cells while reading (XLSX through calamine's streaming cell reader, never a dense range); unit and value counts while building units; every failure is a returned error; no `unsafe`; property tests feed arbitrary, mutated and truncated files through every importer | A file within limits that is slow to parse delays one import. An `.xlsx` is a zip archive, and calamine inflates its shared strings and sheet XML without a size cap, so a small crafted workbook can still exhaust the tab's memory: the import fails as a crash, before any project file exists. **Accepted**; revisit if imports of untrusted workbooks become common |
-| T2 | A crafted coder file or bundle corrupts state or the app | Strict schema with unknown members rejected; whole file rejected on any violation; id, stamp, length and count limits; bundle unpacking accepts only the exact paths of a project folder (at the top or in one folder; what operating systems add is passed over unread), refuses the whole bundle if any file is invalid, and bounds sizes before and while inflating; merging two bundles puts both through the same checks and stores nothing; a folder read into the browser contributes only those paths, each checked by the core before anything is stored; a codebook file is limited to 5 MB, 10 000 nodes and 50 levels, and an import that would make the coder's own file unreadable is refused; the core never panics on external bytes (property-tested) | A valid file with nonsense content is accepted as that coder's work (see T7) |
+| T2 | A crafted project file corrupts state or the app | Strict schema with unknown members rejected; whole project rejected on any violation; id, stamp, length and count limits; unpacking accepts only the exact paths of a project (at the top or in one folder; what operating systems add is passed over unread), and bounds sizes before and while inflating; nothing is stored before all of it is checked; storage takes only those paths too; a codebook file is limited to 5 MB, 10 000 nodes and 50 levels, and an import that would make the coder's own file unreadable is refused; the core never panics on external bytes (property-tested) | A valid file with nonsense content is accepted as that coder's work (see T7) |
 | T3 | Script injection through data (unit text, code names, comments, the setup) | Data is rendered only as text nodes; `{@html}`/`innerHTML` are banned with data; syntax highlighting produces tokens, not HTML; CSP allows scripts only from the app's origin, no inline script, no `eval`, and (Trusted Types) no HTML from strings | — |
 | T4 | The app leaks study data over the network | CSP `connect-src 'self'` and no other allowed hosts, so the browser refuses requests elsewhere; no analytics, telemetry, external fonts, icons or CDNs; the only fetches are the app's own files | A compromised build could still navigate the tab to another site with data in the URL (see T5) |
 | T5 | The served app is tampered with (dependency, CI or hosting compromise) | Few dependencies, each justified; lockfiles committed and installed exactly; `cargo audit` and `npm audit` in CI; GitHub Actions pinned by commit; deployment only from `main` | Users trust whatever the site serves on each visit. A lab that needs more can host a pinned build itself |
-| T6 | Someone without permission reads the project folder | None in the app. Files are plain JSON by design | **Accepted.** Protect the folder with the drive's permissions and disk encryption |
-| T7 | Someone with folder access alters or forges work, or acts as another coder | Each person's work is in their own file, so accidents are contained; nothing prevents deliberate edits | **Accepted.** Rely on the storage's version history and on trust within the team |
-| T8 | Work is lost through a bug or a storage glitch | The app writes only the current coder's file, as a whole-file atomic replace; it never deletes files; it refuses to overwrite its own file when that file cannot be read or is from a newer version; on a core fault it stops writing; failures are persistent banners | The last ~2 s before a crash or forced close can be lost |
-| T9 | Study data is left behind in a browser on a shared computer | Folder mode stores no study data in the browser (only preferences and folder handles; the progress on the home screen is read from the folder each time). A project opened from a `.zip` is a working copy in browser-private storage, in every browser. The home screen and the Export dialog say so, and it can be removed there, which also clears what `localStorage` remembers of the project. `localStorage` gets a SHA-256 of each coder's last downloaded file, never content | Anyone using the same browser profile can open the working copies, and sees the names and progress of their coders on the home screen |
+| T6 | Someone without permission reads a project file | None in the app. Files are plain JSON by design | **Accepted.** Protect the files with the drive's permissions and disk encryption, and send them only through services your data may use |
+| T7 | Someone who has the project alters or forges work, or acts as another coder | Each person's work is in their own file, so accidents are contained; nothing prevents deliberate edits | **Accepted.** Rely on trust within the team and on keeping the files that were sent |
+| T8 | Work is lost through a bug or a storage glitch | The app writes only the current coder's file, as a whole-file atomic replace, and a project is open in one tab at a time; a project that cannot be read is never written to; on a core fault the app stops writing; a failed write is a persistent banner that offers the project for download, unsaved changes included | The last ~2 s before a crash or forced close can be lost. What was not downloaded is lost with the browser's storage (T10) |
+| T9 | Study data is left behind in a browser on a shared computer | The home screen lists every project in the browser, and removing one there deletes it and what `localStorage` remembers of it. `localStorage` gets a SHA-256 of each coder's last downloaded file, never content | Anyone using the same browser profile can open the projects, and sees the names and progress of their coders on the home screen |
 | T10 | Browser deletes a working copy | `navigator.storage.persist()` is requested; an "undownloaded changes" indicator and a close-tab prompt | **Safari can delete a site's data after seven days without use.** Stated in the app; users must download the project each session |
 | T11 | A cell in an export is executed as a formula by a spreadsheet program | The workbook export writes every cell as a string, never a formula (tested on names starting with `=`); the Export dialog says to use it for spreadsheet programs | CSV exports are written verbatim, so a code named `=…` would be a formula if the CSV is opened in a spreadsheet. **Accepted**; use the workbook export for spreadsheet programs. The same holds for the agreement and summary CSVs, which have no workbook form |
-| T12 | The app obtains broader file access than needed | It asks only for the one folder the user picks, when they pick it; source files are read through ordinary file inputs; the background sync code holds an interface that can write exactly one file | — |
+| T12 | The app obtains broader file access than needed | It never asks for access to files or folders. It gets the files the user chooses, through ordinary file inputs, and hands over downloads. What runs in the background can write exactly one file of the open project | — |
 | T13 | The page is embedded in another site to trick clicks | `frame-ancestors` cannot be set from a `<meta>` policy and GitHub Pages does not allow custom headers | Low impact: an embedding page cannot read the app or its files. Revisit if hosting changes |
 | T14 | Data or the setup makes the page slow or unresponsive (a huge value, a pathological diff or grammar input) | Import limits (FORMATS §1.6); the line diff refuses inputs over 2 MB or 50 000 lines, which bounds its slowest case at about 0.2 s natively; syntax colors are skipped for values over 200 000 characters and lines over 1 000 characters; all of it runs only for the units on the current page | A crafted dataset can still make a page slow (Shiki's regex engine has no time limit, and a huge value is drawn whole; one of more than 50 000 lines shown as changes in a table froze the page for 45 s in a test). Only the person viewing it is affected, and no data is lost |
 
@@ -115,14 +114,14 @@ encryption is listed as future work.
 4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data (both denied by
    the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
    fuzz-style property tests for every parser entry point (`crates/core/tests/robustness.rs`).
-5. The sync driver receives a `SessionStore`, never a `ProjectStore` (enforced by its type).
-   An end-to-end test records every file the app writes or deletes over a session: only the
-   current coder's.
-6. The app never deletes a file in a user's project folder. The only code that deletes,
-   `web/src/lib/storage/working-copies.ts`, reaches nothing but OPFS `projects/` and `backups/`
-   (where version 2.0 kept files; nothing writes there any more).
-7. No study data in `localStorage` or IndexedDB. OPFS is used only for projects
-   kept in the browser (`docs/SPEC.md` §11).
+5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes the
+   current coder's own file, and no access to storage. An end-to-end test records every file the app
+   writes or deletes over a session: only that one.
+6. The only code that deletes, `web/src/lib/storage/working-copies.ts`, reaches nothing but the
+   directories of projects in OPFS (`web/ARCHITECTURE.md` §4) and the folder handles that versions
+   before 3.0 kept.
+7. No study data in `localStorage` or IndexedDB. OPFS is used only for the projects
+   (`docs/SPEC.md` §11).
 8. Exports go through the core; the workbook writer never uses a formula API.
 9. Trusted Types are enforced: the browser refuses any string given to an HTML or script
    sink unless a policy passes it. There are two policies. `svelte-trusted-html` is Svelte's
@@ -134,15 +133,13 @@ encryption is listed as future work.
 
 ## 7. What users should do
 
-- Keep project folders on storage whose access you control, with disk encryption on
-  laptops. Treat exports and downloaded bundles with the same care as the folder.
-- Use storage with version history if you can; it is the recovery path for mistakes and
-  for tampering.
-- Do not delete files in `coders/`: a coder file also carries the names of codes that
-  coder created.
-- On a shared computer, check the coder name in the top bar before coding.
-- In Firefox or Safari, download your coder file at the end of every session, and use
-  "Remove from this browser" on computers that are not yours.
+- Keep project files on storage whose access you control, with disk encryption on laptops. Treat
+  exports with the same care.
+- Keep the files you send and receive for as long as the study runs: they are the way back from
+  mistakes and tampering.
+- Download the project at the end of every session. Until then your work is in one browser.
+- On a shared computer, check the coder name in the top bar before coding, and use **Remove** on
+  the home screen when you are done.
 
 ## 8. Future work
 

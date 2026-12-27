@@ -12,7 +12,8 @@
 world. It:
 
 - draws everything the user sees and turns their actions into core commands;
-- reads and writes files in the project folder (or in browser-private storage);
+- keeps projects in the browser's private storage, reads the files the user chooses and
+  hands over files to download;
 - supplies the core with the two things it must not obtain itself: the time and entropy.
 
 It contains **no domain logic**. It never parses a project file, never decides how two
@@ -35,9 +36,8 @@ the answer comes from a core query.
 Constraints:
 
 1. No network requests at run time other than loading the app's own files.
-2. Study data is only ever written to the folder the user picked, or to
-   browser-private storage, for projects kept in the browser (§10). Nothing else is persisted
-   except small preferences (§6.3).
+2. Study data is only ever written to browser-private storage (§4) and to files the user
+   downloads. Nothing else is persisted except small preferences (§6.3).
 3. Data is rendered as text. `{@html}` is never used with anything derived from project
    files, source files or user input.
 4. Platform-specific code lives only in `src/lib/storage`.
@@ -56,19 +56,16 @@ web/
    │  │  ├─ types/                 TypeScript types generated from Rust (committed)
    │  │  └─ index.ts               typed wrapper: init, Session, import job, errors
    │  ├─ storage/
-   │  │  ├─ store.ts               ProjectStore, SessionStore, Entry, narrow
-   │  │  ├─ directory-handle-store.ts
-   │  │  ├─ capabilities.ts        can this browser open folders in place?
-   │  │  ├─ recent.ts              recent projects (IndexedDB)
-   │  │  ├─ working-copies.ts      projects kept in the browser (OPFS, §10)
-   │  │  └─ file-system-access.d.ts the Chromium-only API parts TypeScript lacks
+   │  │  ├─ project-store.ts       ProjectStore: the files of one project (§4.1)
+   │  │  ├─ working-copies.ts      the projects in this browser; the only code that deletes
+   │  │  └─ capabilities.ts        can this browser keep projects, and for how long?
    │  ├─ session/
-   │  │  ├─ driver.ts              the sync cycle
-   │  │  ├─ app-session.svelte.ts  reactive state: revision, status, warnings, queries
-   │  │  ├─ project.ts             open a project folder; check and fill a new one
-   │  │  ├─ working-copy.ts        import into, download and remove a working copy (§10)
-   │  │  ├─ begin.ts               choose an identity under the tab lock, start syncing
-   │  │  ├─ identity.ts            remembered identity per project, Web Lock
+   │  │  ├─ projects.ts            open, add, describe, download and remove projects
+   │  │  ├─ lock.ts                one tab per project (§5.1)
+   │  │  ├─ app-session.svelte.ts  reactive state: revision, save status, queries, commands
+   │  │  ├─ saver.ts               when my file is written (§5.2)
+   │  │  ├─ downloads.ts           what exists outside this browser (§10)
+   │  │  ├─ identity.ts            the coder last used per project
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
    │  │  ├─ registry.ts            RendererDef, list of renderers, option checks ← plugin point
@@ -92,16 +89,13 @@ web/
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
-   │  ├─ new-project/              the wizard's parts: Destination and Source (state),
-   │  │                            DestinationStep, PreviewTable
+   │  ├─ new-project/              the wizard's parts: Source (state), PreviewTable
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
-   │  ├─ bytes.ts                  comparing file contents
    │  ├─ text.ts                   counts in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, Settings,
-   │                               save-status.ts
+   │     └─ …                      OptionsForm, Banners, ProjectCard, Settings
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary  Codebooks
       ProjectInfo  Fatal
@@ -109,171 +103,104 @@ web/
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
 parses responses into the generated types, converts thrown core errors into a typed
-`CoreError`, and treats any other exception from the WASM module as fatal (§5.6): every
+`CoreError`, and treats any other exception from the WASM module as fatal (§5.4): every
 call goes through `call()`, which after a trap refuses all further calls and notifies
 `onFatal` listeners once. (Tests import the test-only `panicForTest` from `pkg/`
 directly; it exists only in debug builds.)
 
 ## 4. Storage
 
-### 4.1 Interfaces
+Projects are kept in the origin-private file system (OPFS), which belongs to the site and to
+this browser profile. The app never asks for access to the user's own files.
+
+```
+projects/<project id>/                 the files of one project (FORMATS)
+backups/<project id>/<version>/        only from version 2.0 (§10.1)
+```
+
+### 4.1 One project: `ProjectStore`
 
 ```ts
-export interface Entry { name: string; size: number; modified: number }
-
-/** A project folder: a real one, or a private one inside the browser. */
-export interface ProjectStore {
-  readonly kind: 'folder' | 'opfs';                       // later: 'tauri'
-  list(dir: '' | 'data' | 'coders'): Promise<Entry[]>;    // files only, non-recursive
+class ProjectStore {
   read(path: string): Promise<Uint8Array>;
   write(path: string, bytes: Uint8Array): Promise<void>;  // whole-file replace
+  files(): Promise<ProjectFile[]>;                        // all; none without project.json
+  lastSaved(): Promise<number | null>;
 }
-
-/** What the sync driver receives: read coder files, write exactly one. */
-export interface SessionStore {
-  listCoderFiles(): Promise<Entry[]>;
-  readCoderFile(name: string): Promise<Uint8Array>;
-  writeOwn(bytes: Uint8Array): Promise<void>;             // bound to coders/<me>.json
-}
-
-export function narrow(store: ProjectStore, coderId: string): SessionStore;
 ```
 
-`ProjectStore.write` is used in exactly three places: project creation, Firefox/Safari
-import into the private working copy, and (through `narrow`) the current coder's own
-file. The driver is handed a `SessionStore`, so the code that runs continuously in the
-background is *incapable* of writing any other file. There is no delete operation.
+It refuses any path that is not a project file's. `write` goes through `createWritable()`, which
+writes to a copy and replaces the file only when `close()` succeeds, so a reader sees the old or
+the new content, never a partial file. It cannot delete.
 
-### 4.2 `DirectoryHandleStore`
+`ProjectStore.write` is used in two places: when a project is added (`addProject`), and for the
+current coder's own file.
 
-One implementation over a `FileSystemDirectoryHandle` serves both kinds of store,
-because a picked folder and the origin-private file system expose the same API:
+### 4.2 All projects: `working-copies.ts`
 
-| Operation | Implementation |
-|---|---|
-| `list` | iterate the directory handle; for each file entry, `getFile()` gives `size` and `lastModified` |
-| `read` | `getFileHandle(name)` → `getFile()` → `arrayBuffer()` |
-| `write` | `getFileHandle(name, {create: true})` → `createWritable()` → `write(bytes)` → `close()` |
+Lists, finds, makes and deletes the directories of projects. It is the only module that can
+delete, and it reaches nothing but the directories above. It also forgets the folders that
+versions before 3.0 worked in (their handles were in IndexedDB).
 
-`createWritable()` writes to a temporary swap file and replaces the target only when
-`close()` succeeds, so a reader sees the old or the new content, never a partial file.
-Chromium documents the final move as atomic "on most file systems".
+### 4.3 Capabilities
 
-To verify on real disks in milestone M3 (a manual checklist in `TESTING.md`): the swap
-file's name and whether one is left behind after a crash; whether a leftover blocks the
-next write; the exact exception names for a locked file, a full disk and a revoked
-permission.
+`capabilities.ts` answers two questions. Can the browser keep projects? If not, the home screen
+says so and offers nothing else. Is it one that deletes a site's data after seven days without use?
+Then the Export dialog says so (§10).
 
-A future desktop shell adds a second implementation of `ProjectStore` over Tauri's
-scoped file-system plugin. Nothing else in the app changes.
+## 5. An open project
 
-### 4.3 Capabilities and recent projects
+### 5.1 Opening, one tab at a time
 
-`capabilities.ts` answers two questions. Can the browser keep working copies? Then projects can
-be kept **in the browser** (§10), which is the main way. Is `showDirectoryPicker` available? Then
-**folder mode** is offered too. Which one an open project is in is its store's `kind`.
+`openProject` takes the Web Lock `annotation-station/<project id>` **before it reads anything** and
+holds it until the project is closed. So what a session holds in memory and what is stored cannot
+drift apart: nobody else writes there. If the lock is taken, the app says that the project is open
+in another tab. Adding and removing a project take the same lock.
 
-In folder mode, `recent.ts` keeps `{ project id, name, directory handle, last opened }`
-in IndexedDB (handles can be stored there). Reopening calls `queryPermission`, and on
-`prompt` asks again with `requestPermission` from the user's click. No study data is
-stored in IndexedDB.
+All files go to the core at once (`Session.open`), which refuses the project if any of them is
+damaged. `OpenedProject.close()` frees the session and lets go of the lock; it resolves when another
+tab can have the project, so that opening it again right after works.
 
-## 5. Session driver
+The identity picker is shown **every time a project is opened**. The coder last used for this
+project in this browser is preselected (kept in `localStorage`), but never resumed silently:
+several coders may share one machine and browser profile. Switching the coder closes the project and
+opens it again. Identity is self-declared; nothing authenticates it.
 
-`driver.ts` connects a `SessionStore` to a core `Session`. All decisions about *what* to
-write are the core's (`save_plan`); the driver only does I/O and timing.
+### 5.2 Saving
 
-### 5.1 The cycle
-
-```
-cycle():                                   // never overlaps with itself
-  entries = store.listCoderFiles()         // *.json, not starting with "." or "~"
-  for e in entries:
-    if (size, modified) changed
-       or (the file is one of mine and the save plan says write)
-       or it was last read more than 60 s ago:
-          try    session.putFile(e.name, await store.readCoderFile(e.name), now())
-          catch  session.fileUnreadable(e.name, error.name)
-  for each known file missing from two consecutive listings:
-          session.fileGone(name)
-  plan = session.savePlan()
-  if plan.write:
-          bytes = session.ownFileBytes()
-          try    await store.writeOwn(bytes)
-                 session.putFile(ownFileName, bytes, now())  // plan is now quiet
-          catch  note the failure; stay dirty
-  publish revision, status and warnings to the UI
-```
-
-- Re-reading my own file before writing is what folds in a second device's changes or a
-  redundant copy, and what prevents overwriting a file I can no longer read.
-- The 60-second re-read covers file systems whose modification times are too coarse to
-  notice a quick rewrite.
-- The two-listing rule tolerates tools that replace a file by delete-then-create.
-- "One of mine" is `coders/<me>.json`; copies under other names are read whenever they
-  change, like any file, and the core joins them into my document.
-- If listing `coders/` fails, the cycle reads and writes nothing; a permission error
-  marks the folder as needing **Reconnect**.
-- A file that fails to read is reported (`fileUnreadable`) and read again next cycle.
-
-### 5.2 When it runs
+`saver.ts` decides when my coder file is written. It gets one function that writes that file and
+nothing else, so what runs in the background is *incapable* of writing any other file.
 
 | Trigger | Delay |
 |---|---|
-| Timer, while the tab is visible | every 5 s |
-| Tab becomes visible or gains focus | immediately |
-| After a command | 2 s after the last command (at most 10 s after the first unsaved one) |
-| Tab is being hidden or closed | immediately, best effort |
+| After a command | 0.5 s after the last command (at most 2 s after the first unsaved one) |
+| The tab is hidden or closed; the project is closed | immediately |
+| A write failed | 5 s, or as soon as something else changes |
 
-These four numbers are constants in one place.
+The bytes are taken before the write waits for anything. A command that arrives meanwhile is for the
+next write; writes never overlap. A coder who joins is saved before the workspace opens.
 
-### 5.3 Identity
+### 5.3 Status and failures
 
-- The identity picker is shown **every time a project is opened**. The coder last used
-  for this project in this browser is preselected (kept in `localStorage`), but never
-  resumed silently: several coders may share one machine and browser profile.
-- The current coder's name is always visible in the top bar, with a "switch" action.
-- Switching runs cycles until the save plan is quiet (or the user confirms abandoning
-  unsaved edits after a failed write), releases the lock (§5.4), drops the session and
-  opens a new one.
-- Identity is self-declared. Nothing authenticates it.
-
-### 5.4 One tab per coder
-
-On choosing an identity the app takes a Web Lock named
-`annotation-station/<project id>/<coder id>` and holds it for the life of the session.
-If the lock is already held, the app says the project is open as that coder in another
-tab and returns to the picker. Two tabs as *different* coders are fine; they see each
-other through the folder like any two machines.
-
-### 5.5 Status and failures
-
-The top bar shows one of: **Saved**, **Saving…**, **Unsaved changes**, **Not saved**
-(error), **Saving blocked**. Problems that need attention are persistent banners, not
-transient toasts.
+The top bar shows one of: **Saved**, **Saving…**, **Unsaved changes**, **Not saved**. Problems that
+need attention are persistent banners, not transient toasts.
 
 | Situation | Behavior |
 |---|---|
-| Write throws (file locked, disk full, …) | Stay dirty, retry on the next cycle. After 3 failures or 15 s: red "Not saved" banner with the error name. |
-| Folder permission lost | "Not saved" banner with a **Reconnect** button (`requestPermission`). |
-| Another coder's file is unreadable or invalid | Their last valid state stays in use; banner names the file; retried every cycle. |
-| **My** file is unreadable, invalid, or from a newer app version | **No write.** Blocking banner: the file must be restored (for example from the drive's version history) or the app reloaded. Coding continues in memory only after the user acknowledges. |
-| A redundant copy of a coder file exists | Listed in Project info as safe to delete by hand. The app never deletes it. |
-| A coder's clock is far ahead | Warning naming the coder. |
-| Tab closed with unsaved changes | `beforeunload` prompt. At most the last ~2 s of edits can be lost. |
+| A write fails (storage full, …) | "Not saved" at once, with the browser's reason and a button that downloads the project, unsaved changes included. It stays until a write works. |
+| A coder's clock is far ahead | Banner naming the coder. |
+| Tab closed with changes not saved or not downloaded | `beforeunload` prompt. |
 | Core returns an error for a command | Shown next to the control that caused it; nothing changed. |
 
-`driver.ts` computes the status (`saved`, `saving`, `unsaved`, `not_saved`, `blocked`;
-`save-status.ts` has the words). **Switch coder** and **Close project** run a cycle, ask
-before dropping changes that could not be saved, then close the session, which
-releases the tab lock.
+**Switch coder** and **Close project** save first and ask before dropping changes that could not be
+saved.
 
-### 5.6 Core panics
+### 5.4 Core panics
 
 Any exception from the WASM module that is not a `CoreError` means the core has trapped
 and its memory can no longer be trusted. The wrapper then:
 
-1. marks the session **dead** and stops the driver, so **nothing is written**;
+1. stops the saver, so **nothing more is written**;
 2. shows a full-screen message: work up to the last "Saved" is safe in the coder file;
    reload to continue;
 3. logs the panic message to the console.
@@ -284,24 +211,23 @@ and its memory can no longer be trusted. The wrapper then:
 
 ```ts
 class AppSession {
-  revision = $state(0);
-  status   = $state<Status>('saved');
-  warnings = $state<Warning[]>([]);
+  revision     = $state(0);
+  save         = $state<SaveState>({ status: 'saved', error: null });
+  undownloaded = $state(false);
 
   query<T>(q: Query): T {          // called inside $derived
     this.revision;                 // subscribe
-    return core.query(this.session, q);
+    return this.project.session.query(q);
   }
-  async execute(c: Command) { … }  // calls core, bumps revision, schedules a cycle
+  execute(c: Command) { … }        // calls the core, bumps revision, tells the saver
 }
 ```
 
 `AppSession.view(codebook)` sees the state through another codebook (`setViewing`, core §5.2)
 and bumps the revision; `viewing` is `null` for the one I code with.
 
-Components declare what they show as `$derived(app.query({ … }))`. When anything changes
-(a command, a teammate's file arriving), `revision` increases and the visible queries
-re-run. Queries are page-sized, so re-running all visible ones is cheap; there is no
+Components declare what they show as `$derived(app.query({ … }))`. When a command changes
+anything, `revision` increases and the visible queries re-run. Queries are page-sized, so re-running all visible ones is cheap; there is no
 client-side cache or store of project data.
 
 ### 6.2 What the UI owns
@@ -336,8 +262,8 @@ Two rules keep coders from losing their place:
 
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
   whether or not they still match. So coding a unit under "no codes" does not take it away.
-  When units before them leave or join (a teammate's change), the page shown is the one the
-  first kept unit is on now (`locate` with `keep`), not the same page number.
+  When units before them leave or join, the page shown is the one the first kept unit is on now
+  (`locate` with `keep`), not the same page number.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
   unit, so none is skipped when the ones just coded leave.
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the
@@ -352,11 +278,10 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
-| IndexedDB | recent-project directory handles (folder mode) |
-| OPFS | the working copies of projects kept in the browser (§10) |
+| `localStorage` | last identity per project id; the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
+| OPFS | the projects (§4) |
 
-Everything in `localStorage` and IndexedDB is checked when read and falls back to the default when
+Everything in `localStorage` is checked when read and falls back to the default when
 it is not as expected, so no version of the app breaks on what another stored
 (`docs/VERSIONING.md`).
 
@@ -364,8 +289,8 @@ it is not as expected, so no version of the app breaks on what another stored
 
 | Screen | Purpose | Main core calls |
 |---|---|---|
-| Home | Open a `.zip` or a folder, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them) and recent folders, each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
-| NewProject | Wizard: destination → source files → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
+| Home | Open a `.zip`, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them), each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
+| NewProject | Wizard: source file → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
@@ -374,7 +299,7 @@ it is not as expected, so no version of the app breaks on what another stored
 | Summary | Code frequencies | `Summary`, `export` |
 | Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | What the columns are for, names in the data without a code, import recipe, coders, files, warnings | `Project`, `CreateNode` |
+| ProjectInfo | What the columns are for, names in the data without a code, import recipe, coders | `Project`, `CreateNode` |
 
 **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
 (its `shown` state), under the same top bar, so the filters, page, search and selection are
@@ -511,50 +436,28 @@ flag) and emits an `Options` value. It is used by the import wizard (specs come 
 core and are re-requested after every change) and by the setup form (specs come from
 the chosen renderer).
 
-## 10. Projects in the browser
+## 10. Projects and their files
 
-Used for every project opened from a `.zip` or created in the browser, and for everything where
-`showDirectoryPicker` is unavailable. The app does not write to the user's files there; it works on a **private working copy** in the origin-private file system and
-the user moves files by hand.
+The functions of `session/projects.ts`, all of which work on §4's storage and take §5.1's lock:
 
-- The working copy lives at OPFS `projects/<project id>/` with the normal layout and is
-  driven by the same `DirectoryHandleStore` and the same driver. The only difference the
-  driver sees is that nobody else writes there.
-- **Open / refresh**: the user picks a `.zip` bundle or, without folder mode, the project folder
-  with a directory file input (read-only). `importProject` (`session/working-copy.ts`)
-  opens a core session on the chosen `project.json` and `data/units.json`, puts the coder
-  files of **both sides** into it, and writes what `session.projectFiles()` returns: one
-  **joined** file per coder. So importing can never lose anything already in the working
-  copy. `project.json` is written last, so an interrupted first import is not openable and
-  the next import completes it.
-  - The folder's `project.json` replaces the copy's, since what it says about the columns can
-    change. `data/units.json` must be byte-identical
-    to the copy's, because codings refer to its units; otherwise nothing changes.
-  - A damaged coder file in the folder is left out and named on the identity screen. One
-    from a newer app version stops the import, as does a file *in the copy* that cannot be
-    read: it is never replaced.
-- **One tab at a time**: a session holds the Web Lock `annotation-station/<project id>` in
-  shared mode; importing and removing need it exclusively and are refused while any tab
-  has the project open.
-- **Publish**: "Project" in the Export dialog, and "Download" on the home screen
-  (`downloadProject`), save the bundle. "My coder file" saves `<coder id>.json`, for the `coders/`
-  folder of a team that has a project folder.
-- **New project** is imported like any other and then offers its bundle.
-- The Export dialog states that work is kept in this browser, and it and a dot on its button
-  show whether there are changes since the last download
-  (`session/downloads.ts`): `localStorage` keeps, per project and coder, a SHA-256 of their
-  file as last downloaded, alone or in a bundle, or as last found unchanged by an import.
-  Closing the tab with undownloaded changes prompts, on the home screen too.
-- The app calls `navigator.storage.persist()`. **Safari may still delete a site's stored
-  data after seven days without use**; the Export dialog says so in Safari and recommends
-  downloading at the end of every session. The user agent decides who sees this, since
-  nothing else reveals it; every browser on iOS counts as Safari.
-- **Remove from this browser** deletes `projects/<project id>/`, `backups/<project id>/` (§10.1)
-  and the project's `localStorage` entries, after warning about undownloaded changes.
-  `storage/working-copies.ts` calls the OPFS API directly on the app's own private directories; `ProjectStore` still has no delete operation, so nothing that can reach a
-  user's real folder is able to delete.
-- A browser with neither folder access nor OPFS (older versions, some private windows) is
-  told so on the home screen and offered nothing else.
+- **`addProject`** keeps the files of a new project or of a `.zip` (`importProject`, which has the
+  core unpack and check it first). A project that is already there is never replaced. `project.json`
+  is written last, so an interrupted one cannot be opened; it is listed as unfinished, and adding the
+  project again starts over. If storage runs out, what was written is deleted again.
+- **`downloadProject`** saves the bundle from the home screen; the Export dialog does the same for the
+  open project.
+- **`removeProject`** deletes the project's directories and its `localStorage` entries, after the home
+  screen warned about undownloaded changes.
+
+**What is not downloaded** (`session/downloads.ts`): `localStorage` keeps, per project and coder, a
+SHA-256 of their file as last downloaded, or as it was in the `.zip` the project came from. A dot on
+the Export button and its dialog say whether my own file has changed since. Closing the tab with
+undownloaded changes prompts, on the home screen too.
+
+**How long the browser keeps them.** The app calls `navigator.storage.persist()`. **Safari may still
+delete a site's stored data after seven days without use**; the Export dialog says so in Safari and
+recommends downloading at the end of every session. The user agent decides who sees this, since
+nothing else reveals it; every browser on iOS counts as Safari.
 
 Requirements: OPFS with `createWritable` (Safari 26+, Firefox 111+).
 
@@ -564,24 +467,22 @@ tests):
 | | Chromium | Firefox | WebKit (Playwright's Linux build) |
 |---|---|---|---|
 | OPFS `createWritable`: readers see the old content until `close()`, the new content after it, and the old content after `abort()` | yes | yes | **no OPFS at all** |
-| Directory file input (`webkitdirectory`) delivers every file with its relative path | yes | yes | yes |
 
 Playwright's WebKit on Linux (engine version "Safari 26.4") exposes no Storage API and no
 File System API: `navigator.storage` and `FileSystemDirectoryHandle` are undefined, on
 the main thread and in workers, in ephemeral and persistent contexts. This is a property
-of the test build, not of Safari, which ships OPFS. The worker fallback above does not
-help, since there is no OPFS to reach. The end-to-end tests therefore run WebKit's
+of the test build, not of Safari, which ships OPFS. The end-to-end tests therefore run WebKit's
 tests on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
 WebKit's own. Real storage in Safari, and private windows (which Playwright does not have),
 are the manual Safari checklist in `TESTING.md`.
 
 ### 10.1 Projects this version cannot open
 
-A working copy made before version 2.0, or a damaged one, stays in the list. Its card says why it
+A project made before version 2.0, or a damaged one, stays in the list. Its card says why it
 cannot be opened. **Download** then packs the files as they are (`packFiles`), without reading
 them. Version 2.0 kept the files of the 1.x projects it converted in OPFS
-`backups/<project id>/<version>/`; nothing is written there any more, and removing the project
-deletes them too.
+`backups/<project id>/<version>/`. Nothing is written there any more; the card offers them for
+download, and removing the project deletes them too.
 
 ## 11. Styling and UI kit
 
@@ -644,18 +545,18 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 - No `{@html}`, `innerHTML`, `eval` or `new Function` with data. Trusted Types make the
   browser refuse them (`lib/trusted-types.ts`); a new library may need this checked.
 - Files chosen by the user are handed to the core as bytes; the UI does not parse them.
-- Folder access is requested for the one folder the user picks, when they pick it.
+- The app never asks for access to files or folders; it gets the ones the user chooses.
 - Downloads are created from bytes the core produced, with a fixed MIME type and a file
   name the core supplies.
 
 ## 13. Browser support
 
-| Browser | Mode | Notes |
-|---|---|---|
-| Chrome, Edge (desktop, current) | In the browser, or folder mode | Primary target |
-| Firefox 111+ | In the browser | |
-| Safari 26+ | In the browser | Seven-day storage deletion risk (§10) |
-| Mobile browsers | Not supported | |
+| Browser | Notes |
+|---|---|
+| Chrome, Edge (desktop, current) | |
+| Firefox 111+ | |
+| Safari 26+ | Seven-day storage deletion risk (§10) |
+| Mobile browsers | Not supported |
 
 ## 14. Testing
 
@@ -663,11 +564,10 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 
 Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 
-- `DirectoryHandleStore` against an in-memory fake of the directory-handle API subset.
-- The driver with a fake `SessionStore` and fake timers: change detection, the 60-second
-  re-read, the two-listing rule, no write while blocked, retry after a failed write,
-  flush on hide.
-- `narrow`: writes go only to `coders/<me>.json`.
+- `ProjectStore` against an in-memory fake of the directory-handle API subset.
+- The projects of the browser on the same fake: adding, opening in one tab at a time, damaged and
+  interrupted ones, removing; what counts as downloaded.
+- The saver with fake timers: delays, changes during a write, retry after a failed write.
 - The core wrapper: error conversion, fatal handling.
 - Renderer registry: unique ids, valid option specs.
 - The default Trusted Types policy: passes paneforge's cursor rules and nothing else.
@@ -687,12 +587,13 @@ Scenarios:
 - codebook: create, rename, recolor, move, reorder, delete, restore, merge, unmerge;
 - codebooks: copy, edit a copy, switch to it and review what waits, lock and unlock, what
   changed, merge two copies with a conflict (`test_codebooks.py`);
-- the same coder in a second tab is refused; switching identity;
-- injected `createWritable` failures raise and clear the "Not saved" banner;
+- a project is refused in a second tab; switching identity;
+- injected `createWritable` failures raise and clear the "Not saved" banner, and the project
+  downloaded meanwhile has the changes;
 - compare and consensus; everybody starting one at a time with the disagreements, as a project
   can say (`test_starting_filters.py`); agreement numbers equal the fixtures;
   every export equals its golden file (via Playwright's download API);
-- projects as files, back and forth, and projects in the browser (`test_project_file.py`).
+- projects as files, and projects in the browser (`test_project_file.py`).
 
 All of it runs in Chromium, Firefox and WebKit; WebKit on a stand-in for OPFS (§10).
 
@@ -705,9 +606,6 @@ violation on purpose carry the `expects_violations` marker.
 `test_accessibility.py` runs axe-core on every screen and dialog in both themes
 (Chromium); `test_security.py` tries to get past the policy in all three browsers.
 
-### 14.3 Manual checklist
+### 14.3 By hand
 
-Real disks and sync clients cannot be automated this way. `TESTING.md` carries a manual
-checklist (written in M3): local disk behavior of `createWritable`, permission
-persistence across restarts, removable drives; and, once the lab chooses a sync client,
-that client's handling of swap files, replacements and conflicts.
+Safari's own storage cannot be automated (§10): `TESTING.md` has a checklist.
