@@ -1,4 +1,4 @@
-//! Comments on units (SPEC §4.2; FORMATS §4.3, §4.7): threads one level deep, each coder's in
+//! Comments on units (SPEC §4.2; FORMATS §4.3): threads one level deep, each coder's in
 //! their own file, editable and deletable by their author only.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -7,7 +7,7 @@ mod common;
 
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::coder;
-use annotation_station_core::ids::{CoderId, CommentId};
+use annotation_station_core::ids::CommentId;
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use common::{Folder, coder as join, comments, entropy, run, unit};
@@ -220,42 +220,4 @@ fn two_copies_of_a_coder_keep_both_comments_and_the_later_edit() {
             ["one (laptop)", "from the phone", "from the laptop"]
         );
     }
-}
-
-#[test]
-fn a_note_of_an_older_file_is_its_coders_comment() {
-    let (project, units) = common::project_files();
-    let mut s = Session::open(&project, &units).unwrap();
-    let id = CoderId::parse("ana-0001").unwrap();
-    let old = |note: &str, t: u64| {
-        format!(
-            "{{\"format\": \"annotation-station/coder\", \"version\": 4, \"project\": \"{}\", \"coder\": \"ana-0001\", \"name\": {{\"t\": 5, \"v\": \"Ana\"}}, \"units\": {{\"u1\": {{\"note\": {{\"t\": {t}, \"v\": \"{note}\"}}}}, \"u2\": {{\"note\": {{\"t\": 6, \"v\": \"\"}}}}}}, \"codebooks\": {{}}}}",
-            common::project_id()
-        )
-    };
-    s.put_file("ana-0001.json", old("sarcasm?", 7).as_bytes(), 100);
-    assert_eq!(comments(&s, &id, "u1"), ["sarcasm?"]);
-    assert!(comments(&s, &id, "u2").is_empty(), "an empty note is none");
-    // A copy read apart gives the same comment, so the later note wins as an edit would,
-    // and a note emptied later is a deletion that an older copy does not undo.
-    s.put_file("ana-0001 (copy).json", old("irony?", 8).as_bytes(), 100);
-    assert_eq!(comments(&s, &id, "u1"), ["irony?"]);
-    s.put_file("ana-0001 (emptied).json", old("", 9).as_bytes(), 100);
-    assert!(comments(&s, &id, "u1").is_empty());
-    let made = coder::note_comment(&id, &unit("u1"));
-    assert_eq!(made, coder::note_comment(&id, &unit("u1")));
-    assert_ne!(made, coder::note_comment(&id, &unit("u2")));
-
-    // Version 5 has comments, not notes; version 4 has notes, not comments.
-    let five = old("x", 7).replace("\"version\": 4", "\"version\": 5");
-    let e = coder::parse(five.as_bytes(), &common::project_id(), s.dataset()).unwrap_err();
-    assert!(e.message.contains("note"), "{}", e.message);
-
-    // Written again, it is a comment.
-    s.set_identity(Identity::Existing { coder: id.clone() }, 200, entropy(2))
-        .unwrap();
-    let written = String::from_utf8(s.own_file_bytes()).unwrap();
-    assert!(written.contains("\"version\": \"2.0\","), "{written}");
-    assert!(written.contains("\"comments\":{"), "{written}");
-    assert!(!written.contains("\"note\""), "{written}");
 }

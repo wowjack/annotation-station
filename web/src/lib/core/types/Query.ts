@@ -48,4 +48,4 @@ source: Who,
 /**
  * Also count per value of this field.
  */
-by_field?: string, } | { "query": "selection", units: Array<UnitId>, } | { "query": "impact", id: NodeId, } | { "query": "codebooks", } | { "query": "compare_codebooks", old: CodebookId, new: CodebookId, } | { "query": "merge_codebooks", a: CodebookId, b: CodebookId, choices?: Array<MergeChoice>, } | { "query": "outdated", unit: UnitId, } | { "query": "compatibility", };
+by_field?: string, } | { "query": "selection", units: Array<UnitId>, } | { "query": "impact", id: NodeId, } | { "query": "codebooks", } | { "query": "compare_codebooks", old: CodebookId, new: CodebookId, } | { "query": "merge_codebooks", a: CodebookId, b: CodebookId, choices?: Array<MergeChoice>, } | { "query": "outdated", unit: UnitId, };

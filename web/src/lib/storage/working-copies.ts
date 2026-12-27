@@ -1,6 +1,6 @@
 /**
  * Private working copies of projects (web/ARCHITECTURE.md §10): one directory per project
- * in the origin-private file system. This and `backups.ts` are the only modules that can delete, and it can
+ * in the origin-private file system. This is the only module that can delete, and it can
  * reach nothing but those directories, never a user's folder.
  */
 import { isNotFound } from "$lib/errors";
@@ -8,9 +8,11 @@ import { DirectoryHandleStore } from "./directory-handle-store";
 import { PROJECT_FILE } from "./store";
 
 const ROOT = "projects";
+/** Where version 2.0 kept the files of 1.x projects as they were, one directory per version. */
+const ORIGINALS = "backups";
 
-async function root(): Promise<FileSystemDirectoryHandle> {
-	return (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });
+async function root(name = ROOT): Promise<FileSystemDirectoryHandle> {
+	return (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
 }
 
 /** The working copy of a project, or `null` if there is none and `create` is false. */
@@ -69,9 +71,14 @@ export async function listWorkingCopies(): Promise<WorkingCopy[]> {
 	return out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }
 
-/** Deletes a working copy and everything in it. */
+/** Deletes a working copy, everything in it and what version 2.0 kept of it. */
 export async function deleteWorkingCopy(projectId: string): Promise<void> {
 	await (await root()).removeEntry(projectId, { recursive: true });
+	try {
+		await (await root(ORIGINALS)).removeEntry(projectId, { recursive: true });
+	} catch (e) {
+		if (!isNotFound(e)) throw e;
+	}
 }
 
 /** Asks the browser not to evict stored data under pressure. It may refuse, or ask the user. */

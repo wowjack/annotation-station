@@ -223,32 +223,14 @@ that cannot be read is named as such and can be removed.
   a truncated own file blocks saving and its bytes remain unchanged.
 - The app never modifies or deletes any file other than the current coder's.
 
-### 3.8 Projects from an earlier version
+### 3.8 Projects from another version
 
-Annotation Station follows semantic versioning (`VERSIONING.md`). Every version opens projects made
-by every earlier one; a project made by a **newer** version is refused with "reload the page".
+- A project made by a **newer** version is refused with "reload the page".
+- A project made **before version 2.0** is refused, and the message says so (`VERSIONING.md`). One
+  that is kept in the browser is still listed. It can be downloaded as it is and removed.
 
-- A project with a coder file from an earlier **major** version (for example 1.x, opened in 2.0)
-  is converted when the app saves into it: in a project kept in the browser its coder files when
-  it is opened, in a project folder only your own file. Before anything is written, the app keeps
-  the files as they were in this browser. `project.json` and `data/units.json` are never
-  rewritten, so a project whose coder files are all converted has nothing more to convert, also
-  in another browser.
-- Before you choose who you are, a notice says which version made the project and which this is,
-  what each major version since then changed, and anything converting could not keep (such as the
-  extra views of a version 1 project). **Open and convert** goes on; **Download the files as they
-  were (.zip)** saves them; **Cancel** goes back without writing to a project folder. The notice
-  comes once per project and major version in each browser. A project brought into the browser is
-  converted as it comes in; after **Cancel**, the notice comes again when it is opened.
-- **Project info** lists the files kept from earlier versions, to download as a `.zip` or delete.
-  **Remove from this browser** deletes them with the project.
-- Projects from an earlier minor version of the same major are converted without a word: such a
-  conversion may not lose anything.
-
-AC: a project made by version 1.x opens in 2.0 with the notice, and the downloaded files are byte for
-byte the ones opened; after going on, every coding, comment, flag, consensus entry and codebook is
-as before; a project folder is unchanged after Cancel; a project of this version, or one whose coder
-files were all converted, opens without the notice; a file from version 99.0 is refused.
+AC: a file from version 99.0 and one from 1.x are each refused with the reason, and nothing changes;
+the download of a project that cannot be opened holds its files byte for byte.
 
 ## 4. Workspace
 

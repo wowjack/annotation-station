@@ -2,8 +2,6 @@
 
 pub mod codebook_file;
 pub mod coder;
-pub mod history;
-pub mod migrate;
 pub mod project;
 pub mod units;
 pub mod version;
@@ -14,7 +12,7 @@ use serde::Deserialize;
 
 use crate::error::{CoreError, ErrorCode, Result};
 
-pub use version::{FORMAT_VERSION, FileVersion};
+pub use version::{FORMAT_VERSION, FormatVersion, OLDEST_PROJECT};
 
 /// A file of a project and where it goes: a path relative to the project folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,18 +21,9 @@ pub struct ProjectFile {
     pub bytes: Vec<u8>,
 }
 
-/// A file read, with the version it was in and what converting it lost.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Read<T> {
-    pub doc: T,
-    pub version: FileVersion,
-    /// What could not be carried over from an older version, in plain words.
-    pub losses: Vec<String>,
-}
-
-/// Checks `format` and `version` before anything else (FORMATS §1.2). `last_legacy` is the
-/// highest number this kind of file had before 2.0.
-pub(crate) fn check_header(bytes: &[u8], kind: &str, last_legacy: u64) -> Result<FileVersion> {
+/// Checks `format` and `version` before anything else (FORMATS §1.2). `oldest` is the first
+/// version whose files of this kind have the shape they have now.
+pub(crate) fn check_header(bytes: &[u8], kind: &str, oldest: FormatVersion) -> Result<()> {
     #[derive(Deserialize)]
     struct Header {
         format: Option<serde_json::Value>,
@@ -54,17 +43,17 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str, last_legacy: u64) -> Result
         Some(f) if f.starts_with("annotation-station/") => {
             return Err(CoreError::invalid_file(format!(
                 "this is an Annotation Station file of kind {:?}, not {kind:?}",
-                f.trim_start_matches("annotation-station/")
+                crate::ids::truncate(f.trim_start_matches("annotation-station/"))
             )));
         }
         _ => return Err(CoreError::invalid_file("not an Annotation Station file")),
     }
     let version = match header.version {
-        Some(serde_json::Value::Number(n)) => n
-            .as_u64()
-            .filter(|n| (1..=last_legacy).contains(n))
-            .map(FileVersion::Legacy),
-        Some(serde_json::Value::String(s)) => FileVersion::parse_release(&s),
+        // Apps before 2.0 counted the versions of each kind of file.
+        Some(serde_json::Value::Number(n)) if n.as_u64().is_some_and(|n| n > 0) => {
+            Some(FormatVersion { major: 1, minor: 0 })
+        }
+        Some(serde_json::Value::String(s)) => FormatVersion::parse(&s),
         _ => None,
     };
     match version {
@@ -76,40 +65,34 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str, last_legacy: u64) -> Result
                 crate::VERSION
             ),
         )),
-        Some(v) => Ok(v),
+        Some(v) if v < oldest => Err(CoreError::new(
+            ErrorCode::OlderVersion,
+            format!(
+                "saved by Annotation Station {}, whose files this version ({}) cannot open",
+                if v.major == 1 {
+                    "1.x".to_owned()
+                } else {
+                    v.to_string()
+                },
+                crate::VERSION
+            ),
+        )),
+        Some(_) => Ok(()),
         None => Err(CoreError::invalid_file(format!(
-            "the \"version\" member must be \"major.minor\", such as {}, or a number from \
-             1 to {last_legacy}",
-            FORMAT_VERSION.to_json()
+            "the \"version\" member must be \"major.minor\", such as \"{FORMAT_VERSION}\""
         ))),
     }
 }
 
-/// Parses `bytes` as `T`, the current shape of a kind of file, after the header check and
-/// any conversion from an older version (FORMATS §1.2). Errors are `invalid_file`, or
-/// `newer_version`.
+/// Parses `bytes` as `T`, the shape of a kind of file, after the header check. Errors are
+/// `invalid_file`, `newer_version` or `older_version`.
 pub(crate) fn parse_versioned<T: serde::de::DeserializeOwned>(
     bytes: &[u8],
     kind: &str,
-    conversion: &migrate::Conversion,
-) -> Result<Read<T>> {
-    let version = check_header(bytes, kind, conversion.last_legacy)?;
-    let invalid = |e: serde_json::Error| CoreError::invalid_file(e.to_string());
-    if !conversion.applies(version) {
-        let doc = serde_json::from_slice(bytes).map_err(invalid)?;
-        return Ok(Read {
-            doc,
-            version,
-            losses: Vec::new(),
-        });
-    }
-    let (value, losses) = conversion.run(bytes, version)?;
-    let doc = serde_json::from_value(value).map_err(invalid)?;
-    Ok(Read {
-        doc,
-        version,
-        losses,
-    })
+    oldest: FormatVersion,
+) -> Result<T> {
+    check_header(bytes, kind, oldest)?;
+    serde_json::from_slice(bytes).map_err(|e| CoreError::invalid_file(e.to_string()))
 }
 
 #[cfg(test)]
@@ -117,73 +100,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn header_is_checked_first() {
-        let ok = br#"{"format":"annotation-station/units","version":1}"#;
-        assert_eq!(
-            check_header(ok, "units", 1).unwrap(),
-            FileVersion::Legacy(1)
-        );
-        let ok = br#"{"format":"annotation-station/units","version":"2.0"}"#;
-        assert_eq!(check_header(ok, "units", 1).unwrap(), FORMAT_VERSION);
+    fn the_header_is_checked_first() {
+        let units = |version: &str| {
+            format!(r#"{{"format":"annotation-station/units","version":{version},"x":0}}"#)
+        };
+        let check = |text: &str, oldest| check_header(text.as_bytes(), "units", oldest);
+        check(&units(&format!("\"{FORMAT_VERSION}\"")), OLDEST_PROJECT).unwrap();
 
-        let cases: [(&[u8], ErrorCode, &str); 10] = [
-            (b"{", ErrorCode::InvalidFile, "not valid JSON"),
+        let kind = |format: &str| format!(r#"{{"format":"{format}","version":"2.0"}}"#);
+        let cases = [
+            ("{".to_owned(), ErrorCode::InvalidFile, "not valid JSON"),
             (
-                br#"["annotation-station/units", 1]"#,
+                r#"["annotation-station/units", "2.0"]"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "expected a JSON object",
             ),
             (
-                br#"{"version":1}"#,
+                r#"{"version":"2.0"}"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "not an Annotation Station file",
             ),
+            (kind("other"), ErrorCode::InvalidFile, "not an Annotation"),
             (
-                br#"{"format":"other","version":1}"#,
-                ErrorCode::InvalidFile,
-                "not an Annotation",
-            ),
-            (
-                br#"{"format":"annotation-station/coder","version":1}"#,
+                kind("annotation-station/coder"),
                 ErrorCode::InvalidFile,
                 "of kind \"coder\"",
             ),
             (
-                br#"{"format":"annotation-station/units","version":"2.9","x":0}"#,
+                units("\"99.0\""),
                 ErrorCode::NewerVersion,
-                "saved by Annotation Station 2.9, which is newer",
+                "saved by Annotation Station 99.0, which is newer",
             ),
             (
-                br#"{"format":"annotation-station/units","version":"3.0"}"#,
-                ErrorCode::NewerVersion,
-                "newer",
-            ),
-            // A number that no version 1 app wrote for this kind of file.
-            (
-                br#"{"format":"annotation-station/units","version":2}"#,
-                ErrorCode::InvalidFile,
-                "\"major.minor\"",
+                units("1"),
+                ErrorCode::OlderVersion,
+                "Annotation Station 1.x",
             ),
             (
-                br#"{"format":"annotation-station/units","version":0}"#,
-                ErrorCode::InvalidFile,
-                "a number from 1 to 1",
+                units("5"),
+                ErrorCode::OlderVersion,
+                "Annotation Station 1.x",
             ),
-            (
-                br#"{"format":"annotation-station/units","version":"1.0"}"#,
-                ErrorCode::InvalidFile,
-                "\"major.minor\"",
-            ),
+            (units("0"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (units("-1"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (units("2.0"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (units("\"2\""), ErrorCode::InvalidFile, "\"major.minor\""),
+            (units("null"), ErrorCode::InvalidFile, "\"major.minor\""),
         ];
-        for (bytes, code, text) in cases {
-            let err = check_header(bytes, "units", 1).unwrap_err();
-            assert_eq!(err.code, code, "{}", String::from_utf8_lossy(bytes));
-            assert!(
-                err.message.contains(text),
-                "{} → {}",
-                String::from_utf8_lossy(bytes),
-                err.message
-            );
+        for (text, code, expected) in cases {
+            let err = check(&text, OLDEST_PROJECT).unwrap_err();
+            assert_eq!(err.code, code, "{text}");
+            assert!(err.message.contains(expected), "{text} → {}", err.message);
+        }
+        // A kind of file that never changed is read from every version.
+        let first = FormatVersion { major: 1, minor: 0 };
+        for version in ["1", "\"2.0\""] {
+            check(&units(version), first).unwrap();
         }
     }
 }

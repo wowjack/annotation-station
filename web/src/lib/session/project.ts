@@ -2,7 +2,6 @@
 import { type ProjectFile, Session } from "$lib/core";
 import { isNotFound } from "$lib/errors";
 import { listCoderFiles, PROJECT_FILE, type ProjectStore, UNITS_FILE } from "$lib/storage/store";
-import { type Conversion, prepareConversion } from "./conversion";
 import { now } from "./entropy";
 
 /** A project read from its folder, before anyone has said who they are. */
@@ -13,8 +12,6 @@ export interface OpenedProject {
 	name: string;
 	/** Coder files that could not be brought into the copy in this browser. */
 	skipped?: { name: string; why: string }[];
-	/** What opening it converts from an earlier major version, if anything. */
-	conversion?: Conversion | null;
 }
 
 export const NOT_A_PROJECT =
@@ -32,12 +29,8 @@ export class FolderError extends Error {
 	}
 }
 
-/**
- * Reads `project.json`, `data/units.json` and every coder file into a new session. To work in
- * it, pass `keep`: files from an earlier major version are then kept as they are before
- * anything converts them (`conversion.ts`).
- */
-export async function openProject(store: ProjectStore, keep = false): Promise<OpenedProject> {
+/** Reads `project.json`, `data/units.json` and every coder file into a new session. */
+export async function openProject(store: ProjectStore): Promise<OpenedProject> {
 	let projectJson: Uint8Array;
 	let unitsJson: Uint8Array;
 	try {
@@ -52,26 +45,18 @@ export async function openProject(store: ProjectStore, keep = false): Promise<Op
 		throw e;
 	}
 	const session = Session.open(projectJson, unitsJson);
-	const originals: ProjectFile[] = [
-		{ path: PROJECT_FILE, bytes: projectJson },
-		{ path: UNITS_FILE, bytes: unitsJson },
-	];
 	for (const entry of await listCoderFiles(store)) {
 		try {
-			const bytes = await store.read(`coders/${entry.name}`);
-			originals.push({ path: `coders/${entry.name}`, bytes });
-			session.putFile(entry.name, bytes, now());
+			session.putFile(entry.name, await store.read(`coders/${entry.name}`), now());
 		} catch (e) {
 			session.fileUnreadable(entry.name, e instanceof Error ? e.name : "Error");
 		}
 	}
-	const projectId = session.projectId();
 	return {
 		store,
 		session,
-		projectId,
+		projectId: session.projectId(),
 		name: session.query({ query: "project" }).name,
-		conversion: keep ? await prepareConversion(session, projectId, originals) : null,
 	};
 }
 

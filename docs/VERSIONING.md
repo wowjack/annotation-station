@@ -10,16 +10,17 @@ expect from another.
 
 ## What a project can expect
 
-Projects live on in `.zip` files, in folders and in each browser's storage, long after the
-version that made them. So:
+Projects live on in `.zip` files and in each browser's storage, long after the version that made
+them. So:
 
-1. **Every version opens projects made by every earlier version**, by converting them. Conversion
-   is never dropped: a project from 1.0 opens in 7.3.
-2. **No version opens a project from a newer version.** It refuses with "reload the page", and it
-   never writes over a file it cannot read (`FORMATS.md` §6).
-3. **Crossing a major version is never silent.** Before anyone works in a project from an earlier
-   major version, the app keeps the files as they were in the browser and says what changed
-   (`SPEC.md` §3.8).
+1. **Every version from 3.0 on opens projects made by every version from 3.0 on** that came before
+   it, by converting them. A project from 3.0 opens in 7.3.
+2. **Projects made before 3.0 do not open.** They were made while the app was still finding its
+   shape. The app says so, and lets people download the files as they are; the version that made
+   them can still be run from this repository. Their **codebook files** do open, so a codebook can
+   be carried over.
+3. **No version opens a project from a newer version.** It refuses with "reload the page".
+4. **A file that cannot be read is never written over.**
 
 ## What each kind of release may change
 
@@ -27,11 +28,11 @@ The **format version** (`FORMATS.md` §1.2) is `"MAJOR.MINOR"`, written in every
 that last changed any file format. It is never above the app's version, and its major is always
 the app's major.
 
-| Release | Files | An older app | This app on older files |
+| Release | Files | An older app | This app on older files (from 3.0 on) |
 |---|---|---|---|
-| Patch (`2.0.0` → `2.0.1`) | No change: the format version stays. Bug fixes only | Opens everything this one writes | Opens them as they are |
-| Minor (`2.0` → `2.1`) | May add to the formats. The format version becomes `2.1` | Of the same major: refuses files this one wrote, "reload the page" | Converts them without a word. **Nothing may be lost or mean something else** |
-| Major (`2.x` → `3.0`) | May change the formats in any way. The format version becomes `3.0` | Refuses files this one wrote | Converts them after the notice. It may change or drop things, but only things the release notes and the conversion's losses say |
+| Patch (`3.0.0` → `3.0.1`) | No change: the format version stays. Bug fixes only | Opens everything this one writes | Opens them as they are |
+| Minor (`3.0` → `3.1`) | May add to the formats. The format version becomes `3.1` | Of the same major: refuses files this one wrote, "reload the page" | Converts them without a word. **Nothing may be lost or mean something else** |
+| Major (`3.x` → `4.0`) | May change the formats in any way. The format version becomes `4.0` | Refuses files this one wrote | Converts them, and says what it changed or dropped before anyone works in the project |
 
 So a change needs a major version if it drops something a project holds, changes what something
 already in a project means, or changes something an older version of the same major would read
@@ -41,24 +42,18 @@ conversion can carry over completely.
 Data that is **not** in project files (in the browser's `localStorage`: the last coder, the place,
 the layout, panel sizes, the theme, download digests) is disposable. Reading it checks every value
 and falls back to the default on anything unexpected, so a new version never breaks on it. A key
-whose meaning changes gets a new name rather than a conversion. Working copies of projects in the
-browser are project files like any other.
+whose meaning changes gets a new name rather than a conversion. Projects kept in the browser are
+project files like any other.
 
 ## Changing a file format
 
-1. Change the parser and writer of the current version (`crates/core/src/format/`).
-2. Add one conversion step per kind of file that changed (`crates/core/src/format/migrate/`), with
-   unit tests. A step records, in plain words, whatever it cannot carry over; in a minor version it
-   must not have any.
-3. Raise `FORMAT_VERSION` (`crates/core/src/format/version.rs`) to the release's `MAJOR.MINOR`.
-4. For a major version, add its notes to `HISTORY` (`crates/core/src/format/history.rs`): what
-   people will find different in a project made before it.
-5. `just freeze-fixture`: freezes a project of the new version in
-   `crates/core/tests/fixtures/compat/` and records what this build makes of every frozen project.
-   Review the diff of every `expected/` folder; nothing in a `project/` folder is ever edited.
-6. Update `FORMATS.md` (the current version, and the older one under "Older versions").
+1. Change the parser and writer (`crates/core/src/format/`).
+2. Raise `FORMAT_VERSION` (`crates/core/src/format/version.rs`) to the release's `MAJOR.MINOR`.
+3. From 3.0 on: convert files of every earlier version, one step per version, before they are
+   parsed. There is no such code yet, because there is nothing to convert yet.
+4. Update `FORMATS.md`.
 
-`cargo test` fails while the format version has no frozen project, or is not the app's major.
+`cargo test` fails while the format version's major is not the app's.
 
 ## Releasing
 

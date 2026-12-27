@@ -1,6 +1,5 @@
 //! Coder files, `coders/<coder-id>.json` (FORMATS §4): strict parse with every rule of
-//! §4.4, the canonical writer of §1.5, and the join of §5.2. Earlier versions are converted
-//! to the current one first (`migrate::coder`).
+//! §4.4, the canonical writer of §1.5, and the join of §5.2.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,9 +7,8 @@ use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::json::{canonical, present, push_string, unique_map};
-use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
+use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::hash::fnv1a64;
 use crate::ids::{
     CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
 };
@@ -302,24 +300,15 @@ pub fn check_limits(doc: &CoderDoc) -> Result<()> {
 }
 
 /// Strict parse: every rule of FORMATS §4.4. Errors are `limit_exceeded` (the file is too
-/// large), `newer_version`, `wrong_project` or `invalid_file`.
+/// large), `newer_version`, `older_version`, `wrong_project` or `invalid_file`.
 pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<CoderDoc> {
-    read(bytes, project, dataset).map(|r| r.doc)
-}
-
-/// [`parse`], with the version the file was in and what converting it lost.
-pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read<CoderDoc>> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(CoreError::limit(format!(
             "the file is {} bytes; a coder file can be at most 20 MB",
             bytes.len()
         )));
     }
-    let Read {
-        doc: raw,
-        version,
-        losses,
-    } = parse_versioned::<Raw>(bytes, "coder", &migrate::coder::CONVERSION)?;
+    let raw: Raw = parse_versioned(bytes, "coder", OLDEST_PROJECT)?;
     if &raw.project != project {
         return Err(CoreError::new(
             ErrorCode::WrongProject,
@@ -336,21 +325,7 @@ pub fn read(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Read
         codebooks: raw.codebooks,
     };
     validate(&doc, dataset).map_err(|e| CoreError::invalid_file(e.message))?;
-    Ok(Read {
-        doc,
-        version,
-        losses,
-    })
-}
-
-/// The id of the comment a note of version 1–4 becomes: the same for every copy of the file,
-/// so that copies read apart still join (FORMATS §4.7).
-pub fn note_comment(coder: &CoderId, unit: &UnitId) -> CommentId {
-    // Over the coder id, a 0 byte and the unit id; an id takes the hash's first 50 bits.
-    let hash = fnv1a64(&[coder.as_str().as_bytes(), &[0], unit.as_str().as_bytes()].concat());
-    let mut entropy = [0; 16];
-    entropy[..8].copy_from_slice(&hash.to_be_bytes());
-    CommentId::generate(&entropy)
+    Ok(doc)
 }
 
 /// The rules of FORMATS §4.4 that the types do not already enforce.
@@ -541,8 +516,7 @@ pub fn write(doc: &CoderDoc) -> Vec<u8> {
     let mut out = String::with_capacity(64 * (doc.units.len() + nodes + 8));
     out.push_str("{\n\"format\": \"annotation-station/coder\",\n");
     out.push_str(&format!(
-        "\"version\": {},\n\"project\": ",
-        FORMAT_VERSION.to_json()
+        "\"version\": \"{FORMAT_VERSION}\",\n\"project\": "
     ));
     push_string(&mut out, doc.project.as_str());
     out.push_str(",\n\"coder\": ");
@@ -747,30 +721,6 @@ pub(crate) mod tests {
 }
 "##;
 
-    /// A version 2 file: one codebook, the original one.
-    const EXAMPLE_V2: &str = r##"{
-"format": "annotation-station/coder",
-"version": 2,
-"project": "p_4f8k2m9x1q",
-"coder": "alex-7f3a",
-"name": {"t":1796400000000,"v":"Alex"},
-"units": {
-"R_1a2b|Q1": {"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]}},
-"R_1a2b|Q2": {"codes":{"t":1796400900001,"v":[]},"discuss":{"t":1796400900001,"v":true},"note":{"t":1796400912345,"v":"sarcasm?"}}
-},
-"codebook": {
-"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
-"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
-"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
-},
-"root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
-"setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
-"consensus": {
-"R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
-}
-}
-"##;
-
     pub(crate) fn project() -> ProjectId {
         ProjectId::parse(PROJECT).unwrap()
     }
@@ -791,60 +741,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn version_2_is_read_as_the_original_codebook() {
-        let doc = parse(EXAMPLE_V2.as_bytes(), &project(), &dataset()).unwrap();
-        assert_eq!(doc.uses(), CodebookId::original());
-        assert_eq!(doc.codebooks.len(), 1);
-        let book = &doc.codebooks[&CodebookId::original()];
-        assert_eq!((book.nodes.len(), book.consensus.len()), (3, 1));
-        assert!(book.root_children.is_some() && book.name.is_none() && book.from.is_none());
-        assert!(doc.units.values().all(|u| u.codebook.is_none()));
-        // Written back as version 5, it means the same.
-        let text = String::from_utf8(write(&doc)).unwrap();
-        assert!(text.contains("\"version\": \"2.0\",") && text.contains("\"b_0000000000\": {"));
-        assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
-        // Members of version 3 are not in version 2, and the reverse.
-        for (from, to, member) in [
-            (
-                r#""units": {"#,
-                r#""uses": {"t":1,"v":"b_0000000000"},"units": {"#,
-                "uses",
-            ),
-            (
-                r#""discuss""#,
-                r#""codebook":{"t":1,"v":"b_0000000000"},"discuss""#,
-                "units[…].codebook",
-            ),
-            (
-                r#""consensus": {"#,
-                r#""codebooks": {},"consensus": {"#,
-                "codebooks",
-            ),
-        ] {
-            let bad = EXAMPLE_V2.replacen(from, to, 1);
-            let err = parse(bad.as_bytes(), &project(), &dataset()).unwrap_err();
-            assert!(
-                err.message.contains(&format!("`{member}`")),
-                "{}",
-                err.message
-            );
-        }
-        for member in ["codebook", "consensus"] {
-            let bad = EXAMPLE.replacen(
-                "\"units\": {",
-                &format!("\"{member}\": {{}},\n\"units\": {{"),
-                1,
-            );
-            let err = parse(bad.as_bytes(), &project(), &dataset()).unwrap_err();
-            assert!(
-                err.message.contains(&format!("`{member}`")),
-                "{}",
-                err.message
-            );
-        }
-    }
-
-    #[test]
     fn a_minimal_document_writes_empty_maps() {
         let doc = CoderDoc::new(
             project(),
@@ -857,33 +753,8 @@ pub(crate) mod tests {
             "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"2.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
-        let bare = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
+        let bare = r#"{"format":"annotation-station/coder","version":"2.0","project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
         assert_eq!(parse(bare.as_bytes(), &project(), &dataset()).unwrap(), doc);
-    }
-
-    #[test]
-    fn version_1_is_read_without_its_views() {
-        let old = r#"{"format":"annotation-station/coder","version":1,"project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"},"views":{"v_1a2b3c4d5e":{"t":9,"v":null}}}"#;
-        let read = |text: &str| parse(text.as_bytes(), &project(), &dataset());
-        let doc = read(old).unwrap();
-        assert!(doc.setup.is_none());
-        assert_eq!(doc.max_stamp(), 5);
-        assert_eq!(
-            read(std::str::from_utf8(&write(&doc)).unwrap()).unwrap(),
-            doc
-        );
-        // Each version has its own member.
-        for (bad, member) in [
-            (old.replace("\"version\":1", "\"version\":2"), "`views`"),
-            (
-                EXAMPLE_V2.replace("\"version\": 2", "\"version\": 1"),
-                "`setup`",
-            ),
-        ] {
-            let err = read(&bad).unwrap_err();
-            assert_eq!(err.code, ErrorCode::InvalidFile);
-            assert!(err.message.contains(member), "{}", err.message);
-        }
     }
 
     /// FORMATS §4.4: every rule has a rejecting case (the example is the accepting one).
@@ -1088,50 +959,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn version_4_is_read_and_has_a_note_instead_of_comments() {
-        let v4 = EXAMPLE.replace(r#""version": "2.0""#, r#""version": 4"#);
-        let err = parse(v4.as_bytes(), &project(), &dataset()).unwrap_err();
-        assert!(
-            err.message.contains("`units[…].comments`"),
-            "{}",
-            err.message
-        );
-        let v4 = v4
-            .replace(r#","comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}"#, "")
-            .replace(r#""comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}}"#, r#""note":{"t":1796400912345,"v":"sarcasm?"}"#);
-        let doc = parse(v4.as_bytes(), &project(), &dataset()).unwrap();
-        let unit = UnitId::parse("R_1a2b|Q2").unwrap();
-        let regs = &doc.units[&unit];
-        let id = note_comment(&doc.coder, &unit);
-        assert_eq!(regs.comments[&id].v.text, "sarcasm?");
-        assert_eq!(regs.comments[&id].v.posted, 1796400912345);
-        // Written again, the note is a comment.
-        let again = String::from_utf8(write(&doc)).unwrap();
-        assert!(
-            again.contains(&format!("\"{id}\":{{\"t\":1796400912345,")),
-            "{again}"
-        );
-        assert!(!again.contains("\"note\""), "{again}");
-    }
-
-    #[test]
-    fn version_3_is_read_and_has_no_filters() {
-        let v3 = EXAMPLE
-            .replace(r#""version": "2.0""#, r#""version": 3"#)
-            .replace(r#","comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}"#, "")
-            .replace(r#""comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}}"#, r#""note":{"t":1796400912345,"v":"sarcasm?"}"#);
-        let err = parse(v3.as_bytes(), &project(), &dataset()).unwrap_err();
-        assert!(err.message.contains("`setup.filters`"), "{}", err.message);
-        let v3 = v3.replace(r#""filters":[{"kind":"disagreement"}],"#, "");
-        let doc = parse(v3.as_bytes(), &project(), &dataset()).unwrap();
-        assert!(doc.setup.unwrap().v.filters.is_empty());
-    }
-
-    #[test]
     fn problems_are_classified() {
         let newer = EXAMPLE.replace(r#""version": "2.0""#, r#""version": "99.0""#);
         let code = |bytes: &[u8]| parse(bytes, &project(), &dataset()).unwrap_err().code;
         assert_eq!(code(newer.as_bytes()), ErrorCode::NewerVersion);
+        let older = EXAMPLE.replace(r#""version": "2.0""#, r#""version": 5"#);
+        assert_eq!(code(older.as_bytes()), ErrorCode::OlderVersion);
         assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");
         let other = EXAMPLE.replace(PROJECT, "p_0000000000");
         assert_eq!(code(other.as_bytes()), ErrorCode::WrongProject);

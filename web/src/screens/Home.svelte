@@ -72,7 +72,7 @@
 	}
 
 	async function openFolder(handle: FileSystemDirectoryHandle) {
-		const project = await openProject(new DirectoryHandleStore(handle, "folder"), true);
+		const project = await openProject(new DirectoryHandleStore(handle, "folder"));
 		await rememberRecent({
 			projectId: project.projectId,
 			name: project.name,

@@ -48,7 +48,7 @@ fn a_setup_can_say_which_filters_everybody_starts_with() {
     );
     let file = String::from_utf8(alex.own_file_bytes()).unwrap();
     assert!(
-        file.contains(&format!("\"version\": {},", FORMAT_VERSION.to_json())),
+        file.contains(&format!("\"version\": \"{FORMAT_VERSION}\",")),
         "{file}"
     );
     assert!(

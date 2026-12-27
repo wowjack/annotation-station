@@ -43,23 +43,20 @@ Every file begins with two members:
 
 `version` is the **format version**, `"major.minor"`: the app release that last changed any of
 the formats (`VERSIONING.md`). All kinds of file share it; the current one is `"2.0"`. Files written
-before 2.0 have a number instead, counted per kind of file: 1–4 for `project.json`, 1–5 for coder
-files, 1 for the others. They are **version 1.x**, older than every `"major.minor"`.
+before 2.0 have a whole number instead and count as version 1.0.
 
 A reader checks these **before anything else**:
 
 - unknown `format` → reject: "not an Annotation Station file";
 - `version` newer than the reader's format version → reject: "saved by Annotation Station
   *x.y*, which is newer than this one; reload the page";
-- a `version` that is neither `"major.minor"` (digits, no leading zeros, major at least 2) nor a
-  number some 1.x app wrote for that kind of file → reject;
+- `version` older than the oldest the reader knows for that kind of file → reject: "saved by
+  Annotation Station *x.y*, whose files this version cannot open". That is `"2.0"` for the files
+  of a project, and any version for a codebook file (§7), whose shape never changed;
+- a `version` that is neither `"major.minor"` (digits, no leading zeros) nor a whole number → reject;
 - otherwise parse strictly. **Unknown members are errors**, never silently ignored.
 
-Every change to a format, including a purely additive one, gives a new format version. A reader
-reads every version up to its own: a file of an older version is **converted** to the current one
-first, one step per version (`crates/core/ARCHITECTURE.md` §4.1). Each step says what it cannot
-carry over; the app tells the user (`SPEC.md` §3.8). Within one major version a step may not drop
-anything. Older versions of each kind are described under that kind.
+Every change to a format, including a purely additive one, gives a new format version.
 
 ### 1.3 Identifiers
 
@@ -217,18 +214,7 @@ The setup belongs to nobody. A coder who changes it writes a `setup` register in
 file, and that counts over the one here (§5.6), whenever it was made. With the app closed on
 every machine, it may be edited by hand.
 
-`setup` may be left out, as in version 1; the default setup then applies (`SPEC.md` §6.6). The app
-always writes one.
-
-**Earlier versions** are converted when read (§1.2) and never rewritten:
-
-- **Version 1** has neither `setup` nor `views`.
-- **Version 2** has `views`, a list of `{ id, view }`. The first one gives the setup: its
-  grouping, order, fields, layout and page size. Fields are shown in tables if the first view
-  with the layout `table` had them, or all if there was none. Its filters and the other views
-  are not kept, and the conversion says so. An empty list is as version 1.
-- **Version 3** is version 4 whose setup has no `filters`.
-- **Version 4** is `"2.0"`.
+`setup` may be left out; the default setup then applies (`SPEC.md` §6.6). The app always writes one.
 
 Layout, as written by the app: two-space indentation; objects one member per line;
 lists, the entries of `sources`, and the parts of the setup on one line with `", "` and
@@ -266,8 +252,6 @@ Written once at project creation; never modified.
   transformed afterwards** (this is what will keep character offsets valid when span
   coding is added).
 - Unit ids are unique within the file.
-
-In 1.x this file was marked version 1; nothing else about it has changed.
 
 ---
 
@@ -414,34 +398,6 @@ All members are optional. A copy writes the registers of the codebook it copies 
 they had there; nodes keep their ids, so a node id means the same code in every codebook.
 Deleted nodes are not copied; a node whose parent is not copied is placed under its displayed
 parent, with a new stamp.
-
-### 4.7 Older versions
-
-Older versions are converted when read (§1.2), one step at a time:
-
-**Version 1** of this file had a map `views` of shared view definitions and no `setup`. Its
-views are not kept; if any was not deleted, the conversion says so.
-
-**Version 2** had one codebook: top-level members `codebook` (the node registers),
-`root_children` and `consensus`, and no `uses`, `units[u].codebook` or `codebooks`. It is read as
-a file whose `codebooks` has only the first codebook, `b_0000000000`, with those three members
-as its `nodes`, `root_children` and `consensus`.
-
-**Version 3** is version 4 whose `setup` has no `filters`.
-
-**Version 4** had, instead of `units[u].comments`, a register of string `units[u].note`: one
-note per coder and unit, `""` for none. It is read as that coder's comment on the unit,
-posted and last written at the note's stamp, deleted if the note is `""`. Its id is the same
-for every copy of the file, so two copies join as one comment: `m_` and the 64-bit FNV-1a hash
-of the coder id, a 0 byte and the unit id (UTF-8), its 50 highest bits as 10 base32 characters,
-highest first.
-
-**Version 5** is `"2.0"`.
-
-The app writes the current version only, so it replaces a coder's own older file when they open
-the project; nothing but version 1's `views` is lost. An app of an earlier format version reports
-such a file as made by a newer version and does not touch it, except that a 1.x app, which knows
-only numbers, reports a `"2.0"` file as unreadable; it does not touch that either.
 
 ---
 
@@ -672,7 +628,8 @@ For carrying a codebook into another project. Produced by export, consumed by im
   Nothing is matched by name; importing twice creates duplicates. A node without a color
   stays without one (it does not get the next palette color).
 - An import that would take the importing coder's file over a limit of §1.6 is refused.
-- In 1.x this file was marked version 1; nothing else about it has changed.
+- Files of every version so far have this shape, so a codebook can be carried over from a project
+  that is too old to be opened.
 
 ---
 
@@ -769,8 +726,6 @@ says which files those are.
 
 - The current version of every format (§1.2), `"2.0"`, is everything above. When versions
   change, and what a new one may change, is in `VERSIONING.md`.
-- Every released version stays readable: a project of each is frozen in
-  `crates/core/tests/fixtures/compat/` and must open in every later build (`TESTING.md`).
 - **Span coding** is reserved as a later version of the coder format: one additional top-level
   member
 
@@ -778,8 +733,7 @@ says which files those are.
   "spans": { "s_…": {"t": 0, "v": {"unit": "…", "field": "…", "start": 0, "end": 0, "code": "c_…"} } }
   ```
 
-  with `null` values meaning deleted. Earlier files simply lack the member, so their
-  conversion step changes nothing but the version. Three guarantees of today's versions make this possible and must not be
+  with `null` values meaning deleted. Three guarantees of today's versions make this possible and must not be
   broken: unit ids and field names are stable; unit text is never transformed after
   import; the shape of whole-unit `codes` never changes.
 - **Encryption** of project files is not part of any version yet. If added it will be a

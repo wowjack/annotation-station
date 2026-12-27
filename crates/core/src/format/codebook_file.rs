@@ -6,9 +6,13 @@ use serde::Deserialize;
 
 use super::coder::MAX_NODES;
 use super::json::{exactly, present, push_string};
-use super::{FORMAT_VERSION, migrate, parse_versioned};
+use super::{FORMAT_VERSION, FormatVersion, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, check_text};
+
+/// These files have had the same shape since the first version: a codebook can be carried over
+/// from a project that is too old to be opened.
+const OLDEST: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 /// Codebook file size (FORMATS §1.6): 5 MB, counted as 5 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
@@ -77,7 +81,7 @@ fn check_shape(nodes: &[FileNode]) -> Result<()> {
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
     check_size(bytes.len())?;
-    let raw = parse_versioned::<Raw>(bytes, "codebook", &migrate::NONE)?.doc;
+    let raw: Raw = parse_versioned(bytes, "codebook", OLDEST)?;
     let mut out = Vec::new();
     // The lists being read, outermost first.
     let mut open = vec![raw.nodes.into_iter()];
@@ -135,8 +139,7 @@ pub fn write(nodes: &[FileNode]) -> Result<Vec<u8>> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/codebook\",\n");
     out.push_str(&format!(
-        "  \"version\": {},\n  \"nodes\": [",
-        FORMAT_VERSION.to_json()
+        "  \"version\": \"{FORMAT_VERSION}\",\n  \"nodes\": ["
     ));
     // How many lists of children are open.
     let mut open = 0;

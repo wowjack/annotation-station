@@ -35,7 +35,7 @@
 
 	async function switchCoder(app: AppSession) {
 		const store = app.project.store;
-		if (await leave(app)) current = { name: "identity", project: await openProject(store, true) };
+		if (await leave(app)) current = { name: "identity", project: await openProject(store) };
 	}
 
 	async function close(app: AppSession) {

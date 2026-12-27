@@ -22,7 +22,6 @@ pub use project::{CoderInfo, ProjectInfo};
 
 use crate::agreement::AgreementInfo;
 use crate::codebooks::{self, MergeChoice};
-use crate::compat::Compatibility;
 use crate::error::Result;
 use crate::format::json::unique_map;
 use crate::ids::{CodeId, CodebookId, CoderId, NodeId, UnitId};
@@ -153,8 +152,6 @@ pub enum Query {
     Outdated {
         unit: UnitId,
     },
-    /// Which versions the project's files are in, and what converting them changes.
-    Compatibility {},
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -179,7 +176,6 @@ pub enum QueryResult {
     CompareCodebooks(CodebookChanges),
     MergeCodebooks(MergePreview),
     Outdated(OutdatedInfo),
-    Compatibility(Box<Compatibility>),
 }
 
 pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
@@ -264,7 +260,6 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             })
         }
         Query::Outdated { unit } => QueryResult::Outdated(codebook::outdated(session, unit)?),
-        Query::Compatibility {} => QueryResult::Compatibility(Box::new(session.compatibility())),
     })
 }
 

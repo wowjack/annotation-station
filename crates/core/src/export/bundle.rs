@@ -119,9 +119,8 @@ pub fn pack(files: &[ProjectFile]) -> Result<Vec<u8>> {
     pack_as_is(files)
 }
 
-/// Packs files whatever they are, for a copy that must not be refused: the originals kept
-/// before a conversion can have several copies of a coder file beside each other, as a
-/// folder can, which [`unpack`] does not accept. No two may have the same path.
+/// Packs files whatever they are, for a copy that must not be refused: a project that this
+/// version cannot open, or that is damaged. No two may have the same path.
 pub fn pack_as_is(files: &[ProjectFile]) -> Result<Vec<u8>> {
     // A fixed time, so that the same project always gives the same bytes.
     let options = SimpleFileOptions::default()

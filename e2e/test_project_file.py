@@ -305,3 +305,46 @@ def test_a_damaged_project_is_named_and_can_be_removed(page: Page, app_url: str)
     page.get_by_role("button", name="from this browser").click()
     page.get_by_role("button", name="Remove", exact=True).click()
     expect(page.get_by_test_id("project")).to_have_count(0)
+
+
+@pytest.mark.skip_browser("webkit")  # its stand-in for storage does not survive a reload
+def test_a_project_from_before_can_be_downloaded_as_it_is_and_removed(
+    page: Page, app_url: str, tmp_path: Path
+) -> None:
+    bring_in(page, app_url, zipped_fixture())
+    page.get_by_role("button", name="Cancel").click()
+    expect(page.get_by_test_id("progress")).to_be_visible()
+    # As version 1.x left it, with what version 2.0 kept beside it.
+    old = read_file(page, "project.json").replace('"version": "2.0"', '"version": 4')
+    write_file(page, "project.json", old)
+    page.evaluate("""async () => {
+      const root = await navigator.storage.getDirectory();
+      for await (const [id] of (await root.getDirectoryHandle("projects")).entries()) {
+        const kept = await root.getDirectoryHandle("backups", { create: true });
+        const project = await kept.getDirectoryHandle(id, { create: true });
+        await project.getDirectoryHandle("1.x", { create: true });
+      }
+    }""")
+    files = {
+        path: read_file(page, path)
+        for path in ["data/units.json", "coders/ana-0001.json", "coders/bo-0002.json"]
+    }
+    page.reload()
+    expect(page.get_by_test_id("unreadable")).to_contain_text("saved by Annotation Station 1.x")
+    made = download(page, f"Download {NAME}", tmp_path)
+    with zipfile.ZipFile(made) as z:
+        held = {path: z.read(path).decode() for path in z.namelist()}
+    assert held == {"project.json": old, **files}
+
+    page.get_by_role("button", name=f"Remove {NAME} from this browser").click()
+    page.get_by_role("button", name="Remove", exact=True).click()
+    expect(page.get_by_test_id("project")).to_have_count(0)
+    left = page.evaluate("""async () => {
+      const root = await navigator.storage.getDirectory();
+      const names = [];
+      for (const place of ["projects", "backups"])
+        for await (const [name] of (await root.getDirectoryHandle(place)).entries())
+          names.push(name);
+      return names;
+    }""")
+    assert left == []

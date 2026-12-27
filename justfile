@@ -38,11 +38,6 @@ bench:
     wasm-bindgen --target web --out-dir target/bench-pkg target/wasm32-unknown-unknown/release/annotation_station_bench.wasm
     node crates/bench/run.mjs
 
-# Freeze a project of the current format version and what it opens to (docs/VERSIONING.md)
-freeze-fixture:
-    cargo test -p annotation-station-core --test compat -- --ignored freeze_fixture
-    BLESS=1 cargo test -p annotation-station-core --test compat
-
 # Rerun the agreement fixtures through R's irr package and store its answers beside them
 agreement-reference:
     nix develop .#agreement-reference --command Rscript {{ agreement }}/reference.R {{ agreement }} > {{ agreement }}/reference.csv.new

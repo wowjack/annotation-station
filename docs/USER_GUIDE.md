@@ -314,17 +314,12 @@ of the codes they made.
 
 ### After the app is updated
 
-Annotation Station opens projects made by every earlier version. When a project was made by an
-earlier **major** version (say 1.x, now that this is 2.0), it first tells you what changed. It
-also keeps the files as they were in this browser, before it converts anything:
-
-- **Open and convert** goes on. From then on the earlier version cannot open the files this
-  version saves, so make sure everyone on the team reloads the page to get the new version.
-- **Download the files as they were (.zip)** saves them first, if you want your own copy.
-- **Project info** › **Kept from earlier versions** offers them again later. Delete them there
-  when you no longer need them.
-
 A project saved by a **newer** version than yours does not open: reload the page.
+
+Projects made **before version 2.0** do not open either. The home screen still lists the ones in
+this browser. **Download** saves their files as they are, and **Remove** deletes them. You can take
+the codebook with you: export it (`codebook.json`) in the old version and import it into a new
+project.
 
 ## What it does not do
 

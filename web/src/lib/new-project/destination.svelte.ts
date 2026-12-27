@@ -56,7 +56,7 @@ export class Destination {
 	async openInstead(): Promise<OpenedProject | null> {
 		try {
 			const store = await pickFolder();
-			return store ? await openProject(store, true) : null;
+			return store ? await openProject(store) : null;
 		} catch (e) {
 			if (!isCancelled(e)) this.error = new FolderError(messageOf(e));
 			return null;

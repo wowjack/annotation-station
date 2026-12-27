@@ -2,9 +2,7 @@
 (labels, roles, names, contrast) and works by keyboard (milestone M10). Automated rules find
 only part of what can be wrong; TESTING.md says what else to try by hand."""
 
-import io
 import re
-import zipfile
 from pathlib import Path
 
 import pytest
@@ -72,6 +70,8 @@ def audit(request, page: Page):
 def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     page.goto(app_url)
     expect(page.get_by_test_id("core-version")).to_be_visible()
+    # Its buttons fade in once the projects are listed.
+    expect(page.get_by_role("button", name="Open project (.zip)")).to_be_enabled()
     audit.check("home")
     page.get_by_role("button", name="New project").click()
     audit.check("new project")
@@ -322,25 +322,3 @@ def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
             page.get_by_role("button", name=screen, exact=True).click()
             audit.check(f"{theme}: {screen}")
             page.get_by_role("button", name=screen, exact=True).click()
-
-
-def test_a_project_from_an_earlier_version(audit: Audit, page: Page, app_url: str) -> None:
-    root = ROOT / "crates/core/tests/fixtures/compat/1.x/project"
-    made = io.BytesIO()
-    with zipfile.ZipFile(made, "w") as z:
-        for path in sorted(root.rglob("*")):
-            if path.is_file():
-                z.write(path, str(path.relative_to(root)))
-    page.goto(app_url)
-    page.set_input_files(
-        "#project-bundle",
-        {"name": "old.zip", "mimeType": "application/zip", "buffer": made.getvalue()},
-    )
-    expect(page.get_by_test_id("conversion-notice")).to_be_visible()
-    audit.check("made with an earlier version")
-    page.get_by_role("button", name="Open and convert").click()
-    page.get_by_label("Eve").check()
-    page.get_by_role("button", name="Continue").click()
-    page.get_by_role("button", name="Project info").click()
-    expect(page.get_by_test_id("backups")).to_be_visible()
-    audit.check("project info with files kept from an earlier version")

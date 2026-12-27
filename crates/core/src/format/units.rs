@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::json::{push_string, push_string_list, unique_map};
-use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
+use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{ProjectId, UnitId, truncate};
 use crate::model::{Dataset, Unit, check_fields};
@@ -43,16 +43,7 @@ struct RawUnit {
 /// Strict parse: unknown members, repeated keys, missing or extra field values, repeated
 /// unit ids and invalid ids are all errors.
 pub fn parse(bytes: &[u8]) -> Result<UnitsJson> {
-    read(bytes).map(|r| r.doc)
-}
-
-/// [`parse`], with the version the file was in.
-pub fn read(bytes: &[u8]) -> Result<Read<UnitsJson>> {
-    let Read {
-        doc: raw,
-        version,
-        losses,
-    } = parse_versioned::<Raw>(bytes, "units", &migrate::NONE)?;
+    let raw: Raw = parse_versioned(bytes, "units", OLDEST_PROJECT)?;
     check_fields(&raw.fields)?;
     let mut units = Vec::with_capacity(raw.units.len());
     for mut unit in raw.units {
@@ -79,14 +70,9 @@ pub fn read(bytes: &[u8]) -> Result<Read<UnitsJson>> {
             values,
         });
     }
-    let doc = UnitsJson {
+    Ok(UnitsJson {
         project: raw.project,
         dataset: Dataset::new(raw.fields, units)?,
-    };
-    Ok(Read {
-        doc,
-        version,
-        losses,
     })
 }
 
@@ -95,7 +81,7 @@ pub fn read(bytes: &[u8]) -> Result<Read<UnitsJson>> {
 pub fn write(project: &ProjectId, dataset: &Dataset) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/units\",\n");
-    out.push_str(&format!("  \"version\": {},\n", FORMAT_VERSION.to_json()));
+    out.push_str(&format!("  \"version\": \"{FORMAT_VERSION}\",\n"));
     out.push_str("  \"project\": ");
     push_string(&mut out, project.as_str());
     out.push_str(",\n  \"fields\": ");

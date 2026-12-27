@@ -147,12 +147,6 @@ export function unpackBundle(bytes: Uint8Array): ProjectFile[] {
 	return call(() => takeFiles(wasm.unpackBundle(bytes)));
 }
 
-/** Whether `project.json` `a` is in a newer version of the formats than `b`. A damaged one is
- * older than any other; one from an app newer than this one is refused, as when opened. */
-export function isNewerProjectJson(a: Uint8Array, b: Uint8Array): boolean {
-	return call(() => wasm.isNewerProjectJson(a, b));
-}
-
 /** The files exactly as they are, as a `.zip`, without reading them. */
 export function packFiles(files: ProjectFile[]): Uint8Array {
 	return call(() => {

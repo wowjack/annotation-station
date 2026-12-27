@@ -4,9 +4,8 @@
  * importing never loses anything that is already there.
  */
 import { sameBytes } from "$lib/bytes";
-import { isNewerProjectJson, type ProjectFile, Session, unpackBundle } from "$lib/core";
+import { CoreError, type ProjectFile, packFiles, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
-import { deleteBackups } from "$lib/storage/backups";
 import {
 	coderOfPath,
 	isCoderPath,
@@ -15,8 +14,12 @@ import {
 	readProjectFiles,
 	UNITS_FILE,
 } from "$lib/storage/store";
-import { askToPersist, deleteWorkingCopy, workingCopy } from "$lib/storage/working-copies";
-import { IMPORTED, prepareConversion } from "./conversion";
+import {
+	askToPersist,
+	deleteWorkingCopy,
+	type WorkingCopy,
+	workingCopy,
+} from "$lib/storage/working-copies";
 import { recordDownloaded, recordProjectDownloaded } from "./downloads";
 import { now } from "./entropy";
 import { lockProject } from "./identity";
@@ -54,6 +57,10 @@ export async function filesOfBundle(file: File): Promise<ProjectFile[]> {
 type Files = Map<string, Uint8Array>;
 
 const byPath = (files: ProjectFile[]): Files => new Map(files.map((f) => [f.path, f.bytes]));
+
+/** Files brought into a project are read under this, so that the core joins each one with the
+ * project's own file of the same name. */
+const IMPORTED = "imported/";
 
 /** Runs `work` while no other tab has the project open, or refuses. */
 async function whileLocked<T>(projectId: string, work: () => Promise<T>): Promise<T> {
@@ -134,8 +141,7 @@ function projectIdOf(projectJson: Uint8Array, unitsJson: Uint8Array): string {
  * Coder files that are damaged are left out and named in `skipped`.
  *
  * The `project.json` just opened counts over the copy's: what it says the columns are for
- * can be changed by hand in the folder. Only one in an older format than the copy's does not,
- * since it may not say that at all. The units must be the same: codings refer to them.
+ * can be changed by hand in the folder. The units must be the same: codings refer to them.
  */
 export async function importProject(files: ProjectFile[]): Promise<OpenedProject> {
 	const given = byPath(files);
@@ -144,39 +150,44 @@ export async function importProject(files: ProjectFile[]): Promise<OpenedProject
 	if (!projectJson || !unitsJson) throw new FolderError(NOT_A_PROJECT);
 	const projectId = projectIdOf(projectJson, unitsJson);
 
-	const { store, skipped, conversion } = await whileLocked(projectId, async () => {
-		const copyFiles = await filesOfCopy(projectId);
-		const copy = byPath(copyFiles);
+	const { store, skipped } = await whileLocked(projectId, async () => {
+		const copy = byPath(await filesOfCopy(projectId));
 		const units = copy.get(UNITS_FILE);
 		if (units && !sameBytes(units, unitsJson)) {
 			throw new FolderError(
 				`This project is already in this browser with other units: its ${UNITS_FILE} differs. Nothing was changed.`,
 			);
 		}
-		const kept = copy.get(PROJECT_FILE);
-		const newest = kept && isNewerProjectJson(kept, projectJson) ? kept : projectJson;
-		const session = Session.open(newest, unitsJson);
+		const session = Session.open(projectJson, unitsJson);
 		try {
 			const skipped = readImported(session, given);
 			const outside = byPath(session.projectFiles());
 			readCopy(session, copy);
-			// Before anything is written over them, files of an earlier major version are kept.
-			const imported = files.map((f) => ({ ...f, path: `${IMPORTED}${f.path}` }));
-			const conversion = await prepareConversion(session, projectId, [...imported, ...copyFiles]);
 			const joined = byPath(session.projectFiles());
 			const store = await writeCopy(projectId, joined, copy);
 			await recordOutside(projectId, joined, outside);
-			return { store, skipped, conversion };
+			return { store, skipped };
 		} finally {
 			session.free();
 		}
 	});
-	return { ...(await openProject(store)), skipped, conversion };
+	return { ...(await openProject(store)), skipped };
 }
 
-/** Gives the whole project, as one `.zip`, to the browser to save. */
-export async function downloadProject(store: ProjectStore): Promise<void> {
-	const { session, projectId } = await openProject(store);
+/**
+ * Gives the whole project, as one `.zip`, to the browser to save. The files of one that this
+ * version cannot open are packed as they are.
+ */
+export async function downloadProject({ projectId, store }: WorkingCopy): Promise<void> {
+	let session: Session;
+	try {
+		({ session } = await openProject(store));
+	} catch (e) {
+		if (!(e instanceof CoreError)) throw e;
+		const files = await readProjectFiles(store);
+		download({ name: `${projectId}.zip`, mime: "application/zip", bytes: packFiles(files) });
+		return;
+	}
 	try {
 		download(session.export({ export: "bundle" }));
 		await recordProjectDownloaded(projectId, session.projectFiles());
@@ -189,7 +200,6 @@ export async function downloadProject(store: ProjectStore): Promise<void> {
 export async function removeProject(projectId: string): Promise<void> {
 	await whileLocked(projectId, async () => {
 		await deleteWorkingCopy(projectId);
-		await deleteBackups(projectId);
 		for (const key of Object.keys(localStorage)) {
 			const [app, , id] = key.split("/");
 			if (app === "annotation-station" && id === projectId) localStorage.removeItem(key);

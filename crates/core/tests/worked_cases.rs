@@ -507,7 +507,7 @@ fn writing_rules() {
     let text = String::from_utf8(bytes).unwrap();
     let version = annotation_station_core::format::FORMAT_VERSION;
     let newer = text.replace(
-        &format!("\"version\": {}", version.to_json()),
+        &format!("\"version\": \"{version}\""),
         "\"version\": \"99.0\"",
     );
     let report = alex.put_file("from-a-new-app.json", newer.as_bytes(), 120);
