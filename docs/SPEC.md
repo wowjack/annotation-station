@@ -24,10 +24,11 @@ results.
 | **Group** | A node of the codebook that organizes other nodes. Has a name, description and color. Cannot be applied to units. |
 | **Code** | A leaf of the codebook that can be applied to units. Has a name, description and color. |
 | **Coder** | A person working in the project. Identity is self-declared. |
-| **Coding** | The set of codes one coder has applied to one unit. |
-| **Coded** | A coder has coded a unit when their coding of it contains at least one code. |
+| **Coding** | What one coder says about one unit: the set of codes they applied, or that **nothing applies**. |
+| **Coded** | A coder has coded a unit when they applied at least one code to it or marked it *nothing applies*. |
 | **Comment**, **flag** | A remark under a coder's name on a unit, which others can reply to, and an on/off marker a coder can put on a unit. |
-| **Consensus** | A team-agreed set of codes for a unit, kept separately from every coder's own coding. |
+| **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
+| **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "no codes from me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
@@ -149,7 +150,7 @@ Only `.xlsx` files are accepted.
   involved; nothing is imported partially.
 - A source file over 50 MB or producing over 20 000 units is refused with that reason,
   as is one exceeding the other import limits of `FORMATS.md` §1.6.
-- The created `project.json` records importer, options and source file names.
+- The project's data file records importer, options and source file names.
 
 ## 3. Opening a project and working together
 
@@ -211,11 +212,36 @@ be downloaded and removed.
 ### 3.6 Projects from another version
 
 - A project made by a **newer** version is refused with "reload the page".
-- A project made **before version 2.0** is refused, and the message says so (`VERSIONING.md`). One
+- A project made **before version 3.0** is refused, and the message says so (`VERSIONING.md`). One
   that is kept in the browser is still listed. It can be downloaded as it is and removed.
 
-AC: a file from version 99.0 and one from 1.x are each refused with the reason, and nothing changes;
+AC: files from versions 99.0, 2.0 and 1.x are each refused with the reason, and nothing changes;
 the download of a project that cannot be opened holds its files byte for byte.
+
+### 3.7 What is left out
+
+Work can be **left out**: it stays in the project, but is not shown, counted or exported until
+somebody brings it back. This can be
+
+- a coder, with everything they did;
+- a coder's coding of one unit, with their flag on it;
+- a comment;
+- a unit, or all units that were added together, with everything about them.
+
+Codes, groups and codebooks are deleted instead (§5.2, §5.7), which can be undone too.
+
+- Leaving out counts for everybody who gets the project, like an edit of the codebook, and anyone
+  can bring back what anyone left out.
+- A coding or comment that its coder changes afterwards counts again.
+- **Project info** lists what is left out, by whom and when, with **Bring back** for each.
+- Agreement and Compare say how many codings in their scope are left out, and whose.
+- On a unit where my own coding is left out, the app says so, by whom and which codes it had, with
+  **Count it again**.
+- Nothing is erased: the texts and the work stay in every copy of the project. This is no way to
+  remove a participant's data.
+
+AC: work that is left out is in no list, count, figure or export except the project's `.zip`;
+bringing it back restores it exactly.
 
 ## 4. Workspace
 
@@ -273,6 +299,10 @@ stored, exported and searched as the text they are, and coding never changes the
 - The **code picker** (`c`) is a searchable list of codes; Enter toggles the highlighted
   code and the picker stays open for more.
 - Any number of codes can be on a unit. Removing the last one makes the unit uncoded.
+- **Nothing applies** (`0`), above the codes in the panel and in the picker, says that I looked at
+  the unit and no code fits. The unit then counts as coded. It can be chosen while there are no
+  codes of mine on the unit, and goes away when I apply one. With a selection it marks the units
+  that have no codes of mine, or, if all of those are marked, takes the marks away.
 
 ### 4.4 Bulk apply
 
@@ -300,6 +330,7 @@ stored, exported and searched as the text they are, and coding never changes the
 | `u` | Next unit I have not coded |
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
+| `0` | Nothing applies |
 | `n` | Write a comment |
 | `f` | Toggle my flag |
 | `/` | Focus the search box |
@@ -356,7 +387,8 @@ of them. Each takes effect at once, and the menu says how many units are left.
 
 | Button | Filter |
 |---|---|
-| No codes | Units with *no codes* / *any code* from me, another coder, anyone or the consensus |
+| Coded | Units *not coded* / *coded* by me, another coder or anyone, or without / with a consensus |
+| Nothing applies | Units on which nothing applies, for any of these |
 | A specific code | Units that *have* / *do not have* a code, or any code of a group, from any of these |
 | A column value | Units with one value of a field. A field with over 100 different values is for the search instead |
 | Flagged | Units flagged by me, another coder or anyone |
@@ -367,7 +399,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
 - Above the bar, each filter, and each group the coder stays in, is told in words, with a "×"
   to remove it. "Show all" removes them all, and the search.
 - **A unit on the screen stays until the coder moves on**, even if it stops matching. Under
-  "no codes", a second code can so be applied to the same unit, and going to the next unit
+  "not coded", a second code can so be applied to the same unit, and going to the next unit
   skips none. Nothing but the coder's own moving changes which units are on the screen: their
   own changes do not, whatever filters they started with.
 - Everybody starts with the filters of the setup (§6.1), if it has any.
@@ -375,7 +407,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
   can hold study data; they are gone when the project is closed. Only the setup's, which are
   part of the project, are saved: in the project.
 
-AC: coding every unit under "no codes" visits each exactly once; filters by coder, code, group
+AC: coding every unit under "not coded" visits each exactly once; filters by coder, code, group
 and value show exactly the expected units; nothing of them is found in the project or the
 browser's storage.
 
@@ -415,8 +447,8 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 | Move, reorder | Drag: onto a group = into it (at the end); between nodes = that position | Works across groups |
 | Delete | Menu; confirmation states how many codes are beneath and how many codings will be hidden, across all coders | The node and everything beneath it disappear from the tree and from every coding |
 | Restore | From the **Deleted / merged** list, which shows each deletion with who and when | Everything deleted in that action returns, codings included |
-| Merge code into… | Menu → choose target; confirmation states how many codings will count as the target | The source disappears; all its codings, by every coder, count as the target |
-| Unmerge | From the **Deleted / merged** list | The source returns with its codings |
+| Merge into… | Menu → choose a target of the same kind; confirmation states how many codings will count as the target | The source disappears. A code's codings, by every coder, count as the target; what is in a group shows in the target |
+| Unmerge | From the **Deleted / merged** list | The source returns with its codings, or with what was in it |
 | Import codebook | Menu → choose a codebook file | Its nodes are added at top level as new nodes |
 
 - A code cannot be turned into a group. To subdivide a code, create a group, move the
@@ -451,7 +483,7 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 - Deleting a group with codings and restoring it returns the tree and every coder's
   codings exactly.
 - After merging A into B, every filter, count, agreement figure and export treats A's
-  codings as B's; after unmerging, as A's again.
+  codings as B's; after unmerging, as A's again. The same holds for groups and what is in them.
 - Two coders adding codes to the same group at the same time both keep their codes.
 - The concurrent cases in `FORMATS.md` §5.8 behave as stated there.
 
@@ -499,10 +531,13 @@ it and when, how many codes it has and who codes with it.
   side for each, or writes a name or description. The order of codes never conflicts: the
   first codebook's order is taken where both changed it.
 - **Counting.** Compare, Agreement and Summary count with one codebook, one's own by default
-  and another one if chosen there. Codings made with other codebooks are left out, and the
+  and another one if chosen there. Codings made with other codebooks are not counted, and the
   screen says how many. Every other screen uses one's own codebook. Consensus belongs to a
   codebook.
-- Codebooks cannot be deleted. A split code shows as the deletion of the old code.
+- **Deleting.** A codebook can be deleted, except the first one and the one I code with. It then
+  is at the end of the list, under "Deleted", with **Restore**, and is offered nowhere else. The
+  codings made with it stay as they are. Someone who still codes with it can go on, and is told.
+- A split code shows as the deletion of the old code.
 
 AC: switching to a copy moves every coding; after a code is deleted in the new codebook, its
 codings wait for review until moved; a locked codebook refuses edits; a merge of two copies has
@@ -550,6 +585,7 @@ type Filter =
   | { kind: "field_is";     field: string; values: string[] }
   | { kind: "text";         query: string }
   | { kind: "coded";        by: Who; coded: boolean }
+  | { kind: "nothing_applies"; by: Who }
   | { kind: "has_code";     code: string; by: Who; has: boolean }   // a code or a group
   | { kind: "discuss";      by: Who }
   | { kind: "disagreement" };
@@ -561,8 +597,9 @@ type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus
 |---|---|
 | `field_is` | the field's value equals one of the values exactly |
 | `text` | any field contains the query (literal, case-insensitive) |
-| `coded` | there are / are no codes on it from that coder, from anyone, or in the consensus |
-| `has_code` | the code is / is not among them. A merged code stands for its target; a group for every code beneath it |
+| `coded` | it is / is not coded by that coder or by anyone, or has a / no consensus |
+| `nothing_applies` | nothing applies, for that coder, for anyone, or by consensus |
+| `has_code` | the code is / is not among the codes on it from any of these. A merged code stands for its target; a group for every code beneath it |
 | `discuss` | that coder (or anyone) flagged it ("Flagged") |
 | `disagreement` | at least two coders have coded it and their codings are not all identical |
 
@@ -651,8 +688,8 @@ consensus).
 
 ### 7.2 Consensus
 
-- The consensus for a unit is one set of codes, shared by the team and editable by
-  anyone. It never changes anybody's own coding.
+- The consensus for a unit is one set of codes, or that nothing applies, shared by the team
+  and editable by anyone. It never changes anybody's own coding.
 - Per row: **Use Alex's** copies a coder's coding into the consensus; the consensus cell
   can also be edited directly with the code picker; clearing it removes the consensus.
 - **Accept unanimous** sets the consensus for every unit in scope that at least two
@@ -687,17 +724,15 @@ A tool the team runs whenever it wants; nothing is stored.
 For each code, each coder's judgement on a unit is *present*, *absent*, or *missing*:
 
 - present: the code is in their coding of the unit;
-- absent: they coded the unit, without this code;
-- missing: they have not coded the unit at all.
+- absent: they coded the unit, without this code. Where nothing applies, that is every code;
+- missing: they have not coded the unit at all, or their coding is left out (§3.7).
 
-A unit that only one of the compared coders has coded cannot be compared and is left
-out. Because "coded" means "has at least one code", a coder who thinks nothing applies
-must say so with an explicit code (for example "None") for that judgement to count.
+A unit that only one of the compared coders has coded cannot be compared and is not counted.
 
 ### 8.3 Output
 
-- Header: units in scope; units left out because only one compared coder coded them;
-  units nobody coded.
+- Header: units in scope; units not counted because only one compared coder coded them;
+  units nobody coded; how many codings of each coder are left out.
 - One row per code: percent agreement, Cohen's κ (mean over coder pairs, with the
   per-pair values on demand), Fleiss' κ, Krippendorff's α, each with the number of
   units or comparisons it rests on.
@@ -727,7 +762,8 @@ between codings that were not necessarily made independently.
   **field** to break down by.
 - A table in codebook order, indented by depth: for each code, the number of units in
   scope carrying it; for each group, the number carrying any code beneath it (a unit
-  counts once). With a field chosen, one column per value of that field.
+  counts once). With a field chosen, one column per value of that field. The last row counts the
+  units on which nothing applies.
 - Percentages are of the units in scope that the source has coded; that number is shown.
 - A field with more than 50 distinct values is refused for the breakdown.
 - Export as CSV.
@@ -739,13 +775,14 @@ the number of coded units; the CSV equals the table.
 
 | Export | Content |
 |---|---|
-| Codes (CSV) | One row per applied code: `unit_id, coder, code, group_path`, for every coder and the consensus (coder `consensus`) |
+| Codes (CSV) | One row per applied code: `unit_id, coder, code, group_path`, for every coder and the consensus (coder `consensus`), and one with an empty `code` where nothing applies |
 | Workbook (XLSX) | Sheet `codes`: the same rows. Sheet `codebook`: every group and code with its path, description and color |
 | Codebook file | The codebook's structure, names, descriptions and colors, for importing into another project |
-| **Project (.zip)** | The whole project in one file ("project bundle", `FORMATS.md` §9): the main way to keep and pass on a project. First in the Export dialog, and on each project in the browser on the home screen |
+| **Project (.zip)** | The whole project in one file ("project bundle", `FORMATS.md` §9): the main way to keep and pass on a project. It says who made it and when, and is named after the project, that coder and the day. First in the Export dialog, and on each project in the browser on the home screen |
 | Agreement, Summary (CSV) | From their own screens |
 
-- Exports contain what is currently effective: merges applied, deleted codes left out.
+- Exports contain what is currently effective: merges applied, without deleted codes and without
+  what is left out.
   The bundle instead holds the coders' files themselves, with everything in them.
 - Exports are ordinary files the user chooses to create; the app does not track them.
 - Importing a codebook file adds its nodes as new top-level nodes; nothing is matched by
