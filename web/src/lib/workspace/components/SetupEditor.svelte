@@ -4,6 +4,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Sheet from "$lib/components/ui/sheet";
 	import type { Setup } from "$lib/core/types/Setup";
+	import { messageOf } from "$lib/errors";
 	import type { WorkspaceState } from "../state.svelte";
 	import SetupForm from "./SetupForm.svelte";
 
@@ -18,20 +19,20 @@
 		const filters = draft.filters ?? [];
 		if (filters.length === 0) return "None: everybody starts with every unit.";
 		try {
-			const view = { ...ws.everything, filters: $state.snapshot(filters) };
+			const view = { ...ws.walk.everything, filters: $state.snapshot(filters) };
 			return `Units where: ${ws.app.query({ query: "page", view, page: 0 }).filters.join("; ")}`;
 		} catch (e) {
-			return e instanceof Error ? e.message : String(e);
+			return messageOf(e);
 		}
 	});
 
 	function save() {
 		try {
 			const setup = $state.snapshot(draft) as Setup;
-			ws.stay(() => ws.app.execute({ command: "put_setup", setup }));
+			ws.walk.stay(() => ws.app.execute({ command: "put_setup", setup }));
 			onClose();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = messageOf(e);
 		}
 	}
 </script>
@@ -55,8 +56,8 @@
 					<Button
 						variant="outline"
 						size="xs"
-						disabled={ws.filters.length === 0}
-						onclick={() => (draft.filters = $state.snapshot(ws.filters))}
+						disabled={ws.walk.filters.length === 0}
+						onclick={() => (draft.filters = $state.snapshot(ws.walk.filters))}
 						>Use the filters I have now</Button
 					>
 					<Button

@@ -1,4 +1,4 @@
-"""Browser behavior the design relies on (docs/ROADMAP.md M0, spikes S2 and S3).
+"""Browser behavior the design relies on (web/ARCHITECTURE.md §10 and §14.2).
 
 These tests do not exercise the app. They pin assumptions about the browser engines, so
 that an engine update which breaks one fails here, by name, before it breaks the app.
@@ -34,8 +34,7 @@ WRITE_THEN_READ_BEFORE_AND_AFTER_CLOSE = """async () => {
 
 
 WEBKIT_HAS_NO_OPFS = (
-    "Playwright's Linux WebKit build has no Storage or File System API "
-    "(docs/ROADMAP.md, open problems)"
+    "Playwright's Linux WebKit build has no Storage or File System API (web/ARCHITECTURE.md §10)"
 )
 
 

@@ -4,7 +4,12 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Table from "$lib/components/ui/table";
+	import { coreVersion } from "$lib/core";
+	import { download } from "$lib/download";
+	import { messageOf } from "$lib/errors";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import { originalsFile } from "$lib/session/conversion";
+	import { type Backup, deleteBackups, listBackups } from "$lib/storage/backups";
 	import SetupEditor from "$lib/workspace/components/SetupEditor.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
@@ -27,10 +32,45 @@
 	const startsWith = $derived.by(() => {
 		const filters = setup.filters ?? [];
 		if (filters.length === 0) return `${LAYOUTS[setup.layout]}, every unit`;
-		const view = { ...ws.everything, filters };
+		const view = { ...ws.walk.everything, filters };
 		const words = app.query({ query: "page", view, page: 0 }).filters.join("; ");
 		return `${LAYOUTS[setup.layout]}, units where: ${words}`;
 	});
+
+	// The files as they were before this app converted them from an earlier major version.
+	let backups = $state.raw<Backup[]>([]);
+	let backupError = $state<string | null>(null);
+	async function refreshBackups() {
+		try {
+			backups = await listBackups(app.project.projectId);
+		} catch {
+			backups = [];
+		}
+	}
+	$effect(() => {
+		void refreshBackups();
+	});
+
+	async function saveBackup(backup: Backup) {
+		backupError = null;
+		try {
+			download(originalsFile(info.name, backup.version, await backup.files()));
+		} catch (e) {
+			backupError = messageOf(e);
+		}
+	}
+
+	async function removeBackup(backup: Backup) {
+		const question = `Delete the files from version ${backup.version} kept in this browser? Download them first if you may need them.`;
+		if (!confirm(question)) return;
+		backupError = null;
+		try {
+			await deleteBackups(app.project.projectId, backup.version);
+		} catch (e) {
+			backupError = messageOf(e);
+		}
+		await refreshBackups();
+	}
 
 	/** Makes a code, at the top level, for every name in the data that no code has. */
 	function addUnmatched() {
@@ -143,9 +183,48 @@
 			{#each options as [ key, value ] (key)}
 				<p>{key}: {Array.isArray(value) ? value.join(", ") || "none" : String(value)}</p>
 			{/each}
-			<p>Created {new Date(info.created).toLocaleString()} with version {info.app}.</p>
+			<p>
+				Created {new Date(info.created).toLocaleString()} with version {info.app}. This is version
+				{coreVersion()}.
+			</p>
 		</Card.Content>
 	</Card.Root>
+
+	{#if backups.length > 0}
+		<Card.Root data-testid="backups">
+			<Card.Header>
+				<Card.Title><h2>Kept from earlier versions</h2></Card.Title>
+				<Card.Description>
+					This project's files as they were before this version of Annotation Station converted
+					them. They are kept only in this browser.
+				</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-2 text-sm">
+				{#each backups as backup (backup.version)}
+					<div class="flex flex-wrap items-center gap-3">
+						<span>Made with version {backup.version}</span>
+						<Button
+							size="sm"
+							variant="outline"
+							onclick={() => saveBackup(backup)}
+							aria-label={`Download the files from version ${backup.version}`}
+							>Download (.zip)</Button
+						>
+						<Button
+							size="sm"
+							variant="ghost"
+							onclick={() => removeBackup(backup)}
+							aria-label={`Delete the files from version ${backup.version}`}
+							>Delete</Button
+						>
+					</div>
+				{/each}
+				{#if backupError}
+					<p class="text-destructive" role="alert">{backupError}</p>
+				{/if}
+			</Card.Content>
+		</Card.Root>
+	{/if}
 </div>
 
 {#if editing}

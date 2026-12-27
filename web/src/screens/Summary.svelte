@@ -4,6 +4,7 @@
 	import * as Table from "$lib/components/ui/table";
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { SummaryInfo } from "$lib/core/types/SummaryInfo";
+	import { messageOf } from "$lib/errors";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
@@ -24,11 +25,10 @@
 		try {
 			return { info: ws.app.query({ query: "summary", ...question }), error: null };
 		} catch (e) {
-			return { info: null, error: e instanceof Error ? e.message : String(e) };
+			return { info: null, error: messageOf(e) };
 		}
 	});
 
-	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
 	const percent = (n: number, of: number) => (of === 0 ? "" : `${((100 * n) / of).toFixed(1)}%`);
 </script>
 
@@ -39,7 +39,7 @@
 		<CodebookPicker {ws} />
 		<div class="flex items-center gap-1.5">
 			<label for="summary-source">Codes of</label>
-			<select id="summary-source" class={selectClass} bind:value={source}>
+			<select id="summary-source" class="native-select" bind:value={source}>
 				<option value="me">{ws.nameOf(ws.app.coderId)} (you)</option>
 				{#each ws.coders.filter((c) => c.id !== ws.app.coderId) as coder (coder.id)}
 					<option value={coder.id}>{coder.name}</option>
@@ -49,7 +49,7 @@
 		</div>
 		<div class="flex items-center gap-1.5">
 			<label for="summary-field">By field</label>
-			<select id="summary-field" class={selectClass} bind:value={byField}>
+			<select id="summary-field" class="native-select" bind:value={byField}>
 				<option value="">(none)</option>
 				{#each fields as field (field)}
 					<option value={field}>{field}</option>

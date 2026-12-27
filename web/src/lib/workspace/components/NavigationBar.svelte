@@ -23,15 +23,17 @@
 		searchBox: HTMLInputElement | null;
 	} = $props();
 
-	const page = $derived(ws.result.page);
-	const place = $derived(ws.place);
+	const page = $derived(ws.walk.result.page);
+	const place = $derived(ws.walk.place);
 
 	/** What leaves units out, in words, as the page says it; the search speaks for itself. */
 	const chips = $derived.by(() => {
-		const groups = Object.keys(ws.within);
+		const groups = Object.keys(ws.walk.within);
 		const removers = [
-			...ws.filters.map((_, i) => () => ws.setFilters(ws.filters.filter((_, at) => at !== i))),
-			...groups.map((field) => () => ws.stayWithin(field, false)),
+			...ws.walk.filters.map(
+				(_, i) => () => ws.walk.setFilters(ws.walk.filters.filter((_, at) => at !== i)),
+			),
+			...groups.map((field) => () => ws.walk.stayWithin(field, false)),
 		];
 		return (page?.filters ?? [])
 			.slice(0, removers.length)
@@ -42,12 +44,12 @@
 	let text = $state("");
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	$effect(() => {
-		text = ws.search;
+		text = ws.walk.search;
 	});
 	function search(typed: string) {
 		text = typed;
 		clearTimeout(timer);
-		timer = setTimeout(() => ws.setSearch(typed), 200);
+		timer = setTimeout(() => ws.walk.setSearch(typed), 200);
 	}
 
 	let describing = $state(false);
@@ -58,7 +60,7 @@
 	aria-label="Find your way"
 	data-testid="navigation"
 >
-	{#if chips.length > 0 || ws.search}
+	{#if chips.length > 0 || ws.walk.search}
 		<div class="flex flex-wrap items-center gap-2" data-testid="shown-units">
 			<span class="text-muted-foreground" role="status" data-testid="match-count"
 				>{page?.total ?? 0}
@@ -80,38 +82,38 @@
 					>
 				</span>
 			{/each}
-			<Button variant="ghost" size="xs" onclick={() => ws.showAll()}>Show all</Button>
+			<Button variant="ghost" size="xs" onclick={() => ws.walk.showAll()}>Show all</Button>
 		</div>
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-2">
 		{#if walking && page && place}
 			{#each place.levels as level, i (i)}
-				{#if i > 0 && i < ws.groupFields.length}
+				{#if i > 0 && i < ws.walk.groupFields.length}
 					<Button
 						variant="ghost"
 						size="icon-sm"
-						aria-label={`Go by ${level.field} before ${ws.groupFields[i - 1]}`}
-						title={`Go by ${level.field} before ${ws.groupFields[i - 1]}`}
-						onclick={() => ws.raiseGroup(i)}
+						aria-label={`Go by ${level.field} before ${ws.walk.groupFields[i - 1]}`}
+						title={`Go by ${level.field} before ${ws.walk.groupFields[i - 1]}`}
+						onclick={() => ws.walk.raiseGroup(i)}
 					>
 						<ArrowLeftRight />
 					</Button>
 				{/if}
 				<Stepper {ws} {level} {i} />
 			{/each}
-			{#if ws.groupFields.length === 0}
+			{#if ws.walk.groupFields.length === 0}
 				<Button variant="ghost" size="sm" onclick={() => (describing = true)}
 					>Group by a column…</Button
 				>
 			{/if}
-			{#if ws.layout !== "focus" && page.pages > 1}
+			{#if ws.walk.layout !== "focus" && page.pages > 1}
 				<div class="flex items-center gap-1" data-testid="pager">
 					<Button
 						variant="outline"
 						size="icon-sm"
 						aria-label="Previous page"
-						onclick={() => ws.turn(-1)}
+						onclick={() => ws.walk.turn(-1)}
 						disabled={page.page === 0}
 					>
 						<ChevronLeft />
@@ -121,7 +123,7 @@
 						variant="outline"
 						size="icon-sm"
 						aria-label="Next page"
-						onclick={() => ws.turn(1)}
+						onclick={() => ws.walk.turn(1)}
 						disabled={page.page >= page.pages - 1}
 					>
 						<ChevronRight />
@@ -129,7 +131,7 @@
 				</div>
 			{/if}
 			<div class="flex flex-col px-1 text-xs text-muted-foreground">
-				<span data-testid="position">{(ws.shownUnit?.position ?? 0) + 1} of {page.total}</span>
+				<span data-testid="position">{(ws.walk.shownUnit?.position ?? 0) + 1} of {page.total}</span>
 				<span data-testid="coded">{place.coded} coded</span>
 			</div>
 			<Button
@@ -137,7 +139,7 @@
 				size="sm"
 				title="The next unit you have not coded (u)"
 				disabled={place.next_uncoded === null}
-				onclick={() => ws.goToUncoded()}
+				onclick={() => ws.walk.goToUncoded()}
 				>Next uncoded</Button
 			>
 		{/if}
@@ -155,10 +157,10 @@
 			<FilterMenu {ws} />
 			{#if walking}
 				<select
-					class="h-8 rounded-lg border border-input bg-background px-2"
+					class="native-select bg-background"
 					aria-label="Layout"
-					value={ws.layout}
-					onchange={(e) => (ws.layout = e.currentTarget.value as Layout)}
+					value={ws.walk.layout}
+					onchange={(e) => (ws.walk.layout = e.currentTarget.value as Layout)}
 				>
 					<option value="focus">One at a time</option>
 					<option value="list">List</option>

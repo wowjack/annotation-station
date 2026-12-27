@@ -6,6 +6,7 @@ import type { CodebookChanges } from "./CodebookChanges";
 import type { CodebookInfo } from "./CodebookInfo";
 import type { CodebooksInfo } from "./CodebooksInfo";
 import type { CompareInfo } from "./CompareInfo";
+import type { Compatibility } from "./Compatibility";
 import type { ImpactInfo } from "./ImpactInfo";
 import type { LocateInfo } from "./LocateInfo";
 import type { MergePreview } from "./MergePreview";
@@ -18,4 +19,4 @@ import type { SelectionInfo } from "./SelectionInfo";
 import type { SummaryInfo } from "./SummaryInfo";
 import type { ValuesInfo } from "./ValuesInfo";
 
-export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "place" } & PlaceInfo | { "query": "beside" } & BesideInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo | { "query": "codebooks" } & CodebooksInfo | { "query": "compare_codebooks" } & CodebookChanges | { "query": "merge_codebooks" } & MergePreview | { "query": "outdated" } & OutdatedInfo;
+export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "place" } & PlaceInfo | { "query": "beside" } & BesideInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo | { "query": "codebooks" } & CodebooksInfo | { "query": "compare_codebooks" } & CodebookChanges | { "query": "merge_codebooks" } & MergePreview | { "query": "outdated" } & OutdatedInfo | { "query": "compatibility" } & Compatibility;

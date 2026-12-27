@@ -28,9 +28,6 @@
 		const current = list(key, fallback).filter((c) => c !== choice);
 		set(key, on ? [...current, choice] : current);
 	}
-
-	const selectClass =
-		"h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 </script>
 
 <div class="flex flex-col gap-4">
@@ -56,7 +53,7 @@
 				{#if spec.kind === "choice"}
 					<select
 						{id}
-						class={selectClass}
+						class="native-select w-full px-2.5 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
 						value={typeof value[spec.key] === "string" ? value[spec.key] : (spec.default ?? "")}
 						onchange={(e) => set(spec.key, e.currentTarget.value)}
 					>

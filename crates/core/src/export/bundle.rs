@@ -116,6 +116,13 @@ pub fn pack(files: &[ProjectFile]) -> Result<Vec<u8>> {
             .map(|f| (f.path.as_str(), f.bytes.len() as u64)),
         LIMITS,
     )?;
+    pack_as_is(files)
+}
+
+/// Packs files whatever they are, for a copy that must not be refused: the originals kept
+/// before a conversion can have several copies of a coder file beside each other, as a
+/// folder can, which [`unpack`] does not accept. No two may have the same path.
+pub fn pack_as_is(files: &[ProjectFile]) -> Result<Vec<u8>> {
     // A fixed time, so that the same project always gives the same bytes.
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)

@@ -61,7 +61,7 @@
 			<Label for="appearance">Appearance</Label>
 			<select
 				id="appearance"
-				class="h-8 w-fit rounded-lg border border-input bg-background px-2.5 text-sm"
+				class="native-select w-fit bg-background px-2.5"
 				value={appearance}
 				onchange={(e) => {
 					appearance = e.currentTarget.value as Appearance;

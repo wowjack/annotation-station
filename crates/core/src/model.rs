@@ -121,6 +121,13 @@ pub struct Unit {
     pub values: Vec<String>,
 }
 
+impl Unit {
+    /// Its value of the field at `field` (see [`Dataset::field_index`]).
+    pub fn value(&self, field: usize) -> &str {
+        self.values.get(field).map_or("", String::as_str)
+    }
+}
+
 /// Every unit of a project, in source order, with the field names in display order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dataset {
@@ -170,6 +177,11 @@ impl Dataset {
     /// Field names in display order.
     pub fn fields(&self) -> &[String] {
         &self.fields
+    }
+
+    /// Where a field's value is in [`Unit::values`].
+    pub fn field_index(&self, name: &str) -> Option<usize> {
+        self.fields.iter().position(|f| f == name)
     }
 
     /// In source order.

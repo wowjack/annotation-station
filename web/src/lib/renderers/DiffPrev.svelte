@@ -2,6 +2,7 @@
 	// The `diff-prev` renderer (SPEC §6.4): what changed in this field since the previous
 	// unit of the same group, as a unified line diff. Added and removed lines are marked by
 	// a `+`/`−` gutter as well as by color. The first unit of a group is shown whole.
+	import { messageOf } from "$lib/errors";
 	import Code from "./Code.svelte";
 	import CodeLine from "./CodeLine.svelte";
 	import { Highlight } from "./highlight.svelte";
@@ -17,7 +18,7 @@
 		try {
 			return { lines: props.core.diffLines(old, props.value), error: null };
 		} catch (e) {
-			return { lines: null, error: e instanceof Error ? e.message : String(e) };
+			return { lines: null, error: messageOf(e) };
 		}
 	});
 	const added = $derived(diff.lines?.filter((l) => l.tag === "insert").length ?? 0);

@@ -301,12 +301,13 @@ fn a_different_structure_is_refused() {
     let mut bob = join(&b.zip, "Bob", 100);
     apply(&mut bob, 110, "u2", &b.joy);
     let bob = zip(&bob);
-    let setup = || {
+    let setup = |change: Value| {
         let s = open(&b.zip);
         let mut setup = serde_json::to_value(s.setup().0).unwrap();
-        setup["page_size"] = json!(77);
-        setup["group_by"] = json!(["text"]);
-        setup
+        for (part, value) in change.as_object().unwrap() {
+            setup[part] = value.clone();
+        }
+        json!({"command": "put_setup", "setup": setup})
     };
     for (command, why) in [
         (
@@ -334,8 +335,16 @@ fn a_different_structure_is_refused() {
             "The code \"Joy\" of B.zip would be merged into \"Fear\".",
         ),
         (
-            json!({"command": "put_setup", "setup": setup()}),
+            setup(json!({"page_size": 77, "group_by": ["text"]})),
             "not the same as in B.zip: grouping, page size.",
+        ),
+        (
+            setup(json!({"order": {"kind": "shuffled", "seed": 5}, "layout": "table"})),
+            "not the same as in B.zip: order, layout.",
+        ),
+        (
+            setup(json!({"filters": [{"kind": "disagreement"}]})),
+            "not the same as in B.zip: starting filters.",
         ),
     ] {
         let mut ann = join(&b.zip, "Ann", 100);
@@ -460,7 +469,7 @@ fn files_are_told_apart_and_a_bad_one_is_named() {
 
     // One damaged coder file refuses everything, instead of leaving that coder out.
     let path = format!("coders/{}", b.owner.file_name());
-    let newer = edited(&b.zip, &path, |v| v["version"] = json!(99));
+    let newer = edited(&b.zip, &path, |v| v["version"] = json!("99.0"));
     let e = merge(&newer, &b.zip).unwrap_err();
     assert_eq!(e.code, ErrorCode::NewerVersion);
     assert!(e.message.starts_with("A.zip: coders/olga-"), "{e}");

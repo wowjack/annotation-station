@@ -4,6 +4,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import type { ExportRequest } from "$lib/core/types/ExportRequest";
+	import { messageOf } from "$lib/errors";
 	import { now } from "$lib/session/entropy";
 	import { mayDeleteStoredData } from "$lib/storage/capabilities";
 	import type { WorkspaceState } from "../state.svelte";
@@ -44,7 +45,7 @@
 		try {
 			download();
 		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
+			error = messageOf(e);
 		}
 	}
 </script>

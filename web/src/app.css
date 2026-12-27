@@ -45,6 +45,11 @@
 	--radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* The browser's own dropdown, drawn like the other controls. */
+@utility native-select {
+	@apply h-8 rounded-lg border border-input bg-transparent px-2 text-sm;
+}
+
 @layer base {
 	* {
 		@apply border-border outline-ring/50;

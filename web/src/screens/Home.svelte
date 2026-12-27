@@ -8,6 +8,7 @@
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import { coreVersion, type ProjectFile } from "$lib/core";
+	import { isCancelled, messageOf } from "$lib/errors";
 	import { type OpenedProject, openProject } from "$lib/session/project";
 	import { filesOfBundle, filesOfFolder, importProject } from "$lib/session/working-copy";
 	import { canKeepWorkingCopies, canOpenFolders } from "$lib/storage/capabilities";
@@ -58,8 +59,7 @@
 		try {
 			await action();
 		} catch (e) {
-			if (!(e instanceof DOMException && e.name === "AbortError"))
-				error = e instanceof Error ? e.message : String(e);
+			if (!isCancelled(e)) error = messageOf(e);
 		} finally {
 			busy = false;
 		}
@@ -74,7 +74,7 @@
 	}
 
 	async function openFolder(handle: FileSystemDirectoryHandle) {
-		const project = await openProject(new DirectoryHandleStore(handle, "folder"));
+		const project = await openProject(new DirectoryHandleStore(handle, "folder"), true);
 		await rememberRecent({
 			projectId: project.projectId,
 			name: project.name,
@@ -107,9 +107,7 @@
 <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-8">
 	<header class="flex flex-col gap-1">
 		<h1 class="text-2xl font-semibold">Annotation Station</h1>
-		<p class="text-muted-foreground">
-			Hopefully useful data annotation tool.
-		</p>
+		<p class="text-muted-foreground">Hopefully useful data annotation tool.</p>
 	</header>
 
 	{#if keeps === false && !folders}

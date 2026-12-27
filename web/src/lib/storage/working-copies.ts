@@ -1,16 +1,13 @@
 /**
  * Private working copies of projects (web/ARCHITECTURE.md §10): one directory per project
- * in the origin-private file system. This is the only module that can delete, and it can
+ * in the origin-private file system. This and `backups.ts` are the only modules that can delete, and it can
  * reach nothing but those directories, never a user's folder.
  */
+import { isNotFound } from "$lib/errors";
 import { DirectoryHandleStore } from "./directory-handle-store";
 import { PROJECT_FILE } from "./store";
 
 const ROOT = "projects";
-
-function isNotFound(e: unknown): boolean {
-	return e instanceof DOMException && e.name === "NotFoundError";
-}
 
 async function root(): Promise<FileSystemDirectoryHandle> {
 	return (await navigator.storage.getDirectory()).getDirectoryHandle(ROOT, { create: true });

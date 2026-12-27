@@ -1,5 +1,4 @@
-//! Every export of the fixture project equals its golden file (docs/ROADMAP.md, M8 exit
-//! check), codebook files round-trip, and crafted bundles are refused.
+//! Every export of the fixture project equals its golden file, codebook files round-trip, and crafted bundles are refused.
 //!
 //! `tests/fixtures/export/project` is a project folder; `expected/` holds what it exports
 //! to. The workbook is compared as the cells read back from it. `e2e/test_export.py`
@@ -293,7 +292,7 @@ fn a_bad_codebook_file_changes_nothing() {
     for (file, code) in [
         (bad.to_owned(), ErrorCode::InvalidFile),
         (
-            bad.replace("\"version\":1", "\"version\":2"),
+            bad.replace("\"version\":1", "\"version\":\"99.0\""),
             ErrorCode::NewerVersion,
         ),
     ] {
@@ -446,6 +445,35 @@ fn only_the_paths_of_a_project_are_accepted() {
     assert!(e.message.contains("not a file"), "{}", e.message);
 }
 
+/// Originals kept before a conversion are packed even where a bundle would be refused.
+#[test]
+fn files_are_packed_as_they_are_whatever_they_hold() {
+    let mut files = folder();
+    assert_eq!(
+        bundle::pack_as_is(&files).unwrap(),
+        bundle::pack(&files).unwrap()
+    );
+    files.push(ProjectFile {
+        path: "coders/ana-0001 (2).json".into(),
+        bytes: b"another copy".to_vec(),
+    });
+    assert_eq!(
+        bundle::pack(&files).unwrap_err().code,
+        ErrorCode::InvalidFile
+    );
+    let zip = bundle::pack_as_is(&files).unwrap();
+    let mut zip = ZipArchive::new(Cursor::new(zip)).unwrap();
+    assert_eq!(zip.len(), files.len());
+    for f in &files {
+        let mut held = Vec::new();
+        zip.by_name(&f.path)
+            .unwrap()
+            .read_to_end(&mut held)
+            .unwrap();
+        assert_eq!(held, f.bytes, "{}", f.path);
+    }
+}
+
 #[test]
 fn a_project_folder_zipped_by_hand_is_a_bundle() {
     let files = folder();
@@ -543,9 +571,9 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": 5", "\"version\": 6"),
+            text(3).replace("\"version\": \"2.0\"", "\"version\": \"99.0\""),
             ErrorCode::NewerVersion,
-            "newer version",
+            "newer than this one",
         ),
     ] {
         let e = with(path, bytes.as_bytes());

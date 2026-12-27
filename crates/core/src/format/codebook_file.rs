@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 use super::coder::MAX_NODES;
 use super::json::{exactly, present, push_string};
-use super::{VERSION, parse_strict};
+use super::{FORMAT_VERSION, migrate, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, check_text};
 
@@ -32,8 +32,8 @@ pub struct FileNode {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    #[allow(dead_code)]
-    version: u64,
+    #[serde(rename = "version")]
+    _version: serde::de::IgnoredAny,
     nodes: Vec<RawNode>,
 }
 
@@ -77,7 +77,7 @@ fn check_shape(nodes: &[FileNode]) -> Result<()> {
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
     check_size(bytes.len())?;
-    let raw: Raw = parse_strict(bytes, "codebook", VERSION)?;
+    let raw = parse_versioned::<Raw>(bytes, "codebook", &migrate::NONE)?.doc;
     let mut out = Vec::new();
     // The lists being read, outermost first.
     let mut open = vec![raw.nodes.into_iter()];
@@ -134,7 +134,10 @@ pub fn write(nodes: &[FileNode]) -> Result<Vec<u8>> {
     check_shape(nodes)?;
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/codebook\",\n");
-    out.push_str(&format!("  \"version\": {VERSION},\n  \"nodes\": ["));
+    out.push_str(&format!(
+        "  \"version\": {},\n  \"nodes\": [",
+        FORMAT_VERSION.to_json()
+    ));
     // How many lists of children are open.
     let mut open = 0;
     let mut previous: Option<&FileNode> = None;
@@ -198,7 +201,7 @@ mod tests {
     fn the_documented_example_is_written_as_documented() {
         let example = r##"{
   "format": "annotation-station/codebook",
-  "version": 1,
+  "version": "2.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},

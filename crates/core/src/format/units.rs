@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use super::json::{push_string, push_string_list, unique_map};
-use super::{VERSION, parse_strict};
+use super::{FORMAT_VERSION, Read, migrate, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{ProjectId, UnitId, truncate};
 use crate::model::{Dataset, Unit, check_fields};
@@ -25,8 +25,8 @@ pub struct UnitsJson {
 struct Raw {
     #[allow(dead_code)] // checked by `check_header`
     format: String,
-    #[allow(dead_code)]
-    version: u64,
+    #[serde(rename = "version")]
+    _version: serde::de::IgnoredAny,
     project: ProjectId,
     fields: Vec<String>,
     units: Vec<RawUnit>,
@@ -43,7 +43,16 @@ struct RawUnit {
 /// Strict parse: unknown members, repeated keys, missing or extra field values, repeated
 /// unit ids and invalid ids are all errors.
 pub fn parse(bytes: &[u8]) -> Result<UnitsJson> {
-    let raw: Raw = parse_strict(bytes, "units", VERSION)?;
+    read(bytes).map(|r| r.doc)
+}
+
+/// [`parse`], with the version the file was in.
+pub fn read(bytes: &[u8]) -> Result<Read<UnitsJson>> {
+    let Read {
+        doc: raw,
+        version,
+        losses,
+    } = parse_versioned::<Raw>(bytes, "units", &migrate::NONE)?;
     check_fields(&raw.fields)?;
     let mut units = Vec::with_capacity(raw.units.len());
     for mut unit in raw.units {
@@ -70,9 +79,14 @@ pub fn parse(bytes: &[u8]) -> Result<UnitsJson> {
             values,
         });
     }
-    Ok(UnitsJson {
+    let doc = UnitsJson {
         project: raw.project,
         dataset: Dataset::new(raw.fields, units)?,
+    };
+    Ok(Read {
+        doc,
+        version,
+        losses,
     })
 }
 
@@ -81,7 +95,7 @@ pub fn parse(bytes: &[u8]) -> Result<UnitsJson> {
 pub fn write(project: &ProjectId, dataset: &Dataset) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/units\",\n");
-    out.push_str(&format!("  \"version\": {VERSION},\n"));
+    out.push_str(&format!("  \"version\": {},\n", FORMAT_VERSION.to_json()));
     out.push_str("  \"project\": ");
     push_string(&mut out, project.as_str());
     out.push_str(",\n  \"fields\": ");
@@ -121,7 +135,7 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/units",
-  "version": 1,
+  "version": "2.0",
   "project": "p_4f8k2m9x1q",
   "fields": ["ResponseId", "condition", "question", "response"],
   "units": [
@@ -156,8 +170,8 @@ mod tests {
     fn every_validation_rule_rejects() {
         let cases = [
             (
-                r#""version": 1,"#,
-                r#""version": 1, "extra": 0,"#,
+                r#""version": "2.0","#,
+                r#""version": "2.0", "extra": 0,"#,
                 "unknown field",
             ),
             (

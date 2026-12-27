@@ -8,23 +8,24 @@
 	import { Input } from "$lib/components/ui/input";
 	import type { Level } from "$lib/core/types/Level";
 	import type { Step } from "$lib/core/types/Step";
-	import { shownValue, type WorkspaceState } from "../state.svelte";
+	import type { WorkspaceState } from "../state.svelte";
+	import { shownValue } from "../walk.svelte";
 
 	let { ws, level, i }: { ws: WorkspaceState; level: Level; i: number } = $props();
 
 	/** More than this is for typing, not for scrolling. */
 	const MAX_LISTED = 200;
 
-	const field = $derived(ws.groupFields[i]);
+	const field = $derived(ws.walk.groupFields[i]);
 	const name = $derived(field ?? "unit");
-	const within = $derived(field !== undefined && field in ws.within);
+	const within = $derived(field !== undefined && field in ws.walk.within);
 
 	let open = $state(false);
 	let query = $state("");
 	let highlighted = $state(0);
 	let list = $state<HTMLElement | null>(null);
 
-	const steps = $derived(open ? ws.beside(i) : []);
+	const steps = $derived(open ? ws.walk.beside(i) : []);
 	const found = $derived(
 		steps.filter((s) => shownValue(s.value).toLowerCase().includes(query.trim().toLowerCase())),
 	);
@@ -49,7 +50,7 @@
 	function choose(step: Step | undefined) {
 		if (!step) return;
 		opened(false);
-		ws.go(i, step);
+		ws.walk.go(i, step);
 	}
 
 	function keydown(e: KeyboardEvent) {
@@ -73,7 +74,7 @@
 		aria-label={`Previous ${name}`}
 		title={level.prev && `Previous ${name}: ${shownValue(level.prev.value)}`}
 		disabled={!level.prev}
-		onclick={() => level.prev && ws.go(i, level.prev)}
+		onclick={() => level.prev && ws.walk.go(i, level.prev)}
 	>
 		<ChevronLeft />
 	</Button>
@@ -160,7 +161,7 @@
 			aria-pressed={within}
 			aria-label={`Only this ${name}`}
 			title={within ? `Show every ${name} again` : `Show only this ${name}`}
-			onclick={() => ws.stayWithin(field, !within)}
+			onclick={() => ws.walk.stayWithin(field, !within)}
 			>Only</Button
 		>
 	{/if}
@@ -170,7 +171,7 @@
 		aria-label={`Next ${name}`}
 		title={level.next && `Next ${name}: ${shownValue(level.next.value)}`}
 		disabled={!level.next}
-		onclick={() => level.next && ws.go(i, level.next)}
+		onclick={() => level.next && ws.walk.go(i, level.next)}
 	>
 		<ChevronRight />
 	</Button>

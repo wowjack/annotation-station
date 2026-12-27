@@ -38,19 +38,28 @@ JSON, UTF-8 without BOM, `\n` line endings, exactly one trailing newline.
 Every file begins with two members:
 
 ```json
-"format": "annotation-station/<kind>", "version": 1
+"format": "annotation-station/<kind>", "version": "2.0"
 ```
+
+`version` is the **format version**, `"major.minor"`: the app release that last changed any of
+the formats (`VERSIONING.md`). All kinds of file share it; the current one is `"2.0"`. Files written
+before 2.0 have a number instead, counted per kind of file: 1–4 for `project.json`, 1–5 for coder
+files, 1 for the others. They are **version 1.x**, older than every `"major.minor"`.
 
 A reader checks these **before anything else**:
 
 - unknown `format` → reject: "not an Annotation Station file";
-- `version` higher than the reader supports for that kind of file → reject: "written by a
-  newer version of the app; reload the app";
+- `version` newer than the reader's format version → reject: "saved by Annotation Station
+  *x.y*, which is newer than this one; reload the page";
+- a `version` that is neither `"major.minor"` (digits, no leading zeros, major at least 2) nor a
+  number some 1.x app wrote for that kind of file → reject;
 - otherwise parse strictly. **Unknown members are errors**, never silently ignored.
 
-Every change to a format, including a purely additive one, increases `version`. A reader
-for version *n* reads all versions ≤ *n*. Each kind of file has its own version: the
-current one is 4 for `project.json`, 5 for coder files, and 1 for everything else.
+Every change to a format, including a purely additive one, gives a new format version. A reader
+reads every version up to its own: a file of an older version is **converted** to the current one
+first, one step per version (`crates/core/ARCHITECTURE.md` §4.1). Each step says what it cannot
+carry over; the app tells the user (`SPEC.md` §3.8). Within one major version a step may not drop
+anything. Older versions of each kind are described under that kind.
 
 ### 1.3 Identifiers
 
@@ -61,7 +70,7 @@ current one is 4 for `project.json`, 5 for coder files, and 1 for everything els
 | code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
 | codebook | `b_` + 10 chars | `b_7q2w4e6r8t` | The project's first codebook is always `b_0000000000` |
 | comment | `m_` + 10 chars | `m_5k2m9x1qab` | Unique among the comments on a unit |
-| span (reserved) | `s_` + 10 chars | | Not used in version 1 |
+| span (reserved) | `s_` + 10 chars | | Not used yet |
 | coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
 | unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
 
@@ -158,11 +167,11 @@ Written once at project creation; the app never modifies it.
 ```json
 {
   "format": "annotation-station/project",
-  "version": 4,
+  "version": "2.0",
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
-  "app": "1.0.0",
+  "app": "2.0.0",
   "import": {
     "importer": "wide-table",
     "options": {
@@ -197,10 +206,10 @@ Written once at project creation; the app never modifies it.
 | `name` | Display name. |
 | `created` | Creation time, ms since the Unix epoch. |
 | `app` | App version that created the project. |
-| `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; version 1 never re-runs it. |
+| `import` | The **import recipe**: which importer, with which options, read which source files, producing how many units. It is provenance; the app never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
-| `import.sources` | One entry per source file (exactly one in version 1): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
-| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Required. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. `filters`, the filters everybody starts with (`SPEC.md` §6.2), is left out when there are none. |
+| `import.sources` | One entry per source file (exactly one so far): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
+| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Always written; see below for a file without it. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. `filters`, the filters everybody starts with (`SPEC.md` §6.2), is left out when there are none. |
 
 A project whose setup names fields that `data/units.json` does not have is refused.
 
@@ -208,14 +217,18 @@ The setup belongs to nobody. A coder who changes it writes a `setup` register in
 file, and that counts over the one here (§5.6), whenever it was made. With the app closed on
 every machine, it may be edited by hand.
 
-**Earlier versions** are read as they are and never rewritten:
+`setup` may be left out, as in version 1; the default setup then applies (`SPEC.md` §6.6). The app
+always writes one.
 
-- **Version 1** has neither `setup` nor `views`; the default setup applies (`SPEC.md` §6.6).
+**Earlier versions** are converted when read (§1.2) and never rewritten:
+
+- **Version 1** has neither `setup` nor `views`.
 - **Version 2** has `views`, a list of `{ id, view }`. The first one gives the setup: its
   grouping, order, fields, layout and page size. Fields are shown in tables if the first view
-  with the layout `table` had them, or all if there was none. Filters and the other views are
-  ignored. An empty list is as version 1.
+  with the layout `table` had them, or all if there was none. Its filters and the other views
+  are not kept, and the conversion says so. An empty list is as version 1.
 - **Version 3** is version 4 whose setup has no `filters`.
+- **Version 4** is `"2.0"`.
 
 Layout, as written by the app: two-space indentation; objects one member per line;
 lists, the entries of `sources`, and the parts of the setup on one line with `", "` and
@@ -233,7 +246,7 @@ Written once at project creation; never modified.
 ```json
 {
   "format": "annotation-station/units",
-  "version": 1,
+  "version": "2.0",
   "project": "p_4f8k2m9x1q",
   "fields": ["ResponseId", "condition", "question", "response"],
   "units": [
@@ -254,6 +267,8 @@ Written once at project creation; never modified.
   coding is added).
 - Unit ids are unique within the file.
 
+In 1.x this file was marked version 1; nothing else about it has changed.
+
 ---
 
 ## 4. `coders/<coder-id>.json`
@@ -263,7 +278,7 @@ Written once at project creation; never modified.
 ```json
 {
 "format": "annotation-station/coder",
-"version": 5,
+"version": "2.0",
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -402,8 +417,10 @@ parent, with a new stamp.
 
 ### 4.7 Older versions
 
-**Version 1** of this file had a map `views` of shared view definitions and no `setup`. It is
-read with `views` ignored.
+Older versions are converted when read (§1.2), one step at a time:
+
+**Version 1** of this file had a map `views` of shared view definitions and no `setup`. Its
+views are not kept; if any was not deleted, the conversion says so.
 
 **Version 2** had one codebook: top-level members `codebook` (the node registers),
 `root_children` and `consensus`, and no `uses`, `units[u].codebook` or `codebooks`. It is read as
@@ -419,9 +436,12 @@ for every copy of the file, so two copies join as one comment: `m_` and the 64-b
 of the coder id, a 0 byte and the unit id (UTF-8), its 50 highest bits as 10 base32 characters,
 highest first.
 
-The app writes version 5 only, so it replaces a coder's own older file when they open the
-project; nothing but version 1's `views` is lost. An app from before version 5 reports such a
-file as made by a newer version and does not touch it.
+**Version 5** is `"2.0"`.
+
+The app writes the current version only, so it replaces a coder's own older file when they open
+the project; nothing but version 1's `views` is lost. An app of an earlier format version reports
+such a file as made by a newer version and does not touch it, except that a 1.x app, which knows
+only numbers, reports a `"2.0"` file as unreadable; it does not touch that either.
 
 ---
 
@@ -632,7 +652,7 @@ For carrying a codebook into another project. Produced by export, consumed by im
 ```json
 {
   "format": "annotation-station/codebook",
-  "version": 1,
+  "version": "2.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},
@@ -652,6 +672,7 @@ For carrying a codebook into another project. Produced by export, consumed by im
   Nothing is matched by name; importing twice creates duplicates. A node without a color
   stays without one (it does not get the next palette color).
 - An import that would take the importing coder's file over a limit of §1.6 is refused.
+- In 1.x this file was marked version 1; nothing else about it has changed.
 
 ---
 
@@ -746,7 +767,10 @@ says which files those are.
 
 ## 10. Versioning and reserved extensions
 
-- The current version of every format (§1.2) is everything above.
+- The current version of every format (§1.2), `"2.0"`, is everything above. When versions
+  change, and what a new one may change, is in `VERSIONING.md`.
+- Every released version stays readable: a project of each is frozen in
+  `crates/core/tests/fixtures/compat/` and must open in every later build (`TESTING.md`).
 - **Span coding** is reserved as a later version of the coder format: one additional top-level
   member
 
@@ -754,8 +778,8 @@ says which files those are.
   "spans": { "s_…": {"t": 0, "v": {"unit": "…", "field": "…", "start": 0, "end": 0, "code": "c_…"} } }
   ```
 
-  with `null` values meaning deleted. Earlier files simply lack the member, so no
-  migration is needed. Three guarantees of today's versions make this possible and must not be
+  with `null` values meaning deleted. Earlier files simply lack the member, so their
+  conversion step changes nothing but the version. Three guarantees of today's versions make this possible and must not be
   broken: unit ids and field names are stable; unit text is never transformed after
   import; the shape of whole-unit `codes` never changes.
 - **Encryption** of project files is not part of any version yet. If added it will be a

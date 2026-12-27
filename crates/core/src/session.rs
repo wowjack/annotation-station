@@ -7,11 +7,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::codes_column;
 use crate::command::{self, Command, Context};
-use crate::error::{CoreError, Result};
+use crate::compat::{self, Compatibility};
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::export::{self, ExportRequest, Exported};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::project::{self, ProjectJson};
-use crate::format::{ProjectFile, units};
+use crate::format::{FileVersion, ProjectFile, units};
 use crate::ids::{CodebookId, CoderId};
 use crate::merge::{Effective, SetupEntry, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
@@ -32,7 +33,7 @@ pub enum Identity {
     New { name: String },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub enum FileStatus {
@@ -42,6 +43,7 @@ pub enum FileStatus {
     WrongProject,
     TooLarge,
     /// The embedder could not read it at all.
+    #[default]
     Unreadable,
 }
 
@@ -90,7 +92,7 @@ pub struct Executed {
     pub affected: usize,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 struct FileEntry {
     status: FileStatus,
     detail: Option<String>,
@@ -102,6 +104,8 @@ struct FileEntry {
     bytes: Option<Vec<u8>>,
     /// How far the document's stamps were ahead of the clock when it was loaded.
     ahead_ms: Option<u64>,
+    /// The version `doc` was read from, and what converting it lost.
+    version: Option<(FileVersion, Vec<String>)>,
 }
 
 /// One opened project as seen by one coder.
@@ -111,6 +115,9 @@ pub struct Session {
     project_json: Vec<u8>,
     units_json: Vec<u8>,
     project: ProjectJson,
+    /// The versions `project.json` and `data/units.json` are in, and what converting
+    /// `project.json` lost.
+    versions: (FileVersion, FileVersion, Vec<String>),
     /// What `project.json` says the columns are for, or the default.
     setup: Setup,
     dataset: Dataset,
@@ -144,8 +151,10 @@ impl Session {
     /// Parses `project.json` and `data/units.json`. Fails if either is invalid or their
     /// project ids differ.
     pub fn open(project_json: &[u8], units_json: &[u8]) -> Result<Self> {
-        let project = project::parse(project_json).map_err(|e| e.with("file", "project.json"))?;
-        let units = units::parse(units_json).map_err(|e| e.with("file", "data/units.json"))?;
+        let project = project::read(project_json).map_err(|e| e.with("file", "project.json"))?;
+        let units = units::read(units_json).map_err(|e| e.with("file", "data/units.json"))?;
+        let versions = (project.version, units.version, project.losses);
+        let (project, units) = (project.doc, units.doc);
         if units.project != project.project {
             return Err(CoreError::invalid_file(format!(
                 "data/units.json belongs to project {}, but project.json is {}",
@@ -164,6 +173,7 @@ impl Session {
             units_json: units_json.to_vec(),
             effective: Effective::default(),
             project,
+            versions,
             setup,
             search_text: crate::view::engine::search_text(&units.dataset),
             dataset: units.dataset,
@@ -187,19 +197,14 @@ impl Session {
         {
             return self.report(name, entry);
         }
-        let parsed = coder::parse(bytes, &self.project.project, &self.dataset);
+        let parsed = coder::read(bytes, &self.project.project, &self.dataset);
         let previous = self.files.remove(name);
-        let mut entry = previous.unwrap_or(FileEntry {
-            status: FileStatus::Ok,
-            detail: None,
-            doc: None,
-            coder: None,
-            bytes: None,
-            ahead_ms: None,
-        });
+        let mut entry = previous.unwrap_or_default();
         entry.bytes = Some(bytes.to_vec());
         match parsed {
-            Ok(doc) => {
+            Ok(read) => {
+                let doc = read.doc;
+                entry.version = Some((read.version, read.losses));
                 let max = doc.max_stamp();
                 self.clock = self.clock.max(max);
                 entry.ahead_ms = max
@@ -217,10 +222,10 @@ impl Session {
                 entry.doc = Some(doc);
             }
             Err(e) => {
-                entry.status = match e.detail.get("problem").map(String::as_str) {
-                    Some("too_large") => FileStatus::TooLarge,
-                    Some("newer_version") => FileStatus::NewerVersion,
-                    Some("wrong_project") => FileStatus::WrongProject,
+                entry.status = match e.code {
+                    ErrorCode::LimitExceeded => FileStatus::TooLarge,
+                    ErrorCode::NewerVersion => FileStatus::NewerVersion,
+                    ErrorCode::WrongProject => FileStatus::WrongProject,
                     _ => FileStatus::Invalid,
                 };
                 if entry.status == FileStatus::NewerVersion {
@@ -237,14 +242,7 @@ impl Session {
 
     /// A file in `coders/` could not be read at all (an I/O error named `why`).
     pub fn file_unreadable(&mut self, name: &str, why: &str) {
-        let entry = self.files.entry(name.to_owned()).or_insert(FileEntry {
-            status: FileStatus::Unreadable,
-            detail: None,
-            doc: None,
-            coder: None,
-            bytes: None,
-            ahead_ms: None,
-        });
+        let entry = self.files.entry(name.to_owned()).or_default();
         entry.status = FileStatus::Unreadable;
         entry.detail = Some(why.to_owned());
         entry.bytes = None;
@@ -505,6 +503,28 @@ impl Session {
             .collect()
     }
 
+    /// The versions of the project's readable files: `project.json`, `data/units.json`
+    /// and every coder file whose last valid content is in use.
+    pub fn compatibility(&self) -> Compatibility {
+        let (project, units, lost) = &self.versions;
+        let own = vec![
+            (project::PATH.to_owned(), *project, lost.clone()),
+            (units::PATH.to_owned(), *units, Vec::new()),
+        ];
+        let mut files = Vec::new();
+        for (name, entry) in &self.files {
+            if let (Some((version, lost)), Some(_)) = (&entry.version, &entry.doc) {
+                let path = if name.contains('/') {
+                    name.clone()
+                } else {
+                    format!("coders/{name}")
+                };
+                files.push((path, *version, lost.clone()));
+            }
+        }
+        compat::report(own, files)
+    }
+
     /// Flags about files: coders whose stamps are far ahead of the clock.
     pub fn file_flags(&self) -> Vec<StateFlag> {
         let mut ahead: BTreeMap<&CoderId, u64> = BTreeMap::new();
@@ -580,17 +600,22 @@ impl Session {
     /// Sees the state through another codebook (for comparing, agreement and summaries), or
     /// with `None` through the one I code with again.
     pub fn set_viewing(&mut self, codebook: Option<CodebookId>) -> Result<()> {
-        if let Some(id) = &codebook
-            && !self.effective.books.get(id).is_some_and(|b| !b.unknown)
-        {
-            return Err(
-                CoreError::invalid_request(format!("there is no codebook {id}"))
-                    .with("codebook", id),
-            );
+        if let Some(id) = &codebook {
+            self.effective.known_book(id)?;
         }
         self.viewing = codebook;
         self.rebuild();
         Ok(())
+    }
+
+    /// The state seen through one of the project's codebooks.
+    pub fn seen_through(&self, codebook: &CodebookId) -> Result<Cow<'_, Effective>> {
+        self.effective.known_book(codebook)?;
+        Ok(if &self.effective.codebook == codebook {
+            Cow::Borrowed(&self.effective)
+        } else {
+            Cow::Owned(self.effective_of(codebook))
+        })
     }
 
     /// The effective state seen through `codebook`, computed afresh.

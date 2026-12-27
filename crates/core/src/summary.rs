@@ -8,9 +8,9 @@ use serde::Serialize;
 use crate::error::{CoreError, Result};
 use crate::ids::{CodeId, NodeId, UnitId, truncate};
 use crate::merge::Effective;
-use crate::model::Dataset;
+use crate::model::{Dataset, Unit};
 use crate::view::Who;
-use crate::view::engine::{Context, natural_groups, who_coder};
+use crate::view::engine::{Context, InScope, natural_groups, who_coder};
 
 /// A field with more distinct values than this cannot break a summary down.
 pub const MAX_VALUES: usize = 50;
@@ -55,9 +55,9 @@ fn layer<'a>(
     }
 }
 
-/// Counts `units` (indexes in the dataset) in the layer `source`.
+/// Counts `units` in the layer `source`.
 pub fn summarize<'a>(
-    units: &BTreeSet<usize>,
+    units: &InScope<'a>,
     source: &'a Who,
     by_field: Option<&str>,
     ctx: &Context<'a>,
@@ -66,22 +66,15 @@ pub fn summarize<'a>(
     let dataset: &'a Dataset = ctx.dataset;
     let field = by_field
         .map(|name| {
-            dataset
-                .fields()
-                .iter()
-                .position(|f| f == name)
-                .ok_or_else(|| {
-                    CoreError::invalid_request(format!("there is no field {:?}", truncate(name)))
-                        .with("field", name)
-                })
+            dataset.field_index(name).ok_or_else(|| {
+                CoreError::invalid_request(format!("there is no field {:?}", truncate(name)))
+                    .with("field", name)
+            })
         })
         .transpose()?;
-    let value = |unit: &'a crate::model::Unit| -> Option<&'a str> {
-        field.and_then(|f| unit.values.get(f)).map(String::as_str)
-    };
-    let units = || units.iter().filter_map(|i| dataset.units().get(*i));
+    let value = |unit: &'a Unit| field.map(|f| unit.value(f));
 
-    let values = natural_groups(units().filter_map(value));
+    let values = natural_groups(units.values().copied().filter_map(value));
     if values.len() > MAX_VALUES {
         return Err(CoreError::invalid_request(format!(
             "{:?} has {} different values here; choose a field with at most {MAX_VALUES}",
@@ -93,7 +86,7 @@ pub fn summarize<'a>(
 
     let mut coded = 0;
     let mut counts: BTreeMap<NodeId, (usize, Vec<usize>)> = BTreeMap::new();
-    for unit in units() {
+    for unit in units.values().copied() {
         let Some(codes) = codings.get(&unit.id) else {
             continue;
         };
@@ -110,7 +103,7 @@ pub fn summarize<'a>(
         }
     }
     Ok(SummaryInfo {
-        in_scope: units().count(),
+        in_scope: units.len(),
         coded,
         rows: ctx
             .effective

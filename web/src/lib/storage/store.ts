@@ -2,6 +2,8 @@
  * Storage interfaces (web/ARCHITECTURE.md §4.1). There is deliberately no delete
  * operation: nothing that can reach a user's folder is able to delete.
  */
+import type { ProjectFile } from "$lib/core";
+import { isNotFound } from "$lib/errors";
 
 export interface Entry {
 	name: string;
@@ -50,6 +52,27 @@ export function coderOfPath(path: string): string | null {
 	return isCoderFile(name) ? name.slice(0, -".json".length) : null;
 }
 
+/** Whether the path is one of a coder file in a project folder. */
+export const isCoderPath = (path: string) => coderOfPath(path) !== null;
+
+export async function listCoderFiles(store: ProjectStore): Promise<Entry[]> {
+	return (await store.list("coders")).filter((e) => isCoderFile(e.name));
+}
+
+/** Every file of the project in `store`; one that is not there is left out. */
+export async function readProjectFiles(store: ProjectStore): Promise<ProjectFile[]> {
+	const coders = await listCoderFiles(store);
+	const out: ProjectFile[] = [];
+	for (const path of [PROJECT_FILE, UNITS_FILE, ...coders.map((e) => `coders/${e.name}`)]) {
+		try {
+			out.push({ path, bytes: await store.read(path) });
+		} catch (e) {
+			if (!isNotFound(e)) throw e;
+		}
+	}
+	return out;
+}
+
 /** A `SessionStore` that can write `coders/<coderId>.json` and nothing else. */
 export function narrow(store: ProjectStore, coderId: string): SessionStore {
 	const own = `${coderId}.json`;
@@ -57,9 +80,7 @@ export function narrow(store: ProjectStore, coderId: string): SessionStore {
 		throw new Error(`not a coder file name: ${own}`);
 	}
 	return {
-		async listCoderFiles() {
-			return (await store.list("coders")).filter((e) => isCoderFile(e.name));
-		},
+		listCoderFiles: () => listCoderFiles(store),
 		readCoderFile(name: string) {
 			if (!isCoderFile(name)) {
 				return Promise.reject(new Error(`not a coder file name: ${name}`));

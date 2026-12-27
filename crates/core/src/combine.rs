@@ -17,7 +17,7 @@ use crate::ids::{CodebookId, CoderId, GroupId, NodeId, slug, truncate};
 use crate::merge::{Effective, Node};
 use crate::model::{Dataset, MAX_TIME_MS};
 use crate::session::Session;
-use crate::setup::name_key;
+use crate::setup::{Setup, name_key};
 
 /// Differences listed in an error; the others are counted.
 const MAX_LISTED: usize = 20;
@@ -434,16 +434,7 @@ fn changes(
         ));
     }
 
-    let (before, after) = (copy.session.setup().0, merged.setup().0);
-    let parts = [
-        ("grouping", before.group_by != after.group_by),
-        ("order", before.order != after.order),
-        ("columns shown", before.show != after.show),
-        ("codes in the data", before.codes != after.codes),
-        ("layout", before.layout != after.layout),
-        ("page size", before.page_size != after.page_size),
-    ];
-    let parts: Vec<&str> = (parts.iter().filter(|p| p.1)).map(|p| p.0).collect();
+    let parts = setup_changes(copy.session.setup().0, merged.setup().0);
     if !parts.is_empty() {
         out.push(format!(
             "What the columns are for (in Project info) is not the same as in {}: {}.",
@@ -453,6 +444,30 @@ fn changes(
     }
 
     out
+}
+
+/// The parts of the setup that differ, in words. Every member is named, so that a new one
+/// cannot be forgotten here.
+fn setup_changes(before: &Setup, after: &Setup) -> Vec<&'static str> {
+    let Setup {
+        group_by,
+        order,
+        show,
+        codes,
+        layout,
+        page_size,
+        filters,
+    } = before;
+    let parts = [
+        ("grouping", *group_by != after.group_by),
+        ("order", *order != after.order),
+        ("columns shown", *show != after.show),
+        ("codes in the data", *codes != after.codes),
+        ("layout", *layout != after.layout),
+        ("page size", *page_size != after.page_size),
+        ("starting filters", *filters != after.filters),
+    ];
+    (parts.into_iter().filter(|p| p.1)).map(|p| p.0).collect()
 }
 
 /// What would change in one codebook of `copy`.

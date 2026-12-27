@@ -10,6 +10,8 @@
 	import type { CompareInfo } from "$lib/core/types/CompareInfo";
 	import type { Scope } from "$lib/core/types/Scope";
 	import type { Show } from "$lib/core/types/Show";
+	import { messageOf } from "$lib/errors";
+	import { count } from "$lib/text";
 	import Chips from "$lib/workspace/components/Chips.svelte";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
@@ -34,7 +36,7 @@
 			return {
 				info: ws.app.query({
 					query: "compare",
-					view: { ...ws.view, page_size: ws.setup.page_size },
+					view: { ...ws.walk.view, page_size: ws.setup.page_size },
 					scope,
 					show,
 					page,
@@ -42,7 +44,7 @@
 				error: null,
 			};
 		} catch (e) {
-			return { info: null, error: e instanceof Error ? e.message : String(e) };
+			return { info: null, error: messageOf(e) };
 		}
 	});
 	/** The consensus being edited, whether or not its row is still listed. */
@@ -50,7 +52,7 @@
 		if (!picking) return [];
 		const one = ws.app.query({
 			query: "compare",
-			view: ws.everything,
+			view: ws.walk.everything,
 			scope: { kind: "units", ids: [editing] },
 			show: "all",
 			page: 0,
@@ -58,8 +60,6 @@
 		return one.units[0]?.unit.consensus?.codes ?? [];
 	});
 
-	const selectClass = "h-8 rounded-lg border border-input bg-transparent px-2 text-sm";
-	const units = (n: number) => `${n} ${n === 1 ? "unit" : "units"}`;
 	const sameCodes = (a: string[], b: string[] | undefined) =>
 		b !== undefined && a.length === b.length && a.every((c) => b.includes(c));
 
@@ -95,7 +95,7 @@
 		<CodebookPicker {ws} onChange={() => (page = 0)} />
 		<div class="flex items-center gap-1.5">
 			<label for="compare-show">Show</label>
-			<select id="compare-show" class={selectClass} bind:value={show} onchange={() => (page = 0)}>
+			<select id="compare-show" class="native-select" bind:value={show} onchange={() => (page = 0)}>
 				<option value="all">All</option>
 				<option value="disagreements">Disagreements</option>
 				<option value="unresolved">Unresolved (no consensus)</option>
@@ -104,7 +104,7 @@
 		{#if result.info}
 			<span class="text-muted-foreground" data-testid="compare-count"
 				>{result.info.total}
-				of {units(result.info.in_scope)}</span
+				of {count(result.info.in_scope, "unit")}</span
 			>
 			<Button
 				variant="outline"
@@ -118,7 +118,7 @@
 			>
 		{/if}
 		<span role="status" data-testid="accepted"
-			>{accepted === null ? "" : `Consensus set for ${units(accepted)}.`}</span
+			>{accepted === null ? "" : `Consensus set for ${count(accepted, "unit")}.`}</span
 		>
 	</div>
 
@@ -154,14 +154,14 @@
 					</Table.Header>
 					<Table.Body>
 						{#each info.units as { unit, disagreement }, i (unit.id)}
-							{#if ws.startsGroup(listed, i)}
+							{#if ws.walk.startsGroup(listed, i)}
 								<Table.Row>
 									<Table.Cell
 										colspan={ws.tableFields.length + ws.coders.length + 2}
 										class="font-semibold"
 										data-testid="group"
 									>
-										{ws.groupLabel(unit)}
+										{ws.walk.groupLabel(unit)}
 									</Table.Cell>
 								</Table.Row>
 							{/if}
@@ -181,7 +181,7 @@
 										<Field
 											{unit}
 											{shown}
-											search={scopeKind === "view" ? ws.search || null : null}
+											search={scopeKind === "view" ? ws.walk.search || null : null}
 											codes={ws.codeLookup}
 										/>
 									</Table.Cell>
@@ -282,13 +282,13 @@
 		<Dialog.Header>
 			<Dialog.Title>Accept unanimous codings?</Dialog.Title>
 			<Dialog.Description>
-				This sets the consensus of {units(result.info?.unanimous ?? 0)} among the
-				{units(result.info?.in_scope ?? 0)}
+				This sets the consensus of {count(result.info?.unanimous ?? 0, "unit")} among the
+				{count(result.info?.in_scope ?? 0, "unit")}
 				compared: those that at least two coders coded, all of them identically. Nobody's own codes
 				change.
 				{#if result.info?.unanimous_replacing}
 					<strong data-testid="replacing"
-						>{units(result.info.unanimous_replacing)}
+						>{count(result.info.unanimous_replacing, "unit")}
 						of them already
 						{result.info.unanimous_replacing === 1 ? "has" : "have"}
 						a different consensus, which this replaces.</strong

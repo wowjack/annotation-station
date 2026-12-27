@@ -56,8 +56,10 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md)                   | How to use the app                                                             |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md)                         | The system: principles, components, how they interact, how they are tested     |
-| [`docs/SPEC.md`](docs/SPEC.md)                               | What version 1 does, feature by feature, with acceptance criteria              |
+| [`docs/SPEC.md`](docs/SPEC.md)                               | What the app does, feature by feature, with acceptance criteria                |
 | [`docs/FORMATS.md`](docs/FORMATS.md)                         | The on-disk formats and the rules for combining coders' files (normative)      |
+| [`docs/VERSIONING.md`](docs/VERSIONING.md)                   | Version numbers, what each kind of release may change, how to release          |
+| [`CHANGELOG.md`](CHANGELOG.md)                               | What changed in each release                                                   |
 | [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | The Rust core: modules, API, importer plugin interface, statistics             |
 | [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md)                 | The web app: storage, sync driver, renderer plugin interface, screens          |
 | [`SECURITY.md`](SECURITY.md)                                 | Trust boundaries, threats, accepted risks                                      |
@@ -67,3 +69,5 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 ## Deployment
 
 Every push to `main` publishes `web/dist` to GitHub Pages (`.github/workflows/deploy.yml`).
+Version numbers, what each kind of release may change and how to release:
+[`docs/VERSIONING.md`](docs/VERSIONING.md).

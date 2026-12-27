@@ -6,7 +6,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
-	import Rich from "$lib/renderers/Rich.svelte";
+	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
@@ -17,10 +17,10 @@
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
-	const page = $derived(ws.result.page);
-	const layout = $derived(ws.layout);
+	const page = $derived(ws.walk.result.page);
+	const layout = $derived(ws.walk.layout);
 	const nothing = $derived.by(() => {
-		const reasons = [ws.filters.length > 0 && "the filters", ws.search && "the search"];
+		const reasons = [ws.walk.filters.length > 0 && "the filters", ws.walk.search && "the search"];
 		return `No unit matches ${reasons.filter(Boolean).join(" and ") || "what is picked"}.`;
 	});
 	const me = $derived(ws.app.coderId);
@@ -36,8 +36,8 @@
 	$effect(() => {
 		// Keep the active unit in view while moving with the keyboard or the bar below.
 		void screenful;
-		if (ws.activeUnit && layout !== "focus")
-			document.getElementById(`unit-${ws.activeUnit}`)?.scrollIntoView({ block: "nearest" });
+		if (ws.walk.activeUnit && layout !== "focus")
+			document.getElementById(`unit-${ws.walk.activeUnit}`)?.scrollIntoView({ block: "nearest" });
 	});
 
 	function check(e: MouseEvent, unit: string) {
@@ -45,8 +45,8 @@
 	}
 </script>
 
-{#if ws.result.error}
-	<p class="text-destructive" role="alert">These units cannot be shown: {ws.result.error}</p>
+{#if ws.walk.result.error}
+	<p class="text-destructive" role="alert">These units cannot be shown: {ws.walk.result.error}</p>
 {:else if page}
 	{#if page.total === 0}
 		<p class="text-muted-foreground" data-testid="no-units">
@@ -67,7 +67,7 @@
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => ws.turn(-1)}
+								onclick={() => ws.walk.turn(-1)}
 								disabled={page.page === 0}
 							>
 								<ChevronLeft />Previous
@@ -76,7 +76,7 @@
 							<Button
 								variant="outline"
 								size="sm"
-								onclick={() => ws.turn(1)}
+								onclick={() => ws.walk.turn(1)}
 								disabled={page.page >= page.pages - 1}
 							>
 								Next<ChevronRight />
@@ -107,9 +107,9 @@
 		{#if layout === "list"}
 			<div class="flex flex-col gap-3">
 				{#each page.units as unit, i (unit.id)}
-					{#if ws.startsGroup(page.units, i)}
+					{#if ws.walk.startsGroup(page.units, i)}
 						<h2 class="pt-2 font-semibold" data-testid="group">
-							{ws.groupLabel(unit)}
+							{ws.walk.groupLabel(unit)}
 						</h2>
 					{/if}
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -117,8 +117,8 @@
 						id={`unit-${unit.id}`}
 						data-testid="unit"
 						data-unit={unit.id}
-						class="rounded-xl border p-3 {ws.activeUnit === unit.id ? 'ring-2 ring-ring' : ''}"
-						onclick={() => (ws.activeUnit = unit.id)}
+						class="rounded-xl border p-3 {ws.walk.activeUnit === unit.id ? 'ring-2 ring-ring' : ''}"
+						onclick={() => (ws.walk.activeUnit = unit.id)}
 					>
 						<div class="flex gap-3">
 							<input
@@ -153,14 +153,14 @@
 					</Table.Header>
 					<Table.Body>
 						{#each page.units as unit, i (unit.id)}
-							{#if ws.startsGroup(page.units, i)}
+							{#if ws.walk.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
 										colspan={ws.tableFields.length + 5}
 										class="font-semibold"
 										data-testid="group"
 									>
-										{ws.groupLabel(unit)}
+										{ws.walk.groupLabel(unit)}
 									</Table.Cell>
 								</Table.Row>
 							{/if}
@@ -168,8 +168,8 @@
 								id={`unit-${unit.id}`}
 								data-testid="unit"
 								data-unit={unit.id}
-								class={ws.activeUnit === unit.id ? "bg-accent" : ""}
-								onclick={() => (ws.activeUnit = unit.id)}
+								class={ws.walk.activeUnit === unit.id ? "bg-accent" : ""}
+								onclick={() => (ws.walk.activeUnit = unit.id)}
 							>
 								<Table.Cell>
 									<input
@@ -184,7 +184,7 @@
 										><Field
 											{unit}
 											{shown}
-											search={ws.search || null}
+											search={ws.walk.search || null}
 											codes={ws.codeLookup}
 										/></Table.Cell
 									>
@@ -213,8 +213,7 @@
 											class="underline-offset-2 hover:underline"
 											onclick={() => (ws.commentUnit = unit.id)}
 										>
-											{commentCount(unit)}
-											{commentCount(unit) === 1 ? "comment" : "comments"}
+											{count(commentCount(unit), "comment")}
 										</button>
 									{/if}
 									{#if unit.discuss.length > 0}
