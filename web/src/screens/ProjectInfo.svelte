@@ -5,12 +5,12 @@
 	import * as Table from "$lib/components/ui/table";
 	import { coreVersion } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import { count } from "$lib/text";
 	import SetupEditor from "$lib/workspace/components/SetupEditor.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { app, ws }: { app: AppSession; ws: WorkspaceState } = $props();
 	const info = $derived(app.query({ query: "project" }));
-	const options = $derived(Object.entries(info.import.options));
 	const setup = $derived(info.setup);
 	let editing = $state(false);
 
@@ -95,22 +95,30 @@
 	</Card.Root>
 
 	<Card.Root>
-		<Card.Header><Card.Title><h2>Import</h2></Card.Title></Card.Header>
-		<Card.Content class="flex flex-col gap-1 text-sm">
-			<p>Importer: {info.import.importer}</p>
-			{#each info.import.sources as source (source.name)}
-				<p>
-					Source: {source.name} ({source.size}
-					bytes, modified {new Date(source.modified).toLocaleString()})
-				</p>
-			{/each}
-			{#each options as [ key, value ] (key)}
-				<p>{key}: {Array.isArray(value) ? value.join(", ") || "none" : String(value)}</p>
-			{/each}
-			<p>
+		<Card.Header>
+			<Card.Title><h2>Where the units come from</h2></Card.Title>
+			<Card.Description>
 				Created {new Date(info.created).toLocaleString()} with version {info.app}. This is version
 				{coreVersion()}.
-			</p>
+			</Card.Description>
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-4 text-sm">
+			{#each info.batches as batch (batch.id)}
+				<div class="flex flex-col gap-1" data-testid="batch">
+					{#each batch.import.sources as source (source.name)}
+						<h3 class="font-medium">{source.name}</h3>
+						<p>
+							{source.size}
+							bytes, modified {new Date(source.modified).toLocaleString()}
+						</p>
+					{/each}
+					<p>{count(batch.units, "unit")}, added {new Date(batch.added).toLocaleString()}</p>
+					<p>Importer: {batch.import.importer}</p>
+					{#each Object.entries(batch.import.options) as [ key, value ] (key)}
+						<p>{key}: {Array.isArray(value) ? value.join(", ") || "none" : String(value)}</p>
+					{/each}
+				</div>
+			{/each}
 		</Card.Content>
 	</Card.Root>
 </div>

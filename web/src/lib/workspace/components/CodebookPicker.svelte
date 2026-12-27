@@ -26,10 +26,10 @@
 				</option>
 			{/each}
 		</select>
-		{#if ws.info.left_out > 0}
-			<span class="text-xs text-muted-foreground" data-testid="left-out">
-				{count(ws.info.left_out, "coding")}
-				made with other codebooks left out
+		{#if ws.info.elsewhere > 0}
+			<span class="text-xs text-muted-foreground" data-testid="elsewhere">
+				{count(ws.info.elsewhere, "coding")}
+				made with other codebooks not shown
 			</span>
 		{/if}
 	</div>

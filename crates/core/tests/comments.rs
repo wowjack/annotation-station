@@ -74,7 +74,8 @@ fn comments_are_threads_one_level_deep() {
     assert_eq!(listed(&alex, "u1"), expected);
     assert_eq!(listed(&bo, "u1"), expected);
     assert!(listed(&bo, "u2").is_empty());
-    let saved = coder::parse(&common::own_bytes(&bo), &common::project_id(), bo.dataset()).unwrap();
+    let data = &bo.project().data;
+    let saved = coder::parse(&common::own_bytes(&bo), &common::project_id(), data).unwrap();
     assert_eq!(
         saved.units[&unit("u1")].comments[&CommentId::parse(&again).unwrap()]
             .v

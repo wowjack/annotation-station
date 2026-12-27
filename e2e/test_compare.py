@@ -17,6 +17,7 @@ from helpers import (
     coder_file,
     coder_files,
     create_project,
+    data_file,
     filter_by_code,
     filter_menu,
     join_as,
@@ -252,9 +253,7 @@ def test_the_app_touches_no_file_but_the_current_coders(team) -> None:
     page, a, b = team
     switch_to(page, "Bo")
     page.evaluate(RECORD_WRITES)
-    others = {
-        f: read_file(page, f) for f in ["project.json", "data/units.json", f"coders/{a}.json"]
-    }
+    others = {f: read_file(page, f) for f in ["project.json", data_file(page), f"coders/{a}.json"]}
     apply(page, "Joy", "r7")
     add_node(page, "group", "Feelings")
     node_action(page, "Joy", "Delete…")

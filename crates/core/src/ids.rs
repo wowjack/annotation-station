@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
+use crate::model::NodeKind;
 
 /// Lowercase Crockford base32.
 const CROCKFORD: &[u8; 32] = b"0123456789abcdefghjkmnpqrstvwxyz";
@@ -31,6 +32,12 @@ pub(crate) fn nth(entropy: &[u8; 16], n: u64) -> [u8; 16] {
     let [a, b, c, d, e, f, g, h] = bits.to_be_bytes();
     let [i, j, k, l, m, n, o, p] = rest;
     [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p]
+}
+
+/// The entropy with its halves swapped, for a second id that has nothing to do with the first.
+pub(crate) fn other_half(entropy: &[u8; 16]) -> [u8; 16] {
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = *entropy;
+    [i, j, k, l, m, n, o, p, a, b, c, d, e, f, g, h]
 }
 
 fn is_suffix(s: &str) -> bool {
@@ -114,10 +121,16 @@ prefixed_id!(
     "codebook"
 );
 prefixed_id!(
-    /// A comment on a unit: `m_` + 10 characters.
+    /// A comment: `m_` + 10 characters.
     CommentId,
     "m_",
     "comment"
+);
+prefixed_id!(
+    /// A batch of rows of data: `d_` + 10 characters.
+    BatchId,
+    "d_",
+    "batch"
 );
 
 impl Default for CodebookId {
@@ -157,6 +170,13 @@ impl NodeId {
         match self {
             Self::Code(c) => c.as_str(),
             Self::Group(g) => g.as_str(),
+        }
+    }
+
+    pub fn kind(&self) -> NodeKind {
+        match self {
+            NodeId::Group(_) => NodeKind::Group,
+            NodeId::Code(_) => NodeKind::Code,
         }
     }
 

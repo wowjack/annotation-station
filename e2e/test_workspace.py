@@ -77,7 +77,7 @@ def test_a_unit_can_be_coded_uncoded_annotated_and_flagged_by_keyboard(
     regs = coder_file(page, me)["units"]["r2"]
     assert [c["v"]["text"] for c in regs["comments"].values()] == ["Said by keyboard"]
     assert regs["discuss"]["v"] is True
-    assert regs["codes"]["v"] == []
+    assert regs["codes"]["v"] is None  # not coded, which is not that nothing applies
 
 
 def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) -> None:

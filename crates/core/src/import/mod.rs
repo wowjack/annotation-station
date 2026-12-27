@@ -7,17 +7,18 @@ mod table;
 pub mod tabular;
 mod wide_table;
 
+use std::sync::Arc;
+
 use serde::Serialize;
 
 use crate::error::{CoreError, Result};
-use crate::format::project::{self, ImportRecipe, MAX_TIME_MS, ProjectJson, SourceInfo};
-use crate::format::{ProjectFile, units};
-use crate::ids::ProjectId;
+use crate::format::ProjectFile;
+use crate::format::batch::{self, Batch, ImportRecipe, SourceInfo};
+use crate::format::project::{self, MAX_TIME_MS, ProjectJson};
+use crate::ids::{BatchId, ProjectId, other_half};
 use crate::model::Dataset;
 use crate::options::{OptionSpec, Options};
 use crate::setup::Setup;
-
-pub use table::MAX_VALUES;
 
 /// Size of a source file (FORMATS §1.6): 50 MB, counted as 50 × 2^20 bytes.
 pub const MAX_SOURCE_BYTES: usize = 50 * 1024 * 1024;
@@ -37,7 +38,7 @@ pub struct SourceFile<'a> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Imported {
     pub dataset: Dataset,
-    /// The options used, defaults included, as recorded in `project.json`.
+    /// The options used, defaults included, as recorded in the data file.
     pub options: Options,
     pub skipped: Vec<Skipped>,
     pub warnings: Vec<String>,
@@ -53,7 +54,7 @@ pub struct Skipped {
 
 /// The plugin interface (`crates/core/ARCHITECTURE.md` §11.4 says how to add one).
 pub trait Importer: Sync {
-    /// Stored in `project.json`; never change once released.
+    /// Stored in data files; never change once released.
     fn id(&self) -> &'static str;
     fn label(&self) -> &'static str;
     /// One sentence shown in the importer picker.
@@ -230,8 +231,8 @@ impl ImportJob {
         })
     }
 
-    /// The bytes of `project.json` and `data/units.json` for a new project whose columns
-    /// are for what `setup` says. The name is stored without surrounding whitespace.
+    /// The files of a new project whose columns are for what `setup` says: `project.json` and
+    /// its first batch. The name is stored without surrounding whitespace.
     pub fn create_project(
         &self,
         importer: &str,
@@ -257,6 +258,14 @@ impl ImportJob {
             name: name.to_owned(),
             created: now_ms,
             app: crate::VERSION.to_owned(),
+            setup: Some(setup.clone()),
+        };
+        project.validate()?;
+        let batch = Batch {
+            project: project.project.clone(),
+            id: BatchId::generate(&other_half(&entropy)),
+            added: now_ms,
+            by: None,
             import: ImportRecipe {
                 importer: importer.to_owned(),
                 options: imported.options,
@@ -268,20 +277,15 @@ impl ImportJob {
                         modified: s.modified,
                     })
                     .collect(),
-                units: imported.dataset.len() as u64,
             },
-            setup: Some(setup.clone()),
+            dataset: Arc::new(imported.dataset),
         };
-        project.validate()?;
         Ok(vec![
             ProjectFile {
                 path: project::PATH.to_owned(),
                 bytes: project::write(&project),
             },
-            ProjectFile {
-                path: units::PATH.to_owned(),
-                bytes: units::write(&project.project, &imported.dataset),
-            },
+            batch::file(&batch),
         ])
     }
 }

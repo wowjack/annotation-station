@@ -2,19 +2,19 @@
 //! §4.4, the canonical writer of §1.5, and the join of §5.2.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
 use super::json::{canonical, present, push_string, unique_map};
 use super::{FORMAT_VERSION, OLDEST_PROJECT, ProjectFile, parse_versioned};
+use crate::data::Data;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::ids::{
-    CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
+    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
 };
-use crate::model::{
-    Color, Dataset, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text,
-};
+use crate::model::{Color, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, check_text};
 use crate::setup::Setup;
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
@@ -39,7 +39,11 @@ impl<'de> Deserialize<'de> for CodeSet {
     }
 }
 
-/// One comment on a unit, by the coder whose file holds it (FORMATS §4.3).
+/// What a coder or the team says about a unit: its codes, none of them if nothing applies, or
+/// `None` if they do not say anything (any more).
+pub type Coding = Option<CodeSet>;
+
+/// One comment, by the coder whose file holds it (FORMATS §4.2).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Comment {
@@ -58,6 +62,13 @@ pub struct Comment {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRegs {
+    /// `true`: they looked at their coding again and found it right.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub checked: Option<Reg<bool>>,
     /// The codebook `codes` was written with; the original one if absent.
     #[serde(
         default,
@@ -70,19 +81,81 @@ pub struct UnitRegs {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
-    pub codes: Option<Reg<CodeSet>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub discuss: Option<Reg<bool>>,
+    pub codes: Option<Reg<Coding>>,
     #[serde(
         default,
         skip_serializing_if = "BTreeMap::is_empty",
         deserialize_with = "unique_map"
     )]
     pub comments: BTreeMap<CommentId, Reg<Comment>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub discuss: Option<Reg<bool>>,
+    /// The batch as which a merge brought them the unit.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub noticed: Option<Reg<BatchId>>,
+}
+
+/// When merges brought a coder somebody's change of a node (FORMATS §4.2): for each of its
+/// registers, a register of the stamp it had.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoticedRegs {
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub deleted: Option<Reg<u64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub description: Option<Reg<u64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub made: Option<Reg<u64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub merged_into: Option<Reg<u64>>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub name: Option<Reg<u64>>,
+}
+
+/// What of one coder's work is left out (FORMATS §5.12): up to which stamp, or 0 for nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LeftOutRegs {
+    /// Everything they did.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub all: Option<Reg<u64>>,
+    /// Their codes and flag on a unit.
+    #[serde(default, deserialize_with = "unique_map")]
+    pub units: BTreeMap<UnitId, Reg<u64>>,
+    #[serde(default, deserialize_with = "unique_map")]
+    pub comments: BTreeMap<CommentId, Reg<u64>>,
 }
 
 /// The registers of one codebook node this coder wrote (FORMATS §4.3).
@@ -114,13 +187,20 @@ pub struct NodeRegs {
         deserialize_with = "present"
     )]
     pub description: Option<Reg<String>>,
-    /// Codes only.
+    /// Who made it. Written once; its stamp is when that was.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present"
     )]
-    pub merged_into: Option<Reg<Option<CodeId>>>,
+    pub made: Option<Reg<CoderId>>,
+    /// A node of the same kind.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub merged_into: Option<Reg<Option<NodeId>>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -160,6 +240,13 @@ pub struct CodebookRegs {
         deserialize_with = "present"
     )]
     pub from: Option<Reg<Vec<CodebookId>>>,
+    /// Never on the original codebook.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub deleted: Option<Reg<bool>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -175,9 +262,9 @@ pub struct CodebookRegs {
     pub root_children: Option<Reg<Vec<NodeId>>>,
     #[serde(default, deserialize_with = "unique_map")]
     pub nodes: BTreeMap<NodeId, NodeRegs>,
-    /// The team-agreed set for a unit; empty means cleared.
+    /// What the team agreed on for a unit; `None` means cleared.
     #[serde(default, deserialize_with = "unique_map")]
-    pub consensus: BTreeMap<UnitId, Reg<CodeSet>>,
+    pub consensus: BTreeMap<UnitId, Reg<Coding>>,
 }
 
 impl CodebookRegs {
@@ -194,10 +281,22 @@ pub struct CoderDoc {
     pub name: Reg<String>,
     /// Personal: the codebook this coder codes with; the original one if absent.
     pub uses: Option<Reg<CodebookId>>,
-    /// Personal layer.
+    /// Personal: this coder's work on each unit.
     pub units: BTreeMap<UnitId, UnitRegs>,
+    /// Personal: their comments on codes and groups.
+    pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
+    /// Personal: when merges brought them changes of codes and groups.
+    pub noticed: BTreeMap<NodeId, NoticedRegs>,
     /// Shared: what the columns of the data are for.
     pub setup: Option<Reg<Setup>>,
+    /// Shared: whether units are coded independently.
+    pub independent: Option<Reg<bool>>,
+    /// Shared: the batch whose version of a unit counts; `None` leaves the unit out.
+    pub rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    /// Shared: `false` leaves the batch out.
+    pub batches: BTreeMap<BatchId, Reg<bool>>,
+    /// Shared: what is left out of each coder's work.
+    pub left_out: BTreeMap<CoderId, LeftOutRegs>,
     /// Shared: the codebooks this coder made or changed.
     pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
@@ -216,11 +315,27 @@ struct Raw {
     uses: Option<Reg<CodebookId>>,
     #[serde(default, deserialize_with = "unique_map")]
     units: BTreeMap<UnitId, UnitRegs>,
+    #[serde(default, deserialize_with = "unique_map")]
+    code_comments: BTreeMap<NodeId, Comments>,
+    #[serde(default, deserialize_with = "unique_map")]
+    noticed: BTreeMap<NodeId, NoticedRegs>,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Reg<Setup>>,
+    #[serde(default, deserialize_with = "present")]
+    independent: Option<Reg<bool>>,
+    #[serde(default, deserialize_with = "unique_map")]
+    rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    #[serde(default, deserialize_with = "unique_map")]
+    batches: BTreeMap<BatchId, Reg<bool>>,
+    #[serde(default, deserialize_with = "unique_map")]
+    left_out: BTreeMap<CoderId, LeftOutRegs>,
     #[serde(default, deserialize_with = "unique_map")]
     codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
+
+/// The comments on one code or group, no two with the same id.
+#[derive(Deserialize)]
+struct Comments(#[serde(deserialize_with = "unique_map")] BTreeMap<CommentId, Reg<Comment>>);
 
 impl CoderDoc {
     /// A document with nothing but the coder's name.
@@ -231,7 +346,13 @@ impl CoderDoc {
             name,
             uses: None,
             units: BTreeMap::new(),
+            code_comments: BTreeMap::new(),
+            noticed: BTreeMap::new(),
             setup: None,
+            independent: None,
+            rows: BTreeMap::new(),
+            batches: BTreeMap::new(),
+            left_out: BTreeMap::new(),
             codebooks: BTreeMap::new(),
         }
     }
@@ -245,38 +366,132 @@ impl CoderDoc {
 
     /// The highest stamp in the document.
     pub fn max_stamp(&self) -> u64 {
-        let mut max = self.name.t;
-        let mut see = |t: u64| max = max.max(t);
-        self.uses.iter().for_each(|r| see(r.t));
-        for u in self.units.values() {
-            u.codebook.iter().for_each(|r| see(r.t));
-            u.codes.iter().for_each(|r| see(r.t));
-            u.discuss.iter().for_each(|r| see(r.t));
-            u.comments.values().for_each(|r| see(r.t));
-        }
-        self.setup.iter().for_each(|r| see(r.t));
-        for b in self.codebooks.values() {
-            b.name.iter().for_each(|r| see(r.t));
-            b.from.iter().for_each(|r| see(r.t));
-            b.locked.iter().for_each(|r| see(r.t));
-            b.root_children.iter().for_each(|r| see(r.t));
-            for n in b.nodes.values() {
-                for_each_stamp(n, &mut see);
-            }
-            b.consensus.values().for_each(|r| see(r.t));
-        }
+        let mut max = 0;
+        each_stamp(self, &mut |_, t| max = max.max(t));
         max
+    }
+
+    /// Every comment, on units and on nodes.
+    pub fn comments(&self) -> impl Iterator<Item = (&CommentId, &Reg<Comment>)> {
+        let on_units = self.units.values().map(|u| &u.comments);
+        on_units.chain(self.code_comments.values()).flatten()
     }
 }
 
-fn for_each_stamp(n: &NodeRegs, see: &mut impl FnMut(u64)) {
-    n.children.iter().for_each(|r| see(r.t));
-    n.color.iter().for_each(|r| see(r.t));
-    n.deleted.iter().for_each(|r| see(r.t));
-    n.description.iter().for_each(|r| see(r.t));
-    n.merged_into.iter().for_each(|r| see(r.t));
-    n.name.iter().for_each(|r| see(r.t));
-    n.parent.iter().for_each(|r| see(r.t));
+/// Calls `see` with every stamp in the document and what it is on. Takes everything apart, so
+/// that no register can be forgotten.
+fn each_stamp(doc: &CoderDoc, see: &mut dyn FnMut(fmt::Arguments, u64)) {
+    fn t<T>(reg: &Option<Reg<T>>) -> Option<u64> {
+        reg.as_ref().map(|r| r.t)
+    }
+    let mut all = |what: fmt::Arguments, stamps: &[Option<u64>]| {
+        stamps.iter().flatten().for_each(|t| see(what, *t));
+    };
+    let CoderDoc {
+        project: _,
+        coder: _,
+        name,
+        uses,
+        units,
+        code_comments: _,
+        noticed,
+        setup,
+        independent,
+        rows,
+        batches,
+        left_out,
+        codebooks,
+    } = doc;
+    all(format_args!("the name"), &[Some(name.t)]);
+    all(format_args!("\"uses\""), &[t(uses)]);
+    all(format_args!("\"setup\""), &[t(setup)]);
+    all(format_args!("\"independent\""), &[t(independent)]);
+    for (id, regs) in units {
+        let UnitRegs {
+            checked,
+            codebook,
+            codes,
+            comments: _,
+            discuss,
+            noticed,
+        } = regs;
+        let stamps = [t(checked), t(codebook), t(codes), t(discuss), t(noticed)];
+        all(format_args!("unit {:?}", truncate(id.as_str())), &stamps);
+    }
+    for (id, comment) in doc.comments() {
+        all(format_args!("comment {id}"), &[Some(comment.t)]);
+    }
+    for (id, regs) in noticed {
+        let NoticedRegs {
+            deleted,
+            description,
+            made,
+            merged_into,
+            name,
+        } = regs;
+        let stamps = [t(deleted), t(description), t(made), t(merged_into), t(name)];
+        all(format_args!("\"noticed\" of node {id}"), &stamps);
+    }
+    for (id, reg) in rows {
+        let what = truncate(id.as_str());
+        all(format_args!("\"rows\" of unit {what:?}"), &[Some(reg.t)]);
+    }
+    for (id, reg) in batches {
+        all(format_args!("batch {id}"), &[Some(reg.t)]);
+    }
+    for (coder, regs) in left_out {
+        let LeftOutRegs {
+            all: everything,
+            units,
+            comments,
+        } = regs;
+        let stamps = (units.values().chain(comments.values())).map(|r| Some(r.t));
+        let stamps: Vec<_> = stamps.chain([t(everything)]).collect();
+        all(format_args!("\"left_out\" of {coder}"), &stamps);
+    }
+    for (book, regs) in codebooks {
+        let CodebookRegs {
+            name,
+            from,
+            deleted,
+            locked,
+            root_children,
+            nodes,
+            consensus,
+        } = regs;
+        let stamps = [t(name), t(from), t(deleted), t(locked), t(root_children)];
+        all(format_args!("codebook {book}"), &stamps);
+        for (id, regs) in nodes {
+            let NodeRegs {
+                children,
+                color,
+                deleted,
+                description,
+                made,
+                merged_into,
+                name,
+                parent,
+            } = regs;
+            let stamps = [
+                t(children),
+                t(color),
+                t(deleted),
+                t(description),
+                t(made),
+                t(merged_into),
+                t(name),
+                t(parent),
+            ];
+            all(format_args!("node {id} of codebook {book}"), &stamps);
+        }
+        for (id, reg) in consensus {
+            let what = truncate(id.as_str());
+            all(
+                format_args!("the consensus for {what:?} in codebook {book}"),
+                &[Some(reg.t)],
+            );
+        }
+    }
 }
 
 fn check_counts(doc: &CoderDoc) -> Result<()> {
@@ -301,7 +516,7 @@ pub fn check_limits(doc: &CoderDoc) -> Result<()> {
 
 /// Strict parse: every rule of FORMATS §4.4. Errors are `limit_exceeded` (the file is too
 /// large), `newer_version`, `older_version`, `wrong_project` or `invalid_file`.
-pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<CoderDoc> {
+pub fn parse(bytes: &[u8], project: &ProjectId, data: &Data) -> Result<CoderDoc> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(CoreError::limit(format!(
             "the file is {} bytes; a coder file can be at most 20 MB",
@@ -315,16 +530,23 @@ pub fn parse(bytes: &[u8], project: &ProjectId, dataset: &Dataset) -> Result<Cod
             format!("the file belongs to project {}, not {project}", raw.project),
         ));
     }
+    let on_nodes = raw.code_comments.into_iter();
     let doc = CoderDoc {
         project: raw.project,
         coder: raw.coder,
         name: raw.name,
         uses: raw.uses,
         units: raw.units,
+        code_comments: on_nodes.map(|(id, Comments(on))| (id, on)).collect(),
+        noticed: raw.noticed,
         setup: raw.setup,
+        independent: raw.independent,
+        rows: raw.rows,
+        batches: raw.batches,
+        left_out: raw.left_out,
         codebooks: raw.codebooks,
     };
-    validate(&doc, dataset).map_err(|e| CoreError::invalid_file(e.message))?;
+    validate(&doc, data).map_err(|e| CoreError::invalid_file(e.message))?;
     Ok(doc)
 }
 
@@ -343,260 +565,278 @@ pub fn file(doc: &CoderDoc) -> ProjectFile {
 }
 
 /// The rules of FORMATS §4.4 that the types do not already enforce.
-pub fn validate(doc: &CoderDoc, dataset: &Dataset) -> Result<()> {
-    let bad = |m: String| Err(CoreError::invalid_file(m));
-    let stamp = |what: &str, t: u64| -> Result<()> {
-        if (1..=MAX_TIME_MS).contains(&t) {
-            Ok(())
-        } else {
-            Err(CoreError::invalid_file(format!(
-                "{what} has the stamp {t}, outside 1–{MAX_TIME_MS}"
-            )))
-        }
-    };
-    let unit = |id: &UnitId| -> Result<()> {
-        if dataset.unit(id).is_some() {
-            Ok(())
-        } else {
-            Err(CoreError::invalid_file(format!(
-                "the unit {:?} is not in data/units.json",
-                truncate(id.as_str())
-            )))
-        }
-    };
-    let distinct = |what: &str, ids: &[NodeId]| -> Result<()> {
-        let set: BTreeSet<&NodeId> = ids.iter().collect();
-        if set.len() == ids.len() {
-            Ok(())
-        } else {
-            Err(CoreError::invalid_file(format!(
-                "{what} lists a node twice"
-            )))
-        }
-    };
-    let text = |what: String, s: &str, min, max, multiline| {
-        check_text(&what, s, min, max, multiline).map_err(|e| CoreError::invalid_file(e.message))
-    };
-
-    stamp("the name", doc.name.t)?;
-    text(
-        "the coder name".into(),
-        &doc.name.v,
-        1,
-        MAX_CODER_NAME,
-        false,
-    )?;
-    doc.uses.iter().try_for_each(|r| stamp("\"uses\"", r.t))?;
-    for (id, regs) in &doc.units {
-        unit(id)?;
-        let what = format!("unit {:?}", truncate(id.as_str()));
-        regs.codebook.iter().try_for_each(|r| stamp(&what, r.t))?;
-        regs.codes.iter().try_for_each(|r| stamp(&what, r.t))?;
-        regs.discuss.iter().try_for_each(|r| stamp(&what, r.t))?;
-        for (id, comment) in &regs.comments {
-            let of = format!("comment {id} on {what}");
-            stamp(&of, comment.t)?;
-            let c = &comment.v;
-            if !(1..=comment.t).contains(&c.posted) {
-                return bad(format!(
-                    "{of} was posted at {}, after it was last written",
-                    c.posted
-                ));
-            }
-            if c.reply_to.as_ref() == Some(id) {
-                return bad(format!("{of} answers itself"));
-            }
-            if c.deleted {
-                if !c.text.is_empty() {
-                    return bad(format!("{of} is deleted but still has text"));
-                }
-            } else {
-                text(format!("the text of {of}"), &c.text, 1, MAX_TEXT, true)?;
-            }
-        }
-    }
-    check_counts(doc).or_else(|e| bad(e.message))?;
-    if let Some(setup) = &doc.setup {
-        stamp("\"setup\"", setup.t)?;
-        (setup.v.validate(dataset.fields()))
-            .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
-    }
-    for (book, regs) in &doc.codebooks {
-        let of = format!("codebook {book}");
-        if let Some(name) = &regs.name {
-            stamp(&of, name.t)?;
-            text(
-                format!("the name of {of}"),
-                &name.v,
-                1,
-                MAX_NODE_NAME,
-                false,
-            )?;
-        }
-        if let Some(from) = &regs.from {
-            stamp(&of, from.t)?;
-            let set: BTreeSet<&CodebookId> = from.v.iter().collect();
-            if set.len() != from.v.len() || set.contains(book) {
-                return bad(format!(
-                    "\"from\" of {of} lists a codebook twice, or the codebook itself"
-                ));
-            }
-        }
-        regs.locked.iter().try_for_each(|r| stamp(&of, r.t))?;
-        if let Some(root) = &regs.root_children {
-            stamp(&of, root.t)?;
-            distinct(&format!("\"root_children\" of {of}"), &root.v)?;
-        }
-        for (id, node) in &regs.nodes {
-            validate_node(id, node, &of)?;
-        }
-        for (id, set) in &regs.consensus {
-            unit(id)?;
-            stamp(
-                &format!("the consensus for {:?} in {of}", truncate(id.as_str())),
-                set.t,
-            )?;
-        }
-    }
-    Ok(())
-}
-
-/// The rules of FORMATS §4.4 for one node of a codebook.
-fn validate_node(id: &NodeId, regs: &NodeRegs, of: &str) -> Result<()> {
-    let bad = |m: String| Err(CoreError::invalid_file(m));
-    let what = format!("node {id} of {of}");
-    let mut result = Ok(());
-    for_each_stamp(regs, &mut |t| {
-        if result.is_ok() && !(1..=MAX_TIME_MS).contains(&t) {
-            result = bad(format!("{what} has the stamp {t}, outside 1–{MAX_TIME_MS}"));
+fn validate(doc: &CoderDoc, data: &Data) -> Result<()> {
+    check_text("the coder name", &doc.name.v, 1, MAX_CODER_NAME, false)?;
+    let mut out_of_range = None;
+    each_stamp(doc, &mut |what, t| {
+        if out_of_range.is_none() && !(1..=MAX_TIME_MS).contains(&t) {
+            out_of_range = Some(format!("{what} has the stamp {t}, outside 1–{MAX_TIME_MS}"));
         }
     });
-    result?;
-    match id {
-        NodeId::Group(_) if regs.merged_into.is_some() => {
-            return bad(format!("{what} is a group but has \"merged_into\""));
-        }
-        NodeId::Code(_) if regs.children.is_some() => {
-            return bad(format!("{what} is a code but has \"children\""));
-        }
-        _ => {}
+    if let Some(message) = out_of_range {
+        return Err(CoreError::invalid_file(message));
     }
-    if let Some(children) = &regs.children {
-        let set: BTreeSet<&NodeId> = children.v.iter().collect();
-        if set.len() != children.v.len() {
-            return bad(format!("\"children\" of {what} lists a node twice"));
+    validate_units(doc, data)?;
+    validate_comments(doc)?;
+    if let Some(setup) = &doc.setup {
+        (setup.v.validate(data.all().fields()))
+            .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
+    }
+    for (id, regs) in &doc.noticed {
+        let NoticedRegs {
+            deleted,
+            description,
+            made,
+            merged_into,
+            name,
+        } = regs;
+        let regs = [deleted, description, made, merged_into, name];
+        if regs
+            .iter()
+            .copied()
+            .flatten()
+            .any(|r| !(1..=r.t).contains(&r.v))
+        {
+            return Err(CoreError::invalid_file(format!(
+                "\"noticed\" of node {id} names a stamp later than its own"
+            )));
         }
     }
-    let text = |what: String, s: &str, min, max, multiline| {
-        check_text(&what, s, min, max, multiline).map_err(|e| CoreError::invalid_file(e.message))
-    };
-    if let Some(name) = &regs.name {
-        text(
-            format!("the name of {what}"),
-            &name.v,
-            1,
-            MAX_NODE_NAME,
-            false,
-        )?;
+    for (coder, regs) in &doc.left_out {
+        let mut all = (regs.all.iter())
+            .chain(regs.units.values())
+            .chain(regs.comments.values());
+        if all.any(|r| r.v > r.t) {
+            return Err(CoreError::invalid_file(format!(
+                "\"left_out\" of {coder} names a stamp later than its own"
+            )));
+        }
     }
-    if let Some(description) = &regs.description {
-        text(
-            format!("the description of {what}"),
-            &description.v,
-            0,
-            MAX_TEXT,
-            true,
-        )?;
+    check_counts(doc)?;
+    for (id, regs) in &doc.codebooks {
+        validate_codebook(id, regs)?;
     }
     Ok(())
 }
 
-/// The coder id of a file this build cannot parse (a newer version), if it names one.
-pub fn peek_coder(bytes: &[u8]) -> Option<CoderId> {
-    #[derive(Deserialize)]
-    struct Peek {
-        coder: Option<String>,
+/// Every unit and batch that is named is in the data.
+fn validate_units(doc: &CoderDoc, data: &Data) -> Result<()> {
+    let named = (doc.units.keys())
+        .chain(doc.rows.keys())
+        .chain(doc.left_out.values().flat_map(|l| l.units.keys()))
+        .chain(doc.codebooks.values().flat_map(|b| b.consensus.keys()));
+    for id in named {
+        if data.all().unit(id).is_none() {
+            return Err(CoreError::invalid_file(format!(
+                "the unit {:?} is not in the project's data",
+                truncate(id.as_str())
+            )));
+        }
     }
-    let peek: Peek = serde_json::from_slice(bytes).ok()?;
-    CoderId::parse(&peek.coder?).ok()
+    if let Some(id) = doc.batches.keys().find(|id| data.batch(id).is_none()) {
+        return Err(CoreError::invalid_file(format!(
+            "the batch {id} is not in the project's data"
+        )));
+    }
+    let chosen = (doc.rows.iter()).filter_map(|(id, r)| Some((id, r.v.as_ref()?)));
+    let noticed = (doc.units.iter()).filter_map(|(id, u)| Some((id, &u.noticed.as_ref()?.v)));
+    for (unit, batch) in chosen.chain(noticed) {
+        if (data.batch(batch)).is_none_or(|b| b.dataset.unit(unit).is_none()) {
+            return Err(CoreError::invalid_file(format!(
+                "there is no unit {:?} in the batch {batch}",
+                truncate(unit.as_str())
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_comments(doc: &CoderDoc) -> Result<()> {
+    let bad = |m: String| Err(CoreError::invalid_file(m));
+    let mut ids = BTreeSet::new();
+    for (id, comment) in doc.comments() {
+        let what = format!("comment {id}");
+        if !ids.insert(id) {
+            return bad(format!("{what} is there twice"));
+        }
+        let c = &comment.v;
+        if !(1..=comment.t).contains(&c.posted) {
+            return bad(format!(
+                "{what} was posted at {}, after it was last written",
+                c.posted
+            ));
+        }
+        if c.reply_to.as_ref() == Some(id) {
+            return bad(format!("{what} answers itself"));
+        }
+        if !c.deleted {
+            check_text(&format!("the text of {what}"), &c.text, 1, MAX_TEXT, true)?;
+        } else if !c.text.is_empty() {
+            return bad(format!("{what} is deleted but still has text"));
+        }
+    }
+    Ok(())
+}
+
+/// The rules of FORMATS §4.4 for one codebook.
+fn validate_codebook(id: &CodebookId, regs: &CodebookRegs) -> Result<()> {
+    let bad = |m: String| Err(CoreError::invalid_file(m));
+    let of = format!("codebook {id}");
+    if let Some(name) = &regs.name {
+        let what = format!("the name of {of}");
+        check_text(&what, &name.v, 1, MAX_NODE_NAME, false)?;
+    }
+    if let Some(from) = &regs.from
+        && (repeats(&from.v) || from.v.contains(id))
+    {
+        return bad(format!(
+            "\"from\" of {of} lists a codebook twice, or the codebook itself"
+        ));
+    }
+    if *id == CodebookId::original() && regs.deleted.is_some() {
+        return bad(format!("{of} is the first one, which cannot be deleted"));
+    }
+    if regs.root_children.as_ref().is_some_and(|r| repeats(&r.v)) {
+        return bad(format!("\"root_children\" of {of} lists a node twice"));
+    }
+    for (id, node) in &regs.nodes {
+        let what = format!("node {id} of {of}");
+        if let (NodeId::Code(_), Some(_)) = (id, &node.children) {
+            return bad(format!("{what} is a code but has \"children\""));
+        }
+        if let Some(Some(into)) = node.merged_into.as_ref().map(|r| &r.v)
+            && into.kind() != id.kind()
+        {
+            return bad(format!(
+                "{what} is merged into {into}, which is not of the same kind"
+            ));
+        }
+        if node.children.as_ref().is_some_and(|r| repeats(&r.v)) {
+            return bad(format!("\"children\" of {what} lists a node twice"));
+        }
+        if let Some(name) = &node.name {
+            let what = format!("the name of {what}");
+            check_text(&what, &name.v, 1, MAX_NODE_NAME, false)?;
+        }
+        if let Some(description) = &node.description {
+            let what = format!("the description of {what}");
+            check_text(&what, &description.v, 0, MAX_TEXT, true)?;
+        }
+    }
+    Ok(())
+}
+
+fn repeats<T: Ord>(ids: &[T]) -> bool {
+    ids.iter().collect::<BTreeSet<_>>().len() != ids.len()
 }
 
 /// The canonical bytes of a document (FORMATS §1.5, laid out as in §4.1): members one per
-/// line in the order of §4.1, each map entry on its own line, a codebook's members and the
-/// entries of its maps too, everything else compact with object members in byte order. Empty
-/// maps are written as `{}`; absent registers are left out.
+/// line in the order of §4.1, each map entry on its own line, everything else compact with object
+/// members in byte order.
 pub fn write(doc: &CoderDoc) -> Vec<u8> {
     let nodes: usize = doc.codebooks.values().map(|b| b.nodes.len()).sum();
     let mut out = String::with_capacity(64 * (doc.units.len() + nodes + 8));
-    out.push_str("{\n\"format\": \"annotation-station/coder\",\n");
-    out.push_str(&format!(
-        "\"version\": \"{FORMAT_VERSION}\",\n\"project\": "
-    ));
-    push_string(&mut out, doc.project.as_str());
-    out.push_str(",\n\"coder\": ");
-    push_string(&mut out, doc.coder.as_str());
-    out.push_str(",\n");
-    push_reg(&mut out, "name", Some(&doc.name));
-    push_reg(&mut out, "uses", doc.uses.as_ref());
-    push_map(
-        &mut out,
-        "units",
-        doc.units.iter().map(|(k, v)| (k.as_str(), canonical(v))),
-    );
-    out.push_str(",\n");
-    push_reg(&mut out, "setup", doc.setup.as_ref());
-    out.push_str("\"codebooks\": {");
-    for (i, (id, book)) in doc.codebooks.iter().enumerate() {
-        out.push_str(if i == 0 { "\n" } else { ",\n" });
-        push_string(&mut out, id.as_str());
-        out.push_str(": {\n");
-        push_reg(&mut out, "name", book.name.as_ref());
-        push_reg(&mut out, "from", book.from.as_ref());
-        push_reg(&mut out, "locked", book.locked.as_ref());
-        push_reg(&mut out, "root_children", book.root_children.as_ref());
-        push_map(
-            &mut out,
-            "nodes",
-            book.nodes.iter().map(|(k, v)| (k.as_str(), canonical(v))),
-        );
-        out.push_str(",\n");
-        push_map(
-            &mut out,
-            "consensus",
-            book.consensus
-                .iter()
-                .map(|(k, v)| (k.as_str(), canonical(v))),
-        );
-        out.push_str("\n}");
-    }
-    out.push_str(if doc.codebooks.is_empty() { "}" } else { "\n}" });
-    out.push_str("\n}\n");
+    lines(&mut out, |file| {
+        file.text("format", "annotation-station/coder");
+        file.text("version", &FORMAT_VERSION.to_string());
+        file.text("project", doc.project.as_str());
+        file.text("coder", doc.coder.as_str());
+        file.reg("name", Some(&doc.name));
+        file.reg("uses", doc.uses.as_ref());
+        file.map("units", &doc.units, canonical);
+        file.some("code_comments", &doc.code_comments, canonical);
+        file.some("noticed", &doc.noticed, canonical);
+        file.reg("setup", doc.setup.as_ref());
+        file.reg("independent", doc.independent.as_ref());
+        file.some("rows", &doc.rows, canonical);
+        file.some("batches", &doc.batches, canonical);
+        file.some("left_out", &doc.left_out, |regs| {
+            let mut out = String::new();
+            lines(&mut out, |entry| {
+                entry.reg("all", regs.all.as_ref());
+                entry.some("units", &regs.units, canonical);
+                entry.some("comments", &regs.comments, canonical);
+            });
+            out
+        });
+        file.map("codebooks", &doc.codebooks, |book| {
+            let mut out = String::new();
+            lines(&mut out, |entry| {
+                entry.reg("name", book.name.as_ref());
+                entry.reg("from", book.from.as_ref());
+                entry.reg("deleted", book.deleted.as_ref());
+                entry.reg("locked", book.locked.as_ref());
+                entry.reg("root_children", book.root_children.as_ref());
+                entry.map("nodes", &book.nodes, canonical);
+                entry.map("consensus", &book.consensus, canonical);
+            });
+            out
+        });
+    });
+    out.push('\n');
     out.into_bytes()
 }
 
-/// `"member": <register>,` and a line break, if there is a register.
-fn push_reg<T: Serialize>(out: &mut String, member: &str, reg: Option<&Reg<T>>) {
-    if let Some(reg) = reg {
-        push_string(out, member);
-        out.push_str(": ");
-        out.push_str(&canonical(reg));
-        out.push_str(",\n");
-    }
+/// Writes an object with each member on its own line, or `{}` if it has none.
+fn lines(out: &mut String, members: impl FnOnce(&mut Lines)) {
+    out.push('{');
+    let mut lines = Lines { out, any: false };
+    members(&mut lines);
+    let end = if lines.any { "\n}" } else { "}" };
+    out.push_str(end);
 }
 
-fn push_map<'a>(out: &mut String, member: &str, entries: impl Iterator<Item = (&'a str, String)>) {
-    out.push('"');
-    out.push_str(member);
-    out.push_str("\": {");
-    let mut any = false;
-    for (key, value) in entries {
-        out.push_str(if any { ",\n" } else { "\n" });
-        push_string(out, key);
-        out.push_str(": ");
-        out.push_str(&value);
-        any = true;
+struct Lines<'a> {
+    out: &'a mut String,
+    any: bool,
+}
+
+impl Lines<'_> {
+    fn member(&mut self, name: &str, value: &str) {
+        self.out.push_str(if self.any { ",\n" } else { "\n" });
+        self.any = true;
+        push_string(self.out, name);
+        self.out.push_str(": ");
+        self.out.push_str(value);
     }
-    out.push_str(if any { "\n}" } else { "}" });
+
+    fn text(&mut self, name: &str, value: &str) {
+        self.member(name, &canonical(&value));
+    }
+
+    /// A register, if there is one.
+    fn reg<T: Serialize>(&mut self, name: &str, reg: Option<&Reg<T>>) {
+        if let Some(reg) = reg {
+            self.member(name, &canonical(reg));
+        }
+    }
+
+    fn map<K: fmt::Display, V>(
+        &mut self,
+        name: &str,
+        map: &BTreeMap<K, V>,
+        value: impl Fn(&V) -> String,
+    ) {
+        let mut entries = String::new();
+        lines(&mut entries, |lines| {
+            for (key, v) in map {
+                lines.member(&key.to_string(), &value(v));
+            }
+        });
+        self.member(name, &entries);
+    }
+
+    /// A map, unless it is empty.
+    fn some<K: fmt::Display, V>(
+        &mut self,
+        name: &str,
+        map: &BTreeMap<K, V>,
+        value: impl Fn(&V) -> String,
+    ) {
+        if !map.is_empty() {
+            self.map(name, map, value);
+        }
+    }
 }
 
 /// The register with the higher `(t, canonical bytes of v)` (FORMATS §5.2).
@@ -646,25 +886,46 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
         color: join_opt(&x.color, &y.color),
         deleted: join_opt(&x.deleted, &y.deleted),
         description: join_opt(&x.description, &y.description),
+        made: join_opt(&x.made, &y.made),
         merged_into: join_opt(&x.merged_into, &y.merged_into),
         name: join_opt(&x.name, &y.name),
         parent: join_opt(&x.parent, &y.parent),
     };
+    let comments = |x: &BTreeMap<_, _>, y: &BTreeMap<_, _>| join_maps(x, y, later);
     Ok(CoderDoc {
         project: a.project.clone(),
         coder: a.coder.clone(),
         name: later(&a.name, &b.name),
         uses: join_opt(&a.uses, &b.uses),
         units: join_maps(&a.units, &b.units, |x, y| UnitRegs {
+            checked: join_opt(&x.checked, &y.checked),
             codebook: join_opt(&x.codebook, &y.codebook),
             codes: join_opt(&x.codes, &y.codes),
+            comments: comments(&x.comments, &y.comments),
             discuss: join_opt(&x.discuss, &y.discuss),
-            comments: join_maps(&x.comments, &y.comments, later),
+            noticed: join_opt(&x.noticed, &y.noticed),
+        }),
+        code_comments: join_maps(&a.code_comments, &b.code_comments, comments),
+        noticed: join_maps(&a.noticed, &b.noticed, |x, y| NoticedRegs {
+            deleted: join_opt(&x.deleted, &y.deleted),
+            description: join_opt(&x.description, &y.description),
+            made: join_opt(&x.made, &y.made),
+            merged_into: join_opt(&x.merged_into, &y.merged_into),
+            name: join_opt(&x.name, &y.name),
         }),
         setup: join_opt(&a.setup, &b.setup),
+        independent: join_opt(&a.independent, &b.independent),
+        rows: join_maps(&a.rows, &b.rows, later),
+        batches: join_maps(&a.batches, &b.batches, later),
+        left_out: join_maps(&a.left_out, &b.left_out, |x, y| LeftOutRegs {
+            all: join_opt(&x.all, &y.all),
+            units: join_maps(&x.units, &y.units, later),
+            comments: join_maps(&x.comments, &y.comments, later),
+        }),
         codebooks: join_maps(&a.codebooks, &b.codebooks, |x, y| CodebookRegs {
             name: join_opt(&x.name, &y.name),
             from: join_opt(&x.from, &y.from),
+            deleted: join_opt(&x.deleted, &y.deleted),
             locked: join_opt(&x.locked, &y.locked),
             root_children: join_opt(&x.root_children, &y.root_children),
             nodes: join_maps(&x.nodes, &y.nodes, nodes),
@@ -676,45 +937,70 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::model::Unit;
 
     pub(crate) const PROJECT: &str = "p_4f8k2m9x1q";
 
-    pub(crate) fn dataset() -> Dataset {
-        let fields = ["ResponseId", "condition", "question", "response"]
-            .map(String::from)
-            .to_vec();
-        let units = ["R_1a2b|Q1", "R_1a2b|Q2"]
-            .iter()
-            .map(|id| Unit {
-                id: UnitId::parse(id).unwrap(),
-                values: vec![String::new(); 4],
-            })
-            .collect();
-        Dataset::new(fields, units).unwrap()
+    /// Two batches with the units of the example.
+    pub(crate) fn data() -> Data {
+        let batch = |id: &str, added| {
+            let text = format!(
+                r#"{{"format":"annotation-station/data","version":"3.0","project":"{PROJECT}",
+                "batch":"{id}","added":{added},"import":{{"importer":"json","options":{{}},
+                "sources":[{{"name":"a.json","size":1,"modified":1}}]}},
+                "fields":["ResponseId","condition","question","response"],"units":[
+                {{"id":"R_1a2b|Q1","fields":{{"ResponseId":"","condition":"","question":"","response":""}}}},
+                {{"id":"R_1a2b|Q2","fields":{{"ResponseId":"","condition":"","question":"","response":""}}}}]}}"#
+            );
+            crate::format::batch::parse(text.as_bytes()).unwrap()
+        };
+        Data::new(vec![batch("d_2m9x1q4f8k", 1), batch("d_6p8r0s2t4v", 2)]).unwrap()
     }
 
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": "2.0",
+"version": "3.0",
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
 "uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+},
+"code_comments": {
+"c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
+},
+"noticed": {
+"c_8h3n4p7rcd": {"description":{"t":1796401200000,"v":1796400700000}}
 },
 "setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
+"independent": {"t":1796400310000,"v":true},
+"rows": {
+"R_1a2b|Q1": {"t":1796401200000,"v":"d_2m9x1q4f8k"}
+},
+"batches": {
+"d_6p8r0s2t4v": {"t":1796401250000,"v":true}
+},
+"left_out": {
+"bo-91be": {
+"all": {"t":1796400970000,"v":0},
+"units": {
+"R_1a2b|Q1": {"t":1796401200000,"v":1796400800000}
+},
+"comments": {
+"m_2b7d9k3mzz": {"t":1796401210000,"v":1796400940000}
+}
+}
+},
 "codebooks": {
 "b_0000000000": {
 "locked": {"t":1796400990000,"v":true},
 "root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
 "nodes": {
-"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
-"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
-"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"made":{"t":1796400100000,"v":"alex-7f3a"},"name":{"t":1796400100000,"v":"Joy"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"made":{"t":1796400150000,"v":"alex-7f3a"},"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"made":{"t":1796400050000,"v":"alex-7f3a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
 "consensus": {
 "R_1a2b|Q1": {"t":1796400999000,"v":["c_8h3n4p7rcd"]}
@@ -725,10 +1011,15 @@ pub(crate) mod tests {
 "from": {"t":1796401000000,"v":["b_0000000000"]},
 "root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
 "nodes": {
-"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"name":{"t":1796401050000,"v":"Delight"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
-"c_8h3n4p7rcd": {"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
-"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
+"c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"made":{"t":1796400100000,"v":"alex-7f3a"},"name":{"t":1796401050000,"v":"Delight"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
+"c_8h3n4p7rcd": {"made":{"t":1796400150000,"v":"alex-7f3a"},"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"made":{"t":1796400050000,"v":"alex-7f3a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
+"consensus": {}
+},
+"b_9m1q4f8k2x": {
+"deleted": {"t":1796401260000,"v":true},
+"nodes": {},
 "consensus": {}
 }
 }
@@ -740,18 +1031,38 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn example() -> CoderDoc {
-        parse(EXAMPLE.as_bytes(), &project(), &dataset()).unwrap()
+        parse(EXAMPLE.as_bytes(), &project(), &data()).unwrap()
     }
 
     #[test]
     fn the_documented_example_round_trips_byte_for_byte() {
         let doc = example();
         assert_eq!(doc.units.len(), 2);
-        assert_eq!(doc.codebooks.len(), 2);
+        assert_eq!(doc.codebooks.len(), 3);
+        assert_eq!(doc.comments().count(), 3);
         assert_eq!(doc.codebooks[&CodebookId::original()].nodes.len(), 3);
         assert_eq!(doc.uses().as_str(), "b_7q2w4e6r8t");
         assert_eq!(String::from_utf8(write(&doc)).unwrap(), EXAMPLE);
-        assert_eq!(doc.max_stamp(), 1796401100000);
+        assert_eq!(doc.max_stamp(), 1796401300000);
+    }
+
+    /// Every register of the format is in the example, so that the tests below cover them all.
+    #[test]
+    fn the_documented_example_has_every_register() {
+        let doc = example();
+        let units = || doc.units.values();
+        assert!(units().any(|u| u.checked.is_some()));
+        assert!(units().any(|u| u.noticed.is_some()));
+        assert!(units().any(|u| u.discuss.is_some()));
+        assert!(doc.independent.is_some() && doc.setup.is_some());
+        assert!(!doc.code_comments.is_empty() && !doc.noticed.is_empty());
+        assert!(!doc.rows.is_empty() && !doc.batches.is_empty());
+        let left_out = doc.left_out.values().next().unwrap();
+        assert!(left_out.all.is_some() && !left_out.units.is_empty());
+        assert!(!left_out.comments.is_empty());
+        let books = || doc.codebooks.values();
+        assert!(books().any(|b| b.deleted.is_some()) && books().any(|b| b.locked.is_some()));
+        assert!(books().any(|b| b.from.is_some()) && books().any(|b| b.name.is_some()));
     }
 
     #[test]
@@ -764,11 +1075,11 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"2.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"3.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
-        assert_eq!(parse(text.as_bytes(), &project(), &dataset()).unwrap(), doc);
-        let bare = r#"{"format":"annotation-station/coder","version":"2.0","project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
-        assert_eq!(parse(bare.as_bytes(), &project(), &dataset()).unwrap(), doc);
+        assert_eq!(parse(text.as_bytes(), &project(), &data()).unwrap(), doc);
+        let bare = r#"{"format":"annotation-station/coder","version":"3.0","project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
+        assert_eq!(parse(bare.as_bytes(), &project(), &data()).unwrap(), doc);
     }
 
     /// FORMATS §4.4: every rule has a rejecting case (the example is the accepting one).
@@ -776,8 +1087,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": "2.0","#,
-                r#""version": "2.0", "extra": 0,"#,
+                r#""version": "3.0","#,
+                r#""version": "3.0", "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -828,14 +1139,89 @@ pub(crate) mod tests {
                 "not a valid code id",
             ),
             (
-                r#""R_1a2b|Q2": {"codebook""#,
-                r#""R_9|Q2": {"codebook""#,
-                "not in data/units.json",
+                r#""c_5k2m9x1qab": {"m_3c8e0k4n7q""#,
+                r#""c_5k2m9x1qab": {"m_5k2m9x1qab""#,
+                "comment m_5k2m9x1qab is there twice",
+            ),
+            (
+                r#""posted":1796400930000"#,
+                r#""posted":1796400930001"#,
+                "after it was last written",
+            ),
+            (
+                r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
+                r#"{"color":{"t":1796401200000,"v":1796400700000}}"#,
+                "unknown field `color`",
+            ),
+            (
+                r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
+                r#"{"description":{"t":1796401200000,"v":1796401200001}}"#,
+                "names a stamp later than its own",
+            ),
+            (
+                r#""noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}"#,
+                r#""noticed":{"t":1796401200000,"v":"d_0000000000"}"#,
+                "there is no unit",
+            ),
+            (
+                r#""independent": {"t":1796400310000,"v":true}"#,
+                r#""independent": {"t":1796400310000,"v":null}"#,
+                "invalid type: null",
+            ),
+            (
+                r#"{"t":1796401200000,"v":"d_2m9x1q4f8k"}"#,
+                r#"{"t":1796401200000,"v":"d_0000000000"}"#,
+                "there is no unit",
+            ),
+            (
+                r#""R_1a2b|Q1": {"t":1796401200000,"v":"d_2m9x1q4f8k"}"#,
+                r#""R_9|Q1": {"t":1796401200000,"v":null}"#,
+                "not in the project's data",
+            ),
+            (
+                r#""d_6p8r0s2t4v": {"t":1796401250000,"v":true}"#,
+                r#""d_0000000000": {"t":1796401250000,"v":true}"#,
+                "the batch d_0000000000 is not in the project's data",
+            ),
+            (
+                r#""R_1a2b|Q1": {"t":1796401200000,"v":1796400800000}"#,
+                r#""R_9|Q1": {"t":1796401200000,"v":1796400800000}"#,
+                "not in the project's data",
+            ),
+            (
+                r#"{"t":1796401210000,"v":1796400940000}"#,
+                r#"{"t":1796401210000,"v":1796401210001}"#,
+                "names a stamp later than its own",
+            ),
+            (
+                r#""all": {"t":1796400970000,"v":0}"#,
+                r#""all": {"t":0,"v":0}"#,
+                "\"left_out\" of bo-91be has the stamp 0",
+            ),
+            (
+                r#""b_9m1q4f8k2x": {"#,
+                r#""b_0000000001": {"deleted": {"t":1,"v":true}, "extra": 1,"#,
+                "unknown field `extra`",
+            ),
+            (
+                r#""locked": {"t":1796400990000,"v":true}"#,
+                r#""deleted": {"t":1796400990000,"v":false}"#,
+                "cannot be deleted",
+            ),
+            (
+                r#""made":{"t":1796400100000,"v":"alex-7f3a"}"#,
+                r#""made":{"t":1796400100000,"v":"Alex"}"#,
+                "coder id",
+            ),
+            (
+                r#""R_1a2b|Q2": {"checked""#,
+                r#""R_9|Q2": {"checked""#,
+                "not in the project's data",
             ),
             (
                 r#""R_1a2b|Q1": {"t":1796400999000"#,
                 r#""R_9|Q1": {"t":1796400999000"#,
-                "not in data/units.json",
+                "not in the project's data",
             ),
             (
                 r#"{"t":1796400000000,"v":"Alex"}"#,
@@ -874,13 +1260,13 @@ pub(crate) mod tests {
             ),
             (
                 r#""name":{"t":1796400050000,"v":"Affect"}"#,
-                r#""name":{"t":1796400050000,"v":"Affect"},"merged_into":{"t":1,"v":null}"#,
-                "has \"merged_into\"",
+                r#""name":{"t":1796400050000,"v":"Affect"},"merged_into":{"t":1,"v":"c_5k2m9x1qab"}"#,
+                "not of the same kind",
             ),
             (
                 r#""name":{"t":1796400100000,"v":"Joy"}"#,
                 r#""name":{"t":1796400100000,"v":"Joy"},"merged_into":{"t":1,"v":"g_2b7d9k3mzz"}"#,
-                "not a valid code id",
+                "not of the same kind",
             ),
             (
                 r#""name":{"t":1796400100000,"v":"Joy"}"#,
@@ -963,7 +1349,7 @@ pub(crate) mod tests {
         for (from, to, expected) in cases {
             assert!(EXAMPLE.contains(from), "{from}");
             let bad = EXAMPLE.replacen(from, to, 1);
-            let err = parse(bad.as_bytes(), &project(), &dataset()).unwrap_err();
+            let err = parse(bad.as_bytes(), &project(), &data()).unwrap_err();
             assert!(
                 err.message.contains(expected),
                 "{expected:?} not in {:?}",
@@ -974,12 +1360,11 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": "2.0""#, r#""version": "99.0""#);
-        let code = |bytes: &[u8]| parse(bytes, &project(), &dataset()).unwrap_err().code;
+        let newer = EXAMPLE.replace(r#""version": "3.0""#, r#""version": "99.0""#);
+        let code = |bytes: &[u8]| parse(bytes, &project(), &data()).unwrap_err().code;
         assert_eq!(code(newer.as_bytes()), ErrorCode::NewerVersion);
-        let older = EXAMPLE.replace(r#""version": "2.0""#, r#""version": 5"#);
+        let older = EXAMPLE.replace(r#""version": "3.0""#, r#""version": "2.0""#);
         assert_eq!(code(older.as_bytes()), ErrorCode::OlderVersion);
-        assert_eq!(peek_coder(newer.as_bytes()).unwrap().as_str(), "alex-7f3a");
         let other = EXAMPLE.replace(PROJECT, "p_0000000000");
         assert_eq!(code(other.as_bytes()), ErrorCode::WrongProject);
         let big = vec![b' '; MAX_FILE_BYTES + 1];
@@ -989,9 +1374,10 @@ pub(crate) mod tests {
 
     #[test]
     fn every_proper_prefix_is_rejected() {
+        let data = data();
         for end in 0..EXAMPLE.len() - 1 {
             assert!(
-                parse(&EXAMPLE.as_bytes()[..end], &project(), &dataset()).is_err(),
+                parse(&EXAMPLE.as_bytes()[..end], &project(), &data).is_err(),
                 "prefix {end}"
             );
         }

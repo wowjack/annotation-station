@@ -484,14 +484,14 @@ fn coders_can_change_the_projects_setup() {
     let new = Identity::New {
         name: "Alex".into(),
     };
-    let a = alex.set_identity(new, 1, entropy(1)).unwrap().to_string();
+    let a = alex.set_identity(new, 2, entropy(1)).unwrap().to_string();
     run(
         &mut alex,
-        2,
+        3,
         json!({"command": "put_setup", "setup": grouped(20)}),
     );
-    folder.sync(&mut alex, 3);
-    assert_eq!(info(&open(&folder)), (grouped(20), Some(a), Some(2)));
+    folder.sync(&mut alex, 4);
+    assert_eq!(info(&open(&folder)), (grouped(20), Some(a), Some(3)));
     assert_eq!(alex.project().info, project.info);
     // Without Alex's file, the project's is back.
     assert_eq!(info(&open(&Pool::default())).0, grouped(50));

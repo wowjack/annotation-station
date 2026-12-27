@@ -143,15 +143,8 @@ fn displayed(eff: &Effective) -> Vec<(&Node, String)> {
     out
 }
 
-fn kind(node: &Node) -> NodeKind {
-    match node.id {
-        NodeId::Group(_) => NodeKind::Group,
-        NodeId::Code(_) => NodeKind::Code,
-    }
-}
-
 fn kind_name(node: &Node) -> &'static str {
-    match kind(node) {
+    match node.id.kind() {
         NodeKind::Group => "group",
         NodeKind::Code => "code",
     }
@@ -228,7 +221,7 @@ fn file_nodes(eff: &Effective) -> Vec<FileNode> {
         if !node.placeholder {
             out.push(FileNode {
                 depth,
-                kind: kind(node),
+                kind: node.id.kind(),
                 name: node.name.clone(),
                 description: node.description.clone(),
                 color: node.own_color.clone(),

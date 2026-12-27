@@ -21,7 +21,7 @@ tree: Array<TreeNode>,
  */
 trash: Array<TrashEntry>, 
 /**
- * Codes merged into others.
+ * Codes and groups merged into others.
  */
 merged: Array<MergedEntry>, 
 /**

@@ -1,12 +1,11 @@
 //! `project.json` (FORMATS §2): written once at project creation.
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use super::json::{present, push_string, push_string_list, spaced, unique_map};
+use super::json::{present, push_string, spaced};
 use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
-use crate::options::{OptionValue, Options};
 use crate::setup::Setup;
 
 pub use crate::model::MAX_TIME_MS;
@@ -26,7 +25,6 @@ pub struct ProjectJson {
     pub created: u64,
     /// App version that created the project.
     pub app: String,
-    pub import: ImportRecipe,
     /// What each column of the data is for. Coders change it in their own files. `None`
     /// if the file does not say.
     pub setup: Option<Setup>,
@@ -43,32 +41,8 @@ struct Raw {
     name: String,
     created: u64,
     app: String,
-    import: ImportRecipe,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Setup>,
-}
-
-/// Which importer, with which options, read which source files, producing how many units.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct ImportRecipe {
-    pub importer: String,
-    /// Every option with a value, defaults included.
-    #[serde(deserialize_with = "unique_map")]
-    pub options: Options,
-    pub sources: Vec<SourceInfo>,
-    pub units: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct SourceInfo {
-    pub name: String,
-    pub size: u64,
-    /// Last modification time of the source file, ms since the Unix epoch.
-    pub modified: u64,
 }
 
 impl ProjectJson {
@@ -82,16 +56,6 @@ impl ProjectJson {
         }
         if self.app.is_empty() {
             return Err(CoreError::invalid_file("\"app\" must not be empty"));
-        }
-        if self.import.sources.is_empty() {
-            return Err(CoreError::invalid_file(
-                "\"import.sources\" must not be empty",
-            ));
-        }
-        if self.import.sources.iter().any(|s| s.modified > MAX_TIME_MS) {
-            return Err(CoreError::invalid_file(format!(
-                "a source's \"modified\" must be at most {MAX_TIME_MS} ms"
-            )));
         }
         Ok(())
     }
@@ -127,15 +91,14 @@ pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
         name: raw.name,
         created: raw.created,
         app: raw.app,
-        import: raw.import,
         setup: raw.setup,
     };
     project.validate()?;
     Ok(project)
 }
 
-/// The file's bytes: objects one member per line; lists, the entries of `sources` and the
-/// parts of the setup on one line (FORMATS §2).
+/// The file's bytes: objects one member per line; lists and the parts of the setup on one line
+/// (FORMATS §2).
 pub fn write(p: &ProjectJson) -> Vec<u8> {
     let mut out = String::new();
     out.push_str("{\n  \"format\": \"annotation-station/project\",\n");
@@ -146,44 +109,6 @@ pub fn write(p: &ProjectJson) -> Vec<u8> {
     push_string(&mut out, &p.name);
     out.push_str(&format!(",\n  \"created\": {},\n  \"app\": ", p.created));
     push_string(&mut out, &p.app);
-    out.push_str(",\n  \"import\": {\n    \"importer\": ");
-    push_string(&mut out, &p.import.importer);
-    out.push_str(",\n    \"options\": ");
-    if p.import.options.is_empty() {
-        out.push_str("{}");
-    } else {
-        out.push_str("{\n");
-        for (i, (key, value)) in p.import.options.iter().enumerate() {
-            out.push_str("      ");
-            push_string(&mut out, key);
-            out.push_str(": ");
-            match value {
-                OptionValue::Text(s) => push_string(&mut out, s),
-                OptionValue::List(l) => push_string_list(&mut out, l),
-                OptionValue::Integer(n) => out.push_str(&n.to_string()),
-                OptionValue::Flag(b) => out.push_str(if *b { "true" } else { "false" }),
-            }
-            out.push_str(if i + 1 < p.import.options.len() {
-                ",\n"
-            } else {
-                "\n"
-            });
-        }
-        out.push_str("    }");
-    }
-    out.push_str(",\n    \"sources\": [");
-    for (i, s) in p.import.sources.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str("{\"name\": ");
-        push_string(&mut out, &s.name);
-        out.push_str(&format!(
-            ", \"size\": {}, \"modified\": {}}}",
-            s.size, s.modified
-        ));
-    }
-    out.push_str(&format!("],\n    \"units\": {}\n  }}", p.import.units));
     if let Some(setup) = &p.setup {
         push_setup(&mut out, setup);
     }
@@ -231,24 +156,11 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/project",
-  "version": "2.0",
+  "version": "3.0",
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
-  "app": "0.1.0",
-  "import": {
-    "importer": "wide-table",
-    "options": {
-      "first_data_row": 2,
-      "header_row": 1,
-      "id_columns": ["ResponseId"],
-      "question_columns": ["Q1", "Q2"],
-      "sheet": "Sheet1",
-      "skip_empty": true
-    },
-    "sources": [{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}],
-    "units": 412
-  },
+  "app": "3.0.0",
   "setup": {
     "group_by": ["question", "ResponseId"],
     "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
@@ -268,7 +180,6 @@ mod tests {
     fn the_documented_example_round_trips_byte_for_byte() {
         let p = parse(EXAMPLE.as_bytes()).unwrap();
         assert_eq!(p.name, "Intro CS reflections, Fall 2026");
-        assert_eq!(p.import.options["header_row"], OptionValue::Integer(1));
         assert_eq!(String::from_utf8(write(&p)).unwrap(), EXAMPLE);
     }
 
@@ -290,11 +201,11 @@ mod tests {
     }
 
     #[test]
-    fn empty_options_are_written_inline() {
+    fn a_project_without_a_setup_round_trips() {
         let mut p = parse(EXAMPLE.as_bytes()).unwrap();
-        p.import.options.clear();
+        p.setup = None;
         let text = String::from_utf8(write(&p)).unwrap();
-        assert!(text.contains("\"options\": {},\n"));
+        assert!(text.ends_with("  \"app\": \"3.0.0\"\n}\n"), "{text}");
         assert_eq!(parse(text.as_bytes()).unwrap(), p);
     }
 
@@ -302,18 +213,8 @@ mod tests {
     fn every_validation_rule_rejects() {
         let cases = [
             (
-                r#""app": "0.1.0","#,
-                r#""app": "0.1.0", "extra": 1,"#,
-                "unknown field",
-            ),
-            (
-                r#""units": 412"#,
-                r#""units": 412, "x": 1"#,
-                "unknown field",
-            ),
-            (
-                r#""size": 48213,"#,
-                r#""size": 48213, "x": 1,"#,
+                r#""app": "3.0.0","#,
+                r#""app": "3.0.0", "extra": 1,"#,
                 "unknown field",
             ),
             (
@@ -336,22 +237,7 @@ mod tests {
                 r#""created": 0"#,
                 "\"created\"",
             ),
-            (r#""app": "0.1.0""#, r#""app": """#, "\"app\""),
-            (
-                r#"[{"name": "survey.xlsx", "size": 48213, "modified": 1796300000000}]"#,
-                "[]",
-                "sources",
-            ),
-            (
-                r#""header_row": 1,"#,
-                r#""header_row": 1, "header_row": 2,"#,
-                "appears twice",
-            ),
-            (
-                r#""skip_empty": true"#,
-                r#""skip_empty": null"#,
-                "did not match any variant",
-            ),
+            (r#""app": "3.0.0""#, r#""app": """#, "\"app\""),
             (
                 r#""created": 1796400000000"#,
                 r#""created": -1"#,
@@ -403,23 +289,10 @@ mod tests {
 
     proptest! {
         #[test]
-        fn arbitrary_names_and_options_round_trip(
-            name in "[^\\p{Cc}]{1,200}",
-            options in prop::collection::btree_map(
-                ".*",
-                prop_oneof![
-                    any::<String>().prop_map(OptionValue::Text),
-                    prop::collection::vec(any::<String>(), 0..3).prop_map(OptionValue::List),
-                    any::<i64>().prop_map(OptionValue::Integer),
-                    any::<bool>().prop_map(OptionValue::Flag),
-                ],
-                0..4,
-            ),
-        ) {
+        fn arbitrary_names_round_trip(name in "[^\\p{Cc}]{1,200}") {
             prop_assume!(!name.trim().is_empty());
             let mut p = parse(EXAMPLE.as_bytes()).unwrap();
             p.name = name;
-            p.import.options = options;
             let bytes = write(&p);
             prop_assert_eq!(parse(&bytes).unwrap(), p);
         }

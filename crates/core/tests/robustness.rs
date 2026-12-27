@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use annotation_station_core::export::bundle;
-use annotation_station_core::format::{ProjectFile, codebook_file, project, units};
+use annotation_station_core::format::{ProjectFile, batch, codebook_file, project};
 use annotation_station_core::import::ImportJob;
 use annotation_station_core::options::{OptionValue, Options};
 use annotation_station_core::session::Session;
@@ -137,16 +137,16 @@ fn the_unmutated_workbook_imports() {
     );
 }
 
-/// The files of the export fixture: one of each kind a project folder can hold (its
-/// `project.json` is of version 1), an exported codebook, and a `project.json` with a setup.
+/// The files of the export fixture: one of each kind a project can hold, an exported codebook,
+/// and a `project.json` with a setup.
 const FILES: [(&str, &[u8]); 5] = [
     (
         "project.json",
         include_bytes!("fixtures/export/project/project.json"),
     ),
     (
-        "units.json",
-        include_bytes!("fixtures/export/project/data/units.json"),
+        "data",
+        include_bytes!("fixtures/export/project/data/d_0000000001.json"),
     ),
     (
         "ana-0001.json",
@@ -168,7 +168,7 @@ fn read_as_everything(bytes: &[u8]) -> usize {
     // As a coder file, it is one of a whole project.
     let files = [
         ("project.json", FILES[0].1),
-        ("data/units.json", FILES[1].1),
+        ("data/d_0000000001.json", FILES[1].1),
         ("coders/ana-0001.json", bytes),
     ]
     .map(|(path, bytes)| ProjectFile {
@@ -181,7 +181,7 @@ fn read_as_everything(bytes: &[u8]) -> usize {
     }
     [
         project::parse(bytes).is_ok(),
-        units::parse(bytes).is_ok(),
+        batch::parse(bytes).is_ok(),
         codebook_file::parse(bytes).is_ok(),
         session.is_ok(),
     ]

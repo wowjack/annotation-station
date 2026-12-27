@@ -6,4 +6,4 @@ import type { NodeId } from "./NodeId";
 /**
  * Something someone may want to tidy up (`crates/core/ARCHITECTURE.md` §8).
  */
-export type StateFlag = { "kind": "parent_cycle", node: NodeId, } | { "kind": "merge_cycle", code: CodeId, } | { "kind": "missing_parent", node: NodeId, } | { "kind": "unknown_code", code: CodeId, } | { "kind": "duplicate_name", name: string, nodes: Array<NodeId>, } | { "kind": "clock_ahead", coder: CoderId, by_ms: number, };
+export type StateFlag = { "kind": "parent_cycle", node: NodeId, } | { "kind": "merge_cycle", node: NodeId, } | { "kind": "missing_parent", node: NodeId, } | { "kind": "unknown_code", code: CodeId, } | { "kind": "duplicate_name", name: string, nodes: Array<NodeId>, } | { "kind": "clock_ahead", coder: CoderId, by_ms: number, };

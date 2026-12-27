@@ -1,0 +1,25 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "wide-table",
+    "options": {
+      "first_data_row": 2,
+      "header_row": 1,
+      "id_columns": ["pid"],
+      "question_columns": ["before", "after"],
+      "sheet": "Sheet1",
+      "skip_empty": true
+    },
+    "sources": [{"name": "survey.xlsx", "size": 5537, "modified": 1796300000000}]
+  },
+  "fields": ["pid", "age", "question", "response"],
+  "units": [
+    {"id": "101|before", "fields": {"pid": "101", "age": "19", "question": "before", "response": "nervous"}},
+    {"id": "101|after", "fields": {"pid": "101", "age": "19", "question": "after", "response": "fine"}},
+    {"id": "102|after", "fields": {"pid": "102", "age": "20", "question": "after", "response": "great"}}
+  ]
+}

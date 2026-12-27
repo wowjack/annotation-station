@@ -55,7 +55,10 @@ describe("the core through WASM", () => {
 
 	it("creates, opens and works on a project", () => {
 		const files = newProject();
-		expect(files.map((f) => f.path)).toEqual(["project.json", "data/units.json"]);
+		expect(files.map((f) => f.path)).toEqual([
+			"project.json",
+			expect.stringMatching(/^data\/d_[0-9a-z]{10}\.json$/),
+		]);
 		const s = Session.open(files, T);
 		expect(() => s.ownFile()).toThrow("no identity");
 		const me = s.setIdentity({ kind: "new", name: "Alex" }, T + 100, entropy(2));

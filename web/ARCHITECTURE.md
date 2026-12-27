@@ -299,7 +299,7 @@ it is not as expected, so no version of the app breaks on what another stored
 | Summary | Code frequencies | `Summary`, `export` |
 | Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | What the columns are for, names in the data without a code, import recipe, coders | `Project`, `CreateNode` |
+| ProjectInfo | What the columns are for, names in the data without a code, where the units come from, coders | `Project`, `CreateNode` |
 
 **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
 (its `shown` state), under the same top bar, so the filters, page, search and selection are

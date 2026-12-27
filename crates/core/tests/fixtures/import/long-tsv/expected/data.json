@@ -1,0 +1,21 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["pid"]
+    },
+    "sources": [{"name": "answers.tsv", "size": 51, "modified": 1796300000000}]
+  },
+  "fields": ["pid", "answer"],
+  "units": [
+    {"id": "p1", "fields": {"pid": "p1", "answer": "comma, inside"}},
+    {"id": "p2", "fields": {"pid": "p2", "answer": "quoted"}},
+    {"id": "p3", "fields": {"pid": "p3", "answer": "ümlaut"}}
+  ]
+}

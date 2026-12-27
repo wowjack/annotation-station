@@ -6,6 +6,7 @@ pub mod codebooks;
 pub mod codes_column;
 pub mod command;
 pub mod comments;
+pub mod data;
 pub mod diff;
 pub mod error;
 pub mod export;

@@ -1,0 +1,171 @@
+//! The project's data (FORMATS §5.11): its batches of rows, and which units there are, with which
+//! values, by what the coders decided about them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+
+use crate::error::{CoreError, Result};
+use crate::format::batch::Batch;
+use crate::format::coder::CoderDoc;
+use crate::ids::{BatchId, UnitId};
+use crate::merge::winner::{Offer, Win, Won};
+use crate::model::{Dataset, Unit, check_size};
+
+/// Data files in a project (FORMATS §1.6).
+pub const MAX_BATCHES: usize = 100;
+
+/// Every batch of a project.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Data {
+    /// In the order they were added.
+    batches: Vec<Batch>,
+    /// Every unit of every batch, as if nobody had decided anything.
+    all: Arc<Dataset>,
+}
+
+/// What the coders decided about units and batches: the winning registers.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Rulings {
+    /// The batch whose version of a unit counts, or `None` for a unit that is left out.
+    pub units: BTreeMap<UnitId, Won<Option<BatchId>>>,
+    /// Whether a batch counts.
+    pub batches: BTreeMap<BatchId, Won<bool>>,
+}
+
+impl Rulings {
+    pub fn of(docs: &[&CoderDoc]) -> Self {
+        let mut units: BTreeMap<&UnitId, Option<Win<Option<BatchId>>>> = BTreeMap::new();
+        let mut batches: BTreeMap<&BatchId, Option<Win<bool>>> = BTreeMap::new();
+        for doc in docs {
+            let offer = Offer::of(&doc.coder);
+            for (id, reg) in &doc.rows {
+                offer.to(units.entry(id).or_default(), Some(reg));
+            }
+            for (id, reg) in &doc.batches {
+                offer.to(batches.entry(id).or_default(), Some(reg));
+            }
+        }
+        fn own<K: Ord + Clone, T: Clone>(
+            wins: BTreeMap<&K, Option<Win<T>>>,
+        ) -> BTreeMap<K, Won<T>> {
+            let own = |(id, win): (&K, Option<Win<T>>)| Some((id.clone(), win?.won()));
+            wins.into_iter().filter_map(own).collect()
+        }
+        Self {
+            units: own(units),
+            batches: own(batches),
+        }
+    }
+
+    fn counts(&self, batch: &Batch) -> bool {
+        self.batches.get(&batch.id).is_none_or(|ruling| ruling.v)
+    }
+}
+
+impl Data {
+    /// Puts the batches in order and checks the limits that concern all of them together.
+    pub fn new(mut batches: Vec<Batch>) -> Result<Self> {
+        batches.sort_by(|a, b| (a.added, &a.id).cmp(&(b.added, &b.id)));
+        let Some(first) = batches.first() else {
+            return Err(CoreError::invalid_file("the project has no data file"));
+        };
+        if batches.len() > MAX_BATCHES {
+            return Err(CoreError::limit(format!(
+                "the project has {} data files; at most {MAX_BATCHES} are allowed",
+                batches.len()
+            )));
+        }
+        let all = Arc::clone(&first.dataset);
+        let mut data = Self { batches, all };
+        if data.batches.len() > 1 {
+            let units: BTreeSet<&UnitId> = (data.batches.iter())
+                .flat_map(|b| b.dataset.units().iter().map(|u| &u.id))
+                .collect();
+            check_size(units.len(), data.fields().len())?;
+            data.all = Arc::new(data.assemble(&Rulings::default()));
+        }
+        Ok(data)
+    }
+
+    pub fn batches(&self) -> &[Batch] {
+        &self.batches
+    }
+
+    pub fn batch(&self, id: &BatchId) -> Option<&Batch> {
+        self.batches.iter().find(|b| &b.id == id)
+    }
+
+    /// Every unit there is, whether it counts or not: what the coders' files can refer to.
+    pub fn all(&self) -> &Arc<Dataset> {
+        &self.all
+    }
+
+    /// The units that count.
+    pub fn counting(&self, rulings: &Rulings) -> Arc<Dataset> {
+        if rulings == &Rulings::default() {
+            Arc::clone(&self.all)
+        } else {
+            Arc::new(self.assemble(rulings))
+        }
+    }
+
+    /// The batch as which a unit counts; `None` if it is left out.
+    pub fn version(&self, unit: &UnitId, rulings: &Rulings) -> Option<&Batch> {
+        let mut having = (self.batches.iter())
+            .filter(|b| rulings.counts(b) && b.dataset.unit(unit).is_some())
+            .rev();
+        match rulings.units.get(unit).map(|ruling| &ruling.v) {
+            Some(None) => None,
+            Some(Some(chosen)) => {
+                let last = having.next()?;
+                Some(if &last.id == chosen {
+                    last
+                } else {
+                    having.find(|b| &b.id == chosen).unwrap_or(last)
+                })
+            }
+            None => having.next(),
+        }
+    }
+
+    /// The fields of every batch, in the order they first appear.
+    fn fields(&self) -> Vec<String> {
+        let mut seen = BTreeSet::new();
+        (self.batches.iter())
+            .flat_map(|b| b.dataset.fields())
+            .filter(|f| seen.insert(f.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    fn assemble(&self, rulings: &Rulings) -> Dataset {
+        let fields = self.fields();
+        // Where each batch has each field.
+        let columns: BTreeMap<&BatchId, Vec<Option<usize>>> = (self.batches.iter())
+            .map(|b| {
+                let at = fields.iter().map(|f| b.dataset.field_index(f)).collect();
+                (&b.id, at)
+            })
+            .collect();
+        let mut seen: BTreeSet<&UnitId> = BTreeSet::new();
+        let mut units = Vec::new();
+        for id in (self.batches.iter().filter(|b| rulings.counts(b)))
+            .flat_map(|b| b.dataset.units())
+            .map(|u| &u.id)
+            .filter(|id| seen.insert(*id))
+        {
+            let version = self.version(id, rulings);
+            let Some((batch, unit)) = version.and_then(|b| Some((b, b.dataset.unit(id)?))) else {
+                continue;
+            };
+            let value = |at: &Option<usize>| at.map_or("", |i| unit.value(i)).to_owned();
+            units.push(Unit {
+                id: id.clone(),
+                values: (columns.get(&batch.id).into_iter().flatten())
+                    .map(value)
+                    .collect(),
+            });
+        }
+        Dataset::indexed(fields, units)
+    }
+}

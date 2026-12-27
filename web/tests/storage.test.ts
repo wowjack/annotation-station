@@ -12,16 +12,16 @@ describe("ProjectStore", () => {
 	it("writes, reads and lists files, creating directories as needed", async () => {
 		const { store: s } = store();
 		expect(await s.files()).toEqual([]);
-		await s.write("data/units.json", bytes("[1]"));
+		await s.write("data/d_0000000001.json", bytes("[1]"));
 		await s.write("coders/b.json", bytes("bb"));
 		await s.write("coders/a.json", bytes("a"));
 		// Without `project.json` it is not a project.
 		expect(await s.files()).toEqual([]);
 		await s.write("project.json", bytes("{}"));
-		expect(text(await s.read("data/units.json"))).toBe("[1]");
+		expect(text(await s.read("data/d_0000000001.json"))).toBe("[1]");
 		expect((await s.files()).map((f) => [f.path, text(f.bytes)])).toEqual([
 			["project.json", "{}"],
-			["data/units.json", "[1]"],
+			["data/d_0000000001.json", "[1]"],
 			["coders/a.json", "a"],
 			["coders/b.json", "bb"],
 		]);
@@ -83,6 +83,6 @@ describe("ProjectStore", () => {
 
 it("knows whose file a path is", () => {
 	expect(coderOfPath("coders/alex-7f3a.json")).toBe("alex-7f3a");
-	for (const no of ["project.json", "data/units.json", "coders/a/b.json", "coders/x.txt"])
+	for (const no of ["project.json", "data/d_0000000001.json", "coders/a/b.json", "coders/x.txt"])
 		expect(coderOfPath(no), no).toBeNull();
 });

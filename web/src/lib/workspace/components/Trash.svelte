@@ -32,14 +32,14 @@
 					>
 				</li>
 			{/each}
-			{#each ws.codebook.merged as entry (entry.code.id)}
+			{#each ws.codebook.merged as entry (entry.node.id)}
 				<li class="flex items-center gap-2">
-					<span class="flex-1 truncate">{entry.code.name} → {entry.into.name}</span>
+					<span class="flex-1 truncate">{entry.node.name} → {entry.into.name}</span>
 					<Button
 						variant="outline"
 						size="xs"
 						disabled={locked}
-						onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.code.id }))}
+						onclick={() => ws.run(() => ws.app.execute({ command: "unmerge_code", id: entry.node.id }))}
 						>Unmerge</Button
 					>
 				</li>

@@ -9,11 +9,14 @@
 )]
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use annotation_station_core::command::Command;
+use annotation_station_core::data::Data;
+use annotation_station_core::format::batch::{Batch, ImportRecipe, SourceInfo};
 use annotation_station_core::format::coder::{self, CoderDoc};
-use annotation_station_core::format::project::{ImportRecipe, ProjectJson, SourceInfo};
-use annotation_station_core::ids::{CoderId, NodeId, ProjectId, UnitId};
+use annotation_station_core::format::project::ProjectJson;
+use annotation_station_core::ids::{BatchId, CoderId, NodeId, ProjectId, UnitId};
 use annotation_station_core::model::{Dataset, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Executed, Identity, Session};
@@ -41,34 +44,53 @@ pub fn project_of(ids: impl Iterator<Item = String>) -> Project {
 
 /// The same with these fields and units (an id and a value per field).
 pub fn project_with(fields: &[&str], rows: impl Iterator<Item = (String, Vec<String>)>) -> Project {
+    project_from(vec![batch(1, fields, rows)])
+}
+
+/// A project with these batches and no coders.
+pub fn project_from(batches: Vec<Batch>) -> Project {
+    let info = ProjectJson {
+        project: project_id(),
+        name: "Test".into(),
+        created: 1,
+        app: "3.0.0".into(),
+        setup: None,
+    };
+    Project {
+        info,
+        data: Data::new(batches).unwrap(),
+        coders: BTreeMap::new(),
+    }
+}
+
+pub fn batch_id(n: u64) -> BatchId {
+    BatchId::parse(&format!("d_{n:010}")).unwrap()
+}
+
+/// The `n`th batch, added at the stamp `n`.
+pub fn batch(n: u64, fields: &[&str], rows: impl Iterator<Item = (String, Vec<String>)>) -> Batch {
     let units = rows
         .map(|(id, values)| Unit {
             id: UnitId::parse(&id).unwrap(),
             values,
         })
         .collect();
-    let dataset = Dataset::new(fields.iter().map(|f| (*f).to_owned()).collect(), units).unwrap();
-    let info = ProjectJson {
+    let fields = fields.iter().map(|f| (*f).to_owned()).collect();
+    Batch {
         project: project_id(),
-        name: "Test".into(),
-        created: 1,
-        app: "0.1.0".into(),
+        id: batch_id(n),
+        added: n,
+        by: None,
         import: ImportRecipe {
             importer: "long-table".into(),
             options: BTreeMap::new(),
             sources: vec![SourceInfo {
-                name: "t.csv".into(),
+                name: format!("{n}.csv"),
                 size: 1,
                 modified: 1,
             }],
-            units: dataset.len() as u64,
         },
-        setup: None,
-    };
-    Project {
-        info,
-        dataset,
-        coders: BTreeMap::new(),
+        dataset: Arc::new(Dataset::new(fields, units).unwrap()),
     }
 }
 

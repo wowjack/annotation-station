@@ -3,6 +3,7 @@
 //! (`crates/core/ARCHITECTURE.md` §8).
 
 mod build;
+pub(crate) mod winner;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +15,8 @@ use crate::format::coder::{CoderDoc, Comment, NodeRegs, UnitRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
+
+pub use winner::Won;
 
 /// Name of a node nobody named (FORMATS §4.3).
 pub const UNNAMED: &str = "(unnamed)";
@@ -41,13 +44,15 @@ pub struct Effective {
     pub resolved: BTreeMap<CodeId, Option<CodeId>>,
     /// Restorable deletions, newest first.
     pub trash: Vec<DeletionEvent>,
-    /// Accepted merge links (rule 6).
-    pub merged: BTreeMap<CodeId, CodeId>,
+    /// Accepted merge links (rule 6), between nodes of the same kind.
+    pub merged: BTreeMap<NodeId, NodeId>,
     /// The setup a coder saved last; `None` if the project's own one counts.
     pub setup: Option<SetupEntry>,
+    /// Whether units are coded independently, if a coder said so.
+    pub independent: Option<Won<bool>>,
     /// The codes column, once added (`codes_column`).
     pub column: Option<ColumnState>,
-    /// Non-empty resolved consensus sets.
+    /// The consensus of every unit that has one.
     pub consensus: BTreeMap<UnitId, ConsensusEntry>,
     pub flags: Vec<StateFlag>,
     /// The winning registers of every node that has one, for copying and merging codebooks.
@@ -65,15 +70,21 @@ pub struct Book {
     pub from: Vec<CodebookId>,
     /// When and by whom it was made; `None` for the original codebook.
     pub made: Option<(u64, CoderId)>,
-    /// The winning `locked` register: its value, stamp and author.
-    pub lock: Option<(bool, u64, CoderId)>,
+    /// The winning `locked` register.
+    pub lock: Option<Won<bool>>,
+    /// The winning `deleted` register.
+    pub deletion: Option<Won<bool>>,
     /// Used, but defined in no available file.
     pub unknown: bool,
 }
 
 impl Book {
     pub fn locked(&self) -> bool {
-        self.lock.as_ref().is_some_and(|l| l.0)
+        self.lock.as_ref().is_some_and(|l| l.v)
+    }
+
+    pub fn deleted(&self) -> bool {
+        self.deletion.as_ref().is_some_and(|d| d.v)
     }
 
     /// When it was made: 0 for the original codebook.
@@ -82,20 +93,71 @@ impl Book {
     }
 }
 
-/// One coder's personal layer, resolved (FORMATS §5.5).
+/// One coder's personal layer, resolved (FORMATS §5.5). Everything but `left_out` is what
+/// counts, on units that count.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CoderState {
     pub name: String,
     /// The codebook this coder codes with.
     pub uses: CodebookId,
-    /// Units this coder has coded with this codebook: their non-empty resolved code sets.
+    /// Units this coder has coded with this codebook: their resolved codes, none where nothing
+    /// applies.
     pub codes: BTreeMap<UnitId, BTreeSet<CodeId>>,
     /// Units this coder coded with another codebook, and which.
     pub elsewhere: BTreeMap<UnitId, CodebookId>,
     /// Their comments on each unit, deleted ones too.
     pub comments: BTreeMap<UnitId, BTreeMap<CommentId, Reg<Comment>>>,
+    /// Their comments on each code and group, deleted ones too.
+    pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
     /// Units this coder flagged for discussion.
     pub discuss: BTreeSet<UnitId>,
+    pub left_out: LeftOut,
+}
+
+/// What of a coder's work is left out (FORMATS §5.12), on units that count.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LeftOut {
+    /// Who left out everything they had done by then, and when.
+    pub all: Option<Decision>,
+    pub codings: BTreeMap<UnitId, LeftOutCoding>,
+    pub comments: BTreeMap<CommentId, LeftOutComment>,
+}
+
+/// Who decided something for everybody, and when.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct Decision {
+    pub t: u64,
+    pub by: CoderId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOutCoding {
+    /// Who left out this one; `None` if it is only left out with everything else.
+    pub decision: Option<Decision>,
+    /// The codebook it was made with.
+    pub codebook: CodebookId,
+    /// Its resolved codes, if it was made with the codebook the state is seen through and says
+    /// anything there.
+    pub codes: Option<BTreeSet<CodeId>>,
+    pub flagged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftOutComment {
+    /// Who left out this one; `None` if it is only left out with everything else.
+    pub decision: Option<Decision>,
+    pub on: CommentedOn,
+    pub comment: Reg<Comment>,
+}
+
+/// What a comment is about.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum CommentedOn {
+    Unit { unit: UnitId },
+    Node { node: NodeId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,9 +172,9 @@ pub struct Node {
     pub deleted: bool,
     /// Stamp and author of the winning `deleted` register, when deleted.
     pub deletion: Option<(u64, CoderId)>,
-    /// The accepted merge link (rule 6).
-    pub merged_into: Option<CodeId>,
-    /// Not deleted, and a group or a code without a merge link (rule 7).
+    /// The accepted merge link (rule 6), to a node of the same kind.
+    pub merged_into: Option<NodeId>,
+    /// Neither deleted nor merged into another node (rule 7).
     pub live: bool,
     /// Used in codings but defined nowhere (rule 1).
     pub placeholder: bool,
@@ -127,7 +189,7 @@ pub struct Node {
     /// The winning `parent` value as written; `None` if nobody wrote one.
     pub parent_value: Option<Option<GroupId>>,
     /// The winning `merged_into` value as written; `None` if nobody wrote one.
-    pub merged_value: Option<Option<CodeId>>,
+    pub merged_value: Option<Option<NodeId>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +201,7 @@ pub struct SetupEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsensusEntry {
+    /// None of them if the team agreed that nothing applies.
     pub codes: BTreeSet<CodeId>,
     pub by: CoderId,
     pub t: u64,
@@ -162,8 +225,8 @@ pub struct DeletionEvent {
 pub enum StateFlag {
     /// The node's move was cancelled to break a cycle; it shows at top level.
     ParentCycle { node: NodeId },
-    /// The code's merge was cancelled to break a cycle.
-    MergeCycle { code: CodeId },
+    /// The node's merge was cancelled to break a cycle.
+    MergeCycle { node: NodeId },
     /// The node's parent is defined in no available file; it shows at top level.
     MissingParent { node: NodeId },
     /// The code is used but defined in no available file.
@@ -183,9 +246,10 @@ pub fn coding_codebook(regs: &UnitRegs) -> CodebookId {
 
 impl Effective {
     /// The effective state of documents with distinct coders (join several documents of one
-    /// coder first), seen through `codebook`. Independent of their order.
-    pub fn build(docs: &[&CoderDoc], codebook: &CodebookId) -> Self {
-        build::effective(docs, codebook)
+    /// coder first), seen through `codebook`, without everything about the units in `absent`.
+    /// Independent of the order of the documents.
+    pub fn build(docs: &[&CoderDoc], codebook: &CodebookId, absent: &BTreeSet<UnitId>) -> Self {
+        build::effective(docs, codebook, absent)
     }
 
     /// The codebook this state is seen through.
@@ -329,6 +393,11 @@ impl Effective {
         out
     }
 
+    /// The end of the chain of merge links from `id`: itself if it is not merged into another.
+    pub fn followed<'a>(&'a self, id: &'a NodeId) -> &'a NodeId {
+        build::followed(&self.merged, id)
+    }
+
     /// Nodes whose link was cancelled to break a cycle that also runs through `id`'s
     /// link (rule 4 for parents, rule 6 for merges). Changing `id`'s link breaks that
     /// cycle and would bring the cancelled link back into effect.
@@ -336,16 +405,17 @@ impl Effective {
         let link = |n: &NodeId| -> Option<NodeId> {
             let node = self.nodes.get(n)?;
             if merge {
-                node.merged_value.clone().flatten().map(NodeId::Code)
+                node.merged_value.clone().flatten()
             } else {
-                node.parent_value.clone().flatten().map(NodeId::Group)
+                let parent = NodeId::Group(node.parent_value.clone().flatten()?);
+                Some(self.followed(&parent).clone())
             }
         };
         self.flags
             .iter()
             .filter_map(|f| match f {
                 StateFlag::ParentCycle { node } if !merge => Some(node.clone()),
-                StateFlag::MergeCycle { code } if merge => Some(NodeId::Code(code.clone())),
+                StateFlag::MergeCycle { node } if merge => Some(node.clone()),
                 _ => None,
             })
             .filter(|flagged| flagged != id)

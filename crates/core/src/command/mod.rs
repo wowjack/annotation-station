@@ -9,15 +9,16 @@ mod coding;
 mod nodes;
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::codebooks::MergeChoice;
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Comment, NodeRegs};
+use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Coding, Comment, NodeRegs};
 use crate::format::json::double_option;
-use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
-use crate::merge::Effective;
+use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half};
+use crate::merge::{Effective, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, check_text};
 use crate::setup::Setup;
 use crate::view::Scope;
@@ -174,46 +175,70 @@ pub enum Command {
     },
 }
 
-/// One register to write. Node and consensus registers go to the plan's codebook.
+/// One register to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Write {
-    /// My codes of a unit and the codebook they were written with.
-    Codes(UnitId, CodebookId, CodeSet),
+    /// My coding of a unit and the codebook it was made with.
+    Codes(UnitId, CodebookId, Coding),
     /// A comment of mine posted now, with its text and thread.
     NewComment(UnitId, CommentId, String, Option<CommentId>),
     /// A comment of mine changed: edited or deleted.
     Comment(UnitId, CommentId, Comment),
     Discuss(UnitId, bool),
-    NodeName(NodeId, String),
-    Description(NodeId, String),
-    Color(NodeId, Option<Color>),
-    Parent(NodeId, Option<GroupId>),
-    Deleted(NodeId, bool),
-    MergedInto(CodeId, Option<CodeId>),
-    Children(GroupId, Vec<NodeId>),
-    RootChildren(Vec<NodeId>),
-    Setup(Setup),
-    Consensus(UnitId, CodeSet),
     Name(String),
     Uses(CodebookId),
-    BookName(String),
-    BookFrom(Vec<CodebookId>),
-    BookLocked(bool),
+    Setup(Setup),
+    Book(CodebookId, BookWrite),
+}
+
+/// One register of a codebook to write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BookWrite {
+    Name(String),
+    From(Vec<CodebookId>),
+    Locked(bool),
+    RootChildren(Vec<NodeId>),
+    Consensus(UnitId, Coding),
+    Node(NodeId, NodeWrite),
     /// Registers copied from another codebook, with the stamps they had there.
-    Copy(NodeId, NodeRegs),
+    Copy(NodeId, Box<NodeRegs>),
     CopyRootChildren(Reg<Vec<NodeId>>),
+}
+
+/// One register of a node to write.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NodeWrite {
+    /// I made it.
+    Made,
+    Name(String),
+    Description(String),
+    Color(Option<Color>),
+    Parent(Option<GroupId>),
+    Deleted(bool),
+    MergedInto(Option<NodeId>),
+    Children(Vec<NodeId>),
 }
 
 /// What a command will do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Plan {
-    /// The codebook whose registers it writes.
-    pub codebook: CodebookId,
+    /// The codebook whose registers [`Plan::book`] and [`Plan::node`] write.
+    codebook: CodebookId,
     pub writes: Vec<Write>,
     /// Ids of nodes the command creates.
     pub created: Vec<String>,
     /// How many units or nodes it changes; 1 for a name or the setup.
     pub affected: usize,
+}
+
+impl Plan {
+    fn book(&mut self, write: BookWrite) {
+        self.writes.push(Write::Book(self.codebook.clone(), write));
+    }
+
+    fn node(&mut self, id: &NodeId, write: NodeWrite) {
+        self.book(BookWrite::Node(id.clone(), write));
+    }
 }
 
 /// What the state looks like to a command.
@@ -238,6 +263,18 @@ impl Context<'_> {
         } else {
             Cow::Owned((self.through)(id))
         }
+    }
+
+    /// The codes I last gave a unit, as stored, and the codebook that was with; `None` if I have
+    /// not coded it or my coding is left out.
+    fn my_coding(&self, unit: &UnitId) -> Option<(&BTreeSet<CodeId>, CodebookId)> {
+        let me = self.effective.coders.get(&self.mine.coder);
+        if me.is_some_and(|s| s.left_out.codings.contains_key(unit)) {
+            return None;
+        }
+        let regs = self.mine.units.get(unit)?;
+        let CodeSet(codes) = regs.codes.as_ref()?.v.as_ref()?;
+        Some((codes, coding_codebook(regs)))
     }
 }
 
@@ -294,15 +331,11 @@ fn fresh<T>(
     make: impl Fn(&[u8; 16]) -> T,
     taken: impl Fn(&T) -> bool,
 ) -> Result<T> {
-    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = *entropy;
-    [
-        entropy.to_owned(),
-        [i, j, k, l, m, n, o, p, a, b, c, d, e, f, g, h],
-    ]
-    .iter()
-    .map(make)
-    .find(|id| !taken(id))
-    .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
+    [entropy.to_owned(), other_half(entropy)]
+        .iter()
+        .map(make)
+        .find(|id| !taken(id))
+        .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
 }
 
 /// The writes `command` makes, or why it is rejected.
@@ -403,63 +436,68 @@ fn set_name(name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-fn node(book: &mut CodebookRegs, n: NodeId) -> &mut NodeRegs {
-    book.nodes.entry(n).or_default()
-}
-
-/// Applies planned writes to the current coder's document, all with stamp `t`; node,
-/// consensus and codebook registers go to `codebook`.
-pub fn apply(writes: Vec<Write>, codebook: &CodebookId, t: u64, doc: &mut CoderDoc) {
+/// Applies planned writes to the current coder's document, all with stamp `t`.
+pub fn apply(writes: Vec<Write>, t: u64, doc: &mut CoderDoc) {
     for write in writes {
-        let book = doc.codebooks.entry(codebook.clone()).or_default();
         match write {
-            Write::Codes(u, b, set) => {
-                let regs = doc.units.entry(u).or_default();
-                regs.codes = Some(Reg::new(t, set));
-                regs.codebook = Some(Reg::new(t, b));
+            Write::Codes(unit, book, coding) => {
+                let regs = doc.units.entry(unit).or_default();
+                regs.codes = Some(Reg::new(t, coding));
+                regs.codebook = Some(Reg::new(t, book));
             }
-            Write::NewComment(u, id, text, reply_to) => {
+            Write::NewComment(unit, id, text, reply_to) => {
                 let comment = Comment {
                     text,
                     reply_to,
                     posted: t,
                     deleted: false,
                 };
-                (doc.units.entry(u).or_default().comments).insert(id, Reg::new(t, comment));
+                let regs = doc.units.entry(unit).or_default();
+                regs.comments.insert(id, Reg::new(t, comment));
             }
-            Write::Comment(u, id, comment) => {
-                (doc.units.entry(u).or_default().comments).insert(id, Reg::new(t, comment));
+            Write::Comment(unit, id, comment) => {
+                let regs = doc.units.entry(unit).or_default();
+                regs.comments.insert(id, Reg::new(t, comment));
             }
-            Write::Discuss(u, on) => {
-                doc.units.entry(u).or_default().discuss = Some(Reg::new(t, on))
-            }
-            Write::NodeName(n, name) => node(book, n).name = Some(Reg::new(t, name)),
-            Write::Description(n, d) => node(book, n).description = Some(Reg::new(t, d)),
-            Write::Color(n, c) => node(book, n).color = Some(Reg::new(t, c)),
-            Write::Parent(n, g) => node(book, n).parent = Some(Reg::new(t, g)),
-            Write::Deleted(n, d) => node(book, n).deleted = Some(Reg::new(t, d)),
-            Write::MergedInto(c, into) => {
-                node(book, NodeId::Code(c)).merged_into = Some(Reg::new(t, into));
-            }
-            Write::Children(g, order) => {
-                node(book, NodeId::Group(g)).children = Some(Reg::new(t, order));
-            }
-            Write::RootChildren(order) => book.root_children = Some(Reg::new(t, order)),
-            Write::Setup(setup) => doc.setup = Some(Reg::new(t, setup)),
-            Write::Consensus(u, set) => {
-                book.consensus.insert(u, Reg::new(t, set));
+            Write::Discuss(unit, on) => {
+                doc.units.entry(unit).or_default().discuss = Some(Reg::new(t, on));
             }
             Write::Name(name) => doc.name = Reg::new(t, name),
-            Write::Uses(b) => doc.uses = Some(Reg::new(t, b)),
-            Write::BookName(name) => book.name = Some(Reg::new(t, name)),
-            Write::BookFrom(from) => book.from = Some(Reg::new(t, from)),
-            Write::BookLocked(on) => book.locked = Some(Reg::new(t, on)),
-            Write::Copy(n, regs) => drop(book.nodes.insert(n, regs)),
-            Write::CopyRootChildren(order) => book.root_children = Some(order),
+            Write::Uses(book) => doc.uses = Some(Reg::new(t, book)),
+            Write::Setup(setup) => doc.setup = Some(Reg::new(t, setup)),
+            Write::Book(id, write) => {
+                let book = doc.codebooks.entry(id).or_default();
+                apply_to_book(write, t, &doc.coder, book);
+            }
         }
-        // A codebook entry nobody wrote to stays out of the file.
-        if doc.codebooks.get(codebook).is_some_and(|b| b.is_empty()) {
-            doc.codebooks.remove(codebook);
+    }
+}
+
+fn apply_to_book(write: BookWrite, t: u64, me: &CoderId, book: &mut CodebookRegs) {
+    match write {
+        BookWrite::Name(name) => book.name = Some(Reg::new(t, name)),
+        BookWrite::From(from) => book.from = Some(Reg::new(t, from)),
+        BookWrite::Locked(on) => book.locked = Some(Reg::new(t, on)),
+        BookWrite::RootChildren(order) => book.root_children = Some(Reg::new(t, order)),
+        BookWrite::Consensus(unit, coding) => {
+            book.consensus.insert(unit, Reg::new(t, coding));
+        }
+        BookWrite::Copy(id, regs) => {
+            book.nodes.insert(id, *regs);
+        }
+        BookWrite::CopyRootChildren(order) => book.root_children = Some(order),
+        BookWrite::Node(id, write) => {
+            let node = book.nodes.entry(id).or_default();
+            match write {
+                NodeWrite::Made => node.made = Some(Reg::new(t, me.clone())),
+                NodeWrite::Name(name) => node.name = Some(Reg::new(t, name)),
+                NodeWrite::Description(text) => node.description = Some(Reg::new(t, text)),
+                NodeWrite::Color(color) => node.color = Some(Reg::new(t, color)),
+                NodeWrite::Parent(group) => node.parent = Some(Reg::new(t, group)),
+                NodeWrite::Deleted(on) => node.deleted = Some(Reg::new(t, on)),
+                NodeWrite::MergedInto(into) => node.merged_into = Some(Reg::new(t, into)),
+                NodeWrite::Children(order) => node.children = Some(Reg::new(t, order)),
+            }
         }
     }
 }

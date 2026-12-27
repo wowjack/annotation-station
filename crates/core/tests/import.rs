@@ -5,7 +5,7 @@
 //! - the source file, or for `.xlsx` a readable description `<name>.json` from which the
 //!   workbook is built (see [`build_xlsx`]);
 //! - `expected/`: `options.json` (the options form for the chosen options), and either
-//!   `error.json`, or `project.json`, `units.json` and `report.json`.
+//!   `error.json`, or `project.json`, `data.json` and `report.json`.
 //!
 //! Run with `BLESS=1` to rewrite the expected files; review the diff before committing.
 
@@ -144,15 +144,12 @@ fn run_case(dir: &Path) -> Vec<(&'static str, Vec<u8>)> {
             let report = json!({"total": preview.total, "skipped": preview.skipped, "warnings": preview.warnings});
             out.push(("report.json", pretty(&report)));
             for file in files {
-                let name = file.path.rsplit('/').next().unwrap();
-                out.push((
-                    if name == "units.json" {
-                        "units.json"
-                    } else {
-                        "project.json"
-                    },
-                    file.bytes,
-                ));
+                let name = if file.path.starts_with("data/") {
+                    "data.json"
+                } else {
+                    "project.json"
+                };
+                out.push((name, file.bytes));
             }
         }
     }

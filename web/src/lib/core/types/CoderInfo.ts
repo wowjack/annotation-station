@@ -8,7 +8,7 @@ export type CoderInfo = { id: CoderId, name: string,
  */
 column: string | null, 
 /**
- * Units with at least one code, with any codebook.
+ * Units this coder has coded, with any codebook.
  */
 units_coded: number, 
 /**

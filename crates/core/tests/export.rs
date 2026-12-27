@@ -30,6 +30,9 @@ fn fixtures() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/export")
 }
 
+/// Where the fixture project's units are.
+const DATA: &str = "data/d_0000000001.json";
+
 /// The files of the fixture project: `project.json`, the units, then the coders by name.
 fn folder() -> Vec<ProjectFile> {
     let dir = fixtures().join("project");
@@ -38,7 +41,7 @@ fn folder() -> Vec<ProjectFile> {
         .map(|e| format!("coders/{}", e.unwrap().file_name().to_str().unwrap()))
         .collect();
     coders.sort();
-    ["project.json".to_owned(), "data/units.json".to_owned()]
+    ["project.json".to_owned(), DATA.to_owned()]
         .into_iter()
         .chain(coders)
         .map(|path| ProjectFile {
@@ -348,7 +351,7 @@ fn a_bundle_has_unsaved_work() {
         paths,
         [
             "project.json",
-            "data/units.json",
+            DATA,
             "coders/ana-0001.json",
             "coders/bo-0002.json"
         ]
@@ -386,7 +389,10 @@ fn only_the_paths_of_a_project_are_accepted() {
         "/project.json",
         "./project.json",
         "C:\\project.json",
-        "data\\units.json",
+        "data\\d_0000000001.json",
+        "data/units.json",
+        "data/d_0000000001.txt",
+        "data/more/d_0000000002.json",
         "project.json/",
         "Project.json",
         "notes.txt",
@@ -503,7 +509,7 @@ fn a_project_folder_zipped_by_hand_is_a_bundle() {
         all("a/b/"),
         all("../study/"),
         [all("study/"), all("other/")].concat(),
-        [all("study/"), vec![("data/units.json".to_owned(), units)]].concat(),
+        [all("study/"), vec![(DATA.to_owned(), units)]].concat(),
         [all("study/"), vec![("notes.txt".to_owned(), units)]].concat(),
     ];
     for entries in refused {
@@ -538,10 +544,16 @@ fn every_file_of_a_bundle_must_be_valid() {
             "not an",
         ),
         (
-            "data/units.json",
+            DATA,
             text(1).replace("p_0000000001", "p_0000000002"),
             ErrorCode::InvalidFile,
             "belongs to the project p_0000000002",
+        ),
+        (
+            DATA,
+            text(1).replace("d_0000000001", "d_0000000002"),
+            ErrorCode::InvalidFile,
+            "holds the batch d_0000000002",
         ),
         (
             "coders/ana-0001.json",
@@ -558,7 +570,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": \"2.0\"", "\"version\": \"99.0\""),
+            text(3).replace("\"version\": \"3.0\"", "\"version\": \"99.0\""),
             ErrorCode::NewerVersion,
             "newer than this one",
         ),
@@ -567,14 +579,14 @@ fn every_file_of_a_bundle_must_be_valid() {
         assert_eq!(e.code, code, "{path}: {}", e.message);
         assert!(e.message.contains(message), "{path}: {}", e.message);
     }
-    for missing in ["project.json", "data/units.json"] {
+    for (missing, message) in [("project.json", "no project.json"), (DATA, "no data file")] {
         let rest: Vec<(&str, &[u8])> = files
             .iter()
             .filter(|f| f.path != missing)
             .map(|f| (f.path.as_str(), f.bytes.as_slice()))
             .collect();
         let e = bundle::unpack(&zip(&rest)).unwrap_err();
-        assert!(e.message.contains(missing), "{}", e.message);
+        assert!(e.message.contains(message), "{}", e.message);
     }
 }
 

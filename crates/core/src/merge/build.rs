@@ -3,43 +3,55 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::winner::{Offer, Win};
 use super::{
-    Book, CoderState, ConsensusEntry, DeletionEvent, Effective, Node, ORIGINAL_NAME, SetupEntry,
-    StateFlag, UNKNOWN_CODE, UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
+    Book, CoderState, CommentedOn, ConsensusEntry, Decision, DeletionEvent, Effective, LeftOut,
+    LeftOutCoding, LeftOutComment, Node, ORIGINAL_NAME, SetupEntry, StateFlag, UNKNOWN_CODE,
+    UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
 };
-use crate::format::coder::{CodeSet, CoderDoc, NodeRegs};
-use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
+use crate::format::coder::{CodeSet, CoderDoc, Coding, NodeRegs};
+use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
 
 type Nodes = BTreeMap<NodeId, Node>;
+type Links = BTreeMap<NodeId, NodeId>;
 
-pub(super) fn effective(docs: &[&CoderDoc], codebook: &CodebookId) -> Effective {
+pub(super) fn effective(
+    docs: &[&CoderDoc],
+    codebook: &CodebookId,
+    absent: &BTreeSet<UnitId>,
+) -> Effective {
     let books = books(docs);
     // A locked codebook is as it was when it was locked (FORMATS §5.9).
     let until = (books.get(codebook))
         .and_then(|b| b.lock.as_ref())
-        .filter(|l| l.0)
-        .map_or(u64::MAX, |l| l.1);
+        .filter(|l| l.v)
+        .map_or(u64::MAX, |l| l.t);
     let wins = Winners::of(docs, codebook, until);
 
     let mut flags = Vec::new();
     let mut nodes = defined_nodes(&wins);
     add_placeholders(&mut nodes, &used_codes(docs, codebook, &wins), &mut flags);
-    link_parents(&mut nodes, &wins, &mut flags);
     let merged = link_merges(&mut nodes, &wins, &mut flags);
-    let resolved = resolve_codes(&nodes);
+    link_parents(&mut nodes, &wins, &merged, &mut flags);
+    let resolved = resolve_codes(&nodes, &merged);
     let roots = place(&mut nodes, &wins);
     color(&mut nodes, &roots);
     flag_duplicate_names(&nodes, &mut flags);
     flags.sort();
 
+    let nothing = LeftOutWins::default();
+    let coder_state = |doc: &CoderDoc| {
+        let left_out = wins.left_out.get(&doc.coder).unwrap_or(&nothing);
+        coder_state(doc, codebook, &resolved, absent, left_out)
+    };
     Effective {
         codebook: codebook.clone(),
         books,
         coders: docs
             .iter()
-            .map(|doc| (doc.coder.clone(), coder_state(doc, codebook, &resolved)))
+            .map(|doc| (doc.coder.clone(), coder_state(doc)))
             .collect(),
         trash: trash(&nodes),
         nodes,
@@ -47,48 +59,18 @@ pub(super) fn effective(docs: &[&CoderDoc], codebook: &CodebookId) -> Effective 
         merged,
         setup: wins.setup.map(|w| SetupEntry {
             setup: w.v.clone(),
-            by: w.coder.clone(),
+            by: w.by.clone(),
             t: w.t,
         }),
+        independent: wins.independent.map(|w| w.won()),
         column: None,
-        consensus: consensus(&wins.consensus, &resolved),
+        consensus: consensus(&wins.consensus, &resolved, absent),
         resolved,
         flags,
         regs: (wins.nodes.iter())
             .map(|(id, w)| (id.clone(), w.regs()))
             .collect(),
         root_order: wins.root_children.map(|w| Reg::new(w.t, w.v.clone())),
-    }
-}
-
-/// A winning register: its stamp, author and value.
-struct Win<'a, T> {
-    t: u64,
-    coder: &'a CoderId,
-    v: &'a T,
-}
-
-/// One coder's registers, leaving out what they wrote after `until`.
-struct Offer<'a> {
-    coder: &'a CoderId,
-    until: u64,
-}
-
-impl<'a> Offer<'a> {
-    /// Keeps the register with the highest `(t, coder id)`. Documents have distinct coders,
-    /// so the value never has to break a tie (FORMATS §5.3).
-    fn to<T>(&self, slot: &mut Option<Win<'a, T>>, reg: Option<&'a Reg<T>>) {
-        if let Some(r) = reg.filter(|r| r.t <= self.until)
-            && slot
-                .as_ref()
-                .is_none_or(|w| (r.t, self.coder) > (w.t, w.coder))
-        {
-            *slot = Some(Win {
-                t: r.t,
-                coder: self.coder,
-                v: &r.v,
-            });
-        }
     }
 }
 
@@ -99,7 +81,8 @@ struct NodeWins<'a> {
     color: Option<Win<'a, Option<Color>>>,
     parent: Option<Win<'a, Option<GroupId>>>,
     deleted: Option<Win<'a, bool>>,
-    merged_into: Option<Win<'a, Option<CodeId>>>,
+    made: Option<Win<'a, CoderId>>,
+    merged_into: Option<Win<'a, Option<NodeId>>>,
     children: Option<Win<'a, Vec<NodeId>>>,
 }
 
@@ -110,6 +93,7 @@ impl NodeWins<'_> {
             && self.color.is_none()
             && self.parent.is_none()
             && self.deleted.is_none()
+            && self.made.is_none()
             && self.merged_into.is_none()
             && self.children.is_none()
     }
@@ -123,6 +107,7 @@ impl NodeWins<'_> {
             color: own(&self.color),
             deleted: own(&self.deleted),
             description: own(&self.description),
+            made: own(&self.made),
             merged_into: own(&self.merged_into),
             name: own(&self.name),
             parent: own(&self.parent),
@@ -130,13 +115,44 @@ impl NodeWins<'_> {
     }
 }
 
-/// The winning registers of the setup and of one codebook (§5.3).
+/// The winning registers about the project as a whole and of one codebook (§5.3).
 #[derive(Default)]
 struct Winners<'a> {
     nodes: BTreeMap<NodeId, NodeWins<'a>>,
     root_children: Option<Win<'a, Vec<NodeId>>>,
     setup: Option<Win<'a, Setup>>,
-    consensus: BTreeMap<&'a UnitId, Option<Win<'a, CodeSet>>>,
+    independent: Option<Win<'a, bool>>,
+    left_out: BTreeMap<&'a CoderId, LeftOutWins<'a>>,
+    consensus: BTreeMap<&'a UnitId, Option<Win<'a, Coding>>>,
+}
+
+/// What the coders say of one coder's work: up to which stamp it does not count.
+#[derive(Default)]
+struct LeftOutWins<'a> {
+    all: Option<Win<'a, u64>>,
+    units: BTreeMap<&'a UnitId, Option<Win<'a, u64>>>,
+    comments: BTreeMap<&'a CommentId, Option<Win<'a, u64>>>,
+}
+
+/// Whether a register written at `t` is left out (§5.12), and by whom if not only with
+/// everything else.
+fn left_out(
+    t: u64,
+    all: &Option<Win<u64>>,
+    one: Option<&Option<Win<u64>>>,
+) -> Option<Option<Decision>> {
+    let one = one.and_then(Option::as_ref).filter(|w| *w.v >= t);
+    match one {
+        Some(w) => Some(Some(decision(w))),
+        None => all.as_ref().is_some_and(|w| *w.v >= t).then_some(None),
+    }
+}
+
+fn decision<T>(w: &Win<T>) -> Decision {
+    Decision {
+        t: w.t,
+        by: w.by.clone(),
+    }
 }
 
 impl<'a> Winners<'a> {
@@ -144,13 +160,20 @@ impl<'a> Winners<'a> {
     fn of(docs: &[&'a CoderDoc], codebook: &CodebookId, until: u64) -> Self {
         let mut wins = Self::default();
         for doc in docs {
-            let coder = &doc.coder;
-            let nodes = Offer { coder, until };
-            let always = Offer {
-                coder,
-                until: u64::MAX,
-            };
+            let nodes = Offer::until(&doc.coder, until);
+            let always = Offer::of(&doc.coder);
             always.to(&mut wins.setup, doc.setup.as_ref());
+            always.to(&mut wins.independent, doc.independent.as_ref());
+            for (coder, regs) in &doc.left_out {
+                let w = wins.left_out.entry(coder).or_default();
+                always.to(&mut w.all, regs.all.as_ref());
+                for (id, reg) in &regs.units {
+                    always.to(w.units.entry(id).or_default(), Some(reg));
+                }
+                for (id, reg) in &regs.comments {
+                    always.to(w.comments.entry(id).or_default(), Some(reg));
+                }
+            }
             let Some(book) = doc.codebooks.get(codebook) else {
                 continue;
             };
@@ -161,6 +184,7 @@ impl<'a> Winners<'a> {
                 nodes.to(&mut w.color, regs.color.as_ref());
                 nodes.to(&mut w.parent, regs.parent.as_ref());
                 nodes.to(&mut w.deleted, regs.deleted.as_ref());
+                nodes.to(&mut w.made, regs.made.as_ref());
                 nodes.to(&mut w.merged_into, regs.merged_into.as_ref());
                 nodes.to(&mut w.children, regs.children.as_ref());
             }
@@ -181,19 +205,18 @@ fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
     struct Wins<'a> {
         name: Option<Win<'a, String>>,
         from: Option<Win<'a, Vec<CodebookId>>>,
+        deleted: Option<Win<'a, bool>>,
         locked: Option<Win<'a, bool>>,
     }
     let mut wins: BTreeMap<&CodebookId, Wins> = BTreeMap::new();
     let mut used: BTreeSet<CodebookId> = BTreeSet::from([CodebookId::original()]);
     for doc in docs {
-        let offer = Offer {
-            coder: &doc.coder,
-            until: u64::MAX,
-        };
+        let offer = Offer::of(&doc.coder);
         for (id, book) in &doc.codebooks {
             let w = wins.entry(id).or_default();
             offer.to(&mut w.name, book.name.as_ref());
             offer.to(&mut w.from, book.from.as_ref());
+            offer.to(&mut w.deleted, book.deleted.as_ref());
             offer.to(&mut w.locked, book.locked.as_ref());
         }
         used.insert(doc.uses());
@@ -220,8 +243,9 @@ fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
                 id: (*id).clone(),
                 name: w.name.as_ref().map_or(default, |n| n.v.as_str()).to_owned(),
                 from: w.from.as_ref().map(|f| f.v.clone()).unwrap_or_default(),
-                made: w.from.as_ref().map(|f| (f.t, f.coder.clone())),
-                lock: w.locked.as_ref().map(|l| (*l.v, l.t, l.coder.clone())),
+                made: w.from.as_ref().map(|f| (f.t, f.by.clone())),
+                lock: w.locked.as_ref().map(Win::won),
+                deletion: w.deleted.as_ref().map(Win::won),
                 unknown: false,
             },
         );
@@ -239,6 +263,7 @@ fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
             from: Vec::new(),
             made: None,
             lock: None,
+            deletion: None,
         });
     }
     out
@@ -277,7 +302,7 @@ fn defined_nodes(wins: &Winners) -> Nodes {
                 .unwrap_or_default(),
             own_color: w.color.as_ref().and_then(|c| c.v.clone()),
             deleted: deletion.is_some(),
-            deletion: deletion.map(|d| (d.t, d.coder.clone())),
+            deletion: deletion.map(|d| (d.t, d.by.clone())),
             parent_stamp: w.parent.as_ref().map_or(0, |p| p.t),
             parent_value: w.parent.as_ref().map(|p| p.v.clone()),
             merged_value: w.merged_into.as_ref().map(|m| m.v.clone()),
@@ -297,8 +322,8 @@ fn used_codes<'a>(
     let coded = (docs.iter())
         .flat_map(|doc| doc.units.values())
         .filter(|regs| &coding_codebook(regs) == codebook)
-        .filter_map(|regs| regs.codes.as_ref().map(|codes| &codes.v));
-    let agreed = wins.consensus.values().flatten().map(|w| w.v);
+        .filter_map(|regs| regs.codes.as_ref()?.v.as_ref());
+    let agreed = (wins.consensus.values().flatten()).filter_map(|w| w.v.as_ref());
     coded.chain(agreed).flat_map(|set| &set.0).collect()
 }
 
@@ -316,103 +341,94 @@ fn add_placeholders(nodes: &mut Nodes, used: &BTreeSet<&CodeId>, flags: &mut Vec
     }
 }
 
-/// Rules 3 and 4: every node's parent link, without missing parents and without the newest
-/// link of every cycle.
-fn link_parents(nodes: &mut Nodes, wins: &Winners, flags: &mut Vec<StateFlag>) {
-    let mut links: BTreeMap<NodeId, GroupId> = BTreeMap::new();
-    // Only groups can be parents, so only groups form cycles.
-    let mut group_links: BTreeMap<GroupId, GroupId> = BTreeMap::new();
-    for (id, w) in &wins.nodes {
-        if let Some(Win { v: Some(g), .. }) = &w.parent {
-            if !nodes.contains_key(&NodeId::Group(g.clone())) {
-                flags.push(StateFlag::MissingParent { node: id.clone() });
-            } else if id.as_group() != Some(g) {
-                links.insert(id.clone(), g.clone());
-                if let NodeId::Group(child) = id {
-                    group_links.insert(child.clone(), g.clone());
-                }
-            }
-        }
-    }
-    // A link's rank is `(t, coder id, node id)` of the register that made it.
-    let rank = |g: &GroupId| {
-        let w = wins.nodes.get(&NodeId::Group(g.clone()));
-        let w = w.and_then(|w| w.parent.as_ref());
-        (w.map(|p| (p.t, p.coder)), g.clone())
-    };
-    for g in cycle_breakers(&group_links, rank) {
-        let id = NodeId::Group(g);
-        links.remove(&id);
-        flags.push(StateFlag::ParentCycle { node: id });
-    }
-    for (id, node) in nodes {
-        node.parent = links.remove(id);
-    }
-}
-
-/// Rule 6 and, since it depends on the merge links alone, rule 7: which codes are merged into
-/// which, and which nodes are live. Returns the links.
-fn link_merges(
-    nodes: &mut Nodes,
-    wins: &Winners,
-    flags: &mut Vec<StateFlag>,
-) -> BTreeMap<CodeId, CodeId> {
-    let there = |code: &CodeId| {
-        let node = nodes.get(&NodeId::Code(code.clone()));
-        node.is_some_and(|n| !n.deleted)
-    };
-    let mut links: BTreeMap<CodeId, CodeId> = BTreeMap::new();
-    for (id, w) in &wins.nodes {
-        if let (NodeId::Code(a), Some(Win { v: Some(b), .. })) = (id, &w.merged_into)
+/// Rule 6 and, since it depends on the merge links alone, rule 7: which nodes are merged into
+/// which, and which are live. Returns the links.
+fn link_merges(nodes: &mut Nodes, wins: &Winners, flags: &mut Vec<StateFlag>) -> Links {
+    let there = |id: &NodeId| nodes.get(id).is_some_and(|n| !n.deleted);
+    let mut links = Links::new();
+    for (a, w) in &wins.nodes {
+        if let Some(Win { v: Some(b), .. }) = &w.merged_into
             && a != b
+            && a.kind() == b.kind()
             && there(a)
             && there(b)
         {
             links.insert(a.clone(), b.clone());
         }
     }
-    let rank = |a: &CodeId| {
-        let w = wins.nodes.get(&NodeId::Code(a.clone()));
-        let w = w.and_then(|w| w.merged_into.as_ref());
-        (w.map(|m| (m.t, m.coder)), a.clone())
+    // A link's rank is `(t, coder id, node id)` of the register that made it.
+    let rank = |a: &NodeId| {
+        let w = wins.nodes.get(a).and_then(|w| w.merged_into.as_ref());
+        (w.map(|m| (m.t, m.by)), a.clone())
     };
-    for a in cycle_breakers(&links, rank) {
-        links.remove(&a);
-        flags.push(StateFlag::MergeCycle { code: a });
+    for node in cycle_breakers(&links, rank) {
+        links.remove(&node);
+        flags.push(StateFlag::MergeCycle { node });
     }
     for (id, node) in nodes {
-        node.merged_into = id.as_code().and_then(|c| links.get(c)).cloned();
+        node.merged_into = links.get(id).cloned();
         node.live = !node.deleted && node.merged_into.is_none();
     }
     links
 }
 
-/// Rule 6, `resolve`: nothing for a deleted code, otherwise the end of its merge chain.
-fn resolve_codes(nodes: &Nodes) -> BTreeMap<CodeId, Option<CodeId>> {
-    let mut resolved: BTreeMap<CodeId, Option<CodeId>> = BTreeMap::new();
-    for start in nodes.keys().filter_map(NodeId::as_code) {
-        let mut path = Vec::new();
-        let mut at = start;
-        let end = loop {
-            if let Some(known) = resolved.get(at) {
-                break known.clone();
-            }
-            path.push(at);
-            match nodes.get(&NodeId::Code(at.clone())) {
-                Some(n) if n.deleted => break None,
-                // The links have no cycles, so a chain is never longer than the codebook.
-                Some(Node {
-                    merged_into: Some(next),
-                    ..
-                }) if path.len() <= nodes.len() => at = next,
-                _ => break Some(at.clone()),
-            }
-        };
-        for code in path {
-            resolved.insert(code.clone(), end.clone());
+/// The end of the chain of merge links from `id`.
+pub(super) fn followed<'a>(merged: &'a Links, id: &'a NodeId) -> &'a NodeId {
+    let mut at = id;
+    // The links have no cycles, so a chain is never longer than there are links.
+    for _ in 0..merged.len() {
+        match merged.get(at) {
+            Some(next) => at = next,
+            None => break,
         }
     }
-    resolved
+    at
+}
+
+/// Rules 3 and 4: every node's parent link, which goes to what the parent is merged into,
+/// without missing parents and without the newest link of every cycle.
+fn link_parents(nodes: &mut Nodes, wins: &Winners, merged: &Links, flags: &mut Vec<StateFlag>) {
+    let mut links = Links::new();
+    let mut cancelled = Vec::new();
+    for (id, w) in &wins.nodes {
+        if let Some(Win { v: Some(g), .. }) = &w.parent {
+            let named = NodeId::Group(g.clone());
+            let parent = followed(merged, &named);
+            if !nodes.contains_key(&named) {
+                flags.push(StateFlag::MissingParent { node: id.clone() });
+            } else if parent != id {
+                links.insert(id.clone(), parent.clone());
+            } else if parent != &named {
+                cancelled.push(id.clone());
+            }
+        }
+    }
+    let rank = |id: &NodeId| {
+        let w = wins.nodes.get(id).and_then(|w| w.parent.as_ref());
+        (w.map(|p| (p.t, p.by)), id.clone())
+    };
+    cancelled.extend(cycle_breakers(&links, rank));
+    for node in cancelled {
+        links.remove(&node);
+        flags.push(StateFlag::ParentCycle { node });
+    }
+    for (id, node) in nodes {
+        node.parent = links.get(id).and_then(NodeId::as_group).cloned();
+    }
+}
+
+/// Rule 6, `resolve`: nothing for a deleted code, otherwise the end of its merge chain.
+fn resolve_codes(nodes: &Nodes, merged: &Links) -> BTreeMap<CodeId, Option<CodeId>> {
+    let codes = nodes
+        .iter()
+        .filter_map(|(id, n)| Some((id, id.as_code()?, n)));
+    codes
+        .map(|(id, code, node)| {
+            // Nothing is merged into a deleted node, so the end of a chain is never one.
+            let end = (!node.deleted).then(|| followed(merged, id));
+            (code.clone(), end.and_then(NodeId::as_code).cloned())
+        })
+        .collect()
 }
 
 /// Rule 8: the nearest ancestor of a node that is not deleted.
@@ -488,39 +504,101 @@ fn color(nodes: &mut Nodes, roots: &[NodeId]) {
     }
 }
 
-fn resolve_set(set: &CodeSet, resolved: &BTreeMap<CodeId, Option<CodeId>>) -> BTreeSet<CodeId> {
-    let found = set.0.iter().filter_map(|c| resolved.get(c)?.as_ref());
-    found.cloned().collect()
+type Resolved = BTreeMap<CodeId, Option<CodeId>>;
+
+/// §5.5: the codes a coding says apply, none if nothing does; `None` if it says nothing (any
+/// more), as when all of its codes are deleted.
+fn resolve_coding(coding: &Coding, resolved: &Resolved) -> Option<BTreeSet<CodeId>> {
+    let CodeSet(set) = coding.as_ref()?;
+    let found = set.iter().filter_map(|c| resolved.get(c)?.as_ref());
+    let codes: BTreeSet<CodeId> = found.cloned().collect();
+    (set.is_empty() || !codes.is_empty()).then_some(codes)
 }
 
-/// §5.5: a coder's codings, comments and flags.
+/// §5.5 and §5.12: a coder's codings, comments and flags, and which of them are left out.
 fn coder_state(
     doc: &CoderDoc,
     codebook: &CodebookId,
-    resolved: &BTreeMap<CodeId, Option<CodeId>>,
+    resolved: &Resolved,
+    absent: &BTreeSet<UnitId>,
+    rulings: &LeftOutWins,
 ) -> CoderState {
     let mut state = CoderState {
         name: doc.name.v.clone(),
         uses: doc.uses(),
+        left_out: LeftOut {
+            all: (rulings.all.as_ref()).filter(|w| *w.v > 0).map(decision),
+            ..LeftOut::default()
+        },
         ..CoderState::default()
     };
-    for (unit, regs) in &doc.units {
-        if let Some(codes) = regs.codes.as_ref().filter(|c| !c.v.0.is_empty()) {
+    let units = doc.units.iter().filter(|(id, _)| !absent.contains(*id));
+    for (unit, regs) in units.clone() {
+        let ruling = rulings.units.get(unit);
+        let mut set_aside = None;
+        if let Some(coding) = regs.codes.as_ref().filter(|c| c.v.is_some()) {
             let book = coding_codebook(regs);
-            if &book == codebook {
-                let set = resolve_set(&codes.v, resolved);
-                if !set.is_empty() {
-                    state.codes.insert(unit.clone(), set);
-                }
-            } else {
+            let codes = (&book == codebook)
+                .then(|| resolve_coding(&coding.v, resolved))
+                .flatten();
+            if let Some(decision) = left_out(coding.t, &rulings.all, ruling) {
+                set_aside = Some(LeftOutCoding {
+                    decision,
+                    codebook: book,
+                    codes,
+                    flagged: false,
+                });
+            } else if &book != codebook {
                 state.elsewhere.insert(unit.clone(), book);
+            } else if let Some(codes) = codes {
+                state.codes.insert(unit.clone(), codes);
             }
         }
-        if !regs.comments.is_empty() {
-            state.comments.insert(unit.clone(), regs.comments.clone());
+        if let Some(flag) = regs.discuss.as_ref().filter(|d| d.v) {
+            if let Some(decision) = left_out(flag.t, &rulings.all, ruling) {
+                let entry = set_aside.get_or_insert_with(|| LeftOutCoding {
+                    decision,
+                    codebook: codebook.clone(),
+                    codes: None,
+                    flagged: false,
+                });
+                entry.flagged = true;
+            } else {
+                state.discuss.insert(unit.clone());
+            }
         }
-        if regs.discuss.as_ref().is_some_and(|d| d.v) {
-            state.discuss.insert(unit.clone());
+        if let Some(coding) = set_aside {
+            state.left_out.codings.insert(unit.clone(), coding);
+        }
+    }
+    let on_units = units.map(|(id, regs)| {
+        let on = CommentedOn::Unit { unit: id.clone() };
+        (on, &regs.comments)
+    });
+    let on_nodes = doc.code_comments.iter().map(|(id, comments)| {
+        let on = CommentedOn::Node { node: id.clone() };
+        (on, comments)
+    });
+    for (on, comments) in on_units.chain(on_nodes) {
+        let mut counting = BTreeMap::new();
+        for (id, comment) in comments {
+            let ruling = rulings.comments.get(id);
+            if let Some(decision) = left_out(comment.t, &rulings.all, ruling) {
+                let entry = LeftOutComment {
+                    decision,
+                    on: on.clone(),
+                    comment: comment.clone(),
+                };
+                state.left_out.comments.insert(id.clone(), entry);
+            } else {
+                counting.insert(id.clone(), comment.clone());
+            }
+        }
+        if !counting.is_empty() {
+            match on {
+                CommentedOn::Unit { unit } => state.comments.insert(unit, counting),
+                CommentedOn::Node { node } => state.code_comments.insert(node, counting),
+            };
         }
     }
     state
@@ -528,19 +606,21 @@ fn coder_state(
 
 /// §5.5: the consensus of every unit that has one.
 fn consensus(
-    wins: &BTreeMap<&UnitId, Option<Win<CodeSet>>>,
-    resolved: &BTreeMap<CodeId, Option<CodeId>>,
+    wins: &BTreeMap<&UnitId, Option<Win<Coding>>>,
+    resolved: &Resolved,
+    absent: &BTreeSet<UnitId>,
 ) -> BTreeMap<UnitId, ConsensusEntry> {
-    let entry = |(unit, w): (&&UnitId, &Option<Win<CodeSet>>)| {
+    let entry = |(unit, w): (&&UnitId, &Option<Win<Coding>>)| {
         let w = w.as_ref()?;
         let entry = ConsensusEntry {
-            codes: resolve_set(w.v, resolved),
-            by: w.coder.clone(),
+            codes: resolve_coding(w.v, resolved)?,
+            by: w.by.clone(),
             t: w.t,
         };
-        (!entry.codes.is_empty()).then(|| ((*unit).clone(), entry))
+        Some(((*unit).clone(), entry))
     };
-    wins.iter().filter_map(entry).collect()
+    let counting = wins.iter().filter(|(unit, _)| !absent.contains(**unit));
+    counting.filter_map(entry).collect()
 }
 
 /// The trash: deleted nodes grouped by the stamp and author of their deletion, newest first.

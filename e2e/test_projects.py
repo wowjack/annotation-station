@@ -14,6 +14,7 @@ from helpers import (
     choose_coder,
     coder_file,
     create_project,
+    data_file,
     expect_here,
     join_as,
     leave,
@@ -26,16 +27,17 @@ from helpers import (
 
 def test_create_a_project_from_a_fixture(page: Page, app_url: str) -> None:
     me = create_project(page, app_url)
-    assert list_dir(page, "data") == ["units.json"]
-    project = json.loads(read_file(page, "project.json"))
-    assert project["import"]["importer"] == "long-table"
-    assert project["import"]["sources"][0]["name"] == "reflections.csv"
+    data = json.loads(read_file(page, data_file(page)))
+    assert data["import"]["importer"] == "long-table"
+    assert data["import"]["sources"][0]["name"] == "reflections.csv"
     assert coder_file(page, me)["name"]["v"] == "Alex"
     expect(page.get_by_test_id("project-name")).to_have_text("reflections")
     expect(page.get_by_test_id("unit")).to_have_count(3)
     page.get_by_role("button", name="Project info").click()
-    expect(page.get_by_text("3 units")).to_be_visible()
+    expect(page.get_by_text("3 units · fields")).to_be_visible()
     expect(page.get_by_test_id("coders")).to_contain_text("Alex (you)")
+    expect(page.get_by_test_id("batch")).to_contain_text("reflections.csv")
+    expect(page.get_by_test_id("batch")).to_contain_text("3 units, added")
 
 
 def describe(page: Page) -> None:

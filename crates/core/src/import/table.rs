@@ -6,11 +6,8 @@ use super::tabular::{Kind, RawTable, Tables, column_letters};
 use super::{Skipped, SourceFile};
 use crate::error::{CoreError, Result};
 use crate::ids::{UnitId, truncate};
-use crate::model::{Dataset, MAX_UNITS, Unit};
+use crate::model::{Dataset, MAX_UNITS, MAX_VALUES, Unit};
 use crate::options::{Choice, OptionKind, OptionSpec, OptionValue, Options, Resolved};
-
-/// Values in a project: units × fields (FORMATS §1.6).
-pub const MAX_VALUES: usize = 10_000_000;
 
 /// The one file an importer reads.
 pub(crate) fn single_file<'a, 'b>(files: &'a [SourceFile<'b>]) -> Result<&'a SourceFile<'b>> {

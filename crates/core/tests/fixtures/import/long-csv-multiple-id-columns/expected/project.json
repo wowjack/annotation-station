@@ -1,19 +1,10 @@
 {
   "format": "annotation-station/project",
-  "version": "2.0",
+  "version": "3.0",
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
-  "app": "2.0.0",
-  "import": {
-    "importer": "long-table",
-    "options": {
-      "header_row": 1,
-      "id_columns": ["student", "week"]
-    },
-    "sources": [{"name": "weekly.csv", "size": 55, "modified": 1796300000000}],
-    "units": 3
-  },
+  "app": "3.0.0",
   "setup": {
     "group_by": [],
     "order": {"kind": "source"},

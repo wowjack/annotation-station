@@ -11,6 +11,8 @@ use crate::ids::{UnitId, truncate};
 
 /// Units in a project (FORMATS §1.6).
 pub const MAX_UNITS: usize = 20_000;
+/// Values in a project: units × fields (FORMATS §1.6).
+pub const MAX_VALUES: usize = 10_000_000;
 
 /// The highest stamp, and the highest time in milliseconds a file may hold (FORMATS §1.4).
 pub const MAX_TIME_MS: u64 = 8_640_000_000_000_000;
@@ -138,18 +140,12 @@ pub struct Dataset {
 
 impl Dataset {
     /// Checks that field names are non-empty and distinct, every unit has a value for
-    /// every field, unit ids are distinct, and there are at most [`MAX_UNITS`] units.
+    /// every field, unit ids are distinct, and the limits [`MAX_UNITS`] and [`MAX_VALUES`].
     pub fn new(fields: Vec<String>, units: Vec<Unit>) -> Result<Self> {
         check_fields(&fields)?;
-        if units.len() > MAX_UNITS {
-            return Err(CoreError::limit(format!(
-                "a project can have at most {MAX_UNITS} units; this one would have {}",
-                units.len()
-            ))
-            .with("units", units.len()));
-        }
-        let mut index = BTreeMap::new();
-        for (position, unit) in units.iter().enumerate() {
+        check_size(units.len(), fields.len())?;
+        let mut seen = BTreeSet::new();
+        for unit in &units {
             if unit.values.len() != fields.len() {
                 return Err(CoreError::invalid_file(format!(
                     "unit {:?} has {} values for {} fields",
@@ -159,7 +155,7 @@ impl Dataset {
                 ))
                 .with("unit", &unit.id));
             }
-            if index.insert(unit.id.clone(), position).is_some() {
+            if !seen.insert(&unit.id) {
                 return Err(CoreError::invalid_file(format!(
                     "the unit id {:?} appears twice",
                     truncate(unit.id.as_str())
@@ -167,11 +163,17 @@ impl Dataset {
                 .with("unit", &unit.id));
             }
         }
-        Ok(Self {
+        Ok(Self::indexed(fields, units))
+    }
+
+    /// The same without the checks, for units taken from datasets that passed them.
+    pub(crate) fn indexed(fields: Vec<String>, units: Vec<Unit>) -> Self {
+        let places = units.iter().enumerate().map(|(i, u)| (u.id.clone(), i));
+        Self {
+            index: places.collect(),
             fields,
             units,
-            index,
-        })
+        }
     }
 
     /// Field names in display order.
@@ -200,6 +202,23 @@ impl Dataset {
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
     }
+}
+
+/// Refuses more units or values than a project can hold.
+pub(crate) fn check_size(units: usize, fields: usize) -> Result<()> {
+    if units > MAX_UNITS {
+        return Err(CoreError::limit(format!(
+            "a project can have at most {MAX_UNITS} units; this one would have {units}"
+        ))
+        .with("units", units));
+    }
+    if units.saturating_mul(fields) > MAX_VALUES {
+        return Err(CoreError::limit(format!(
+            "a project can have at most {MAX_VALUES} values (units × fields); this one would \
+             have {units} × {fields}"
+        )));
+    }
+    Ok(())
 }
 
 /// Field names must be non-empty and distinct, and there must be at least one.

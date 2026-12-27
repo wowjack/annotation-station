@@ -15,7 +15,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::error::{CoreError, Result};
-use crate::format::{ProjectFile, coder, project, units};
+use crate::format::{ProjectFile, batch, coder, project};
 use crate::ids::truncate;
 use crate::project::Project;
 
@@ -75,7 +75,7 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
             if size > limits.coder_file {
                 return Err(too_big(path));
             }
-        } else if path != project::PATH && path != units::PATH {
+        } else if path != project::PATH && batch::of_path(path).is_none() {
             return Err(CoreError::invalid_file(format!(
                 "the .zip contains {:?}, which is not part of a project",
                 truncate(path)
@@ -226,14 +226,14 @@ mod tests {
         zip.finish().unwrap().into_inner()
     }
 
-    /// `project.json` and `data/units.json` of these sizes, and these coder files.
-    fn sizes(project: usize, units: usize, coders: &[usize]) -> Vec<u8> {
+    /// `project.json` and a data file of these sizes, and these coder files.
+    fn sizes(project: usize, data: usize, coders: &[usize]) -> Vec<u8> {
         let names: Vec<String> = (0..coders.len())
             .map(|i| format!("coders/c-{i:04x}.json"))
             .collect();
         let mut files = vec![
             (project::PATH, vec![b' '; project]),
-            (units::PATH, vec![b' '; units]),
+            ("data/d_0000000000.json", vec![b' '; data]),
         ];
         files.extend(
             names

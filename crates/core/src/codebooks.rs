@@ -100,13 +100,13 @@ pub enum Change {
         node: NodeId,
         name: String,
     },
-    /// A code that is merged into another in the newer codebook.
+    /// A node that is merged into another in the newer codebook.
     Merged {
         node: NodeId,
         name: String,
         into: String,
     },
-    /// A merged code that is a code of its own again.
+    /// A merged node that is one of its own again.
     Unmerged {
         node: NodeId,
         name: String,
@@ -139,7 +139,7 @@ pub enum Change {
     },
 }
 
-/// Whether a node is in the codebook: live, or a code merged into another.
+/// Whether a node is in the codebook: live, or merged into another.
 fn present(eff: &Effective, id: &NodeId) -> bool {
     eff.node(id).is_some_and(|n| !n.deleted && !n.placeholder)
 }
@@ -151,9 +151,8 @@ fn group_name(eff: &Effective, g: &Option<GroupId>) -> Option<String> {
     })
 }
 
-fn code_name(eff: &Effective, c: &CodeId) -> String {
-    eff.node(&NodeId::Code(c.clone()))
-        .map_or_else(String::new, |n| n.name.clone())
+fn name_of(eff: &Effective, id: &NodeId) -> String {
+    eff.node(id).map_or_else(String::new, |n| n.name.clone())
 }
 
 /// What changed from codebook `old` to codebook `new`, node by node, in the order the newer
@@ -203,7 +202,7 @@ pub fn compare(old: &Effective, new: &Effective) -> Vec<Change> {
                     (None, Some(into)) => out.push(Change::Merged {
                         node: id.clone(),
                         name: name.clone(),
-                        into: code_name(new, into),
+                        into: name_of(new, into),
                     }),
                     (Some(_), None) => out.push(Change::Unmerged {
                         node: id.clone(),
@@ -212,7 +211,7 @@ pub fn compare(old: &Effective, new: &Effective) -> Vec<Change> {
                     (Some(x), Some(y)) if x != y => out.push(Change::Merged {
                         node: id.clone(),
                         name: name.clone(),
-                        into: code_name(new, y),
+                        into: name_of(new, y),
                     }),
                     _ => {}
                 }
@@ -239,13 +238,14 @@ pub fn compare(old: &Effective, new: &Effective) -> Vec<Change> {
                         to: b.own_color.clone(),
                     });
                 }
-                let (from, to) = (group_name(old, &a.parent), group_name(new, &b.parent));
-                if a.parent != b.parent {
+                // A node that only shows elsewhere because its group was merged or unmerged is
+                // where it was.
+                if a.parent != b.parent && a.parent_value != b.parent_value {
                     out.push(Change::Moved {
                         node: id,
                         name,
-                        from,
-                        to,
+                        from: group_name(old, &a.parent),
+                        to: group_name(new, &b.parent),
                     });
                 }
             }
@@ -363,7 +363,7 @@ fn words(eff: &Effective, regs: &NodeRegs, part: Part) -> String {
             None => "at the top level".to_owned(),
         },
         Part::MergedInto => match regs.merged_into.as_ref().and_then(|r| r.v.as_ref()) {
-            Some(c) => format!("merged into \"{}\"", code_name(eff, c)),
+            Some(into) => format!("merged into \"{}\"", name_of(eff, into)),
             None => "not merged".to_owned(),
         },
         Part::Deleted => "deleted".to_owned(),
@@ -385,14 +385,11 @@ fn changed(regs: &NodeRegs, since: u64) -> bool {
 
 /// Whether the side with registers `gone` (`None`: it never had the node) took away a node
 /// the other side has as `there`, after the histories parted. A side that never had it
-/// removed it if the node is older than that: it was deleted before that side was copied.
+/// removed it if the node was made before that: it was deleted before that side was copied.
 fn removed(gone: Option<&NodeRegs>, there: &NodeRegs, since: u64) -> bool {
     match gone {
         Some(r) => r.deleted.as_ref().is_some_and(|d| d.v && d.t > since),
-        None => PARTS.iter().any(|p| {
-            let t = part_of(there, *p).1;
-            t != 0 && t <= since
-        }),
+        None => there.made.as_ref().is_some_and(|m| m.t <= since),
     }
 }
 
@@ -506,7 +503,10 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
             }
         }
         let (Some(x), Some(y)) = (x, y) else { continue };
-        let mut regs = NodeRegs::default();
+        let mut regs = NodeRegs {
+            made: x.made.clone().or_else(|| y.made.clone()),
+            ..NodeRegs::default()
+        };
         for part in PARTS {
             let ((va, ta), (vb, tb)) = (part_of(x, part), part_of(y, part));
             let side = if va == vb {
@@ -544,7 +544,7 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
         out.nodes.insert(id.clone(), regs);
     }
     out.root_order = later_order(a.root_order.as_ref(), b.root_order.as_ref(), since);
-    // A node can only be in a group of the result, and merged into a code of it.
+    // A node can only be in a group of the result, and merged into a node of it.
     let present: BTreeSet<NodeId> = out.nodes.keys().cloned().collect();
     for regs in out.nodes.values_mut() {
         if let Some(r) = regs.parent.as_mut()
@@ -555,9 +555,7 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
             r.v = None;
         }
         if let Some(r) = regs.merged_into.as_mut()
-            && r.v
-                .as_ref()
-                .is_some_and(|c| !present.contains(&NodeId::Code(c.clone())))
+            && r.v.as_ref().is_some_and(|into| !present.contains(into))
         {
             r.v = None;
         }

@@ -204,7 +204,7 @@ mod tests {
     fn the_documented_example_is_written_as_documented() {
         let example = r##"{
   "format": "annotation-station/codebook",
-  "version": "2.0",
+  "version": "3.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},

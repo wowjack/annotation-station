@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use super::{Context, Plan, Write, fresh, unlocked};
+use super::{BookWrite, Context, NodeWrite, Plan, Write, fresh, unlocked};
 use crate::codebooks::{self, MergeChoice, Part};
 use crate::error::{CoreError, Result};
 use crate::format::coder::CodeSet;
 use crate::ids::{CodebookId, NodeId};
-use crate::merge::{Effective, coding_codebook};
+use crate::merge::Effective;
 use crate::model::{MAX_NODE_NAME, check_text};
 
 pub(super) fn create(
@@ -19,9 +19,8 @@ pub(super) fn create(
     codebook_name(name)?;
     let id = fresh_codebook(ctx)?;
     p.codebook = id.clone();
-    p.writes.push(Write::BookName(name.to_owned()));
-    p.writes
-        .push(Write::BookFrom(from.cloned().into_iter().collect()));
+    p.book(BookWrite::Name(name.to_owned()));
+    p.book(BookWrite::From(from.cloned().into_iter().collect()));
     if let Some(from) = from {
         ctx.effective.known_book(from)?;
         copy(&ctx.state(from), p);
@@ -38,21 +37,20 @@ fn copy(from: &Effective, p: &mut Plan) {
     for (id, regs) in from.regs.iter().filter(|(id, _)| kept(id)) {
         let mut regs = regs.clone();
         regs.deleted = None;
-        p.writes.push(Write::Copy(id.clone(), regs));
-        // A node shown above a deleted group's place is put where it is shown.
-        let parent = from.node(id).and_then(|n| n.parent.clone());
-        let written = from.node(id).and_then(|n| n.parent_value.clone()).flatten();
-        if written != parent
-            || parent
-                .as_ref()
-                .is_some_and(|g| !kept(&NodeId::Group(g.clone())))
-        {
-            let shown = from.node(id).and_then(|n| n.displayed_parent.clone());
-            p.writes.push(Write::Parent(id.clone(), shown));
+        p.book(BookWrite::Copy(id.clone(), Box::new(regs)));
+        // A node whose parent is not copied, or does not count, is put where it is shown.
+        let Some(node) = from.node(id) else { continue };
+        if let Some(Some(group)) = &node.parent_value {
+            let written = NodeId::Group(group.clone());
+            let counts = from.followed(&written).as_group() == node.parent.as_ref();
+            if !counts || !kept(&written) {
+                p.node(id, NodeWrite::Parent(node.displayed_parent.clone()));
+            }
         }
     }
-    p.writes
-        .extend(from.root_order.clone().map(Write::CopyRootChildren));
+    if let Some(order) = &from.root_order {
+        p.book(BookWrite::CopyRootChildren(order.clone()));
+    }
 }
 
 pub(super) fn rename(codebook: &CodebookId, name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
@@ -61,7 +59,7 @@ pub(super) fn rename(codebook: &CodebookId, name: &str, ctx: &Context, p: &mut P
     codebook_name(name)?;
     if name != book.name {
         p.codebook = codebook.clone();
-        p.writes.push(Write::BookName(name.to_owned()));
+        p.book(BookWrite::Name(name.to_owned()));
         p.affected = 1;
     }
     Ok(())
@@ -71,7 +69,7 @@ pub(super) fn lock(codebook: &CodebookId, locked: bool, ctx: &Context, p: &mut P
     let book = ctx.effective.known_book(codebook)?;
     if book.locked() != locked {
         p.codebook = codebook.clone();
-        p.writes.push(Write::BookLocked(locked));
+        p.book(BookWrite::Locked(locked));
         p.affected = 1;
     }
     Ok(())
@@ -84,24 +82,19 @@ pub(super) fn switch_to(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> R
     }
     let to = ctx.state(codebook);
     let mut states: BTreeMap<CodebookId, Effective> = BTreeMap::new();
-    for (u, regs) in &ctx.mine.units {
-        let written = coding_codebook(regs);
-        let Some(codes) = regs.codes.as_ref().filter(|c| !c.v.0.is_empty()) else {
+    for unit in ctx.dataset.units() {
+        let Some((codes, written)) = ctx.my_coding(&unit.id) else {
             continue;
         };
         if &written == codebook {
             continue;
         }
-        let from = states
-            .entry(written.clone())
-            .or_insert_with(|| (ctx.through)(&written));
-        let moved = codebooks::translate(&codes.v.0, from, &to);
-        if moved.dropped.is_empty() && !moved.codes.is_empty() {
-            p.writes.push(Write::Codes(
-                u.clone(),
-                codebook.clone(),
-                CodeSet(moved.codes),
-            ));
+        let from = states.entry(written).or_insert_with_key(ctx.through);
+        let moved = codebooks::translate(codes, from, &to);
+        if moved.dropped.is_empty() && (codes.is_empty() || !moved.codes.is_empty()) {
+            let coding = Some(CodeSet(moved.codes));
+            let write = Write::Codes(unit.id.clone(), codebook.clone(), coding);
+            p.writes.push(write);
             p.affected += 1;
         }
     }
@@ -134,18 +127,20 @@ pub(super) fn merge(
     }
     let id = fresh_codebook(ctx)?;
     p.codebook = id.clone();
-    p.writes.push(Write::BookName(name.to_owned()));
-    p.writes.push(Write::BookFrom(vec![a.clone(), b.clone()]));
+    p.book(BookWrite::Name(name.to_owned()));
+    p.book(BookWrite::From(vec![a.clone(), b.clone()]));
     for (node, regs) in merged.nodes {
-        p.writes.push(Write::Copy(node, regs));
+        p.book(BookWrite::Copy(node, Box::new(regs)));
     }
-    p.writes
-        .extend(merged.root_order.map(Write::CopyRootChildren));
+    if let Some(order) = merged.root_order {
+        p.book(BookWrite::CopyRootChildren(order));
+    }
     for (node, part, text) in merged.texts {
-        p.writes.push(match part {
-            Part::Name => Write::NodeName(node, text),
-            _ => Write::Description(node, text),
-        });
+        let write = match part {
+            Part::Name => NodeWrite::Name(text),
+            _ => NodeWrite::Description(text),
+        };
+        p.node(&node, write);
     }
     p.created.push(id.to_string());
     p.affected = 1;

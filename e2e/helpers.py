@@ -65,6 +65,12 @@ def list_dir(page: Page, path: str) -> list[str]:
     return page.evaluate(_FILE_JS, [path, "list", None])
 
 
+def data_file(page: Page) -> str:
+    """Where the units of the project are, which were all imported together."""
+    [name] = list_dir(page, "data")
+    return f"data/{name}"
+
+
 def saved(page: Page) -> None:
     expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
 

@@ -127,8 +127,9 @@ describe("adding a project", () => {
 				f.path === path ? { path, bytes: bytes(text(f.bytes).replace(from, to)) } : f,
 			);
 		const version = /"version": "[\d.]+"/;
+		const data = files[1]?.path ?? "";
 		for (const [given, why] of [
-			[changed("data/units.json", /\{/, "["), "data/units.json: "],
+			[changed(data, /\{/, "["), `${data}: `],
 			[changed("project.json", version, '"version": 4'), "saved by Annotation Station 1.x"],
 			[changed("project.json", version, '"version": "99.0"'), "newer than this one"],
 			[[], "no project.json"],
@@ -180,9 +181,10 @@ describe("opening a project", () => {
 	it("lets go of one that cannot be read", async () => {
 		const files = newProject();
 		const projectId = await add(files);
-		const damaged = (await directory(projectId)).put("data/units.json", "{ half");
-		await expect(openProject(projectId)).rejects.toThrow("data/units.json: not valid JSON");
-		damaged.content = files[1]?.bytes ?? new Uint8Array();
+		const { path, bytes: good } = files[1] ?? { path: "", bytes: new Uint8Array() };
+		const damaged = (await directory(projectId)).put(path, "{ half");
+		await expect(openProject(projectId)).rejects.toThrow(`${path}: not valid JSON`);
+		damaged.content = good;
 		await (await openProject(projectId)).close();
 	});
 

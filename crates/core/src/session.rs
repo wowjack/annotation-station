@@ -1,21 +1,25 @@
 //! A project opened by one coder (`crates/core/ARCHITECTURE.md` §5).
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::codes_column;
 use crate::command::{self, Command, Context};
+use crate::data::Rulings;
 use crate::error::{CoreError, Result};
 use crate::export::{self, ExportRequest, Exported};
 use crate::format::ProjectFile;
 use crate::format::coder::{self, CoderDoc};
-use crate::ids::{CodebookId, CoderId};
+use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::{Effective, SetupEntry, StateFlag};
 use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
 use crate::project::Project;
 use crate::query::{self, Query, QueryResult};
 use crate::setup::Setup;
+use crate::view::engine::{self, search_text};
 
 /// A stamp this far ahead of the clock of the machine opening the project is reported (5 minutes).
 pub const CLOCK_AHEAD_MS: u64 = 5 * 60 * 1000;
@@ -48,7 +52,13 @@ pub struct Session {
     project: Project,
     /// What `project.json` says the columns are for, or the default.
     setup: Setup,
-    /// Lowercased field values per unit, for search (`view::engine::search_text`).
+    /// What the coders decided about units and batches.
+    rulings: Rulings,
+    /// The units that count by that, with the values that count.
+    dataset: Arc<Dataset>,
+    /// The units of the data that do not.
+    absent: BTreeSet<UnitId>,
+    /// Lowercased field values per unit that counts, for search.
     search_text: Vec<String>,
     /// Coders whose stamps were far ahead of the clock when the project was opened.
     ahead: Vec<StateFlag>,
@@ -80,24 +90,30 @@ impl Session {
     pub fn new(project: Project, now_ms: u64) -> Self {
         let setup = match &project.info.setup {
             Some(setup) => setup.clone(),
-            None => Setup::default_for(project.dataset.fields()),
+            None => Setup::default_for(project.data.all().fields()),
         };
-        let stamps = || project.coders.values().map(|d| (&d.coder, d.max_stamp()));
-        let ahead = stamps()
+        let written = || project.coders.values().map(|d| (&d.coder, d.max_stamp()));
+        let ahead = written()
             .filter_map(|(coder, t)| {
                 let by_ms = t.checked_sub(now_ms).filter(|ms| *ms > CLOCK_AHEAD_MS)?;
                 let coder = coder.clone();
                 Some(StateFlag::ClockAhead { coder, by_ms })
             })
             .collect();
+        let added = project.data.batches().iter().map(|b| b.added);
         let mut session = Self {
             setup,
-            search_text: crate::view::engine::search_text(&project.dataset),
+            rulings: Rulings::default(),
+            dataset: Arc::clone(project.data.all()),
+            absent: BTreeSet::new(),
+            search_text: search_text(project.data.all()),
             ahead,
             me: None,
             viewing: None,
             effective: Effective::default(),
-            clock: stamps().map(|(_, t)| t).max().unwrap_or_default(),
+            clock: (written().map(|(_, t)| t).chain(added))
+                .max()
+                .unwrap_or_default(),
             revision: 0,
             project,
         };
@@ -172,7 +188,7 @@ impl Session {
             .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
         let through = |id: &CodebookId| self.effective_of(id);
         let ctx = Context {
-            dataset: &self.project.dataset,
+            dataset: &self.dataset,
             effective: &self.effective,
             mine,
             setup: self.setup().0,
@@ -185,13 +201,13 @@ impl Session {
         // could not be read back. The stamp does not matter here, only its length.
         if !plan.created.is_empty() {
             let mut next = mine.clone();
-            command::apply(plan.writes.clone(), &plan.codebook, MAX_TIME_MS, &mut next);
+            command::apply(plan.writes.clone(), MAX_TIME_MS, &mut next);
             coder::check_limits(&next)?;
         }
         if !plan.writes.is_empty() {
             let t = self.next_stamp(now_ms)?;
             if let Some(mine) = (self.me.as_ref()).and_then(|me| self.project.coders.get_mut(me)) {
-                command::apply(plan.writes, &plan.codebook, t, mine);
+                command::apply(plan.writes, t, mine);
             }
             self.rebuild();
         }
@@ -229,14 +245,15 @@ impl Session {
         &self.effective
     }
 
+    /// The units that count, with the values that count.
     pub fn dataset(&self) -> &Dataset {
-        &self.project.dataset
+        &self.dataset
     }
 
     /// What a view is evaluated against, with `me` as the current coder.
-    pub fn view_context(&self) -> crate::view::engine::Context<'_> {
-        crate::view::engine::Context {
-            dataset: &self.project.dataset,
+    pub fn view_context(&self) -> engine::Context<'_> {
+        engine::Context {
+            dataset: &self.dataset,
             effective: &self.effective,
             me: self.me.as_ref(),
             search_text: &self.search_text,
@@ -298,17 +315,32 @@ impl Session {
 
     /// The effective state seen through `codebook`, computed afresh.
     pub fn effective_of(&self, codebook: &CodebookId) -> Effective {
-        let documents: Vec<&CoderDoc> = self.project.coders.values().collect();
-        let mut effective = Effective::build(&documents, codebook);
+        let mut effective = Effective::build(&self.documents(), codebook, &self.absent);
         let setup = effective.setup.as_ref().map_or(&self.setup, |e| &e.setup);
         if let Some(column) = setup.codes.clone() {
-            codes_column::add(&column, &self.project.dataset, &mut effective);
+            codes_column::add(&column, &self.dataset, &mut effective);
         }
         effective
     }
 
-    /// Recomputes the effective state from every document and bumps the revision.
+    fn documents(&self) -> Vec<&CoderDoc> {
+        self.project.coders.values().collect()
+    }
+
+    /// Recomputes which units count and the effective state from every document, and bumps the
+    /// revision.
     fn rebuild(&mut self) {
+        let rulings = Rulings::of(&self.documents());
+        if rulings != self.rulings {
+            let data = &self.project.data;
+            self.dataset = data.counting(&rulings);
+            self.search_text = search_text(&self.dataset);
+            self.absent = (data.all().units().iter().map(|u| &u.id))
+                .filter(|id| self.dataset.unit(id).is_none())
+                .cloned()
+                .collect();
+            self.rulings = rulings;
+        }
         let codebook = self.viewing.clone().unwrap_or_else(|| self.my_codebook());
         self.effective = self.effective_of(&codebook);
         self.revision += 1;

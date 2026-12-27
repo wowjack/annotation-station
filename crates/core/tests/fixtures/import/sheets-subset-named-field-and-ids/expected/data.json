@@ -1,0 +1,23 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "sheet-per-group",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["n"],
+      "sheet_field": "group",
+      "sheets": ["G2", "G1"]
+    },
+    "sources": [{"name": "groups.xlsx", "size": 6480, "modified": 1796300000000}]
+  },
+  "fields": ["group", "n", "text"],
+  "units": [
+    {"id": "G1|1", "fields": {"group": "G1", "n": "1", "text": "a"}},
+    {"id": "G1|2", "fields": {"group": "G1", "n": "2", "text": "b"}},
+    {"id": "G2|1", "fields": {"group": "G2", "n": "1", "text": "c"}}
+  ]
+}

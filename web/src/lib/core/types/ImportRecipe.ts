@@ -3,10 +3,10 @@ import type { OptionValue } from "./OptionValue";
 import type { SourceInfo } from "./SourceInfo";
 
 /**
- * Which importer, with which options, read which source files, producing how many units.
+ * Which importer, with which options, read which source files.
  */
 export type ImportRecipe = { importer: string, 
 /**
  * Every option with a value, defaults included.
  */
-options: { [key in string]: OptionValue }, sources: Array<SourceInfo>, units: number, };
+options: { [key in string]: OptionValue }, sources: Array<SourceInfo>, };

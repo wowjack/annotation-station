@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Context, Plan, Write, fresh, live_code, unit};
+use super::{BookWrite, Context, Plan, Write, fresh, live_code, unit};
 use crate::codebooks;
 use crate::comments::UnitComments;
 use crate::error::{CoreError, Result};
 use crate::format::coder::{CodeSet, Comment};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, UnitId};
-use crate::merge::{Effective, coding_codebook};
+use crate::merge::Effective;
 use crate::model::{MAX_TEXT, check_text};
 use crate::view::{Scope, engine};
 
@@ -32,27 +32,27 @@ pub(super) fn set_codes(
     add.iter().try_for_each(|c| live_code(ctx, c))?;
     let removed: BTreeSet<&CodeId> = remove.iter().filter_map(|c| eff.resolve(c)).collect();
     let mut states: BTreeMap<CodebookId, Effective> = BTreeMap::new();
-    let mut seen = BTreeSet::new();
-    for u in units.iter().filter(|u| seen.insert(*u)) {
-        let regs = ctx.mine.units.get(u);
-        let stored = regs.and_then(|r| r.codes.as_ref()).map(|r| &r.v.0);
-        let written = regs.map(coding_codebook);
+    for u in units.iter().collect::<BTreeSet<_>>() {
+        let (stored, written) = ctx.my_coding(u).unzip();
+        let moves = written.as_ref().is_some_and(|w| w != &book);
         // Codes written with another codebook become those of mine first; codes mine
         // does not have are dropped (the coder was shown which).
-        let mut set: BTreeSet<CodeId> = match (&written, stored) {
-            (Some(w), Some(codes)) if w != &book && !codes.is_empty() => {
-                let from = states.entry(w.clone()).or_insert_with(|| (ctx.through)(w));
+        let mut set: BTreeSet<CodeId> = match (stored, written) {
+            (Some(codes), Some(w)) if moves => {
+                let from = states.entry(w).or_insert_with_key(ctx.through);
                 codebooks::translate(codes, from, eff).codes
             }
             _ => stored.cloned().unwrap_or_default(),
         };
         set.extend(add.iter().cloned());
         set.retain(|c| !remove.contains(c) && eff.resolve(c).is_none_or(|r| !removed.contains(r)));
-        let moves =
-            written.as_ref().is_some_and(|w| w != &book) && stored.is_some_and(|c| !c.is_empty());
-        if moves || (Some(&set) != stored && !(stored.is_none() && set.is_empty())) {
-            p.writes
-                .push(Write::Codes(u.clone(), book.clone(), CodeSet(set)));
+        // Without its last code a unit is not coded any more; where nothing applied before, it
+        // still does not.
+        let nothing_applied = stored.is_some_and(BTreeSet::is_empty);
+        let coding = (nothing_applied || !set.is_empty()).then_some(set);
+        if moves || coding.as_ref() != stored {
+            let coding = coding.map(CodeSet);
+            p.writes.push(Write::Codes(u.clone(), book.clone(), coding));
             p.affected += 1;
         }
     }
@@ -69,8 +69,9 @@ pub(super) fn set_consensus(
     units.iter().try_for_each(|u| unit(ctx, u))?;
     codes.iter().try_for_each(|c| live_code(ctx, c))?;
     let set: BTreeSet<CodeId> = codes.iter().cloned().collect();
+    let agreed = (!set.is_empty()).then_some(&set);
     for u in units.iter().collect::<BTreeSet<_>>() {
-        agree(eff, u, &set, p);
+        agree(eff, u, agreed, p);
     }
     Ok(())
 }
@@ -88,7 +89,7 @@ pub(super) fn accept_coder(
     })?;
     for u in units.iter().collect::<BTreeSet<_>>() {
         if let Some(set) = theirs.codes.get(u) {
-            agree(eff, u, set, p);
+            agree(eff, u, Some(set), p);
         }
     }
     Ok(())
@@ -104,21 +105,17 @@ pub(super) fn accept_unanimous(scope: &Scope, ctx: &Context, p: &mut Plan) -> Re
     };
     for u in engine::scope_units(scope, &view_context)?.values() {
         if let Some(set) = eff.unanimous(&u.id) {
-            agree(eff, &u.id, set, p);
+            agree(eff, &u.id, Some(set), p);
         }
     }
     Ok(())
 }
 
-/// Plans `set` as the consensus of a unit, unless it already is.
-fn agree(eff: &Effective, unit: &UnitId, set: &BTreeSet<CodeId>, p: &mut Plan) {
-    let unchanged = match eff.consensus.get(unit) {
-        Some(current) => &current.codes == set,
-        None => set.is_empty(),
-    };
-    if !unchanged {
-        p.writes
-            .push(Write::Consensus(unit.clone(), CodeSet(set.clone())));
+/// Plans `codes` as the consensus of a unit, or none for `None`, unless that already is so.
+fn agree(eff: &Effective, unit: &UnitId, codes: Option<&BTreeSet<CodeId>>, p: &mut Plan) {
+    if eff.consensus.get(unit).map(|c| &c.codes) != codes {
+        let coding = codes.cloned().map(CodeSet);
+        p.book(BookWrite::Consensus(unit.clone(), coding));
         p.affected += 1;
     }
 }
@@ -147,7 +144,7 @@ pub(super) fn add_comment(
         eff.coders
             .values()
             .any(|s| s.comments.values().any(|c| c.contains_key(id)))
-            || ctx.mine.units.values().any(|r| r.comments.contains_key(id))
+            || ctx.mine.comments().any(|(mine, _)| mine == id)
     };
     let id = fresh(&ctx.entropy, CommentId::generate, taken)?;
     p.writes.push(Write::NewComment(
@@ -217,13 +214,8 @@ fn my_comment<'a>(ctx: &'a Context, u: &UnitId, id: &CommentId) -> Result<&'a Co
 
 pub(super) fn set_flag(u: &UnitId, on: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
     unit(ctx, u)?;
-    let current = ctx
-        .mine
-        .units
-        .get(u)
-        .and_then(|r| r.discuss.as_ref())
-        .is_some_and(|r| r.v);
-    if current != on {
+    let me = ctx.effective.coders.get(&ctx.mine.coder);
+    if me.is_some_and(|s| s.discuss.contains(u)) != on {
         p.writes.push(Write::Discuss(u.clone(), on));
         p.affected = 1;
     }

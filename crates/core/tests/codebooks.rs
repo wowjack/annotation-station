@@ -261,7 +261,7 @@ fn switching_codebooks_moves_codings_that_keep_every_code() {
         other => panic!("{other:?}"),
     };
     assert_eq!(
-        (project.outdated, project.left_out, project.units_coded),
+        (project.outdated, project.elsewhere, project.units_coded),
         (2, 2, 3)
     );
 

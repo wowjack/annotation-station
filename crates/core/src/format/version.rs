@@ -11,10 +11,10 @@ pub struct FormatVersion {
 
 /// The version this build writes. It is never above the app's own version, and its major
 /// is always the app's major.
-pub const FORMAT_VERSION: FormatVersion = FormatVersion { major: 2, minor: 0 };
+pub const FORMAT_VERSION: FormatVersion = FormatVersion { major: 3, minor: 0 };
 
 /// The oldest version of a project this build opens.
-pub const OLDEST_PROJECT: FormatVersion = FormatVersion { major: 2, minor: 0 };
+pub const OLDEST_PROJECT: FormatVersion = FormatVersion { major: 3, minor: 0 };
 
 impl FormatVersion {
     /// Reads `"major.minor"`: digits only, no leading zeros. `None` if it is anything else.

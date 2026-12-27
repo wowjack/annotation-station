@@ -1,7 +1,17 @@
 {
-  "format": "annotation-station/units",
-  "version": "2.0",
+  "format": "annotation-station/data",
+  "version": "3.0",
   "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["id"]
+    },
+    "sources": [{"name": "reflections.csv", "size": 71, "modified": 1796300000000}]
+  },
   "fields": ["id", "week", "text"],
   "units": [
     {"id": "s01", "fields": {"id": "s01", "week": "1", "text": "I liked the loops."}},

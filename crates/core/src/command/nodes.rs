@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use super::{Context, Plan, Write, fresh, live_code, live_node, not_live, unlocked};
+use super::{
+    BookWrite, Context, NodeWrite, Plan, Write, fresh, live_code, live_node, not_live, unlocked,
+};
 use crate::codes_column;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::codebook_file;
@@ -27,10 +29,9 @@ pub(super) fn create(new: &NewNode, ctx: &Context, p: &mut Plan) -> Result<()> {
     new.description.map(description).transpose()?;
     live_group(ctx, new.parent)?;
     let id = fresh(&ctx.entropy, |e| new_id(new.kind, e), |id| taken(ctx, id))?;
-    p.writes
-        .push(Write::NodeName(id.clone(), new.name.to_owned()));
-    p.writes
-        .push(Write::Parent(id.clone(), new.parent.cloned()));
+    p.node(&id, NodeWrite::Made);
+    p.node(&id, NodeWrite::Name(new.name.to_owned()));
+    p.node(&id, NodeWrite::Parent(new.parent.cloned()));
     let color = match (new.color, new.parent) {
         (Some(c), _) => Some(c.clone()),
         // A new top-level node gets the next palette color no top-level node uses.
@@ -38,10 +39,10 @@ pub(super) fn create(new: &NewNode, ctx: &Context, p: &mut Plan) -> Result<()> {
         (None, Some(_)) => None,
     };
     if let Some(c) = color {
-        p.writes.push(Write::Color(id.clone(), Some(c)));
+        p.node(&id, NodeWrite::Color(Some(c)));
     }
     if let Some(d) = new.description {
-        p.writes.push(Write::Description(id.clone(), d.to_owned()));
+        p.node(&id, NodeWrite::Description(d.to_owned()));
     }
     p.created.push(id.to_string());
     p.affected = 1;
@@ -61,7 +62,7 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
             && let Some((group, children)) = open.pop()
         {
             if !children.is_empty() {
-                p.writes.push(Write::Children(group, children));
+                p.node(&NodeId::Group(group), NodeWrite::Children(children));
             }
         }
     };
@@ -77,14 +78,14 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
             Some((_, siblings)) => siblings.push(id.clone()),
             None => top.push(id.clone()),
         }
-        p.writes.push(Write::NodeName(id.clone(), node.name));
-        p.writes.push(Write::Parent(id.clone(), parent));
+        p.node(&id, NodeWrite::Made);
+        p.node(&id, NodeWrite::Name(node.name));
+        p.node(&id, NodeWrite::Parent(parent));
         if node.color.is_some() {
-            p.writes.push(Write::Color(id.clone(), node.color));
+            p.node(&id, NodeWrite::Color(node.color));
         }
         if !node.description.is_empty() {
-            p.writes
-                .push(Write::Description(id.clone(), node.description));
+            p.node(&id, NodeWrite::Description(node.description));
         }
         p.created.push(id.to_string());
         if let NodeId::Group(group) = id {
@@ -94,7 +95,7 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
     close(p, &mut open, 0);
     // All these nodes get the same stamp, so only the lists give their order.
     if !p.created.is_empty() {
-        p.writes.push(Write::RootChildren(top));
+        p.book(BookWrite::RootChildren(top));
     }
     p.affected = p.created.len();
     Ok(())
@@ -148,20 +149,20 @@ pub(super) fn edit(id: &NodeId, change: &NodeChange, ctx: &Context, p: &mut Plan
     if let Some(n) = change.name {
         node_name(n)?;
         if n != node.name || node.placeholder {
-            p.writes.push(Write::NodeName(id.clone(), n.to_owned()));
+            p.node(id, NodeWrite::Name(n.to_owned()));
             p.writes.extend(keep_name(ctx, id, &node.name));
         }
     }
     if let Some(d) = change.description {
         description(d)?;
         if d != node.description {
-            p.writes.push(Write::Description(id.clone(), d.to_owned()));
+            p.node(id, NodeWrite::Description(d.to_owned()));
         }
     }
     if let Some(c) = change.color
         && c != &node.own_color
     {
-        p.writes.push(Write::Color(id.clone(), c.clone()));
+        p.node(id, NodeWrite::Color(c.clone()));
     }
     p.affected = usize::from(!p.writes.is_empty());
     Ok(())
@@ -224,24 +225,24 @@ pub(super) fn move_to(
     let node = eff.node(id).ok_or_else(|| not_live(id))?;
     let parent_changes = node.parent_value.as_ref().map(Option::as_ref) != Some(parent);
     if parent_changes {
-        p.writes.push(Write::Parent(id.clone(), parent.cloned()));
+        p.node(id, NodeWrite::Parent(parent.cloned()));
         // Moving a node out of a cycle would revive the cycle's cancelled link
         // and move another node; keep that node at top level, where it is shown.
         let pinned = eff.cancelled_in_cycle_with(id, false);
         for other in &pinned {
-            p.writes.push(Write::Parent(other.clone(), None));
+            p.node(other, NodeWrite::Parent(None));
         }
         if !pinned.is_empty() && parent.is_some() {
-            p.writes.push(Write::RootChildren(eff.roots.clone()));
+            p.book(BookWrite::RootChildren(eff.roots.clone()));
         }
     }
     // Unlisted siblings are ordered by the stamp of their `parent` register, which
     // a new `parent` write changes: list the destination whenever `parent` changes.
     if parent_changes || order != eff.children(parent) {
-        p.writes.push(match parent {
-            Some(g) => Write::Children(g.clone(), order),
-            None => Write::RootChildren(order),
-        });
+        match parent {
+            Some(g) => p.node(&NodeId::Group(g.clone()), NodeWrite::Children(order)),
+            None => p.book(BookWrite::RootChildren(order)),
+        }
     }
     p.affected = usize::from(!p.writes.is_empty());
     Ok(())
@@ -253,20 +254,16 @@ pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     live_node(ctx, id)?;
     let mut targets: BTreeSet<NodeId> = eff.beneath(id).into_iter().collect();
     targets.insert(id.clone());
-    // Codes merged into a deleted code would otherwise come back as themselves.
-    for (code, resolved) in &eff.resolved {
-        let node = NodeId::Code(code.clone());
-        if let Some(r) = resolved
-            && r != code
-            && targets.contains(&NodeId::Code(r.clone()))
-            && !eff.node(&node).is_some_and(|n| n.deleted)
-        {
-            targets.insert(node);
-        }
-    }
+    // What is merged into a deleted node would otherwise come back as itself.
+    let merged = eff.merged.keys();
+    let merged: Vec<_> = merged
+        .filter(|m| targets.contains(eff.followed(m)))
+        .collect();
+    targets.extend(merged.into_iter().cloned());
     p.affected = targets.len();
-    p.writes
-        .extend(targets.into_iter().map(|t| Write::Deleted(t, true)));
+    for target in &targets {
+        p.node(target, NodeWrite::Deleted(true));
+    }
     Ok(())
 }
 
@@ -281,7 +278,7 @@ pub(super) fn restore(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
         })?;
     for (other, node) in &eff.nodes {
         if node.deletion.as_ref() == Some(&deletion) {
-            p.writes.push(Write::Deleted(other.clone(), false));
+            p.node(other, NodeWrite::Deleted(false));
         }
     }
     p.affected = p.writes.len();
@@ -297,8 +294,8 @@ pub(super) fn merge(from: &CodeId, into: &CodeId, ctx: &Context, p: &mut Plan) -
             "a code cannot be merged into itself",
         ));
     }
-    p.writes
-        .push(Write::MergedInto(from.clone(), Some(into.clone())));
+    let into = NodeId::Code(into.clone());
+    p.node(&from.clone().into(), NodeWrite::MergedInto(Some(into)));
     p.affected = 1;
     Ok(())
 }
@@ -306,15 +303,14 @@ pub(super) fn merge(from: &CodeId, into: &CodeId, ctx: &Context, p: &mut Plan) -
 pub(super) fn unmerge(id: &CodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     unlocked(ctx, &ctx.effective.codebook)?;
     let eff = ctx.effective;
+    let id = &NodeId::Code(id.clone());
     if !eff.merged.contains_key(id) {
         return Err(CoreError::invalid_request(format!("{id} is not merged")).with("node", id));
     }
-    p.writes.push(Write::MergedInto(id.clone(), None));
-    // Unmerging a code in a merge cycle would revive the cancelled merge.
-    for other in eff.cancelled_in_cycle_with(&NodeId::Code(id.clone()), true) {
-        if let NodeId::Code(c) = other {
-            p.writes.push(Write::MergedInto(c, None));
-        }
+    p.node(id, NodeWrite::MergedInto(None));
+    // Unmerging a node in a merge cycle would revive the cancelled merge.
+    for other in eff.cancelled_in_cycle_with(id, true) {
+        p.node(&other, NodeWrite::MergedInto(None));
     }
     p.affected = 1;
     Ok(())

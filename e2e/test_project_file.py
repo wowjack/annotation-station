@@ -28,6 +28,7 @@ from helpers import (
 )
 
 NAME = 'Café notes, "pilot"'  # of the export fixture
+DATA = "data/d_0000000001.json"  # where its units are
 CHANGED = "You have changes that are not downloaded."
 UNCHANGED = "Nothing of yours has changed since your last download."
 
@@ -139,8 +140,7 @@ def test_creating_a_project_ends_by_offering_its_file(
     assert made.name == "reflections.zip"
     with zipfile.ZipFile(made) as z:
         paths = z.namelist()
-    assert paths[:2] == ["project.json", "data/units.json"]
-    assert len(paths) == 3
+    assert [path.split("/")[0] for path in paths] == ["project.json", "data", "coders"]
     status(page, UNCHANGED)
     leave(page)
 
@@ -165,8 +165,7 @@ def test_the_home_screen_saves_a_project_as_a_file(
     made = download(page, "Download reflections", tmp_path)
     expect(card).not_to_contain_text("changes not downloaded")
     with zipfile.ZipFile(made) as z:
-        assert z.namelist()[:2] == ["project.json", "data/units.json"]
-        assert len(z.namelist()) == 3
+        assert [path.split("/")[0] for path in z.namelist()] == ["project.json", "data", "coders"]
 
     # Removing offers it too, while there is something to lose.
     page.get_by_role("button", name="Open reflections").click()
@@ -298,9 +297,9 @@ def test_a_damaged_project_is_named_and_can_be_removed(page: Page, app_url: str)
     bring_in(page, app_url, zipped_fixture())
     page.get_by_role("button", name="Cancel").click()
     expect(page.get_by_test_id("progress")).to_be_visible()
-    write_file(page, "data/units.json", "{")
+    write_file(page, DATA, "{")
     page.reload()
-    expect(page.get_by_test_id("unreadable")).to_contain_text("cannot be opened: data/units.json")
+    expect(page.get_by_test_id("unreadable")).to_contain_text(f"cannot be opened: {DATA}")
     expect(page.get_by_role("button", name=f"Open {NAME}")).to_have_count(0)
     page.get_by_role("button", name="from this browser").click()
     page.get_by_role("button", name="Remove", exact=True).click()
@@ -315,7 +314,7 @@ def test_a_project_from_before_can_be_downloaded_as_it_is_and_removed(
     page.get_by_role("button", name="Cancel").click()
     expect(page.get_by_test_id("progress")).to_be_visible()
     # As version 1.x left it, with what version 2.0 kept beside it.
-    old = read_file(page, "project.json").replace('"version": "2.0"', '"version": 4')
+    old = read_file(page, "project.json").replace('"version": "3.0"', '"version": 4')
     write_file(page, "project.json", old)
     page.evaluate("""async () => {
       const root = await navigator.storage.getDirectory();
@@ -331,7 +330,7 @@ def test_a_project_from_before_can_be_downloaded_as_it_is_and_removed(
     }""")
     files = {
         path: read_file(page, path)
-        for path in ["data/units.json", "coders/ana-0001.json", "coders/bo-0002.json"]
+        for path in [DATA, "coders/ana-0001.json", "coders/bo-0002.json"]
     }
     page.reload()
     expect(page.get_by_test_id("unreadable")).to_contain_text("saved by Annotation Station 1.x")

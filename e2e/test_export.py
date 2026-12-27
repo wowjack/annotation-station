@@ -25,7 +25,8 @@ from helpers import (
 
 FIXTURES = Path(__file__).parents[1] / "crates/core/tests/fixtures/export"
 PROJECT = FIXTURES / "project"
-FILES = ["project.json", "data/units.json", "coders/ana-0001.json", "coders/bo-0002.json"]
+DATA = "data/d_0000000001.json"
+FILES = ["project.json", DATA, "coders/ana-0001.json", "coders/bo-0002.json"]
 SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 
 
@@ -206,11 +207,11 @@ def test_a_file_that_is_no_codebook_is_refused(page: Page, app_url: str) -> None
     add_node(page, "code", "Mine")
     error = page.get_by_test_id("command-error")
     for name, content, message in [
-        ("units.json", (PROJECT / "data/units.json").read_bytes(), 'of kind "units"'),
+        ("data.json", (PROJECT / DATA).read_bytes(), 'of kind "data"'),
         ("photo.json", b"\xff\xd8\xff\xe0", "photo.json was not imported"),
         (
             "newer.json",
-            golden("codebook.json").replace(b'"2.0"', b'"99.0"'),
+            golden("codebook.json").replace(b'"3.0"', b'"99.0"'),
             "newer than this one",
         ),
         ("big.json", b" " * (5 * 1024 * 1024 + 1), "5 MB"),

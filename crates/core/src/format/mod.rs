@@ -1,9 +1,9 @@
 //! Project files: strict parsers and writers (FORMATS §1–§4).
 
+pub mod batch;
 pub mod codebook_file;
 pub mod coder;
 pub mod project;
-pub mod units;
 pub mod version;
 
 pub mod json;
@@ -101,22 +101,22 @@ mod tests {
 
     #[test]
     fn the_header_is_checked_first() {
-        let units = |version: &str| {
-            format!(r#"{{"format":"annotation-station/units","version":{version},"x":0}}"#)
+        let data = |version: &str| {
+            format!(r#"{{"format":"annotation-station/data","version":{version},"x":0}}"#)
         };
-        let check = |text: &str, oldest| check_header(text.as_bytes(), "units", oldest);
-        check(&units(&format!("\"{FORMAT_VERSION}\"")), OLDEST_PROJECT).unwrap();
+        let check = |text: &str, oldest| check_header(text.as_bytes(), "data", oldest);
+        check(&data(&format!("\"{FORMAT_VERSION}\"")), OLDEST_PROJECT).unwrap();
 
-        let kind = |format: &str| format!(r#"{{"format":"{format}","version":"2.0"}}"#);
+        let kind = |format: &str| format!(r#"{{"format":"{format}","version":"3.0"}}"#);
         let cases = [
             ("{".to_owned(), ErrorCode::InvalidFile, "not valid JSON"),
             (
-                r#"["annotation-station/units", "2.0"]"#.to_owned(),
+                r#"["annotation-station/data", "3.0"]"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "expected a JSON object",
             ),
             (
-                r#"{"version":"2.0"}"#.to_owned(),
+                r#"{"version":"3.0"}"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "not an Annotation Station file",
             ),
@@ -127,25 +127,22 @@ mod tests {
                 "of kind \"coder\"",
             ),
             (
-                units("\"99.0\""),
+                data("\"99.0\""),
                 ErrorCode::NewerVersion,
                 "saved by Annotation Station 99.0, which is newer",
             ),
+            (data("1"), ErrorCode::OlderVersion, "Annotation Station 1.x"),
+            (data("5"), ErrorCode::OlderVersion, "Annotation Station 1.x"),
             (
-                units("1"),
+                data("\"2.0\""),
                 ErrorCode::OlderVersion,
-                "Annotation Station 1.x",
+                "Annotation Station 2.0",
             ),
-            (
-                units("5"),
-                ErrorCode::OlderVersion,
-                "Annotation Station 1.x",
-            ),
-            (units("0"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (units("-1"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (units("2.0"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (units("\"2\""), ErrorCode::InvalidFile, "\"major.minor\""),
-            (units("null"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("0"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("-1"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("3.0"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("\"3\""), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("null"), ErrorCode::InvalidFile, "\"major.minor\""),
         ];
         for (text, code, expected) in cases {
             let err = check(&text, OLDEST_PROJECT).unwrap_err();
@@ -154,8 +151,8 @@ mod tests {
         }
         // A kind of file that never changed is read from every version.
         let first = FormatVersion { major: 1, minor: 0 };
-        for version in ["1", "\"2.0\""] {
-            check(&units(version), first).unwrap();
+        for version in ["1", "\"2.0\"", "\"3.0\""] {
+            check(&data(version), first).unwrap();
         }
     }
 }

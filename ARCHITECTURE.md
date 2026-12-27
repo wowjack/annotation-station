@@ -83,8 +83,8 @@ These decide most questions before they are asked.
    importer for its options form, and re-asks after each change. The core returns a
    preview (first units, counts, warnings). The user describes what the columns are for: the
    project's setup.
-3. On confirmation the core returns the bytes of `project.json`, with that setup, and
-   `data/units.json`; the storage layer writes them. They are never written again.
+3. On confirmation the core returns the bytes of `project.json`, with that setup, and of a
+   data file with the units; the storage layer writes them. They are never written again.
 4. The project opens (below).
 
 ### 4.2 Opening and coding

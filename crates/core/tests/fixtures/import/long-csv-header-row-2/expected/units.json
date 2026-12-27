@@ -1,9 +1,0 @@
-{
-  "format": "annotation-station/units",
-  "version": "2.0",
-  "project": "p_0000000000",
-  "fields": ["name", "score", "comment"],
-  "units": [
-    {"id": "r3", "fields": {"name": "ana", "score": "3", "comment": "fine"}}
-  ]
-}

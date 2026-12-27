@@ -1,7 +1,18 @@
 {
-  "format": "annotation-station/units",
-  "version": "2.0",
+  "format": "annotation-station/data",
+  "version": "3.0",
   "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 2,
+      "id_columns": ["id"],
+      "sheet": "Data"
+    },
+    "sources": [{"name": "types.xlsx", "size": 6277, "modified": 1796300000000}]
+  },
   "fields": ["column_1", "id", "number", "integer", "flag", "date", "datetime", "time", "formula", "text"],
   "units": [
     {"id": "u1", "fields": {"column_1": "", "id": "u1", "number": "0.1", "integer": "42", "flag": "true", "date": "2026-03-01", "datetime": "2026-03-01T14:30:00", "time": "09:15:30", "formula": "3", "text": "=SUM(A1)"}},

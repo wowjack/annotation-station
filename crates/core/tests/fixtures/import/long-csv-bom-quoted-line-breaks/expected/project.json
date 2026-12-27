@@ -1,19 +1,10 @@
 {
   "format": "annotation-station/project",
-  "version": "2.0",
+  "version": "3.0",
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
-  "app": "2.0.0",
-  "import": {
-    "importer": "long-table",
-    "options": {
-      "header_row": 1,
-      "id_columns": []
-    },
-    "sources": [{"name": "snapshots.csv", "size": 85, "modified": 1796300000000}],
-    "units": 2
-  },
+  "app": "3.0.0",
   "setup": {
     "group_by": [],
     "order": {"kind": "source"},

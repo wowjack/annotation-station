@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/codebook",
-  "version": "2.0",
+  "version": "3.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "How it felt", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Joy", "description": "", "color": null},

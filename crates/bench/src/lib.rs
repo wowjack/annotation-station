@@ -4,11 +4,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use annotation_station_core::command::Command;
+use annotation_station_core::data::Data;
 use annotation_station_core::format::ProjectFile;
+use annotation_station_core::format::batch::{Batch, ImportRecipe, SourceInfo};
 use annotation_station_core::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs, UnitRegs};
-use annotation_station_core::format::project::{ImportRecipe, ProjectJson, SourceInfo};
+use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
-    CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
+    BatchId, CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
 };
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
@@ -83,6 +85,13 @@ impl Bench {
             name: "Benchmark".into(),
             created: 1,
             app: "0".into(),
+            setup: None,
+        };
+        let batch = Batch {
+            project: project.clone(),
+            id: BatchId::generate(&rng.bytes()),
+            added: 1,
+            by: None,
             import: ImportRecipe {
                 importer: "long-table".into(),
                 options: BTreeMap::new(),
@@ -91,9 +100,8 @@ impl Bench {
                     size: 1,
                     modified: 1,
                 }],
-                units: units as u64,
             },
-            setup: None,
+            dataset: dataset.into(),
         };
 
         let groups: Vec<GroupId> = (0..nodes / 5)
@@ -161,7 +169,7 @@ impl Bench {
                     .filter_map(|_| codes.get(rng.below(codes.len())).cloned())
                     .collect();
                 let mut regs = UnitRegs {
-                    codes: Some(Reg::new(stamp(), CodeSet(set.clone()))),
+                    codes: Some(Reg::new(stamp(), Some(CodeSet(set.clone())))),
                     ..UnitRegs::default()
                 };
                 if rng.below(10) == 0 {
@@ -186,7 +194,7 @@ impl Bench {
                         .entry(Default::default())
                         .or_default()
                         .consensus
-                        .insert(u.clone(), Reg::new(stamp(), CodeSet(set)));
+                        .insert(u.clone(), Reg::new(stamp(), Some(CodeSet(set))));
                 }
             }
             docs.push(doc);
@@ -194,7 +202,7 @@ impl Bench {
         let coders = docs.iter().map(|d| (d.coder.clone(), d.clone())).collect();
         let files = Project {
             info,
-            dataset,
+            data: Data::new(vec![batch]).map_err(err)?,
             coders,
         }
         .files();

@@ -1,0 +1,20 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": []
+    },
+    "sources": [{"name": "snapshots.csv", "size": 85, "modified": 1796300000000}]
+  },
+  "fields": ["student", "time", "code"],
+  "units": [
+    {"id": "r2", "fields": {"student": "ana", "time": "09:00", "code": "def f(x):\r\n    return x"}},
+    {"id": "r3", "fields": {"student": "bo", "time": "09:05", "code": "print(\"hi\")"}}
+  ]
+}

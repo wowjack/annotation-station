@@ -47,14 +47,16 @@ crates/core/src/
 │  ├─ version.rs       FormatVersion, FORMAT_VERSION (§4.1)
 │  ├─ json.rs          string escaping, maps that reject repeated keys
 │  ├─ project.rs       project.json        (strict parse, write)
-│  ├─ units.rs         data/units.json     (strict parse, write)
+│  ├─ batch.rs         data/<batch>.json   (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
 │  └─ codebook_file.rs codebook file       (parse, write)
+├─ data.rs             Data: every batch of units, and which units count
 ├─ setup.rs            what the columns are for: Setup and its rules
 ├─ codes_column.rs     the codes a column lists, as one more coder
 ├─ merge/
 │  ├─ mod.rs           Effective: the effective state, and what can be asked of it
-│  └─ build.rs         making it from coder documents, one function per rule of FORMATS §5
+│  ├─ build.rs         making it from coder documents, one function per rule of FORMATS §5
+│  └─ winner.rs        which of several coders' registers counts
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ project.rs          Project: every file of a project, read and written as a whole
 ├─ session.rs          Session: a project opened by one coder: identity, clock, revision
@@ -98,7 +100,9 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `codebooks` depends on `merge`; `session` depends on `merge` and
 `command`; `query`
-depends on `session`, `view`, `agreement`, `summary`; `project` depends only on `format`; `comments` depends on `merge`, and both
+depends on `session`, `view`, `agreement`, `summary`; `project` depends only on `format` and
+`data`; `data` depends on `format::batch` and `merge::winner`; `format::coder` checks a coder's
+file against `data`; `comments` depends on `merge`, and both
 `command` and `query` use it; `export` is like `query` and uses it,
 so that a file holds the figures the screen shows. `import` depends only on `model`,
 `format` and `options`. `options` depends
@@ -114,38 +118,56 @@ pub struct Reg<T> { pub t: u64, pub v: T }                    // FORMATS §1.4
 pub struct Unit    { pub id: UnitId, pub values: Vec<String> } // aligned with Dataset::fields
 pub struct Dataset { pub fields: Vec<String>, pub units: Vec<Unit> /* + id → index */ }
 
+pub struct Batch   { pub id: BatchId, pub added: u64, pub by: Option<CoderId>, pub import: ImportRecipe,
+                     pub dataset: Arc<Dataset>, .. }           // one data file, FORMATS §3
+pub struct Data    { /* the batches, oldest first, and the union of their units */ }  // FORMATS §5.11
+
+/// What a coding or a consensus says: codes, none of them where nothing applies, or nothing.
+pub type Coding = Option<CodeSet>;
+
 pub struct CoderDoc {                                          // one coder file, FORMATS §4
     pub project: ProjectId, pub coder: CoderId, pub name: Reg<String>,
-    pub uses: Option<Reg<CodebookId>>,                         // the codebook I code with
+    // Personal: the codebook I code with, my work on units, my comments on codes, and when
+    // merges brought me changes.
+    pub uses: Option<Reg<CodebookId>>,
     pub units: BTreeMap<UnitId, UnitRegs>,
+    pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
+    pub noticed: BTreeMap<NodeId, NoticedRegs>,
+    // Shared, about the project: the last writer of each counts for everybody.
     pub setup: Option<Reg<Setup>>,
+    pub independent: Option<Reg<bool>>,
+    pub rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    pub batches: BTreeMap<BatchId, Reg<bool>>,
+    pub left_out: BTreeMap<CoderId, LeftOutRegs>,
+    // Shared, about codebooks.
     pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
-pub struct UnitRegs { pub codebook: Option<Reg<CodebookId>>, pub codes: Option<Reg<BTreeSet<CodeId>>>,
-                      pub discuss: Option<Reg<bool>>, pub comments: BTreeMap<CommentId, Reg<Comment>> }
-pub struct CodebookRegs { pub name: Option<Reg<String>>, pub from: Option<Reg<Vec<CodebookId>>>,
-                          pub locked: Option<Reg<bool>>, pub root_children: Option<Reg<Vec<NodeId>>>,
-                          pub nodes: BTreeMap<NodeId, NodeRegs>,
-                          pub consensus: BTreeMap<UnitId, Reg<BTreeSet<CodeId>>> }
-pub struct NodeRegs { pub name: Option<Reg<String>>, pub description: Option<Reg<String>>,
-                      pub color: Option<Reg<Option<Color>>>, pub parent: Option<Reg<Option<GroupId>>>,
-                      pub deleted: Option<Reg<bool>>, pub merged_into: Option<Reg<Option<CodeId>>>,
-                      pub children: Option<Reg<Vec<NodeId>>> }
+// UnitRegs, NoticedRegs, LeftOutRegs, CodebookRegs and NodeRegs hold the registers of FORMATS §4
+// under the same names, each as an `Option<Reg<…>>` or a map of `Reg<…>`.
 
 pub struct Effective {                                         // FORMATS §5, rebuilt on every change
     pub codebook: CodebookId,                                  // the codebook it is seen through
-    pub books: BTreeMap<CodebookId, Book>,                     // every codebook: name, from, made, lock
-    pub coders: BTreeMap<CoderId, CoderView>,                  // name, codes per unit (resolved), units
-                                                               // coded with other codebooks, comments, flags
-    pub tree: Tree,                                            // live nodes, displayed parents, order, colors
+    pub books: BTreeMap<CodebookId, Book>,                     // every codebook: name, from, made, lock, deletion
+    pub coders: BTreeMap<CoderId, CoderState>,                 // name, codes per unit (resolved), units
+                                                               // coded with other codebooks, comments, flags,
+                                                               // and what of all that is left out
+    pub nodes: BTreeMap<NodeId, Node>, pub roots: Vec<NodeId>, // displayed parents, order, colors
+    pub resolved: BTreeMap<CodeId, Option<CodeId>>,            // what each code counts as
     pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
-    pub merged: BTreeMap<CodeId, CodeId>,                      // accepted merge links
+    pub merged: BTreeMap<NodeId, NodeId>,                      // accepted merge links, of codes and of groups
     pub setup: Option<SetupEntry>,                             // the winning register, who wrote it and when
+    pub independent: Option<Won<bool>>,                        // the same
     pub column: Option<ColumnState>,                           // the codes column's coder, and names without a code
-    pub consensus: BTreeMap<UnitId, BTreeSet<CodeId>>,         // resolved
+    pub consensus: BTreeMap<UnitId, ConsensusEntry>,           // resolved
     pub flags: Vec<StateFlag>,                                 // cycles, unknown codes, clock warnings …
+    pub regs: BTreeMap<NodeId, NodeRegs>, ..                   // the winning registers of the codebook
 }
 ```
+
+In a `CoderState` and in the consensus, a unit with an empty set of codes is one where nothing
+applies; a unit without an entry is not coded, or has no consensus. Writes mirror the documents:
+a `Write` to a codebook is a `BookWrite`, one to a node in it a `NodeWrite`, so every write says
+where it goes.
 
 `Setup` and `Filter` are specified in `SPEC.md` §6. A `View` is what one coder looks at:
 `{ filters, group_by, order, page_size }`. It is only ever part of a query, never stored.
@@ -207,6 +229,8 @@ Rules the implementation must keep:
 
 - **A session only ever changes the document of its own coder.** Everybody else's stays as it was
   read, and a project with a file that cannot be read has no session at all.
+- `dataset()` has the units that count (FORMATS §5.11), and every query and command sees only
+  those. It is put together again only when somebody's `rows` or `batches` change.
 - The stamp clock is `max` over every stamp in the project plus every stamp issued (FORMATS §1.4).
 - After every mutating call the effective state is rebuilt from scratch and `revision`
   increases. A full rebuild is the design; incremental update is a non-goal at this
@@ -323,7 +347,7 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, import recipe, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
+| `Project` (M2) | — | name, the batches with their import recipes, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), trash (deletion events with their topmost nodes), merged codes with their targets |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted), discuss flags, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
@@ -341,8 +365,8 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
 
-`Project` also has the codebook viewed, mine, how many codings made with other codebooks are
-left out of the view, and how many of mine wait for review; `Codebook` has the codebook, whether
+`Project` also has the codebook viewed, mine, how many codings were made with other codebooks and
+so do not show, and how many of mine wait for review; `Codebook` has the codebook, whether
 it is locked and whether it is mine.
 
 `scope` = `All` \| `View { view }` \| `Units { ids }`.
@@ -373,7 +397,12 @@ The rules are FORMATS §5. Implementation notes:
 - `resolve` is memoized per rebuild.
 - `trash` groups deleted nodes by the `(stamp, coder)` of their winning `deleted`
   register; each group is one restorable deletion event, labeled by its topmost nodes.
-- State flags produced here: `ParentCycle(node)`, `MergeCycle(code)`,
+- Merge links are decided before parent links, which then follow them (rules 3 and 6), so a node
+  put into a merged group shows in what that group was merged into.
+- `coder_state` splits a coder's work into what counts and what is left out (FORMATS §5.12), so
+  everything that reads codings, comments or flags leaves it out without knowing. Units that do
+  not count are passed in as `absent` and skipped.
+- State flags produced here: `ParentCycle(node)`, `MergeCycle(node)`,
   `MissingParent(node)`, `UnknownCode(code)`, `DuplicateName(nodes)`,
   `ClockAhead(coder, by_ms)` (a stamp more than 5 minutes ahead of when the project was
   opened; produced by the session, which knows the time).
@@ -381,7 +410,7 @@ The rules are FORMATS §5. Implementation notes:
   consensus sets; a losing consensus register is invisible and creates nothing.
 - Each node also records its raw winning `parent` and `merged_into` values, which
   `MoveNode` and `UnmergeCode` need (§6).
-- **Through one codebook.** `Effective::build(docs, codebook)` reads that codebook's registers
+- **Through one codebook.** `Effective::build(docs, codebook, absent)` reads that codebook's registers
   only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`, not
   to their codes. `books(docs)` collects every codebook's metadata; a locked codebook ignores
   node and order registers stamped after the lock. The winning node registers with their
@@ -397,12 +426,12 @@ The rules are FORMATS §5. Implementation notes:
 Inputs: a unit scope *U*, a set of coders *C* (|C| ≥ 2). The codes analyzed are the live
 codes. With `codes(k, u)` as in FORMATS §5.5:
 
-- coder *k* **has coded** unit *u* iff `codes(k, u)` is non-empty;
+- coder *k* **has coded** unit *u* iff `codes(k, u)` says something, be it that nothing applies;
 - for a code *c*, the value `x(k, u, c)` is **1** if `c ∈ codes(k, u)`, **0** if *k* has
   coded *u* and `c ∉ codes(k, u)`, and **missing** if *k* has not coded *u*.
 
-So a unit one coder left without any code is *missing* for that coder, not a row of
-zeros. Reported alongside every result: units in scope, units coded by exactly one
+So a unit a coder did not code is *missing* for that coder, and one where they said that nothing
+applies is a row of zeros. Reported alongside every result: units in scope, units coded by exactly one
 selected coder, units coded by none (both excluded from all statistics).
 
 The four statistics are implemented generically for nominal data with *q* categories and
@@ -511,7 +540,7 @@ Turning a `View` into pages:
 2. **Group.** The group key is the unit's values of the `group_by` fields, outermost first.
    Groups are ordered by natural sort of those values, field by field, empty ones last.
 3. **Order within a group** (or over everything when ungrouped):
-   - `source`: the unit's index in `data/units.json`;
+   - `source`: the unit's index in the dataset (FORMATS §5.11);
    - `sorted`: natural sort on each key field in turn (reversed when `descending`), then
      source index;
    - `shuffled`: ascending `fnv1a64(seed as 8 little-endian bytes ‖ unit id UTF-8)`,
@@ -589,8 +618,8 @@ generic options form.
 
 `ImportJob` holds the source files (refusing any over 50 MB unread) and answers
 `options`, `preview` (the first 20 units, the total, skipped counts, warnings) and
-`create_project` (the bytes of `project.json` and `data/units.json`, with a project id
-from the caller's entropy). Each call re-reads the file; caching parsed tables is left
+`create_project` (the bytes of `project.json` and of the first batch, with ids from the
+caller's entropy). Each call re-reads the file; caching parsed tables is left
 until the new-project screen shows it is needed.
 
 The registry is a function returning `&'static [&'static dyn Importer]`. There is no
@@ -663,8 +692,8 @@ Formats are FORMATS §7–§9. Notes:
 - The workbook's creation time is set explicitly with
   `DocProperties::set_creation_datetime` from the export request (never left to the
   library), so that the same request always yields the same bytes (golden files).
-- `bundle::pack` writes `project.json` and `data/units.json` exactly as loaded and one
-  canonical, joined coder file per coder. `bundle::unpack` enforces the path whitelist
+- `bundle::pack` writes `project.json`, every data file and one canonical, joined coder file per
+  coder. `bundle::unpack` enforces the path whitelist
   and size limits **before** inflating each entry (declared sizes are checked, and
   inflation stops at the limit regardless of what the header claims).
 
@@ -677,8 +706,8 @@ As built (M8):
 - Every cell of the workbook is a string: neither sheet has a numeric column.
 - The bundle's entries carry the fixed date 1980-01-01, so equal projects give equal
   bytes. `pack` refuses what `unpack` would refuse. `unpack` takes the raw entry names,
-  which no other encoding or extra field can rename, and returns `project.json` and
-  `data/units.json` first, then the coder files by id.
+  which no other encoding or extra field can rename, and returns `project.json` first, then the
+  data files, oldest first, and the coder files by id.
 - Codebook files are parsed into a flat, depth-first list (`FileNode { depth, … }`). The
   only recursion is in `serde_json`, which limits its own depth; the format's limit of 50
   groups is below that.
@@ -792,7 +821,7 @@ Everything here runs with `cargo test` on the native target; no browser is neede
 - **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
   review, locking (including edits stamped after a lock), comparing, merging with and without
   conflicts, the codes column in its own codebook.
-- **Golden files**: importer fixtures → expected `units.json`; every export → expected
+- **Golden files**: importer fixtures → expected data files; every export → expected
   bytes (for the workbook, the cells read back; `tests/export.rs`); agreement fixtures
   (§9.7).
 - **Type generation check**: `just gen` leaves the working tree unchanged.

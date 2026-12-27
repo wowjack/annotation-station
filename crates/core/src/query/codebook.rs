@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use crate::codebooks::{Change, Conflict};
 use crate::error::{CoreError, ErrorCode, Result};
+use crate::format::coder::CodeSet;
 use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
 use crate::merge::{Book, Effective, StateFlag, coding_codebook};
 use crate::model::{Color, NodeKind};
@@ -127,7 +128,7 @@ pub struct CodebookInfo {
     pub tree: Vec<TreeNode>,
     /// Restorable deletions, newest first.
     pub trash: Vec<TrashEntry>,
-    /// Codes merged into others.
+    /// Codes and groups merged into others.
     pub merged: Vec<MergedEntry>,
     /// The colors offered for nodes, in the order new top-level nodes get them.
     pub palette: Vec<String>,
@@ -181,7 +182,7 @@ pub struct TrashEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct MergedEntry {
-    pub code: NodeRef,
+    pub node: NodeRef,
     pub into: NodeRef,
 }
 
@@ -259,10 +260,7 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         let Some(node) = eff.node(id) else { continue };
         tree.push(TreeNode {
             id: id.clone(),
-            kind: match id {
-                NodeId::Group(_) => NodeKind::Group,
-                NodeId::Code(_) => NodeKind::Code,
-            },
+            kind: id.kind(),
             name: node.name.clone(),
             description: node.description.clone(),
             color: node.color.clone(),
@@ -291,9 +289,9 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
     let merged = eff
         .merged
         .iter()
-        .map(|(from, into): (&CodeId, &CodeId)| MergedEntry {
-            code: node_ref(session, &NodeId::Code(from.clone())),
-            into: node_ref(session, &NodeId::Code(into.clone())),
+        .map(|(from, into)| MergedEntry {
+            node: node_ref(session, from),
+            into: node_ref(session, into),
         })
         .collect();
     CodebookInfo {
@@ -330,8 +328,8 @@ pub(super) fn books(session: &Session) -> CodebooksInfo {
             made_t: b.made.as_ref().map(|m| m.0),
             made_by: b.made.as_ref().map(|m| m.1.clone()),
             locked: b.locked(),
-            lock_t: b.lock.as_ref().map(|l| l.1),
-            lock_by: b.lock.as_ref().map(|l| l.2.clone()),
+            lock_t: b.lock.as_ref().map(|l| l.t),
+            lock_by: b.lock.as_ref().map(|l| l.by.clone()),
             codes: if b.id == eff.codebook {
                 codes_in(eff)
             } else {
@@ -360,9 +358,8 @@ pub(super) fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo>
     }
     let mine = session.my_codebook();
     let regs = session.own_document().and_then(|d| d.units.get(unit));
-    let stored = regs.and_then(|r| r.codes.as_ref()).map(|r| &r.v.0);
-    let written = regs.map(coding_codebook).unwrap_or_default();
-    let (Some(stored), false) = (stored.filter(|c| !c.is_empty()), written == mine) else {
+    let coding = regs.and_then(|r| Some((r.codes.as_ref()?.v.as_ref()?, coding_codebook(r))));
+    let Some((CodeSet(stored), written)) = coding.filter(|(_, written)| *written != mine) else {
         return Ok(OutdatedInfo {
             codebook: None,
             codes: Vec::new(),

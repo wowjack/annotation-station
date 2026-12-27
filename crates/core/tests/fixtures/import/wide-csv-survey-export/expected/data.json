@@ -1,7 +1,21 @@
 {
-  "format": "annotation-station/units",
-  "version": "2.0",
+  "format": "annotation-station/data",
+  "version": "3.0",
   "project": "p_0000000000",
+  "batch": "d_0000000000",
+  "added": 1796400000000,
+  "import": {
+    "importer": "wide-table",
+    "options": {
+      "first_data_row": 4,
+      "header_row": 1,
+      "id_columns": ["ResponseId"],
+      "label_row": 2,
+      "question_columns": ["Q1", "Q2", "Q3"],
+      "skip_empty": true
+    },
+    "sources": [{"name": "survey.csv", "size": 511, "modified": 1796300000000}]
+  },
   "fields": ["ResponseId", "StartDate", "condition", "question", "question_label", "response"],
   "units": [
     {"id": "R_1a2b|Q1", "fields": {"ResponseId": "R_1a2b", "StartDate": "2026-09-01 10:00:00", "condition": "A", "question": "Q1", "question_label": "What was hard, if anything?", "response": "I was confused by the loop."}},

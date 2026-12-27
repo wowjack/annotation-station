@@ -13,20 +13,22 @@ use std::collections::{BTreeMap, BTreeSet};
 use annotation_station_core::command::Command;
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
-    self, CodeSet, CodebookRegs, CoderDoc, Comment, NodeRegs, UnitRegs,
+    self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, LeftOutRegs, NodeRegs, NoticedRegs,
+    UnitRegs,
 };
-use annotation_station_core::format::json::canonical;
 use annotation_station_core::ids::{
-    CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId,
+    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId,
 };
 use annotation_station_core::merge::{Effective, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
+use annotation_station_core::project::Project;
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use annotation_station_core::view::Scope;
-use common::{Pool, UNITS, entropy, project_id};
+use common::{Pool, UNITS, batch, batch_id, entropy, project_from, project_id};
 use proptest::prelude::*;
+use serde_json::Value;
 
 const CODERS: [&str; 3] = ["ann-0001", "bob-0002", "cat-0003"];
 const GROUPS: usize = 4;
@@ -65,6 +67,19 @@ fn coder_id(i: usize) -> CoderId {
     CoderId::parse(CODERS[i]).unwrap()
 }
 
+/// Which units each batch of the project has: `u3` is in both, with different values.
+const BATCHES: [&[&str]; 2] = [&["u1", "u2", "u3"], &["u3", "u4"]];
+
+fn project() -> Project {
+    let batches = BATCHES.iter().zip(1..).map(|(units, n)| {
+        let rows = units
+            .iter()
+            .map(|u| ((*u).to_owned(), vec![format!("{u} in {n}")]));
+        batch(n, &["text"], rows)
+    });
+    project_from(batches.collect())
+}
+
 fn reg<T: std::fmt::Debug + Clone>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = Reg<T>> {
@@ -79,9 +94,15 @@ fn text() -> impl Strategy<Value = String> {
     ]
 }
 
-fn codes() -> impl Strategy<Value = CodeSet> {
-    prop::sample::subsequence((0..CODES).map(code).collect::<Vec<_>>(), 0..3)
-        .prop_map(|c| CodeSet(c.into_iter().collect()))
+/// Codes, none of them where nothing applies, or nothing at all.
+fn coding() -> impl Strategy<Value = Coding> {
+    let codes = prop::sample::subsequence((0..CODES).map(code).collect::<Vec<_>>(), 0..3);
+    prop::option::weighted(0.8, codes.prop_map(|c| CodeSet(c.into_iter().collect())))
+}
+
+/// A register of a stamp no later than its own, or of 0.
+fn earlier() -> impl Strategy<Value = Reg<u64>> {
+    (1u64..30).prop_flat_map(|t| (0..=t).prop_map(move |v| Reg::new(t, v)))
 }
 
 fn node_list() -> impl Strategy<Value = Vec<NodeId>> {
@@ -98,24 +119,33 @@ fn color() -> impl Strategy<Value = Option<Color>> {
 
 fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
     let is_group = id.as_group().is_some();
+    let into = if is_group {
+        0..GROUPS
+    } else {
+        GROUPS..GROUPS + CODES
+    };
     (
+        prop::option::of(reg((0..CODERS.len()).prop_map(coder_id))),
         prop::option::of(reg(text())),
         prop::option::of(reg(text())),
         prop::option::of(reg(color())),
         prop::option::of(reg(prop::option::of((0..GROUPS).prop_map(group)))),
         prop::option::of(reg(any::<bool>())),
-        prop::option::of(reg(prop::option::of((0..CODES).prop_map(code)))),
+        prop::option::of(reg(prop::option::of(into.prop_map(node)))),
         prop::option::of(reg(node_list())),
     )
         .prop_map(
-            move |(name, description, color, parent, deleted, merged_into, children)| NodeRegs {
-                name,
-                description,
-                color,
-                parent,
-                deleted,
-                merged_into: if is_group { None } else { merged_into },
-                children: if is_group { children } else { None },
+            move |(made, name, description, color, parent, deleted, merged_into, children)| {
+                NodeRegs {
+                    made,
+                    name,
+                    description,
+                    color,
+                    parent,
+                    deleted,
+                    merged_into,
+                    children: children.filter(|_| is_group),
+                }
             },
         )
 }
@@ -131,12 +161,68 @@ fn setup() -> impl Strategy<Value = Setup> {
     (10u32..20).prop_map(setup_with)
 }
 
-fn comment_id() -> impl Strategy<Value = CommentId> {
-    (1u8..6).prop_map(|n| CommentId::parse(&format!("m_000000000{n}")).unwrap())
+/// Comment ids are unique in a file, so those on the `on`th thing are its own.
+fn comment_id(on: usize) -> impl Strategy<Value = CommentId> {
+    (1u8..6).prop_map(move |n| CommentId::parse(&format!("m_{on:09}{n}")).unwrap())
+}
+
+/// Comments on the `on`th thing: the units, then the nodes.
+fn comments(on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>>> {
+    let comment = reg(text()).prop_map(|r| {
+        let comment = Comment {
+            text: r.v,
+            reply_to: None,
+            posted: r.t,
+            deleted: false,
+        };
+        Reg::new(r.t, comment)
+    });
+    prop::collection::btree_map(comment_id(on), comment, 0..3)
 }
 
 fn unit_id() -> impl Strategy<Value = UnitId> {
-    prop::sample::select(UNITS.to_vec()).prop_map(|u| UnitId::parse(u).unwrap())
+    prop::sample::select(UNITS.to_vec()).prop_map(common::unit)
+}
+
+/// A unit and a batch that has it.
+fn unit_in_batch() -> impl Strategy<Value = (UnitId, BatchId)> {
+    let pairs = (1..).zip(BATCHES);
+    let pairs = pairs.flat_map(|(n, units)| units.iter().map(move |u| (*u, n)));
+    prop::sample::select(pairs.collect::<Vec<_>>())
+        .prop_map(|(u, n)| (common::unit(u), batch_id(n)))
+}
+
+fn left_out() -> impl Strategy<Value = LeftOutRegs> {
+    (
+        prop::option::of(earlier()),
+        prop::collection::btree_map(unit_id(), earlier(), 0..3),
+        prop::collection::btree_map(
+            (0..UNITS.len() + GROUPS + CODES).prop_flat_map(comment_id),
+            earlier(),
+            0..4,
+        ),
+    )
+        .prop_map(|(all, units, comments)| LeftOutRegs {
+            all,
+            units,
+            comments,
+        })
+}
+
+fn noticed() -> impl Strategy<Value = NoticedRegs> {
+    let stamp = || {
+        let reg = (1u64..30).prop_flat_map(|t| (1..=t).prop_map(move |v| Reg::new(t, v)));
+        prop::option::of(reg)
+    };
+    (stamp(), stamp(), stamp(), stamp(), stamp()).prop_map(
+        |(deleted, description, made, merged_into, name)| NoticedRegs {
+            deleted,
+            description,
+            made,
+            merged_into,
+            name,
+        },
+    )
 }
 
 /// A codebook's registers.
@@ -146,19 +232,21 @@ fn codebook_regs(i: usize) -> impl Strategy<Value = CodebookRegs> {
         0..8,
     )
     .prop_map(|entries| entries.into_iter().collect::<BTreeMap<_, _>>());
-    let consensus = prop::collection::btree_map(unit_id(), reg(codes()), 0..3);
+    let consensus = prop::collection::btree_map(unit_id(), reg(coding()), 0..3);
     (
         prop::option::of(reg(text())),
+        prop::option::of(reg(any::<bool>())),
         prop::option::of(reg(any::<bool>())),
         prop::option::of(reg(node_list())),
         nodes,
         consensus,
     )
         .prop_map(
-            move |(name, locked, root_children, nodes, consensus)| CodebookRegs {
+            move |(name, deleted, locked, root_children, nodes, consensus)| CodebookRegs {
                 name,
-                // Only the second codebook is made from another.
+                // Only the second codebook is made from another, and can be deleted.
                 from: (i == 1).then(|| Reg::new(3, vec![book(0)])),
+                deleted: deleted.filter(|_| i == 1),
                 locked,
                 root_children,
                 nodes,
@@ -169,32 +257,51 @@ fn codebook_regs(i: usize) -> impl Strategy<Value = CodebookRegs> {
 
 /// A valid document of coder `c`.
 fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
-    let units = prop::collection::btree_map(
-        unit_id(),
+    let unit_regs = |on: usize| {
         (
-            prop::option::of(reg((0..2usize).prop_map(book))),
-            prop::option::of(reg(codes())),
             prop::option::of(reg(any::<bool>())),
-            prop::collection::btree_map(comment_id(), reg(text()), 0..3),
+            prop::option::of(reg((0..2usize).prop_map(book))),
+            prop::option::of(reg(coding())),
+            comments(on),
+            prop::option::of(reg(any::<bool>())),
         )
-            .prop_map(|(codebook, codes, discuss, comments)| UnitRegs {
+            .prop_map(|(checked, codebook, codes, comments, discuss)| UnitRegs {
+                checked,
                 codebook,
                 codes,
+                comments,
                 discuss,
-                comments: comments
-                    .into_iter()
-                    .map(|(id, r)| {
-                        let comment = Comment {
-                            text: r.v,
-                            reply_to: None,
-                            posted: r.t,
-                            deleted: false,
-                        };
-                        (id, Reg::new(r.t, comment))
-                    })
-                    .collect(),
-            }),
-        0..4,
+                noticed: None,
+            })
+    };
+    let units =
+        (0..UNITS.len()).prop_flat_map(move |i| (Just(common::unit(UNITS[i])), unit_regs(i)));
+    let units = prop::collection::vec(units, 0..4)
+        .prop_map(|units| units.into_iter().collect::<BTreeMap<_, _>>());
+    let units = (units, prop::option::of(reg(unit_in_batch()))).prop_map(|(mut units, noticed)| {
+        if let Some(Reg {
+            t,
+            v: (unit, batch),
+        }) = noticed
+        {
+            units.entry(unit).or_default().noticed = Some(Reg::new(t, batch));
+        }
+        units
+    });
+    let nodes = 0..GROUPS + CODES;
+    let commented = (nodes.clone()).prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
+    let on_nodes = (
+        prop::collection::vec(commented, 0..3)
+            .prop_map(|on| on.into_iter().collect::<BTreeMap<_, _>>()),
+        prop::collection::btree_map(nodes.prop_map(node), noticed(), 0..3),
+    );
+    let row = (unit_in_batch(), any::<bool>())
+        .prop_flat_map(|((unit, batch), out)| (Just(unit), reg(Just((!out).then_some(batch)))));
+    let decided = (
+        prop::option::of(reg(any::<bool>())),
+        prop::collection::vec(row, 0..3).prop_map(|rows| rows.into_iter().collect()),
+        prop::collection::btree_map((1u64..3).prop_map(batch_id), reg(any::<bool>()), 0..2),
+        prop::collection::btree_map((0..CODERS.len()).prop_map(coder_id), left_out(), 0..3),
     );
     let codebooks = (
         prop::option::of(codebook_regs(0)),
@@ -210,18 +317,31 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
         reg(text()),
         prop::option::of(reg((0..2usize).prop_map(book))),
         units,
+        on_nodes,
         prop::option::of(reg(setup())),
+        decided,
         codebooks,
     )
-        .prop_map(move |(name, uses, units, setup, codebooks)| CoderDoc {
-            project: project_id(),
-            coder: coder_id(c),
-            name,
-            uses,
-            units,
-            setup,
-            codebooks,
-        })
+        .prop_map(
+            move |(name, uses, units, (code_comments, noticed), setup, decided, codebooks)| {
+                let (independent, rows, batches, left_out) = decided;
+                CoderDoc {
+                    project: project_id(),
+                    coder: coder_id(c),
+                    name,
+                    uses,
+                    units,
+                    code_comments,
+                    noticed,
+                    setup,
+                    independent,
+                    rows,
+                    batches,
+                    left_out,
+                    codebooks,
+                }
+            },
+        )
 }
 
 /// The structural guarantees of the merge (§17): a forest of exactly the live nodes, and a
@@ -264,7 +384,7 @@ fn check_invariants(eff: &Effective) {
     }
     for state in eff.coders.values() {
         for set in state.codes.values() {
-            assert!(!set.is_empty() && set.iter().all(|c| eff.is_live_code(c)));
+            assert!(set.iter().all(|c| eff.is_live_code(c)));
         }
     }
 }
@@ -277,67 +397,28 @@ fn session_with(docs: &[&CoderDoc]) -> Session {
         let joined = known.map_or_else(|| (*doc).clone(), |k| coder::join(&k, doc).unwrap());
         pool.0.insert(doc.coder.clone(), joined);
     }
-    let mut s = common::open();
+    let mut s = Session::new(project(), 1);
     pool.load(&mut s, 1);
     s
 }
 
-/// Every register of a document by path, with its stamp and canonical value.
-fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, String)> {
-    let mut out = BTreeMap::new();
-    let value = serde_json::to_value(doc.units.clone()).unwrap();
-    fn add(out: &mut BTreeMap<String, (u64, String)>, prefix: &str, v: &serde_json::Value) {
-        for (k, regs) in v.as_object().unwrap() {
-            for (field, r) in regs.as_object().unwrap() {
-                // A map of registers, such as the comments on a unit.
-                let entries: Vec<(String, &serde_json::Value)> = if r.get("t").is_some() {
-                    vec![(String::new(), r)]
-                } else {
-                    let map = r.as_object().unwrap();
-                    map.iter().map(|(id, r)| (format!("/{id}"), r)).collect()
-                };
-                for (id, r) in entries {
-                    out.insert(
-                        format!("{prefix}/{k}/{field}{id}"),
-                        (r["t"].as_u64().unwrap(), canonical(&r["v"])),
-                    );
-                }
-            }
-        }
-    }
-    add(&mut out, "units", &value);
-    for (id, book) in &doc.codebooks {
-        add(
-            &mut out,
-            &format!("{id}/nodes"),
-            &serde_json::to_value(book.nodes.clone()).unwrap(),
-        );
-        let mut one = |name: &str, r: Option<(u64, String)>| {
-            if let Some(r) = r {
-                out.insert(format!("{id}/{name}"), r);
-            }
+/// Every register of a document by its path in the file.
+fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, Value)> {
+    fn walk(path: &str, value: &Value, out: &mut BTreeMap<String, (u64, Value)>) {
+        let Some(members) = value.as_object() else {
+            return;
         };
-        one("name", book.name.as_ref().map(|r| (r.t, canonical(&r.v))));
-        one("from", book.from.as_ref().map(|r| (r.t, canonical(&r.v))));
-        one(
-            "locked",
-            book.locked.as_ref().map(|r| (r.t, canonical(&r.v))),
-        );
-        one(
-            "root",
-            book.root_children.as_ref().map(|r| (r.t, canonical(&r.v))),
-        );
-        for (k, r) in &book.consensus {
-            out.insert(format!("{id}/consensus/{k}"), (r.t, canonical(&r.v)));
+        match (members.get("t").and_then(Value::as_u64), members.get("v")) {
+            (Some(t), Some(v)) => drop(out.insert(path.to_owned(), (t, v.clone()))),
+            _ => (members.iter()).for_each(|(k, v)| walk(&format!("{path}/{k}"), v, out)),
         }
     }
-    out.insert("name".into(), (doc.name.t, canonical(&doc.name.v)));
-    if let Some(r) = &doc.uses {
-        out.insert("uses".into(), (r.t, canonical(&r.v)));
-    }
-    if let Some(r) = &doc.setup {
-        out.insert("setup".into(), (r.t, canonical(&r.v)));
-    }
+    let mut out = BTreeMap::new();
+    walk(
+        "",
+        &serde_json::from_slice(&coder::write(doc)).unwrap(),
+        &mut out,
+    );
     out
 }
 
@@ -494,23 +575,24 @@ proptest! {
     #[test]
     fn written_documents_parse_back_and_truncations_are_detected(d in doc(1), cut in any::<prop::sample::Index>()) {
         let bytes = coder::write(&d);
-        let s = common::open();
-        let parsed = coder::parse(&bytes, &project_id(), s.dataset()).unwrap();
+        let data = project().data;
+        let parsed = coder::parse(&bytes, &project_id(), &data).unwrap();
         prop_assert_eq!(&parsed, &d);
         prop_assert_eq!(coder::write(&parsed), bytes.clone());
         // Every proper prefix is rejected, except the one lacking only the final newline,
         // which still holds the complete document.
         let end = cut.index(bytes.len() - 1);
-        prop_assert!(coder::parse(&bytes[..end], &project_id(), s.dataset()).is_err());
+        prop_assert!(coder::parse(&bytes[..end], &project_id(), &data).is_err());
     }
 
     #[test]
     fn the_merge_is_independent_of_order(a in doc(0), b in doc(1), c in doc(2)) {
+        let absent = BTreeSet::from([common::unit("u2")]);
         for i in 0..2 {
-            let base = Effective::build(&[&a, &b, &c], &book(i));
+            let base = Effective::build(&[&a, &b, &c], &book(i), &absent);
             check_invariants(&base);
-            prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b], &book(i)));
-            prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a], &book(i)));
+            prop_assert_eq!(&base, &Effective::build(&[&c, &a, &b], &book(i), &absent));
+            prop_assert_eq!(&base, &Effective::build(&[&b, &c, &a], &book(i), &absent));
         }
     }
 
@@ -629,7 +711,7 @@ proptest! {
                 if same_resolution {
                     prop_assert_eq!(&eff.coders, &old.coders, "consensus changed a coding");
                     if let Command::AcceptUnanimous { .. } = &cmd {
-                        for u in UNITS.map(|u| UnitId::parse(u).unwrap()) {
+                        for u in s.dataset().units().iter().map(|u| u.id.clone()) {
                             let sets: Vec<_> = old.coders.values().filter_map(|c| c.codes.get(&u)).collect();
                             let agreed = sets.len() >= 2 && sets.iter().all(|x| *x == sets[0]);
                             let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.codes) };

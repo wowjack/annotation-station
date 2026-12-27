@@ -165,7 +165,7 @@ fn crossed_merges() {
     assert_eq!(eff.resolve(&code(&b)), Some(&code(&b)));
     assert!(
         eff.flags
-            .contains(&StateFlag::MergeCycle { code: code(&b) })
+            .contains(&StateFlag::MergeCycle { node: b.clone() })
     );
 }
 

@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use super::codebook::{BookRef, book_ref, codes_in};
-use crate::format::project::ImportRecipe;
-use crate::ids::{CodebookId, CoderId, ProjectId};
-use crate::merge::{StateFlag, coding_codebook};
+use crate::format::batch::ImportRecipe;
+use crate::ids::{BatchId, CodebookId, CoderId, ProjectId};
+use crate::merge::StateFlag;
 use crate::session::Session;
 use crate::setup::Setup;
 
@@ -19,7 +19,8 @@ pub struct ProjectInfo {
     pub name: String,
     pub created: u64,
     pub app: String,
-    pub import: ImportRecipe,
+    /// Where the units come from, in the order they were added.
+    pub batches: Vec<BatchInfo>,
     pub fields: Vec<String>,
     pub units: usize,
     pub coders: Vec<CoderInfo>,
@@ -28,8 +29,8 @@ pub struct ProjectInfo {
     /// The codebook the state is seen through, and the one I code with.
     pub codebook: BookRef,
     pub my_codebook: CodebookId,
-    /// Codings made with other codebooks than this one, which it leaves out.
-    pub left_out: usize,
+    /// Codings made with other codebooks than this one, which do not show in it.
+    pub elsewhere: usize,
     /// My codings made with another codebook than the one I code with.
     pub outdated: usize,
     /// Codes in the codebook.
@@ -45,6 +46,18 @@ pub struct ProjectInfo {
     pub flags: Vec<StateFlag>,
 }
 
+/// Units that were added together, from one import (FORMATS §3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct BatchInfo {
+    pub id: BatchId,
+    pub added: u64,
+    /// `null` for the one the project was created with.
+    pub by: Option<CoderId>,
+    pub import: ImportRecipe,
+    pub units: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct CoderInfo {
@@ -52,10 +65,25 @@ pub struct CoderInfo {
     pub name: String,
     /// For the codes column (SPEC §6.5), its field: nobody can be this coder.
     pub column: Option<String>,
-    /// Units with at least one code, with any codebook.
+    /// Units this coder has coded, with any codebook.
     pub units_coded: usize,
     /// The codebook this coder codes with.
     pub uses: CodebookId,
+}
+
+/// How many of my codings were made with another codebook than the one I code with.
+fn outdated(session: &Session) -> usize {
+    let mine = session.my_codebook();
+    let eff = session.effective();
+    let Some(me) = session.identity().and_then(|me| eff.coders.get(me)) else {
+        return 0;
+    };
+    let with_this = if eff.codebook == mine {
+        0
+    } else {
+        me.codes.len()
+    };
+    with_this + me.elsewhere.values().filter(|book| **book != mine).count()
 }
 
 pub(super) fn project(session: &Session) -> ProjectInfo {
@@ -70,7 +98,15 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
         name: p.name.clone(),
         created: p.created,
         app: p.app.clone(),
-        import: p.import.clone(),
+        batches: (session.project().data.batches().iter())
+            .map(|b| BatchInfo {
+                id: b.id.clone(),
+                added: b.added,
+                by: b.by.clone(),
+                import: b.import.clone(),
+                units: b.dataset.len(),
+            })
+            .collect(),
         fields: session.dataset().fields().to_vec(),
         units: session.dataset().len(),
         coders: eff
@@ -97,14 +133,8 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
             .len(),
         codebook: book_ref(eff, &eff.codebook),
         my_codebook: session.my_codebook(),
-        left_out: eff.coders.values().map(|c| c.elsewhere.len()).sum(),
-        outdated: session.own_document().map_or(0, |doc| {
-            let mine = doc.uses();
-            (doc.units.values())
-                .filter(|u| u.codes.as_ref().is_some_and(|c| !c.v.0.is_empty()))
-                .filter(|u| coding_codebook(u) != mine)
-                .count()
-        }),
+        elsewhere: eff.coders.values().map(|c| c.elsewhere.len()).sum(),
+        outdated: outdated(session),
         codes: codes_in(eff),
         me: session.identity().cloned(),
         setup: setup.clone(),
