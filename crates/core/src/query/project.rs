@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use super::codebook::{BookRef, book_ref, codes_in};
+use super::left_out;
 use crate::format::batch::ImportRecipe;
 use crate::ids::{BatchId, CodebookId, CoderId, ProjectId};
-use crate::merge::StateFlag;
+use crate::merge::{Decision, StateFlag};
 use crate::session::Session;
 use crate::setup::Setup;
 
@@ -56,6 +57,8 @@ pub struct BatchInfo {
     pub by: Option<CoderId>,
     pub import: ImportRecipe,
     pub units: usize,
+    /// Who left them out, and when; `null` if they count.
+    pub left_out: Option<Decision>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -67,6 +70,8 @@ pub struct CoderInfo {
     pub column: Option<String>,
     /// Units this coder has coded, with any codebook.
     pub units_coded: usize,
+    /// Units whose codes by this coder are left out.
+    pub left_out: usize,
     /// The codebook this coder codes with.
     pub uses: CodebookId,
 }
@@ -105,6 +110,7 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
                 by: b.by.clone(),
                 import: b.import.clone(),
                 units: b.dataset.len(),
+                left_out: left_out::of_batch(session, &b.id),
             })
             .collect(),
         fields: session.dataset().fields().to_vec(),
@@ -122,6 +128,7 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
                     .and(setup.codes.as_ref())
                     .map(|codes| codes.field.clone()),
                 units_coded: c.codes.len() + c.elsewhere.len(),
+                left_out: left_out::codings(session, id, &c.left_out),
                 uses: c.uses.clone(),
             })
             .collect(),

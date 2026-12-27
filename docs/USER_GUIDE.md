@@ -10,7 +10,7 @@ coded, agree on a consensus, and measure agreement.
 - [Code](#code)
 - [The codebook](#the-codebook)
 - [Find your way through the units](#find-your-way-through-the-units)
-- [Compare and agree](#compare-and-agree)
+- [Compare and agree](#compare-and-agree) and [leave something out](#leave-something-out)
 - [Agreement and summaries](#agreement-and-summaries)
 - [Export](#export)
 - [Share a project](#share-a-project)
@@ -237,13 +237,34 @@ anyone's own codes. Take over one person's codes, or edit it directly. **Accept 
 sets it for every unit that at least two people coded identically. If such a unit already has
 a different consensus, it is replaced; the app says how many before you confirm.
 
+### Leave something out
+
+Some work should not count: a trial run, a coder who misread the task, a unit that is not an
+answer. **Leave it out**, and it is not shown, counted or exported any more, for everybody who gets
+the project from you.
+
+| To leave out | Click |
+|---|---|
+| One coder's codes for a unit | **Leave out** below them in **Compare** |
+| Everything a coder did so far | **Leave out…** beside their name in **Project info** |
+| A unit | **Leave out…** at its top, in one-at-a-time view |
+| Several units | Tick them, then **Leave out…** above the list |
+| Everything from one file | **Leave out…** at that file in **Project info**, if the project has several |
+
+**Project info → What is left out** lists it all, with who left it out and when. **Bring back**
+undoes it, for everyone's work, not only yours. If a coder codes such a unit again, their new codes
+count; on the unit they see that the old ones were left out, and can count them again themselves.
+
+Leaving out does not erase. The texts and the work stay in the project's file, so it is **not** the
+way to remove the data of somebody who withdraws from your study.
+
 ## Agreement and summaries
 
 **Agreement** computes percent agreement, Cohen's κ, Fleiss' κ and Krippendorff's α for each
 code, over all units, the units shown or the ticked units, and for the coders you choose.
 
 - Only units that at least two of the chosen coders have coded can be compared. The header
-  says how many were left out.
+  says how many cannot, and whose codes are [left out](#leave-something-out).
 - "n/a" comes with the reason: for example, κ is undefined for a code nobody used.
 - A code nobody used has 100% percent agreement, which raises the average of that column.
 - Because you can see each other's codes, the figures describe agreement, not *independent*

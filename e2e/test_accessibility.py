@@ -21,6 +21,7 @@ from helpers import (
     open_export,
     open_fixture,
     open_picker,
+    switch_to,
 )
 from test_renderers import show_code
 
@@ -177,6 +178,24 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     open_export(page)
     audit.check("export")
     page.keyboard.press("Escape")
+
+
+def test_left_out(audit: Audit, page: Page, app_url: str) -> None:
+    """Asking before something is left out, the note and the list of it, and telling its coder."""
+    open_fixture(page, app_url)
+    page.get_by_role("button", name="Leave out…").click()
+    audit.check("leave out a unit")
+    page.get_by_role("dialog").get_by_role("button", name="Leave out").click()
+    expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
+    page.get_by_role("button", name="Compare", exact=True).click()
+    page.get_by_role("button", name="Leave out Bo's for unit r2").click()
+    audit.check("compare, with something left out")
+    page.get_by_role("button", name="Show what is left out").click()
+    expect(page.get_by_test_id("left-out")).to_have_count(2)
+    audit.check("project info, with something left out")
+    switch_to(page, "Bo")
+    expect(page.get_by_test_id("own-left-out")).to_be_visible()
+    audit.check("one's own codes left out")
 
 
 def test_codebooks(audit: Audit, page: Page, app_url: str) -> None:

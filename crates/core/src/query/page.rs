@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use super::left_out::{self, OwnLeftOut};
 use crate::comments::{CommentInfo, UnitComments};
 use crate::error::Result;
 use crate::ids::{CodeId, CoderId, UnitId};
-use crate::model::Unit;
+use crate::model::{Dataset, Unit};
 use crate::session::Session;
 use crate::view::engine::{Placed, describe, walk};
 use crate::view::{Order, View};
@@ -39,6 +40,8 @@ pub struct PageUnit {
     pub fields: BTreeMap<String, String>,
     /// Every coder's resolved codes, for coders who coded it.
     pub codes: BTreeMap<CoderId, Vec<CodeId>>,
+    /// My codes, if they are left out.
+    pub left_out: Option<OwnLeftOut>,
     pub consensus: Option<ConsensusInfo>,
     /// The comments on it, thread by thread (SPEC §4.2).
     pub comments: Vec<CommentInfo>,
@@ -104,8 +107,8 @@ pub(super) fn placed<'s>(
     Ok(walk(view, keep, &session.view_context()))
 }
 
-fn fields_of(session: &Session, unit: &Unit) -> BTreeMap<String, String> {
-    let fields = session.dataset().fields().iter().cloned();
+pub(super) fn fields_of(dataset: &Dataset, unit: &Unit) -> BTreeMap<String, String> {
+    let fields = dataset.fields().iter().cloned();
     fields.zip(unit.values.iter().cloned()).collect()
 }
 
@@ -119,14 +122,15 @@ pub(super) fn page_unit(session: &Session, all: &[Placed], position: usize) -> O
             .filter(|other| other.group == p.group)
             .map(|p| Neighbor {
                 id: p.unit.id.clone(),
-                fields: fields_of(session, p.unit),
+                fields: fields_of(session.dataset(), p.unit),
             })
     };
     Some(PageUnit {
         id: id.clone(),
         position,
         group: p.group.iter().map(|g| (*g).to_owned()).collect(),
-        fields: fields_of(session, p.unit),
+        fields: fields_of(session.dataset(), p.unit),
+        left_out: left_out::mine(session, id),
         codes: eff
             .coders
             .iter()

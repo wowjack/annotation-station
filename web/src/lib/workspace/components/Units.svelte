@@ -6,6 +6,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
+	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
@@ -14,21 +15,24 @@
 	import Field from "./Field.svelte";
 	import Fields from "./Fields.svelte";
 	import Flag from "./Flag.svelte";
+	import LeaveOut from "./LeaveOut.svelte";
 
 	let { ws }: { ws: WorkspaceState } = $props();
 
 	const page = $derived(ws.walk.result.page);
 	const layout = $derived(ws.walk.layout);
 	const nothing = $derived.by(() => {
+		if (ws.info.units === 0)
+			return "Every unit of this project is left out. Project info brings them back.";
 		const reasons = [ws.walk.filters.length > 0 && "the filters", ws.walk.search && "the search"];
 		return `No unit matches ${reasons.filter(Boolean).join(" and ") || "what is picked"}.`;
 	});
 	const me = $derived(ws.app.coderId);
 	const commentUnit = $derived(page?.units.find((u) => u.id === ws.commentUnit) ?? null);
 
-	/** Comments shown on a unit: deleted ones are listed only to keep their replies' place. */
-	const commentCount = (unit: { comments: { deleted: boolean }[] }) =>
-		unit.comments.filter((c) => !c.deleted).length;
+	/** Comments shown on a unit: the others are listed only to keep their replies' place. */
+	const commentCount = (unit: PageUnit) =>
+		unit.comments.filter((c) => !c.deleted && !c.left_out).length;
 
 	/** Changes when other units are put on the screen, not when they are coded. */
 	const screenful = $derived(`${layout} ${page?.page} ${page?.total}`);
@@ -44,6 +48,19 @@
 		ws.toggleSelected(unit, e.shiftKey);
 	}
 </script>
+
+{#snippet leaveOut(units: string[])}
+	{@const one = units.length === 1}
+	<LeaveOut
+		{ws}
+		size="sm"
+		what={{ kind: "units", units }}
+		title={one ? `Leave out unit ${units[0]}?` : `Leave out ${units.length} units?`}
+		text={one
+			? "It will not be shown, counted or exported, nor will anyone's codes, flags and comments on it."
+			: "They will not be shown, counted or exported, nor will anyone's codes, flags and comments on them."}
+	/>
+{/snippet}
 
 {#if ws.walk.result.error}
 	<p class="text-destructive" role="alert">These units cannot be shown: {ws.walk.result.error}</p>
@@ -72,7 +89,10 @@
 							>
 								<ChevronLeft />Previous
 							</Button>
-							<Flag {ws} {unit} />
+							<div class="flex items-center gap-2">
+								<Flag {ws} {unit} />
+								{@render leaveOut([unit.id])}
+							</div>
 							<Button
 								variant="outline"
 								size="sm"
@@ -99,6 +119,7 @@
 				<Button variant="ghost" size="sm" onclick={() => ws.selection.clear()}
 					>Clear selection</Button
 				>
+				{@render leaveOut([...ws.selection])}
 			{/if}
 			<Button variant="ghost" size="sm" onclick={() => ws.selectAll()}
 				>Select all {page.total} shown</Button

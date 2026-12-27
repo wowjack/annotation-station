@@ -16,10 +16,11 @@
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
+	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { Nothing, WorkspaceState } from "$lib/workspace/state.svelte";
 
-	let { ws }: { ws: WorkspaceState } = $props();
+	let { ws, onShowLeftOut }: { ws: WorkspaceState; onShowLeftOut: () => void } = $props();
 
 	let scopeKind = $state<Scope["kind"]>("all");
 	let show = $state<Show>("all");
@@ -136,6 +137,7 @@
 	{:else if result.info}
 		{@const info = result.info}
 		{@const listed = info.units.map((row) => row.unit)}
+		<LeftOutNote {ws} {scope} onShow={onShowLeftOut} />
 		{#if info.total === 0}
 			<p class="text-muted-foreground" data-testid="no-rows">
 				{info.in_scope === 0
@@ -201,19 +203,35 @@
 										{#if codes}
 											<div class="flex flex-col items-start gap-1">
 												<Chips {ws} {codes} />
-												<Button
-													variant="outline"
-													size="xs"
-													aria-label={`Use ${coder.name}'s for unit ${unit.id}`}
-													aria-pressed={sameCodes(codes, unit.consensus?.codes)}
-													onclick={() =>
-														fromRow(i, {
-															command: "accept_coder",
-															units: [unit.id],
-															coder: coder.id,
-														})}
-													>Use {coder.name}'s</Button
-												>
+												<div class="flex flex-wrap gap-1">
+													<Button
+														variant="outline"
+														size="xs"
+														aria-label={`Use ${coder.name}'s for unit ${unit.id}`}
+														aria-pressed={sameCodes(codes, unit.consensus?.codes)}
+														onclick={() =>
+															fromRow(i, {
+																command: "accept_coder",
+																units: [unit.id],
+																coder: coder.id,
+															})}
+														>Use {coder.name}'s</Button
+													>
+													{#if coder.column === null}
+														<Button
+															variant="ghost"
+															size="xs"
+															aria-label={`Leave out ${coder.name}'s for unit ${unit.id}`}
+															title="It will not be shown, counted or exported, for everybody"
+															onclick={() =>
+																fromRow(i, {
+																	command: "leave_out",
+																	what: { kind: "codings", coder: coder.id, units: [unit.id] },
+																})}
+															>Leave out</Button
+														>
+													{/if}
+												</div>
 											</div>
 										{:else}
 											<span class="text-muted-foreground" title="Not coded">—</span>

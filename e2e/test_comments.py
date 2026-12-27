@@ -12,7 +12,7 @@ def test_reviewers_comment_reply_edit_and_delete(page: Page, app_url: str) -> No
     expect(unit).to_have_attribute("data-unit", "r2")
     # The flag sits at the top, between Previous and Next.
     steps = page.get_by_test_id("unit-steps").get_by_role("button")
-    expect(steps).to_have_text(["Previous", "Flag", "Next"])
+    expect(steps).to_have_text(["Previous", "Flag", "Leave out…", "Next"])
 
     # A comment is posted under the reviewer's name.
     box = page.get_by_label("Write a comment", exact=True)

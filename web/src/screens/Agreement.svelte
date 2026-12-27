@@ -14,10 +14,11 @@
 	import { count } from "$lib/text";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
+	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
-	let { ws }: { ws: WorkspaceState } = $props();
+	let { ws, onShowLeftOut }: { ws: WorkspaceState; onShowLeftOut: () => void } = $props();
 
 	let scopeKind = $state<Scope["kind"]>("all");
 	/** The coders ticked by hand; until then, everyone who coded a unit in scope. */
@@ -135,6 +136,7 @@
 			{info.one_coder}
 			left out because only one of these coders coded them, {info.no_coder} coded by none of them.
 		</p>
+		<LeftOutNote {ws} {scope} coders={chosen} onShow={onShowLeftOut} />
 		<p class="text-sm" data-testid="exact-set">
 			Whole codings identical:
 			{#if info.exact_set.value === null}

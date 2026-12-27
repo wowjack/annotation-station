@@ -5,9 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::winner::{Offer, Win};
 use super::{
-    Book, CoderState, CommentedOn, ConsensusEntry, Decision, DeletionEvent, Effective, LeftOut,
-    LeftOutCoding, LeftOutComment, Node, ORIGINAL_NAME, SetupEntry, StateFlag, UNKNOWN_CODE,
-    UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
+    Book, CoderState, ConsensusEntry, DeletionEvent, Effective, LeftOut, Node, ORIGINAL_NAME,
+    SetupEntry, StateFlag, UNKNOWN_CODE, UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
 };
 use crate::format::coder::{CodeSet, CoderDoc, Coding, NodeRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
@@ -41,10 +40,15 @@ pub(super) fn effective(
     flag_duplicate_names(&nodes, &mut flags);
     flags.sort();
 
-    let nothing = LeftOutWins::default();
     let coder_state = |doc: &CoderDoc| {
-        let left_out = wins.left_out.get(&doc.coder).unwrap_or(&nothing);
-        coder_state(doc, codebook, &resolved, absent, left_out)
+        let left_out = wins.left_out.get(&doc.coder).map(LeftOutWins::won);
+        coder_state(
+            doc,
+            codebook,
+            &resolved,
+            absent,
+            left_out.unwrap_or_default(),
+        )
     };
     Effective {
         codebook: codebook.clone(),
@@ -134,24 +138,17 @@ struct LeftOutWins<'a> {
     comments: BTreeMap<&'a CommentId, Option<Win<'a, u64>>>,
 }
 
-/// Whether a register written at `t` is left out (§5.12), and by whom if not only with
-/// everything else.
-fn left_out(
-    t: u64,
-    all: &Option<Win<u64>>,
-    one: Option<&Option<Win<u64>>>,
-) -> Option<Option<Decision>> {
-    let one = one.and_then(Option::as_ref).filter(|w| *w.v >= t);
-    match one {
-        Some(w) => Some(Some(decision(w))),
-        None => all.as_ref().is_some_and(|w| *w.v >= t).then_some(None),
-    }
-}
-
-fn decision<T>(w: &Win<T>) -> Decision {
-    Decision {
-        t: w.t,
-        by: w.by.clone(),
+impl LeftOutWins<'_> {
+    fn won(&self) -> LeftOut {
+        LeftOut {
+            all: self.all.as_ref().map(Win::won),
+            units: (self.units.iter())
+                .filter_map(|(id, w)| Some(((*id).clone(), w.as_ref()?.won())))
+                .collect(),
+            comments: (self.comments.iter())
+                .filter_map(|(id, w)| Some(((*id).clone(), w.as_ref()?.won())))
+                .collect(),
+        }
     }
 }
 
@@ -508,97 +505,44 @@ type Resolved = BTreeMap<CodeId, Option<CodeId>>;
 
 /// §5.5: the codes a coding says apply, none if nothing does; `None` if it says nothing (any
 /// more), as when all of its codes are deleted.
-fn resolve_coding(coding: &Coding, resolved: &Resolved) -> Option<BTreeSet<CodeId>> {
+pub(super) fn resolve_coding(coding: &Coding, resolved: &Resolved) -> Option<BTreeSet<CodeId>> {
     let CodeSet(set) = coding.as_ref()?;
     let found = set.iter().filter_map(|c| resolved.get(c)?.as_ref());
     let codes: BTreeSet<CodeId> = found.cloned().collect();
     (set.is_empty() || !codes.is_empty()).then_some(codes)
 }
 
-/// §5.5 and §5.12: a coder's codings, comments and flags, and which of them are left out.
+/// §5.5 and §5.12: a coder's codings, comments and flags, without the codings and flags that are
+/// left out.
 fn coder_state(
     doc: &CoderDoc,
     codebook: &CodebookId,
     resolved: &Resolved,
     absent: &BTreeSet<UnitId>,
-    rulings: &LeftOutWins,
+    left_out: LeftOut,
 ) -> CoderState {
     let mut state = CoderState {
         name: doc.name.v.clone(),
         uses: doc.uses(),
-        left_out: LeftOut {
-            all: (rulings.all.as_ref()).filter(|w| *w.v > 0).map(decision),
-            ..LeftOut::default()
-        },
+        code_comments: doc.code_comments.clone(),
+        left_out,
         ..CoderState::default()
     };
-    let units = doc.units.iter().filter(|(id, _)| !absent.contains(*id));
-    for (unit, regs) in units.clone() {
-        let ruling = rulings.units.get(unit);
-        let mut set_aside = None;
-        if let Some(coding) = regs.codes.as_ref().filter(|c| c.v.is_some()) {
+    for (unit, regs) in doc.units.iter().filter(|(id, _)| !absent.contains(*id)) {
+        let counts = |t: u64| state.left_out.on_unit(unit, t).is_none();
+        if let Some(coding) = regs.codes.as_ref().filter(|c| c.v.is_some() && counts(c.t)) {
             let book = coding_codebook(regs);
-            let codes = (&book == codebook)
-                .then(|| resolve_coding(&coding.v, resolved))
-                .flatten();
-            if let Some(decision) = left_out(coding.t, &rulings.all, ruling) {
-                set_aside = Some(LeftOutCoding {
-                    decision,
-                    codebook: book,
-                    codes,
-                    flagged: false,
-                });
-            } else if &book != codebook {
+            if &book != codebook {
                 state.elsewhere.insert(unit.clone(), book);
-            } else if let Some(codes) = codes {
+            } else if let Some(codes) = resolve_coding(&coding.v, resolved) {
                 state.codes.insert(unit.clone(), codes);
             }
         }
-        if let Some(flag) = regs.discuss.as_ref().filter(|d| d.v) {
-            if let Some(decision) = left_out(flag.t, &rulings.all, ruling) {
-                let entry = set_aside.get_or_insert_with(|| LeftOutCoding {
-                    decision,
-                    codebook: codebook.clone(),
-                    codes: None,
-                    flagged: false,
-                });
-                entry.flagged = true;
-            } else {
-                state.discuss.insert(unit.clone());
-            }
+        if regs.discuss.as_ref().is_some_and(|d| d.v && counts(d.t)) {
+            state.discuss.insert(unit.clone());
         }
-        if let Some(coding) = set_aside {
-            state.left_out.codings.insert(unit.clone(), coding);
-        }
-    }
-    let on_units = units.map(|(id, regs)| {
-        let on = CommentedOn::Unit { unit: id.clone() };
-        (on, &regs.comments)
-    });
-    let on_nodes = doc.code_comments.iter().map(|(id, comments)| {
-        let on = CommentedOn::Node { node: id.clone() };
-        (on, comments)
-    });
-    for (on, comments) in on_units.chain(on_nodes) {
-        let mut counting = BTreeMap::new();
-        for (id, comment) in comments {
-            let ruling = rulings.comments.get(id);
-            if let Some(decision) = left_out(comment.t, &rulings.all, ruling) {
-                let entry = LeftOutComment {
-                    decision,
-                    on: on.clone(),
-                    comment: comment.clone(),
-                };
-                state.left_out.comments.insert(id.clone(), entry);
-            } else {
-                counting.insert(id.clone(), comment.clone());
-            }
-        }
-        if !counting.is_empty() {
-            match on {
-                CommentedOn::Unit { unit } => state.comments.insert(unit, counting),
-                CommentedOn::Node { node } => state.code_comments.insert(node, counting),
-            };
+        if !regs.comments.is_empty() {
+            state.comments.insert(unit.clone(), regs.comments.clone());
         }
     }
     state

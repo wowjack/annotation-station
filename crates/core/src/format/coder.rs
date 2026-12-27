@@ -103,6 +103,20 @@ pub struct UnitRegs {
     pub noticed: Option<Reg<BatchId>>,
 }
 
+impl UnitRegs {
+    /// The stamps of the codes and of the flag, as far as they say anything.
+    pub fn sayings(&self) -> impl Iterator<Item = u64> {
+        let codes = self.codes.as_ref().filter(|c| c.v.is_some()).map(|c| c.t);
+        let flag = self.discuss.as_ref().filter(|d| d.v).map(|d| d.t);
+        codes.into_iter().chain(flag)
+    }
+
+    /// The stamp of whichever of them is later.
+    pub fn said(&self) -> Option<u64> {
+        self.sayings().max()
+    }
+}
+
 /// When merges brought a coder somebody's change of a node (FORMATS §4.2): for each of its
 /// registers, a register of the stamp it had.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -138,6 +152,16 @@ pub struct NoticedRegs {
         deserialize_with = "present"
     )]
     pub name: Option<Reg<u64>>,
+}
+
+/// How a unit counts (FORMATS §5.11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RowVersion {
+    /// The batch whose version it is.
+    pub batch: BatchId,
+    /// `false` leaves it out.
+    pub counts: bool,
 }
 
 /// What of one coder's work is left out (FORMATS §5.12): up to which stamp, or 0 for nothing.
@@ -291,8 +315,8 @@ pub struct CoderDoc {
     pub setup: Option<Reg<Setup>>,
     /// Shared: whether units are coded independently.
     pub independent: Option<Reg<bool>>,
-    /// Shared: the batch whose version of a unit counts; `None` leaves the unit out.
-    pub rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    /// Shared: which version of a unit counts, if it does.
+    pub rows: BTreeMap<UnitId, Reg<RowVersion>>,
     /// Shared: `false` leaves the batch out.
     pub batches: BTreeMap<BatchId, Reg<bool>>,
     /// Shared: what is left out of each coder's work.
@@ -324,7 +348,7 @@ struct Raw {
     #[serde(default, deserialize_with = "present")]
     independent: Option<Reg<bool>>,
     #[serde(default, deserialize_with = "unique_map")]
-    rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    rows: BTreeMap<UnitId, Reg<RowVersion>>,
     #[serde(default, deserialize_with = "unique_map")]
     batches: BTreeMap<BatchId, Reg<bool>>,
     #[serde(default, deserialize_with = "unique_map")]
@@ -638,7 +662,7 @@ fn validate_units(doc: &CoderDoc, data: &Data) -> Result<()> {
             "the batch {id} is not in the project's data"
         )));
     }
-    let chosen = (doc.rows.iter()).filter_map(|(id, r)| Some((id, r.v.as_ref()?)));
+    let chosen = doc.rows.iter().map(|(id, r)| (id, &r.v.batch));
     let noticed = (doc.units.iter()).filter_map(|(id, u)| Some((id, &u.noticed.as_ref()?.v)));
     for (unit, batch) in chosen.chain(noticed) {
         if (data.batch(batch)).is_none_or(|b| b.dataset.unit(unit).is_none()) {
@@ -977,7 +1001,7 @@ pub(crate) mod tests {
 "setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "independent": {"t":1796400310000,"v":true},
 "rows": {
-"R_1a2b|Q1": {"t":1796401200000,"v":"d_2m9x1q4f8k"}
+"R_1a2b|Q1": {"t":1796401200000,"v":{"batch":"d_2m9x1q4f8k","counts":true}}
 },
 "batches": {
 "d_6p8r0s2t4v": {"t":1796401250000,"v":true}
@@ -1169,14 +1193,19 @@ pub(crate) mod tests {
                 "invalid type: null",
             ),
             (
-                r#"{"t":1796401200000,"v":"d_2m9x1q4f8k"}"#,
-                r#"{"t":1796401200000,"v":"d_0000000000"}"#,
+                r#"{"batch":"d_2m9x1q4f8k","counts":true}"#,
+                r#"{"batch":"d_0000000000","counts":true}"#,
                 "there is no unit",
             ),
             (
-                r#""R_1a2b|Q1": {"t":1796401200000,"v":"d_2m9x1q4f8k"}"#,
-                r#""R_9|Q1": {"t":1796401200000,"v":null}"#,
+                r#""R_1a2b|Q1": {"t":1796401200000,"v":{"batch":"#,
+                r#""R_9|Q1": {"t":1796401200000,"v":{"batch":"#,
                 "not in the project's data",
+            ),
+            (
+                r#"{"batch":"d_2m9x1q4f8k","counts":true}"#,
+                r#"{"batch":"d_2m9x1q4f8k"}"#,
+                "missing field `counts`",
             ),
             (
                 r#""d_6p8r0s2t4v": {"t":1796401250000,"v":true}"#,

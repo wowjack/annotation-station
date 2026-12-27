@@ -4,11 +4,12 @@ import type { CommentId } from "./CommentId";
 
 /**
  * A comment as shown: threads in the order they were started, each one's replies after it in
- * the order they were posted. A deleted comment is listed only while it has replies.
+ * the order they were posted. A comment that is deleted or left out is listed only while it has
+ * replies.
  */
 export type CommentInfo = { id: CommentId, coder: CoderId, 
 /**
- * `""` if deleted.
+ * `""` if deleted or left out.
  */
 text: string, 
 /**
@@ -22,4 +23,4 @@ posted: number,
 /**
  * When it was last edited, if it was.
  */
-edited: number | null, deleted: boolean, };
+edited: number | null, deleted: boolean, left_out: boolean, };

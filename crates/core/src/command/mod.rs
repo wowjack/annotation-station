@@ -6,6 +6,7 @@
 
 mod books;
 mod coding;
+mod left_out;
 mod nodes;
 
 use std::borrow::Cow;
@@ -14,12 +15,18 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::codebooks::MergeChoice;
+use crate::data::Rulings;
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Coding, Comment, NodeRegs};
+use crate::format::coder::{
+    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, NodeRegs, RowVersion,
+};
 use crate::format::json::{double_option, exactly};
-use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half};
+use crate::ids::{
+    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
+};
 use crate::merge::{Effective, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, check_text};
+use crate::project::Project;
 use crate::setup::Setup;
 use crate::view::Scope;
 
@@ -141,6 +148,14 @@ pub enum Command {
     AcceptUnanimous {
         scope: Scope,
     },
+    /// Work or data that does not count from now on, for everybody.
+    LeaveOut {
+        what: Work,
+    },
+    /// It counts again.
+    BringBack {
+        what: Work,
+    },
     /// Adds the nodes of a codebook file (its text) as new nodes at the end of the top
     /// level. Nothing is matched by name.
     ImportCodebook {
@@ -183,6 +198,25 @@ pub enum Command {
     },
 }
 
+/// What can be left out.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum Work {
+    /// Everything a coder has done so far: codings, flags and comments.
+    Coder { coder: CoderId },
+    /// A coder's codes of these units, and their flags on them.
+    Codings { coder: CoderId, units: Vec<UnitId> },
+    Comments {
+        coder: CoderId,
+        comments: Vec<CommentId>,
+    },
+    /// Units with everything about them.
+    Units { units: Vec<UnitId> },
+    /// All units that were added together.
+    Batch { batch: BatchId },
+}
+
 /// One register to write.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Write {
@@ -196,7 +230,21 @@ pub enum Write {
     Name(String),
     Uses(CodebookId),
     Setup(Setup),
+    /// Which version of a unit counts, if it does.
+    Row(UnitId, RowVersion),
+    /// Whether a batch counts.
+    Batch(BatchId, bool),
+    LeftOut(CoderId, LeftOutWrite),
     Book(CodebookId, BookWrite),
+}
+
+/// One register of what is left out of a coder's work, to write: up to which stamp, 0 for
+/// nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LeftOutWrite {
+    All(u64),
+    Unit(UnitId, u64),
+    Comment(CommentId, u64),
 }
 
 /// One register of a codebook to write.
@@ -247,10 +295,18 @@ impl Plan {
     fn node(&mut self, id: &NodeId, write: NodeWrite) {
         self.book(BookWrite::Node(id.clone(), write));
     }
+
+    fn left_out(&mut self, coder: &CoderId, write: LeftOutWrite) {
+        self.writes.push(Write::LeftOut(coder.clone(), write));
+    }
 }
 
 /// What the state looks like to a command.
 pub struct Context<'a> {
+    pub project: &'a Project,
+    /// What the coders decided about units and batches.
+    pub rulings: &'a Rulings,
+    /// The units that count by that.
     pub dataset: &'a Dataset,
     pub effective: &'a Effective,
     pub mine: &'a CoderDoc,
@@ -276,12 +332,13 @@ impl Context<'_> {
     /// The codes I last gave a unit, as stored, and the codebook that was with; `None` if I have
     /// not coded it or my coding is left out.
     fn my_coding(&self, unit: &UnitId) -> Option<(&BTreeSet<CodeId>, CodebookId)> {
-        let me = self.effective.coders.get(&self.mine.coder);
-        if me.is_some_and(|s| s.left_out.codings.contains_key(unit)) {
+        let regs = self.mine.units.get(unit)?;
+        let coding = regs.codes.as_ref()?;
+        let me = self.effective.coders.get(&self.mine.coder)?;
+        if me.left_out.on_unit(unit, coding.t).is_some() {
             return None;
         }
-        let regs = self.mine.units.get(unit)?;
-        let CodeSet(codes) = regs.codes.as_ref()?.v.as_ref()?;
+        let CodeSet(codes) = coding.v.as_ref()?;
         Some((codes, coding_codebook(regs)))
     }
 }
@@ -373,6 +430,8 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
         } => coding::edit_comment(unit, comment, text, ctx, p),
         Command::DeleteComment { unit, comment } => coding::delete_comment(unit, comment, ctx, p),
         Command::SetDiscuss { unit, on } => coding::set_flag(unit, *on, ctx, p),
+        Command::LeaveOut { what } => left_out::leave_out(what, ctx, p),
+        Command::BringBack { what } => left_out::bring_back(what, ctx, p),
 
         Command::CreateNode {
             kind,
@@ -476,6 +535,24 @@ pub fn apply(writes: Vec<Write>, t: u64, doc: &mut CoderDoc) {
             Write::Name(name) => doc.name = Reg::new(t, name),
             Write::Uses(book) => doc.uses = Some(Reg::new(t, book)),
             Write::Setup(setup) => doc.setup = Some(Reg::new(t, setup)),
+            Write::Row(unit, version) => {
+                doc.rows.insert(unit, Reg::new(t, version));
+            }
+            Write::Batch(batch, counts) => {
+                doc.batches.insert(batch, Reg::new(t, counts));
+            }
+            Write::LeftOut(coder, write) => {
+                let regs = doc.left_out.entry(coder).or_default();
+                match write {
+                    LeftOutWrite::All(until) => regs.all = Some(Reg::new(t, until)),
+                    LeftOutWrite::Unit(unit, until) => {
+                        regs.units.insert(unit, Reg::new(t, until));
+                    }
+                    LeftOutWrite::Comment(id, until) => {
+                        regs.comments.insert(id, Reg::new(t, until));
+                    }
+                }
+            }
             Write::Book(id, write) => {
                 let book = doc.codebooks.entry(id).or_default();
                 apply_to_book(write, t, &doc.coder, book);

@@ -291,17 +291,21 @@ def zipped(name: str, files: dict[str, bytes]) -> dict:
     return {"name": name, "mimeType": "application/zip", "buffer": made.getvalue()}
 
 
-def zipped_fixture(around: str = "") -> dict:
-    """The export fixture as a project file, or as a folder of this name zipped by hand."""
+def fixture_files(around: str = "") -> dict[str, bytes]:
+    """The files of the export fixture, or everything in a folder of this name with them."""
     root = Path(__file__).parents[1] / "crates/core/tests/fixtures/export/project"
-    files = {
+    return {
         f"{around}{path.relative_to(root)}{'' if path.is_file() else '/'}": (
             path.read_bytes() if path.is_file() else b""
         )
         for path in sorted(root.rglob("*"))
         if path.is_file() or around
     }
-    return zipped("study.zip", files)
+
+
+def zipped_fixture(around: str = "") -> dict:
+    """The export fixture as a project file, or as a folder of this name zipped by hand."""
+    return zipped("study.zip", fixture_files(around))
 
 
 @contextmanager

@@ -87,6 +87,7 @@ The session tests (`crates/core/tests/`):
 | `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
+| `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
 last file (`sync` gives it mine and gets theirs), `coder(…)` to join as a new coder, and `run(…)`
@@ -261,6 +262,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
 | | A change that cannot be stored | `saver.test.ts`, `test_projects.py::test_changes_that_cannot_be_saved_can_be_downloaded` |
 | | A second tab | `projects.test.ts`, `test_projects.py::test_a_project_is_open_in_one_tab_at_a_time` |
+| §3.7 | What is left out is nowhere to be seen, and comes back as it was | `left_out.rs`, `properties.rs`, `test_left_out.py` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Nothing applies | `test_workspace.py::test_saying_that_nothing_applies`, `test_compare.py::test_agreeing_that_nothing_applies`, `commands.rs::nothing_applies`, `views.rs::nothing_applies_is_a_coding_like_any_other`, `agreement.rs::nothing_applies_counts_as_no_code`, `summary.rs`, `export.rs` |

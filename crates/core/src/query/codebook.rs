@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
+use super::left_out;
 use crate::codebooks::{Change, Conflict};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::CodeSet;
@@ -370,6 +371,7 @@ pub(super) fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo>
     let mine = session.my_codebook();
     let regs = session.own_document().and_then(|d| d.units.get(unit));
     let coding = regs.and_then(|r| Some((r.codes.as_ref()?.v.as_ref()?, coding_codebook(r))));
+    let coding = coding.filter(|_| left_out::mine(session, unit).is_none());
     let Some((CodeSet(stored), written)) = coding.filter(|(_, written)| *written != mine) else {
         return Ok(OutdatedInfo {
             codebook: None,

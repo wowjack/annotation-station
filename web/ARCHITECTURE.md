@@ -86,13 +86,14 @@ web/
    │  │                            Comments: threads, CommentBox to write), CodeChip,
    │  │                            Chips, CodePicker, CodebookPanel (CodebookRow with
    │  │                            NodeMenus, CodebookNotices, Trash, Description),
+   │  │                            LeaveOut (a button that asks), LeftOutList, LeftOutNote,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
    │  ├─ new-project/              the wizard's parts: Source (state), PreviewTable
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
-   │  ├─ text.ts                   counts in words
+   │  ├─ text.ts                   counts and times in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, ProjectCard, Settings
@@ -245,7 +246,8 @@ of the groups if they chose any.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
 together. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
-the units carry, for the panel and the picker, is one `Selection` query.
+the units carry, for the panel and the picker, is one `Selection` query. `leaveOut` also takes
+units that are gone out of the selection, and shows those now in their place.
 
 The filters start as the setup's (SPEC §6.1), and the remembered place, one among all units, is
 looked up among the units they leave. From these it makes the one `View` every query of the
@@ -293,14 +295,14 @@ it is not as expected, so no version of the app breaks on what another stored
 | Home | Open a `.zip`, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them), each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
 | NewProject | Wizard: source file → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook` |
+| Workspace | Walk through units and code them; edit the codebook; leave units out | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook`, `LeaveOut` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
-| Compare | See everyone's codes side by side; set the consensus | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous` |
+| Compare | See everyone's codes side by side; set the consensus; leave out a coding | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous`, `LeaveOut` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
 | Summary | Code frequencies | `Summary`, `export` |
 | Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | What the columns are for, names in the data without a code, where the units come from, coders | `Project`, `CreateNode` |
+| ProjectInfo | Coders, what the columns are for, names in the data without a code, what is left out and bringing it back, where the units come from | `Project`, `CreateNode`, `LeftOut`, `LeaveOut`, `BringBack` |
 
 **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
 (its `shown` state), under the same top bar, so the filters, page, search and selection are
@@ -320,7 +322,8 @@ URL on a link with `download`), which the Content-Security-Policy allows. The wo
 keyboard map is off while any of these screens is shown. The first three choose
 their units with the same `ScopePicker`, which `WorkspaceState.scope()` turns into a
 core scope. Agreement and Summary only format what their queries return; Agreement asks
-for the pairs behind a mean κ when they are opened. Every row of Compare
+for the pairs behind a mean κ when they are opened. Agreement and Compare say with `LeftOutNote`
+(`LeftOutIn`) whose codings in their scope are left out. Every row of Compare
 comes from one `Compare` query and every button is one command. Editing a consensus
 sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
 its row may already have left the list. When an action removes the row holding the

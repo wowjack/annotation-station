@@ -2,6 +2,7 @@
 
 mod codebook;
 mod compare;
+mod left_out;
 mod page;
 mod project;
 
@@ -15,6 +16,10 @@ pub use codebook::{
 };
 pub(crate) use compare::agreement;
 pub use compare::{AgreementPairsInfo, CompareInfo, CompareUnit, Show};
+pub use left_out::{
+    LeftOutCoding, LeftOutComment, LeftOutCounts, LeftOutEntry, LeftOutInfo, LeftOutUnit,
+    LeftOutWork, OwnLeftOut,
+};
 pub use page::{
     ConsensusInfo, LocateInfo, Neighbor, PageInfo, PageUnit, SelectInfo, ValueInfo, ValuesInfo,
 };
@@ -152,6 +157,12 @@ pub enum Query {
     Outdated {
         unit: UnitId,
     },
+    /// Everything that is left out, by whom and when.
+    LeftOut {},
+    /// How many codings in scope are left out, and whose.
+    LeftOutIn {
+        scope: Scope,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -176,6 +187,8 @@ pub enum QueryResult {
     CompareCodebooks(CodebookChanges),
     MergeCodebooks(MergePreview),
     Outdated(OutdatedInfo),
+    LeftOut(LeftOutInfo),
+    LeftOutIn(LeftOutCounts),
 }
 
 pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
@@ -260,6 +273,8 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             })
         }
         Query::Outdated { unit } => QueryResult::Outdated(codebook::outdated(session, unit)?),
+        Query::LeftOut {} => QueryResult::LeftOut(left_out::left_out(session)),
+        Query::LeftOutIn { scope } => QueryResult::LeftOutIn(left_out::counts(session, scope)?),
     })
 }
 

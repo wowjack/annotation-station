@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::error::{CoreError, Result};
 use crate::format::batch::Batch;
-use crate::format::coder::CoderDoc;
+use crate::format::coder::{CoderDoc, RowVersion};
 use crate::ids::{BatchId, UnitId};
 use crate::merge::winner::{Offer, Win, Won};
 use crate::model::{Dataset, Unit, check_size};
@@ -26,15 +26,15 @@ pub struct Data {
 /// What the coders decided about units and batches: the winning registers.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Rulings {
-    /// The batch whose version of a unit counts, or `None` for a unit that is left out.
-    pub units: BTreeMap<UnitId, Won<Option<BatchId>>>,
+    /// Which version of a unit counts, if it does.
+    pub units: BTreeMap<UnitId, Won<RowVersion>>,
     /// Whether a batch counts.
     pub batches: BTreeMap<BatchId, Won<bool>>,
 }
 
 impl Rulings {
     pub fn of(docs: &[&CoderDoc]) -> Self {
-        let mut units: BTreeMap<&UnitId, Option<Win<Option<BatchId>>>> = BTreeMap::new();
+        let mut units: BTreeMap<&UnitId, Option<Win<RowVersion>>> = BTreeMap::new();
         let mut batches: BTreeMap<&BatchId, Option<Win<bool>>> = BTreeMap::new();
         for doc in docs {
             let offer = Offer::of(&doc.coder);
@@ -57,7 +57,7 @@ impl Rulings {
         }
     }
 
-    fn counts(&self, batch: &Batch) -> bool {
+    pub fn counts(&self, batch: &Batch) -> bool {
         self.batches.get(&batch.id).is_none_or(|ruling| ruling.v)
     }
 }
@@ -109,23 +109,26 @@ impl Data {
         }
     }
 
-    /// The batch as which a unit counts; `None` if it is left out.
+    /// The batch as whose version a unit counts; `None` if it is left out.
     pub fn version(&self, unit: &UnitId, rulings: &Rulings) -> Option<&Batch> {
-        let mut having = (self.batches.iter())
-            .filter(|b| rulings.counts(b) && b.dataset.unit(unit).is_some())
-            .rev();
-        match rulings.units.get(unit).map(|ruling| &ruling.v) {
-            Some(None) => None,
-            Some(Some(chosen)) => {
-                let last = having.next()?;
-                Some(if &last.id == chosen {
-                    last
-                } else {
-                    having.find(|b| &b.id == chosen).unwrap_or(last)
-                })
+        let counts = (rulings.units.get(unit)).is_none_or(|ruling| ruling.v.counts);
+        self.chosen(unit, rulings).filter(|_| counts)
+    }
+
+    /// The same, or as whose it would count were it not left out; `None` if every batch that has
+    /// it is.
+    pub fn chosen(&self, unit: &UnitId, rulings: &Rulings) -> Option<&Batch> {
+        let chosen = rulings.units.get(unit).map(|ruling| &ruling.v.batch);
+        let mut last = None;
+        for batch in (self.batches.iter()).filter(|b| rulings.counts(b)) {
+            if batch.dataset.unit(unit).is_some() {
+                last = Some(batch);
+                if chosen == Some(&batch.id) {
+                    break;
+                }
             }
-            None => having.next(),
         }
+        last
     }
 
     /// The fields of every batch, in the order they first appear.

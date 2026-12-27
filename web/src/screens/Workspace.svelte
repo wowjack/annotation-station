@@ -247,9 +247,13 @@
 	{#if shown === "info"}
 		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} {ws} /></main>
 	{:else if shown === "compare"}
-		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Compare {ws} /></main>
+		<main class="min-h-0 flex-1 overflow-y-auto p-3">
+			<Compare {ws} onShowLeftOut={() => (shown = "info")} />
+		</main>
 	{:else if shown === "agreement"}
-		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Agreement {ws} /></main>
+		<main class="min-h-0 flex-1 overflow-y-auto p-3">
+			<Agreement {ws} onShowLeftOut={() => (shown = "info")} />
+		</main>
 	{:else if shown === "summary"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Summary {ws} fields={info.fields} /></main>
 	{:else if shown === "codebooks"}

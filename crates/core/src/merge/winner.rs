@@ -1,6 +1,7 @@
 //! Which of several coders' registers counts (FORMATS §5.3): the one with the highest stamp, and
 //! among equal stamps the one of the coder with the highest id.
 
+use super::Decision;
 use crate::ids::CoderId;
 use crate::model::Reg;
 
@@ -28,6 +29,15 @@ pub struct Won<T> {
     pub t: u64,
     pub by: CoderId,
     pub v: T,
+}
+
+impl<T> Won<T> {
+    pub fn decided(&self) -> Decision {
+        Decision {
+            t: self.t,
+            by: self.by.clone(),
+        }
+    }
 }
 
 /// One coder's registers, without what they wrote after `until`.

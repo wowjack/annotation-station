@@ -4,6 +4,7 @@ import type { CoderId } from "./CoderId";
 import type { CommentInfo } from "./CommentInfo";
 import type { ConsensusInfo } from "./ConsensusInfo";
 import type { Neighbor } from "./Neighbor";
+import type { OwnLeftOut } from "./OwnLeftOut";
 import type { UnitId } from "./UnitId";
 
 /**
@@ -25,7 +26,11 @@ fields: { [key in string]: string },
 /**
  * Every coder's resolved codes, for coders who coded it.
  */
-codes: { [key in CoderId]: Array<CodeId> }, consensus: ConsensusInfo | null, 
+codes: { [key in CoderId]: Array<CodeId> }, 
+/**
+ * My codes, if they are left out.
+ */
+left_out: OwnLeftOut | null, consensus: ConsensusInfo | null, 
 /**
  * The comments on it, thread by thread (SPEC §4.2).
  */

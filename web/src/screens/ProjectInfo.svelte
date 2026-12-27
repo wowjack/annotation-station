@@ -5,7 +5,9 @@
 	import * as Table from "$lib/components/ui/table";
 	import { coreVersion } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
-	import { count } from "$lib/text";
+	import { count, moment } from "$lib/text";
+	import LeaveOut from "$lib/workspace/components/LeaveOut.svelte";
+	import LeftOutList from "$lib/workspace/components/LeftOutList.svelte";
 	import SetupEditor from "$lib/workspace/components/SetupEditor.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
@@ -32,6 +34,8 @@
 		return `${LAYOUTS[setup.layout]}, units where: ${words}`;
 	});
 
+	const counting = $derived(info.batches.filter((batch) => batch.left_out === null));
+
 	/** Makes a code, at the top level, for every name in the data that no code has. */
 	function addUnmatched() {
 		ws.run(() => {
@@ -50,13 +54,31 @@
 		<Card.Content>
 			<Table.Root data-testid="coders">
 				<Table.Header>
-					<Table.Row><Table.Head>Coder</Table.Head><Table.Head>Units coded</Table.Head></Table.Row>
+					<Table.Row>
+						<Table.Head>Coder</Table.Head>
+						<Table.Head>Units coded</Table.Head>
+						<Table.Head>Left out</Table.Head>
+						<Table.Head><span class="sr-only">Actions</span></Table.Head>
+					</Table.Row>
 				</Table.Header>
 				<Table.Body>
 					{#each info.coders as coder (coder.id)}
 						<Table.Row>
 							<Table.Cell>{coder.name}{coder.id === app.coderId ? " (you)" : ""}</Table.Cell>
 							<Table.Cell>{coder.units_coded}</Table.Cell>
+							<Table.Cell>{coder.left_out}</Table.Cell>
+							<Table.Cell class="text-right">
+								{#if coder.column === null && coder.units_coded > 0}
+									{@const mine = coder.id === app.coderId}
+									<LeaveOut
+										{ws}
+										what={{ kind: "coder", coder: coder.id }}
+										title={mine ? "Leave out everything you did?" : `Leave out everything ${coder.name} did?`}
+										text={`The codes, flags and comments ${mine ? "you" : coder.name} made so far will not be shown, counted or exported. What ${mine ? "you do" : `${coder.name} does`} later counts.`}
+										label={`Leave out everything ${coder.name} did…`}
+									/>
+								{/if}
+							</Table.Cell>
 						</Table.Row>
 					{/each}
 				</Table.Body>
@@ -96,6 +118,16 @@
 
 	<Card.Root>
 		<Card.Header>
+			<Card.Title><h2>What is left out</h2></Card.Title>
+			<Card.Description>
+				Not shown, counted or exported, for everybody. It stays in the project's file.
+			</Card.Description>
+		</Card.Header>
+		<Card.Content><LeftOutList {ws} /></Card.Content>
+	</Card.Root>
+
+	<Card.Root>
+		<Card.Header>
 			<Card.Title><h2>Where the units come from</h2></Card.Title>
 			<Card.Description>
 				Created {new Date(info.created).toLocaleString()} with version {info.app}. This is version
@@ -113,6 +145,19 @@
 						</p>
 					{/each}
 					<p>{count(batch.units, "unit")}, added {new Date(batch.added).toLocaleString()}</p>
+					{#if batch.left_out}
+						<p class="text-warning">
+							Left out by {ws.nameOf(batch.left_out.by)}, {moment(batch.left_out.t)}
+						</p>
+					{:else if counting.length > 1}
+						<LeaveOut
+							{ws}
+							what={{ kind: "batch", batch: batch.id }}
+							title={`Leave out the ${count(batch.units, "unit")} from ${ws.sourceOf(batch.id)}?`}
+							text="They will not be shown, counted or exported, nor will anyone's codes, flags and comments on them."
+							label={`Leave out the units from ${ws.sourceOf(batch.id)}…`}
+						/>
+					{/if}
 					<p>Importer: {batch.import.importer}</p>
 					{#each Object.entries(batch.import.options) as [ key, value ] (key)}
 						<p>{key}: {Array.isArray(value) ? value.join(", ") || "none" : String(value)}</p>

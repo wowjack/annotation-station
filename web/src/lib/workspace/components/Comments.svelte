@@ -6,6 +6,7 @@
 	import type { CommentInfo } from "$lib/core/types/CommentInfo";
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import Rich from "$lib/renderers/Rich.svelte";
+	import { moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import CommentBox from "./CommentBox.svelte";
 
@@ -37,9 +38,6 @@
 		else ws.commentDrafts.delete(unit.id);
 	});
 
-	const when = (t: number) =>
-		new Date(t).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 	function execute(command: Parameters<typeof ws.app.execute>[0]): boolean {
 		return ws.run(() => ws.app.execute(command));
 	}
@@ -60,15 +58,17 @@
 {#snippet comment(c: CommentInfo, thread: string)}
 	<div class="flex flex-col gap-0.5" data-testid="comment" data-comment={c.id}>
 		<div class="flex flex-wrap items-baseline gap-x-2 text-xs">
-			{#if c.deleted}
-				<span class="text-muted-foreground italic">Deleted comment</span>
+			{#if c.deleted || c.left_out}
+				<span class="text-muted-foreground italic"
+					>{c.deleted ? "Deleted comment" : "Comment left out"}</span
+				>
 			{:else}
 				<span class="font-medium" data-testid="comment-author">{ws.nameOf(c.coder)}</span>
 				<time class="text-muted-foreground" datetime={new Date(c.posted).toISOString()}
-					>{when(c.posted)}</time
+					>{moment(c.posted)}</time
 				>
 				{#if c.edited !== null}
-					<span class="text-muted-foreground" title={`Edited ${when(c.edited)}`}>(edited)</span>
+					<span class="text-muted-foreground" title={`Edited ${moment(c.edited)}`}>(edited)</span>
 				{/if}
 			{/if}
 		</div>
@@ -87,7 +87,7 @@
 				}}
 				oncancel={() => (editing = null)}
 			/>
-		{:else if !c.deleted}
+		{:else if !c.deleted && !c.left_out}
 			<p class="text-sm whitespace-pre-wrap" data-testid="comment-text">
 				<Rich text={c.text} codes={ws.codeLookup} search={null} />
 			</p>

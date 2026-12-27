@@ -17,6 +17,7 @@ import type { SelectionInfo } from "$lib/core/types/SelectionInfo";
 import type { Setup } from "$lib/core/types/Setup";
 import type { ShownField } from "$lib/core/types/ShownField";
 import type { TreeNode } from "$lib/core/types/TreeNode";
+import type { Work } from "$lib/core/types/Work";
 import { messageOf } from "$lib/errors";
 import type { CodeLookup } from "$lib/renderers/references";
 import type { AppSession } from "$lib/session/app-session.svelte";
@@ -152,6 +153,12 @@ export class WorkspaceState {
 		return this.info.coders.find((c) => c.id === coder)?.name ?? coder;
 	}
 
+	/** The files that units which were added together come from. */
+	sourceOf(batch: string): string {
+		const sources = this.info.batches.find((b) => b.id === batch)?.import.sources ?? [];
+		return sources.map((s) => s.name).join(", ");
+	}
+
 	/** The units a screen works on: all, those shown, or the selected ones. */
 	scope(kind: Scope["kind"]): Scope {
 		if (kind === "view") return { kind, view: this.walk.view };
@@ -218,6 +225,20 @@ export class WorkspaceState {
 					"Nothing applies only where there are no codes of yours: take them off first.",
 				);
 		});
+	}
+
+	/**
+	 * Leaves work or data out for everybody. When units go, one goes on with what is in their
+	 * place then.
+	 */
+	leaveOut(what: Work): void {
+		const position = this.walk.shownUnit?.position ?? 0;
+		if (!this.run(() => this.app.execute({ command: "leave_out", what }))) return;
+		if (what.kind !== "units" && what.kind !== "batch") return;
+		const left = new Set(this.app.query({ query: "select", view: this.walk.everything }).units);
+		for (const unit of this.selection) if (!left.has(unit)) this.selection.delete(unit);
+		const last = (this.walk.result.page?.total ?? 0) - 1;
+		this.walk.goToPosition(Math.max(0, Math.min(position, last)));
 	}
 
 	/** The target units, or none and an error that says to choose some. */

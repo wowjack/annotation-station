@@ -136,7 +136,7 @@ pub struct CoderDoc {                                          // one coder file
     // Shared, about the project: the last writer of each counts for everybody.
     pub setup: Option<Reg<Setup>>,
     pub independent: Option<Reg<bool>>,
-    pub rows: BTreeMap<UnitId, Reg<Option<BatchId>>>,
+    pub rows: BTreeMap<UnitId, Reg<RowVersion>>,               // which batch's version, and if it counts
     pub batches: BTreeMap<BatchId, Reg<bool>>,
     pub left_out: BTreeMap<CoderId, LeftOutRegs>,
     // Shared, about codebooks.
@@ -299,12 +299,17 @@ returns an error and changes nothing.
 | `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
 | `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
+| `LeaveOut` | `what`: a `coder`; `codings` of a coder on `units[]`; `comments[]` of a coder; `units[]`; a `batch` | unknown coder, unit, comment or batch | `left_out[coder]`: `all`, or `units[u]` or `comments[id]` for each, := the stamp of the last thing that counts there; for units, `rows[u]` := the version they have, not counting; for a batch, `batches[id] := false`. What is left out already stays as it is. `affected`: units and comments that no longer count |
+| `BringBack` | the same | the same; codings or comments of a coder whose work is left out as a whole; a unit no batch that counts has | the same registers := `0`, or counting again |
 | `ImportCodebook` | `file`: the codebook file's text | invalid file | For every node `name`, `parent` (and `color`, `description` if it has them) on a fresh id; `children` of every group that has some; `root_children` := the displayed top level plus the new nodes. Returns the ids. |
 | `CreateCodebook` | `name`, `from?` | invalid name; unknown `from` | On a fresh codebook id: `name`, `from`, and with `from` a copy of its live nodes' registers with their stamps (FORMATS §4.6). Returns the id. |
 | `RenameCodebook` | `codebook`, `name` | unknown or locked codebook; invalid name | its `name` |
 | `LockCodebook` | `codebook`, `locked` | unknown codebook | its `locked`, if it differs |
 | `UseCodebook` | `codebook` | unknown codebook | `uses`; and for each of my codings made with another codebook that moves over without dropping a code (FORMATS §5.9), `codes` and `codebook` with the new one. `affected` is the number moved. |
 | `MergeCodebooks` | `a`, `b`, `name`, `choices[]` | unknown codebook; `a` = `b`; a conflict without a choice, or a choice for none | A fresh codebook with `name`, `from := [a, b]` and the merged registers (FORMATS §5.10). Returns the id. |
+
+**My codes on a unit where they are left out** are none, for every command: coding the unit again
+starts from nothing (FORMATS §5.12).
 
 **Which codebook a command writes to.** Node, order and consensus registers go to the
 codebook the session is viewing (§5.2). Every command that writes node or order registers
@@ -349,9 +354,9 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, the batches with their import recipes, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
+| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes), merged codes with their targets |
-| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted), discuss flags, `prev` / `next` unit id within its group; the filters in words |
+| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
 | `Beside` | the same, and `level` | every group (or unit) beside the current one at that level, with units and units coded |
@@ -367,6 +372,8 @@ merged), found with `Effective::cancelled_in_cycle_with`.
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
+| `LeftOut` | — | everything that is left out, newest first: one entry per action and kind of work, with who left it out and when, and what `BringBack` needs. What only comes back with another entry is not listed |
+| `LeftOutIn` | `scope` | how many codings of each coder in scope, made with the codebook viewed, are left out |
 
 `Project` also has the codebook viewed, mine, how many codings were made with other codebooks and
 so do not show, and how many of mine wait for review; `Codebook` has the codebook, whether

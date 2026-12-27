@@ -294,7 +294,7 @@ accept them in any order but reject a missing, extra or repeated one.
 "setup": {"t":1796400300000,"v":{"codes":{"field":"response","label":"Suggested","names":{"Delight":"c_5k2m9x1qab"},"separator":","},"filters":[{"kind":"disagreement"}],"group_by":["question"],"layout":"focus","order":{"keys":[{"descending":false,"field":"ResponseId"}],"kind":"sorted"},"page_size":50,"show":[{"field":"response","options":{},"renderer":"text","table":true}]}},
 "independent": {"t":1796400310000,"v":true},
 "rows": {
-"R_1a2b|Q1": {"t":1796401200000,"v":"d_2m9x1q4f8k"}
+"R_1a2b|Q1": {"t":1796401200000,"v":{"batch":"d_2m9x1q4f8k","counts":true}}
 },
 "batches": {
 "d_6p8r0s2t4v": {"t":1796401250000,"v":true}
@@ -373,7 +373,7 @@ any coder's file counts (§5.3).
 |---|---|---|
 | `setup` | register of a setup | What the columns are for, if this coder changed it (`SPEC.md` §6.1). |
 | `independent` | register of boolean | Whether units are coded independently (`SPEC.md` §4.11). |
-| `rows` | map unit id → register of batch id, or `null` | Which batch's version of a unit counts; `null`: the unit is left out (§5.11). |
+| `rows` | map unit id → register of `{"batch": batch id, "counts": boolean}` | Which batch's version of a unit counts, or would if the unit did: with `false` it is left out (§5.11). |
 | `batches` | map batch id → register of boolean | `false`: the batch is left out (§5.11). |
 | `left_out` | map coder id → left-out registers (below) | What of that coder's work does not count (§5.12). |
 | `codebooks` | map codebook id → codebook registers (§4.6) | Edits this coder made to each codebook. |
@@ -680,9 +680,10 @@ Which units there are, and with which values, follows from the data files (§3) 
 2. The fields are those of every batch, counting or not, in the order they first appear. A unit
    has `""` for a field its batch does not have.
 3. The units are those of the batches that count, in the order they first appear (**source
-   order**), except those whose winning `rows` register is `null`.
+   order**), except those whose winning `rows` register says that they do not count.
 4. A unit that several of these batches have is as the batch named by its winning `rows` register
-   has it, if that is one of them; otherwise as the last of them has it.
+   has it, if that is one of them; otherwise as the last of them has it. Whoever leaves a unit out
+   names the batch as which it counted, so that it comes back as it was.
 
 Any other unit of a batch is **left out**. So is everything about it: codings, consensus, comments
 and flags stay in the files, and count again when the unit does.
@@ -698,7 +699,9 @@ registers of unit *u* are left out iff their stamps are not later than `all` or 
 - Work that is left out does not count and is not shown, except in the list of what is left out.
   Nobody loses it: it stays in *C*'s file, and `0` brings it back. If all of *C*'s work was left
   out and is brought back, the codings and comments that were also left out singly still are.
-- When *C* changes a coding, it has a later stamp, so it counts again.
+- When *C* changes a coding, it has a later stamp, so it counts again. The app starts it from no
+  codes, not from those that were left out.
+- A comment that is left out keeps the place of its replies, as a deleted one does (§5.5).
 - The same holds for one's own work.
 
 ### 5.13 What a coder should look at again

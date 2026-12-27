@@ -230,9 +230,14 @@ somebody brings it back. This can be
 
 Codes, groups and codebooks are deleted instead (§5.2, §5.7), which can be undone too.
 
+- **Leave out…** is on a unit shown one at a time and beside a selection of units; in Project info it
+  is on each coder and, while more than one counts, on each import. It says what will not count and
+  asks. In Compare, each coder's codes for a unit have **Leave out**, which does not ask.
 - Leaving out counts for everybody who gets the project, like an edit of the codebook, and anyone
   can bring back what anyone left out.
-- A coding or comment that its coder changes afterwards counts again.
+- A coding or comment that its coder changes afterwards counts again. Whoever codes a unit again
+  starts from nothing, not from the codes that were left out.
+- A comment that is left out but has replies stays, as "Comment left out", so they keep their place.
 - **Project info** lists what is left out, by whom and when, with **Bring back** for each.
 - Agreement and Compare say how many codings in their scope are left out, and whose.
 - On a unit where my own coding is left out, the app says so, by whom and which codes it had, with

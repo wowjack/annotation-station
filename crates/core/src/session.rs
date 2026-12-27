@@ -188,6 +188,8 @@ impl Session {
             .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
         let through = |id: &CodebookId| self.effective_of(id);
         let ctx = Context {
+            project: &self.project,
+            rulings: &self.rulings,
             dataset: &self.dataset,
             effective: &self.effective,
             mine,
@@ -244,6 +246,11 @@ impl Session {
     /// The units that count, with the values that count.
     pub fn dataset(&self) -> &Dataset {
         &self.dataset
+    }
+
+    /// What the coders decided about units and batches.
+    pub fn rulings(&self) -> &Rulings {
+        &self.rulings
     }
 
     /// What a view is evaluated against, with `me` as the current coder.

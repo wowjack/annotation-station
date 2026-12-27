@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::codes_column::ColumnState;
 use crate::error::{CoreError, Result};
-use crate::format::coder::{CoderDoc, Comment, NodeRegs, UnitRegs};
+use crate::format::coder::{CoderDoc, Coding, Comment, NodeRegs, UnitRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
@@ -93,8 +93,8 @@ impl Book {
     }
 }
 
-/// One coder's personal layer, resolved (FORMATS §5.5). Everything but `left_out` is what
-/// counts, on units that count.
+/// One coder's personal layer, resolved (FORMATS §5.5), on units that count. Codings and flags
+/// that are left out are not in it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct CoderState {
     pub name: String,
@@ -105,22 +105,50 @@ pub struct CoderState {
     pub codes: BTreeMap<UnitId, BTreeSet<CodeId>>,
     /// Units this coder coded with another codebook, and which.
     pub elsewhere: BTreeMap<UnitId, CodebookId>,
-    /// Their comments on each unit, deleted ones too.
+    /// Their comments on each unit, deleted ones and those left out too.
     pub comments: BTreeMap<UnitId, BTreeMap<CommentId, Reg<Comment>>>,
-    /// Their comments on each code and group, deleted ones too.
+    /// Their comments on each code and group, deleted ones and those left out too.
     pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
     /// Units this coder flagged for discussion.
     pub discuss: BTreeSet<UnitId>,
     pub left_out: LeftOut,
 }
 
-/// What of a coder's work is left out (FORMATS §5.12), on units that count.
+/// What of a coder's work is left out (FORMATS §5.12): the registers that count.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LeftOut {
-    /// Who left out everything they had done by then, and when.
-    pub all: Option<Decision>,
-    pub codings: BTreeMap<UnitId, LeftOutCoding>,
-    pub comments: BTreeMap<CommentId, LeftOutComment>,
+    /// Up to which stamp everything they did is.
+    pub all: Option<Won<u64>>,
+    /// Up to which stamp their codes and flag on a unit are.
+    pub units: BTreeMap<UnitId, Won<u64>>,
+    pub comments: BTreeMap<CommentId, Won<u64>>,
+}
+
+impl LeftOut {
+    /// How the codes or the flag of a unit, written at `t`, are left out; `None` if they count.
+    pub fn on_unit(&self, unit: &UnitId, t: u64) -> Option<Out> {
+        self.out(self.units.get(unit), t)
+    }
+
+    /// How a comment last written at `t` is left out; `None` if it counts.
+    pub fn comment(&self, id: &CommentId, t: u64) -> Option<Out> {
+        self.out(self.comments.get(id), t)
+    }
+
+    fn out(&self, alone: Option<&Won<u64>>, t: u64) -> Option<Out> {
+        let covers = |ruling: Option<&Won<u64>>| ruling.filter(|r| r.v >= t).map(Won::decided);
+        covers(self.all.as_ref())
+            .map(Out::WithAll)
+            .or_else(|| covers(alone).map(Out::Alone))
+    }
+}
+
+/// How a piece of work is left out, by whom and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Out {
+    Alone(Decision),
+    /// With everything its coder had done by then, whether or not it also is alone.
+    WithAll(Decision),
 }
 
 /// Who decided something for everybody, and when.
@@ -129,26 +157,6 @@ pub struct LeftOut {
 pub struct Decision {
     pub t: u64,
     pub by: CoderId,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LeftOutCoding {
-    /// Who left out this one; `None` if it is only left out with everything else.
-    pub decision: Option<Decision>,
-    /// The codebook it was made with.
-    pub codebook: CodebookId,
-    /// Its resolved codes, if it was made with the codebook the state is seen through and says
-    /// anything there.
-    pub codes: Option<BTreeSet<CodeId>>,
-    pub flagged: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LeftOutComment {
-    /// Who left out this one; `None` if it is only left out with everything else.
-    pub decision: Option<Decision>,
-    pub on: CommentedOn,
-    pub comment: Reg<Comment>,
 }
 
 /// What a comment is about.
@@ -363,6 +371,12 @@ impl Effective {
     /// `resolve(code)` (FORMATS §5.4 rule 6); `None` for deleted and unknown ids.
     pub fn resolve(&self, code: &CodeId) -> Option<&CodeId> {
         self.resolved.get(code).and_then(Option::as_ref)
+    }
+
+    /// The codes a coding made with this codebook says apply, none if nothing does; `None` if it
+    /// says nothing (any more), as when all of its codes are deleted.
+    pub fn coding(&self, coding: &Coding) -> Option<BTreeSet<CodeId>> {
+        build::resolve_coding(coding, &self.resolved)
     }
 
     /// The displayed children of a group, or the top level for `None`.

@@ -10,16 +10,16 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use annotation_station_core::command::Command;
+use annotation_station_core::command::{Command, Work};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
     self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, LeftOutRegs, NodeRegs, NoticedRegs,
-    UnitRegs,
+    RowVersion, UnitRegs,
 };
 use annotation_station_core::ids::{
     BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId,
 };
-use annotation_station_core::merge::{Effective, StateFlag};
+use annotation_station_core::merge::{Effective, Out, StateFlag};
 use annotation_station_core::model::{Color, NodeKind, Reg};
 use annotation_station_core::project::Project;
 use annotation_station_core::query::{Query, QueryResult};
@@ -295,8 +295,10 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
             .prop_map(|on| on.into_iter().collect::<BTreeMap<_, _>>()),
         prop::collection::btree_map(nodes.prop_map(node), noticed(), 0..3),
     );
-    let row = (unit_in_batch(), any::<bool>())
-        .prop_flat_map(|((unit, batch), out)| (Just(unit), reg(Just((!out).then_some(batch)))));
+    let row = (unit_in_batch(), any::<bool>()).prop_flat_map(|((unit, batch), counts)| {
+        let version = RowVersion { batch, counts };
+        (Just(unit), reg(Just(version)))
+    });
     let decided = (
         prop::option::of(reg(any::<bool>())),
         prop::collection::vec(row, 0..3).prop_map(|rows| rows.into_iter().collect()),
@@ -440,6 +442,8 @@ enum Seed {
     Consensus(u8, Option<Vec<u8>>),
     AcceptCoder(u8),
     AcceptUnanimous,
+    /// What kind of work, whose, which, and whether out or back.
+    LeaveOut(u8, u8, Vec<u8>, bool),
 }
 
 fn seed() -> impl Strategy<Value = Seed> {
@@ -462,6 +466,7 @@ fn seed() -> impl Strategy<Value = Seed> {
         (i(), prop::option::weighted(0.8, list())).prop_map(|(u, c)| Seed::Consensus(u, c)),
         i().prop_map(Seed::AcceptCoder),
         Just(Seed::AcceptUnanimous),
+        (i(), i(), list(), any::<bool>()).prop_map(|(k, c, w, out)| Seed::LeaveOut(k, c, w, out)),
     ]
 }
 
@@ -549,7 +554,85 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         Seed::AcceptUnanimous => Command::AcceptUnanimous {
             scope: Scope::All {},
         },
+        Seed::LeaveOut(kind, coder, which, out) => {
+            let coder = pick(&eff.coders.keys().cloned().collect::<Vec<_>>(), *coder)?;
+            let units = which.iter().filter_map(|i| pick(&units, *i)).collect();
+            let what = match kind % 5 {
+                0 => Work::Coder { coder },
+                1 => Work::Codings { coder, units },
+                2 => {
+                    let state = &eff.coders[&coder];
+                    let on = state.comments.values().chain(state.code_comments.values());
+                    let there: Vec<_> = on.flat_map(|c| c.keys().cloned()).collect();
+                    let comments = which.iter().filter_map(|i| pick(&there, *i)).collect();
+                    Work::Comments { coder, comments }
+                }
+                3 => Work::Units { units },
+                _ => Work::Batch {
+                    batch: batch_id(1 + which.len() as u64 % 2),
+                },
+            };
+            if *out {
+                Command::LeaveOut { what }
+            } else {
+                Command::BringBack { what }
+            }
+        }
     })
+}
+
+/// How each piece of `what` is left out now, `None` for one that counts.
+fn outs(s: &Session, what: &Work) -> Vec<Option<Out>> {
+    let doc = |coder: &CoderId| s.project().coders[coder].clone();
+    let left_out = |coder: &CoderId| s.effective().coders[coder].left_out.clone();
+    let on_units = |coder: &CoderId, units: Vec<UnitId>| {
+        let said = |u: &UnitId| {
+            doc(coder)
+                .units
+                .get(u)
+                .map_or(vec![], |r| r.sayings().collect())
+        };
+        let mut outs = Vec::new();
+        for u in &units {
+            outs.extend(said(u).into_iter().map(|t| left_out(coder).on_unit(u, t)));
+        }
+        outs
+    };
+    let comments = |coder: &CoderId, which: &dyn Fn(&CommentId) -> bool| {
+        let doc = doc(coder);
+        let there = doc.comments().filter(|(id, c)| !c.v.deleted && which(id));
+        there
+            .map(|(id, c)| left_out(coder).comment(id, c.t))
+            .collect::<Vec<_>>()
+    };
+    let alone = |counts: bool| {
+        let by = coder_id(0);
+        (!counts).then_some(Out::Alone(annotation_station_core::merge::Decision {
+            t: 1,
+            by,
+        }))
+    };
+    match what {
+        Work::Coder { coder } => {
+            let mut all = on_units(coder, doc(coder).units.into_keys().collect());
+            all.extend(comments(coder, &|_| true));
+            all
+        }
+        Work::Codings { coder, units } => on_units(coder, units.clone()),
+        Work::Comments {
+            coder,
+            comments: ids,
+        } => comments(coder, &|id| ids.contains(id)),
+        Work::Units { units } => {
+            let there = |u: &UnitId| alone(s.dataset().unit(u).is_some());
+            units.iter().map(there).collect()
+        }
+        Work::Batch { batch } => {
+            vec![alone(
+                s.rulings().counts(s.project().data.batch(batch).unwrap()),
+            )]
+        }
+    }
 }
 
 fn cycle_flags(eff: &Effective) -> BTreeSet<StateFlag> {
@@ -724,6 +807,17 @@ proptest! {
                             let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.codes) };
                             prop_assert_eq!(eff.consensus.get(&u).map(|c| &c.codes), expected, "{}", u);
                         }
+                    }
+                }
+            }
+            if let Command::LeaveOut { what } | Command::BringBack { what } = &cmd {
+                prop_assert_eq!(&s.effective().nodes, &old.nodes);
+                for out in outs(&s, what) {
+                    match (&cmd, what) {
+                        (Command::LeaveOut { .. }, _) => prop_assert!(out.is_some()),
+                        // Something can still be left out by itself, too.
+                        (_, Work::Coder { .. }) => prop_assert!(!matches!(out, Some(Out::WithAll(_)))),
+                        _ => prop_assert!(!matches!(out, Some(Out::Alone(_)))),
                     }
                 }
             }

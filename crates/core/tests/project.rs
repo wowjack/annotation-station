@@ -6,6 +6,8 @@ mod common;
 
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::ProjectFile;
+use annotation_station_core::format::coder::RowVersion;
+use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
 use common::{Pool, batch, batch_id, coder, create, project_from, run};
@@ -175,10 +177,12 @@ fn units_come_from_every_batch_that_counts() {
         // Their files say so, too.
         Session::open(&project.files(), 100).unwrap()
     };
-    let reg = annotation_station_core::model::Reg::new;
-    doc.rows.insert(common::unit("u1"), reg(30, None));
-    let old = annotation_station_core::model::Reg::new(30, Some(batch_id(10)));
-    doc.rows.insert(common::unit("u3"), old);
+    let version = |n, counts| {
+        let batch = batch_id(n);
+        Reg::new(30, RowVersion { batch, counts })
+    };
+    doc.rows.insert(common::unit("u1"), version(10, false));
+    doc.rows.insert(common::unit("u3"), version(10, true));
     let expected = vec![
         all[1].clone(),
         row("u3", &["three", "B", ""]),
@@ -186,13 +190,9 @@ fn units_come_from_every_batch_that_counts() {
     ];
     assert_eq!(units(&with(&doc)), expected);
     // Without the batch chosen for u3, the other one is left.
-    let left_out = annotation_station_core::model::Reg::new(31, false);
-    doc.batches.insert(batch_id(10), left_out);
+    doc.batches.insert(batch_id(10), Reg::new(31, false));
     assert_eq!(units(&with(&doc)), all[2..]);
-    doc.batches.insert(
-        batch_id(20),
-        annotation_station_core::model::Reg::new(31, false),
-    );
+    doc.batches.insert(batch_id(20), Reg::new(31, false));
     assert_eq!(units(&with(&doc)), []);
 }
 

@@ -1,8 +1,10 @@
 <script lang="ts">
-	// What to know when several codebooks are in play (SPEC §5.7): that the one shown is not
-	// mine, and which of my codings were made with another one.
+	// What to know before coding: that the codebook shown is not mine, which of my codings were
+	// made with another one (SPEC §5.7), and that mine of this unit is left out (§3.7).
 	import { Button } from "$lib/components/ui/button";
+	import { moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
+	import Chips from "./Chips.svelte";
 
 	let { ws, onLeave }: { ws: WorkspaceState; onLeave: () => void } = $props();
 
@@ -20,6 +22,40 @@
 		>
 	</div>
 {:else}
+	{#if ws.currentUnit?.left_out}
+		{@const { decided, with_all, coding } = ws.currentUnit.left_out}
+		{@const mine = decided.by === ws.app.coderId}
+		<div
+			class="flex flex-col items-start gap-1 rounded-lg border border-warning p-2 text-sm"
+			data-testid="own-left-out"
+			role="status"
+		>
+			<p>
+				{mine ? "You" : ws.nameOf(decided.by)}
+				left out
+				{with_all ? "everything you had done until" : "your codes for this unit,"}
+				{moment(decided.t)}.
+				{coding.codebook ? `You coded it with "${coding.codebook.name}".` : "You had said:"}
+			</p>
+			{#if coding.codes}
+				<Chips {ws} codes={coding.codes} />
+			{/if}
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() =>
+				ws.run(() =>
+					ws.app.execute({
+						command: "bring_back",
+						what: with_all
+							? { kind: "coder", coder: ws.app.coderId }
+							: { kind: "codings", coder: ws.app.coderId, units: [coding.unit] },
+					}),
+				)}
+				>{with_all ? "Count all of it again" : "Count it again"}</Button
+			>
+		</div>
+	{/if}
 	{#if ws.outdated?.codebook}
 		{@const book = ws.outdated.codebook}
 		<div class="rounded-lg border border-warning p-2 text-sm" data-testid="outdated" role="status">

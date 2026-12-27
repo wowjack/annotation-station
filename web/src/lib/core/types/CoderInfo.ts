@@ -12,6 +12,10 @@ column: string | null,
  */
 units_coded: number, 
 /**
+ * Units whose codes by this coder are left out.
+ */
+left_out: number, 
+/**
  * The codebook this coder codes with.
  */
 uses: CodebookId, };
