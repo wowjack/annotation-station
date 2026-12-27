@@ -190,9 +190,10 @@
 				>{panel.label}</Button
 			>
 		{/each}
+		<!-- As wide whatever it says: otherwise the bar wraps, and the page jumps, at some widths. -->
 		<span
 			class={[
-				"ml-auto text-sm",
+				"ml-auto min-w-32 text-right text-sm",
 				app.save.status === "not_saved" ? "font-medium text-destructive" : "text-muted-foreground",
 			]}
 			role="status"

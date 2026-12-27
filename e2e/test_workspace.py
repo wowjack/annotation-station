@@ -104,6 +104,26 @@ def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) ->
     expect(page.get_by_test_id("selected")).to_have_text("1 selected")
 
 
+def test_the_page_stays_still_while_it_saves(page: Page, app_url: str) -> None:
+    """Whatever the save status says, the top bar must not wrap differently."""
+    start(page, app_url)
+    page.evaluate("""() => {
+      const status = document.querySelector("[data-testid=save-status]");
+      window.__seen = {};
+      const note = () => {
+        window.__seen[status.textContent.trim()] = status.getBoundingClientRect().width;
+      };
+      note();
+      new MutationObserver(note).observe(status, {
+        characterData: true, childList: true, subtree: true });
+    }""")
+    add_node(page, "code", "Joy")
+    saved(page)
+    widths = page.evaluate("window.__seen")
+    assert {"Saved", "Unsaved changes"} <= widths.keys()
+    assert len(set(widths.values())) == 1, widths
+
+
 def test_applying_a_code_to_200_selected_units_is_one_save(page: Page, app_url: str) -> None:
     me = start(page, app_url)
     add_node(page, "code", "Joy")
