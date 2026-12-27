@@ -93,14 +93,21 @@ impl NaturalKey {
     }
 }
 
+pub fn natural_cmp(a: &str, b: &str) -> Ordering {
+    NaturalKey::new(a).cmp(&NaturalKey::new(b))
+}
+
+/// FNV-1a, 64 bits. Implemented here because the standard hasher's output may change.
+pub fn fnv1a64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| {
+        (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
-
-    fn natural_cmp(a: &str, b: &str) -> Ordering {
-        NaturalKey::new(a).cmp(&NaturalKey::new(b))
-    }
 
     fn sorted(items: &[&str]) -> Vec<String> {
         let mut v: Vec<String> = items.iter().map(|s| (*s).to_owned()).collect();
@@ -139,6 +146,13 @@ mod tests {
             sorted(&["2026-03-10", "2026-03-09", "2026-3-11"]),
             ["2026-03-09", "2026-03-10", "2026-3-11"]
         );
+    }
+
+    #[test]
+    fn fnv1a64_matches_the_reference_values() {
+        assert_eq!(fnv1a64(b""), 0xcbf2_9ce4_8422_2325);
+        assert_eq!(fnv1a64(b"a"), 0xaf63_dc4c_8601_ec8c);
+        assert_eq!(fnv1a64(b"foobar"), 0x8594_4171_f739_67e8);
     }
 
     proptest! {

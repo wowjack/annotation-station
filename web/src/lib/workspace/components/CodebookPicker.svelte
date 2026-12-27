@@ -1,10 +1,11 @@
 <script lang="ts">
 	// Which codebook a screen counts with (SPEC §5.7): codings made with another one are left
 	// out, and the screen says how many. Shown only when the project has more than one.
-	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let { ws, onChange }: { ws: WorkspaceState; onChange?: () => void } = $props();
+
+	const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 </script>
 
 {#if ws.books.length > 1}
@@ -12,7 +13,7 @@
 		<label for="codebook-picker">Codebook</label>
 		<select
 			id="codebook-picker"
-			class="native-select max-w-60"
+			class="h-8 max-w-60 rounded-lg border border-input bg-transparent px-2 text-sm"
 			value={ws.info.codebook.id}
 			onchange={(e) => {
 				const id = e.currentTarget.value;

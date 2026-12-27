@@ -2,7 +2,6 @@
  * `ProjectStore` over a directory handle (web/ARCHITECTURE.md §4.2). A picked folder and
  * the origin-private file system expose the same API, so one implementation serves both.
  */
-import { isNotFound } from "$lib/errors";
 import type { Dir, Entry, ProjectStore } from "./store";
 
 /** The path segments of a project file, or an error for anything that is not one. */
@@ -36,7 +35,7 @@ export class DirectoryHandleStore implements ProjectStore {
 		try {
 			return await this.root.getDirectoryHandle(name, { create });
 		} catch (e) {
-			if (!create && isNotFound(e)) {
+			if (!create && e instanceof DOMException && e.name === "NotFoundError") {
 				return null;
 			}
 			throw e;

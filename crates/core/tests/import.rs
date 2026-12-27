@@ -1,5 +1,5 @@
-//! Every case under `tests/fixtures/import/` imports to its golden files. A case
-//! directory holds:
+//! Every case under `tests/fixtures/import/` imports to its golden files (docs/ROADMAP.md,
+//! M1 exit check). A case directory holds:
 //!
 //! - `case.json`: `{"importer": …, "source": "<file name>", "options": {…}}`;
 //! - the source file, or for `.xlsx` a readable description `<name>.json` from which the

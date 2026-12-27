@@ -2,7 +2,6 @@
  * Colors for a code value, arriving after the value is first drawn plain. Used by the
  * `code` and `diff-prev` renderers inside their components.
  */
-import { messageOf } from "$lib/errors";
 import { type Language, MAX_HIGHLIGHT_CHARS } from "./languages";
 import type { Token } from "./shiki";
 
@@ -43,7 +42,8 @@ export class Highlight {
 					else this.note = "Colors unavailable: the lines did not line up.";
 				})
 				.catch((e: unknown) => {
-					if (current) this.note = `Colors unavailable: ${messageOf(e)}`;
+					if (current)
+						this.note = `Colors unavailable: ${e instanceof Error ? e.message : String(e)}`;
 				});
 			return () => {
 				current = false;

@@ -5,7 +5,7 @@
 use annotation_station_core::combine;
 use annotation_station_core::error::CoreError;
 use annotation_station_core::export;
-use annotation_station_core::format::{ProjectFile, project};
+use annotation_station_core::format::ProjectFile;
 use annotation_station_core::ids::CodebookId;
 use annotation_station_core::import;
 use annotation_station_core::session;
@@ -191,38 +191,6 @@ pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
     export::bundle::unpack(bytes)
         .map(ProjectFiles)
         .map_err(error)
-}
-
-/// Whether one `project.json` is in a newer version of the formats than another.
-#[wasm_bindgen(js_name = isNewerProjectJson)]
-pub fn is_newer_project_json(a: &[u8], b: &[u8]) -> Result<bool, JsError> {
-    project::is_newer(a, b).map_err(error)
-}
-
-/// Files to put into a `.zip` exactly as they are, without reading them: the copy of a
-/// project the app keeps before converting it from an older version.
-#[wasm_bindgen]
-#[derive(Default)]
-pub struct FilePack(Vec<ProjectFile>);
-
-#[wasm_bindgen]
-impl FilePack {
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    pub fn add(&mut self, path: &str, bytes: &[u8]) {
-        self.0.push(ProjectFile {
-            path: path.to_owned(),
-            bytes: bytes.to_vec(),
-        });
-    }
-
-    /// The `.zip`, also of files that a project bundle could not hold.
-    pub fn zip(&self) -> Result<Vec<u8>, JsError> {
-        export::bundle::pack_as_is(&self.0).map_err(error)
-    }
 }
 
 /// A file to download.

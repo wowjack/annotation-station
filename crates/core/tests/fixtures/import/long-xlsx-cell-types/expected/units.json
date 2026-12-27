@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/units",
-  "version": "2.0",
+  "version": 1,
   "project": "p_0000000000",
   "fields": ["column_1", "id", "number", "integer", "flag", "date", "datetime", "time", "formula", "text"],
   "units": [

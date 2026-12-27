@@ -93,7 +93,8 @@ impl<'a> Walk<'a> {
         }
         let units = walk(&inside, keep, ctx);
         let total = units.len();
-        let here = units.iter().position(|p| &p.unit.id == unit);
+        let index = ctx.dataset.units().iter().position(|u| &u.id == unit);
+        let here = units.iter().position(|p| Some(p.index) == index);
         let walk = here.map(|here| Self {
             ctx,
             view,
@@ -135,7 +136,11 @@ impl<'a> Walk<'a> {
     }
 
     fn id(&self, at: usize) -> Option<&'a UnitId> {
-        self.units.get(at).map(|p| &p.unit.id)
+        let units = self.ctx.dataset.units();
+        self.units
+            .get(at)
+            .and_then(|p| units.get(p.index))
+            .map(|u| &u.id)
     }
 
     fn coded(&self, at: usize) -> bool {
@@ -157,8 +162,10 @@ impl<'a> Walk<'a> {
             return (*value).to_owned();
         }
         let by_field = self.unit_field().and_then(|field| {
-            let field = self.ctx.dataset.field_index(field)?;
-            Some(self.units.get(at)?.unit.value(field).to_owned())
+            let dataset = self.ctx.dataset;
+            let field = dataset.fields().iter().position(|f| f == field)?;
+            let unit = dataset.units().get(self.units.get(at)?.index)?;
+            unit.values.get(field).cloned()
         });
         by_field
             .or_else(|| self.id(at).map(ToString::to_string))

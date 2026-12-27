@@ -84,7 +84,7 @@
 					{#snippet actions()}
 						<Button
 							size="sm"
-							onclick={() => attempt(async () => onOpened(await openProject(copy.store, true)))}
+							onclick={() => attempt(async () => onOpened(await openProject(copy.store)))}
 							disabled={busy || copy.name === null}
 							aria-label={`Open ${label(copy)}`}
 							>Open</Button

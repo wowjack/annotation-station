@@ -32,7 +32,6 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
-| `just freeze-fixture` | Freeze a project of the current format version, for a release that changes the formats (`docs/VERSIONING.md`) |
 | `just audit` | Known vulnerabilities in the locked Rust and npm dependencies (needs the network) |
 | `just ci` | What the CI workflow runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
 | `just clean` | Remove build outputs and `web/node_modules` |
@@ -73,15 +72,6 @@ git diff crates/core/tests/fixtures
 Exports work the same way with `--test export`: `crates/core/tests/fixtures/export` has a
 project folder and what it exports to, described in its `README.md`.
 
-**Frozen projects.** `crates/core/tests/fixtures/compat/<version>/project/` is a project folder
-as that format version wrote it: `1.x` has files of every version before 2.0, `2.0` one made by a
-scripted session that uses every part of the formats. **Never edit them**: they stand for the
-projects people have on their disks, which every later version must open (`docs/VERSIONING.md`).
-`expected/` beside each is what this build makes of it; after an intended change, rewrite it with
-`BLESS=1 cargo test -p annotation-station-core --test compat` and read the diff. A release that
-changes the formats adds a folder with `just freeze-fixture`; `cargo test` fails until it does.
-The browser tests open the same projects (`e2e/test_compatibility.py`).
-
 **Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
 with `PROPTEST_MAX_SHRINK_ITERS=100000`.
@@ -97,8 +87,6 @@ The session tests (`crates/core/tests/`):
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `simulation.rs` | Several devices, random commands and a faulty sync client, until they agree |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
-| `compat.rs` | Every released format version still opens: the frozen projects below |
-| `versions.rs` | Versions of every kind of file: the last numbered version reads as 2.0, newer versions are refused whatever they hold, malformed ones are invalid, older files are held to the same rules (also under random changes), each version's own members, losses, the compatibility report, which files are written, bundles and merging across versions |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Folder` with a `sync`
 that does one driver cycle, `coder(…)` to join as a new coder, and `run(…)` to execute
@@ -238,7 +226,7 @@ request elsewhere, inline scripts and handlers, HTML from strings. Tests marked
 `expects_violations` are exempt from `pages_stay_clean`.
 
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
-depends on (spikes S2 and S3 in `web/ARCHITECTURE.md` §10 and §14.2), so an engine update that breaks an
+depends on (spikes S2 and S3 in `docs/ROADMAP.md`), so an engine update that breaks an
 assumption fails there by name.
 
 ### Generated types
@@ -337,7 +325,7 @@ see in the findings table below, with the date, operating system and browser ver
 
 | Date | OS / browser | Step | Observation |
 |---|---|---|---|
-| — | — | — | Not run yet. |
+| — | — | — | Not run yet (see `docs/ROADMAP.md`, M3 open problems). |
 
 ### Accessibility by hand
 

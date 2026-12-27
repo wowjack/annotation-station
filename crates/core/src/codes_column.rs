@@ -44,7 +44,7 @@ fn codes_by_name(column: &CodesColumn, eff: &Effective) -> BTreeMap<String, Code
 /// has coded already, these are taken to be the same codes, put into a file by hand or by an
 /// earlier version, and are not added a second time.
 pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
-    let Some(field) = dataset.field_index(&column.field) else {
+    let Some(field) = dataset.fields().iter().position(|f| *f == column.field) else {
         return; // checked when the setup was read or written
     };
     let name = name_key(&column.label);
@@ -64,7 +64,7 @@ pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
     };
     let mut unmatched: BTreeSet<&str> = BTreeSet::new();
     for unit in dataset.units() {
-        let value = unit.value(field);
+        let value = unit.values.get(field).map_or("", String::as_str);
         // Names of another codebook's codes are that codebook's business.
         if book != eff.codebook {
             if !column.split(value).is_empty() {
@@ -93,10 +93,11 @@ pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
 /// Whether the column lists a code by this name.
 pub fn lists(column: &CodesColumn, dataset: &Dataset, name: &str) -> bool {
     let key = name_key(name);
-    dataset.field_index(&column.field).is_some_and(|f| {
-        dataset
-            .units()
-            .iter()
-            .any(|u| column.split(u.value(f)).iter().any(|n| name_key(n) == key))
+    let field = dataset.fields().iter().position(|f| *f == column.field);
+    field.is_some_and(|f| {
+        dataset.units().iter().any(|u| {
+            let value = u.values.get(f).map_or("", String::as_str);
+            column.split(value).iter().any(|n| name_key(n) == key)
+        })
     })
 }

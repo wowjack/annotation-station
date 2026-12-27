@@ -182,6 +182,7 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
                 codebook,
                 codes,
                 discuss,
+                note: None,
                 comments: comments
                     .into_iter()
                     .map(|(id, r)| {

@@ -3,7 +3,11 @@
 	import type { WorkspaceState } from "../state.svelte";
 	import CodeChip from "./CodeChip.svelte";
 
-	let { ws, codes }: { ws: WorkspaceState; codes: string[] } = $props();
+	let {
+		ws,
+		codes,
+		onRemove,
+	}: { ws: WorkspaceState; codes: string[]; onRemove?: (code: string) => void } = $props();
 
 	const ordered = $derived(
 		[...codes].sort(
@@ -15,6 +19,10 @@
 <span class="inline-flex flex-wrap gap-1">
 	{#each ordered as code (code)}
 		{@const node = ws.nodes.get(code)}
-		<CodeChip name={node?.name ?? code} color={node?.color ?? null} />
+		<CodeChip
+			name={node?.name ?? code}
+			color={node?.color ?? null}
+			onRemove={onRemove ? () => onRemove(code) : undefined}
+		/>
 	{/each}
 </span>

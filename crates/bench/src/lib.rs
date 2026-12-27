@@ -234,9 +234,8 @@ impl Bench {
                     reply_to: None,
                 },
                 self.step,
-                // Its lowest bytes first, since an id is made from the first few.
                 self.step
-                    .to_le_bytes()
+                    .to_be_bytes()
                     .repeat(2)
                     .try_into()
                     .unwrap_or([0; 16]),

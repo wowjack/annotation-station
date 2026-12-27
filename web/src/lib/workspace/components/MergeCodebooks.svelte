@@ -9,8 +9,6 @@
 	import type { MergeChoice } from "$lib/core/types/MergeChoice";
 	import type { Part } from "$lib/core/types/Part";
 	import type { Take } from "$lib/core/types/Take";
-	import { messageOf } from "$lib/errors";
-	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let {
@@ -24,6 +22,7 @@
 		onMerged: (id: string, name: string, use: boolean) => void;
 	} = $props();
 
+	const selectClass = "h-8 max-w-60 rounded-lg border border-input bg-transparent px-2 text-sm";
 	const PART: Record<Part, string> = {
 		name: "Name",
 		description: "Description",
@@ -32,6 +31,7 @@
 		merged_into: "Merged into",
 		deleted: "Kept or deleted",
 	};
+	const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 	let first = $state("");
 	let second = $state("");
@@ -49,7 +49,7 @@
 		try {
 			return { info: ws.app.query({ query: "merge_codebooks", a, b }), error: null };
 		} catch (e) {
-			return { info: null, error: messageOf(e) };
+			return { info: null, error: e instanceof Error ? e.message : String(e) };
 		}
 	});
 	const key = (c: Conflict) => `${c.node}|${c.part}`;
@@ -95,7 +95,7 @@
 	<div class="flex flex-wrap items-center gap-3 text-sm">
 		<h2 id="merge-title" class="text-base font-semibold">Merge two codebooks</h2>
 		<select
-			class="native-select max-w-60"
+			class={selectClass}
 			aria-label="First codebook"
 			value={a}
 			onchange={(e) => {
@@ -109,7 +109,7 @@
 		</select>
 		<span>and</span>
 		<select
-			class="native-select max-w-60"
+			class={selectClass}
 			aria-label="Second codebook"
 			value={b}
 			onchange={(e) => {
@@ -131,8 +131,7 @@
 	{:else if preview.info}
 		{@const p = preview.info}
 		<p class="text-sm" data-testid="merge-summary">
-			{count(p.nodes, "code or group", "codes and groups")}
-			in the result. From "{nameOf(a)}":
+			{p.nodes} {p.nodes === 1 ? "code or group" : "codes and groups"} in the result. From "{nameOf(a)}":
 			{count(p.only_a, "addition")}
 			and {count(p.changed_a, "change")}. From "{nameOf(b)}": {count(p.only_b, "addition")}
 			and {count(p.changed_b, "change")}.

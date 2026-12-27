@@ -33,7 +33,7 @@ pub struct Setup {
     pub layout: Layout,
     /// 10–500; used by `list` and `table`.
     pub page_size: u32,
-    /// The filters everybody starts with, which each coder can remove.
+    /// The filters everybody starts with, which each coder can remove. Since version 4.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "typegen", ts(as = "Option<Vec<Filter>>", optional))]
     pub filters: Vec<Filter>,
@@ -163,6 +163,91 @@ impl CodesColumn {
 /// How names are compared: without regard to case.
 pub(crate) fn name_key(name: &str) -> String {
     name.trim().to_lowercase()
+}
+
+/// Version 2 of `project.json` had named views instead of a setup. The first one, where
+/// everybody started, says what the columns are for; its filters and the other views are
+/// left behind, except that the first table says which fields tables show.
+pub(crate) mod version_2 {
+    use super::{Layout, Setup, ShownField};
+    use crate::format::json::{exactly, unique_map};
+    use crate::options::Options;
+    use crate::view::Order;
+    use serde::Deserialize;
+    use serde::de::IgnoredAny;
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub(crate) struct ProjectView {
+        #[serde(rename = "id")]
+        _id: IgnoredAny,
+        view: ViewDef,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ViewDef {
+        #[serde(rename = "name")]
+        _name: IgnoredAny,
+        #[serde(rename = "filters")]
+        _filters: IgnoredAny,
+        #[serde(deserialize_with = "exactly")]
+        group_by: Option<Grouping>,
+        order: Order,
+        layout: Layout,
+        page_size: u32,
+        fields: Vec<ViewField>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Grouping {
+        One(String),
+        Nested(Vec<String>),
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct ViewField {
+        field: String,
+        renderer: String,
+        #[serde(deserialize_with = "unique_map")]
+        options: Options,
+    }
+
+    pub(crate) fn setup(views: Vec<ProjectView>) -> Option<Setup> {
+        let table: Option<Vec<String>> = views
+            .iter()
+            .find(|v| v.view.layout == Layout::Table)
+            .map(|v| v.view.fields.iter().map(|f| f.field.clone()).collect());
+        let first = views.into_iter().next()?.view;
+        let mut show: Vec<ShownField> = first
+            .fields
+            .into_iter()
+            .map(|f| ShownField {
+                table: table.as_ref().is_none_or(|t| t.contains(&f.field)),
+                field: f.field,
+                renderer: f.renderer,
+                options: f.options,
+            })
+            .collect();
+        if !show.iter().any(|s| s.table) {
+            show.iter_mut().for_each(|s| s.table = true);
+        }
+        Some(Setup {
+            group_by: match first.group_by {
+                None => Vec::new(),
+                Some(Grouping::One(field)) => vec![field],
+                Some(Grouping::Nested(fields)) => fields,
+            },
+            order: first.order,
+            show,
+            codes: None,
+            layout: first.layout,
+            page_size: first.page_size,
+            filters: Vec::new(),
+        })
+    }
 }
 
 #[cfg(test)]

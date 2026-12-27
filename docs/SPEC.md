@@ -1,11 +1,11 @@
-# Functional specification
+# Functional specification — version 1
 
 Each section ends with **acceptance criteria (AC)**: statements that must be
 demonstrably true for the feature to count as done.
 
 ## 1. Scope and glossary
 
-### 1.1 What the app is for
+### 1.1 What version 1 is for
 
 A small team (2–5 people) codes up to about 5 000 units of text or source code. Each
 person applies any number of codes from one shared, evolving codebook to whole units.
@@ -42,8 +42,8 @@ results.
    Safari) or, in folder mode, an empty folder the user picks. A folder that already contains `project.json` is refused with an offer to open
    it instead; one that already has files in `data/` or `coders/` is refused too. Other
    files in the folder are left alone.
-2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each importer reads
-   exactly one file.
+2. **Source file.** Choose one file (`.csv`, `.tsv`, `.xlsx`). Each version 1 importer
+   reads exactly one file.
 3. **Importer.** Choose from the importers that accept that file type. Each shows a
    one-sentence description.
 4. **Options.** A form generated from the importer. It updates as choices are made
@@ -57,7 +57,7 @@ results.
 7. **Name and create.** Enter a project name, then your own name. The project files are
    written and the project opens.
 
-Import happens once. There is no re-import: a newer source file means a new
+Import happens once. Version 1 has no re-import: a newer source file means a new
 project (the codebook can be carried over, §10).
 
 ### 2.2 Common rules for table importers
@@ -233,8 +233,8 @@ would come out different in the result, nothing is merged and every reason is li
 - The two must be copies of one project, with the same name, origin and data. Two projects made
   separately are refused also if their data is the same: their codes are not the same codes.
 - Refused: a code or group that is in both copies but has another name, description, color, group
-  or state (deleted, merged); different uses of the columns or starting filters (§6.1); a different
-  consensus for a unit; new codes, or new groups, that have the same name in both, since they would stay two.
+  or state (deleted, merged); different uses of the columns (§6.1); a different consensus for a
+  unit; new codes, or new groups, that have the same name in both, since they would stay two.
 - A coder can be in both copies if one copy has their earlier work; the later is taken and this is
   said. A coder who went on separately in both is refused.
 - Refused too: a file that has nothing the other does not have, and any file the app cannot read in
@@ -246,33 +246,6 @@ would come out different in the result, nothing is merged and every reason is li
 
 AC: in the merged project each coder has exactly the codes, comments and flags they had, whichever
 file was chosen first; every difference above is refused with its reason.
-
-### 3.8 Projects from an earlier version
-
-Annotation Station follows semantic versioning (`VERSIONING.md`). Every version opens projects made
-by every earlier one; a project made by a **newer** version is refused with "reload the page".
-
-- A project with a coder file from an earlier **major** version (for example 1.x, opened in 2.0)
-  is converted when the app saves into it: in a project kept in the browser its coder files when
-  it is opened, in a project folder only your own file. Before anything is written, the app keeps
-  the files as they were in this browser. `project.json` and `data/units.json` are never
-  rewritten, so a project whose coder files are all converted has nothing more to convert, also
-  in another browser.
-- Before you choose who you are, a notice says which version made the project and which this is,
-  what each major version since then changed, and anything converting could not keep (such as the
-  extra views of a version 1 project). **Open and convert** goes on; **Download the files as they
-  were (.zip)** saves them; **Cancel** goes back without writing to a project folder. The notice
-  comes once per project and major version in each browser. A project brought into the browser is
-  converted as it comes in; after **Cancel**, the notice comes again when it is opened.
-- **Project info** lists the files kept from earlier versions, to download as a `.zip` or delete.
-  **Remove from this browser** deletes them with the project.
-- Projects from an earlier minor version of the same major are converted without a word: such a
-  conversion may not lose anything.
-
-AC: a project made by version 1.x opens in 2.0 with the notice, and the downloaded files are byte for
-byte the ones opened; after going on, every coding, comment, flag, consensus entry and codebook is
-as before; a project folder is unchanged after Cancel; a project of this version, or one whose coder
-files were all converted, opens without the notice; a file from version 99.0 is refused.
 
 ## 4. Workspace
 
@@ -344,7 +317,7 @@ stored, exported and searched as the text they are, and coding never changes the
 
 - The search box narrows the units shown to those containing the text in any field
   (literal, case-insensitive) and shows the match count.
-- The `text` renderer highlights the matches. (Code renderers do not.)
+- The `text` renderer highlights the matches. (Code renderers do not, in version 1.)
 
 ### 4.6 Keyboard
 
@@ -362,7 +335,8 @@ stored, exported and searched as the text they are, and coding never changes the
 | `/` | Focus the search box |
 | `Esc` | Close picker or dialog; clear search |
 
-Keys act only when focus is not in a text field. There are no per-code hotkeys.
+Keys act only when focus is not in a text field. There are no per-code hotkeys in
+version 1.
 
 ### 4.7 AC
 
@@ -847,7 +821,7 @@ Everything else behaves as in folder mode.
 Firefox and Safari's, coded, and the downloaded coder file, placed in a folder-mode project, shows
 those codings; re-importing an older copy of the folder loses nothing.
 
-## 12. Not in the app
+## 12. Not in version 1
 
 Stated so that their absence is a decision, not an oversight.
 

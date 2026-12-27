@@ -1,6 +1,6 @@
 # Web app — architecture
 
-> **Status:** everything here is implemented (version 2.0.0).
+> **Status:** everything here is implemented (version 1.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -60,15 +60,11 @@ web/
    │  │  ├─ directory-handle-store.ts
    │  │  ├─ capabilities.ts        can this browser open folders in place?
    │  │  ├─ recent.ts              recent projects (IndexedDB)
-   │  │  ├─ working-copies.ts      projects kept in the browser (OPFS, §10)
-   │  │  ├─ backups.ts             files kept from before a conversion (OPFS, §10.1)
    │  │  └─ file-system-access.d.ts the Chromium-only API parts TypeScript lacks
    │  ├─ session/
    │  │  ├─ driver.ts              the sync cycle
    │  │  ├─ app-session.svelte.ts  reactive state: revision, status, warnings, queries
    │  │  ├─ project.ts             open a project folder; check and fill a new one
-   │  │  ├─ working-copy.ts        import into, download and remove a working copy (§10)
-   │  │  ├─ conversion.ts          projects from an earlier major version (§10.1)
    │  │  ├─ begin.ts               choose an identity under the tab lock, start syncing
    │  │  ├─ identity.ts            remembered identity per project, Web Lock
    │  │  └─ entropy.ts             now() and random bytes
@@ -79,31 +75,19 @@ web/
    │  │  ├─ highlight.svelte.ts    colors that arrive after a value is drawn plain
    │  │  └─ shiki.ts               lazy highlighter (only ever imported dynamically)
    │  ├─ workspace/
-   │  │  ├─ state.svelte.ts        WorkspaceState: the project and its codebook, the
-   │  │  │                         selection, the target of a code click (§6.2)
-   │  │  ├─ walk.svelte.ts         Walk: the units shown and the place among them (§6.2)
-   │  │  ├─ remembered.ts          the place, kept in this browser (§6.3)
-   │  │  ├─ moving.svelte.ts       Moving: codebook nodes up, down and by dragging
-   │  │  ├─ described.svelte.ts    Described: which node's description is shown, and when
-   │  │  ├─ dialogs.ts             what the codebook's two dialogs can be open for
+   │  │  ├─ state.svelte.ts        WorkspaceState: filters, page, active unit,
+   │  │  │                         selection, search; the target of a code click (§6.2)
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
    │  │                            Comments: threads, CommentBox to write), CodeChip,
-   │  │                            Chips, CodePicker, CodebookPanel (CodebookRow with
-   │  │                            NodeMenus, CodebookNotices, Trash, Description),
+   │  │                            Chips, CodePicker, CodebookPanel,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
-   │  ├─ new-project/              the wizard's parts: Destination and Source (state),
-   │  │                            DestinationStep, PreviewTable
    │  ├─ download.ts               hand a file to the browser to save
-   │  ├─ errors.ts                 what an exception says, and which kind it is
-   │  ├─ bytes.ts                  comparing file contents
-   │  ├─ text.ts                   counts in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, Settings, ConversionNotice,
-   │                               save-status.ts
+   │     └─ …                      OptionsForm, Banners, Settings, save-status.ts
    └─ screens/
       Home  MergeProjects  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary
       Codebooks  ProjectInfo  Fatal
@@ -312,12 +296,10 @@ Purely presentational state: current screen, page, search text, filters, the
 groups one stays in and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
-(`lib/workspace/state.svelte.ts`), made once when its screen is (`App.svelte` makes the screen
-anew for another session). Its project data (setup, codebook) are `$derived` queries as in §6.1;
-its own state is the selection (a `SvelteSet`, which may span pages) and which dialog is open.
-Its `walk` (`walk.svelte.ts`) is what is shown and where the coder is: the current page, also a
-query, and as state the filters, page, active unit, search text, and the coder's layout and order
-of the groups if they chose any.
+(`lib/workspace/state.svelte.ts`). Its project data (setup, codebook, the current page)
+are `$derived` queries as in §6.1; its own state is the filters, page, active unit,
+selection (a `SvelteSet`, which may span pages), search text, the coder's layout and order of
+the groups if they chose any, and which dialog is open.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
 together.
@@ -339,7 +321,9 @@ Two rules keep coders from losing their place:
 - `goToPosition` notes the units of the page it shows as `keep`, which the page query shows
   whether or not they still match. So coding a unit under "no codes" does not take it away.
   When units before them leave or join (a teammate's change), the page shown is the one the
-  first kept unit is on now (`locate` with `keep`), not the same page number.
+  first kept unit is on now (`locate` with `keep`), not the same page number. The
+  `WorkspaceState` is made untracked (`Workspace.svelte`): if what its constructor reads
+  made it anew on every change, it would lose `keep`, the filters and the selection.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
   unit, so none is skipped when the ones just coded leave.
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the
@@ -354,13 +338,9 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; per project id, the major version a conversion notice was last accepted for (`annotation-station/converted/<project id>`, §10.1); for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
+| `localStorage` | last identity per project id; for projects in the browser, the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
 | IndexedDB | recent-project directory handles (folder mode) |
-| OPFS | the working copies of projects kept in the browser (§10), and the files of projects as they were before a conversion (`backups/`, §10.1) |
-
-Everything in `localStorage` and IndexedDB is checked when read and falls back to the default when
-it is not as expected, so no version of the app breaks on what another stored
-(`docs/VERSIONING.md`).
+| OPFS | the working copies of projects kept in the browser (§10) |
 
 ## 7. Screens
 
@@ -388,8 +368,8 @@ Summary have a `CodebookPicker` (shown once there are several codebooks) that ca
 `app.view`, and say how many codings it leaves out. Every other screen shows the codebook being
 edited: mine, or the one **Edit** on the Codebooks screen chose, until "Back to your codebook" in
 the panel or until Codebooks is opened again. `CodebookPanel` names the codebook, hides its
-editing controls when it is locked, and for codings made with another codebook shows
-(`CodebookNotices`) the current unit's `Outdated` answer with a button that moves it, and the count with a button that
+editing controls when it is locked, and for codings made with another codebook shows the
+current unit's `Outdated` answer with a button that moves it, and the count with a button that
 adds the "Another codebook" filter. Compare's own choices (scope, what to show, page) last until it is
 closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
@@ -456,7 +436,7 @@ renderer sees them, replacing a missing, mistyped or unknown value by the defaul
 dropping unknown keys. Choosing another renderer in the setup form starts from that
 renderer's defaults.
 
-### 8.2 The renderers
+### 8.2 Version 1 renderers
 
 | id | Options | Behavior |
 |---|---|---|
@@ -552,10 +532,10 @@ the user moves files by hand.
   data after seven days without use**; the Export dialog says so in Safari and recommends
   downloading at the end of every session. The user agent decides who sees this, since
   nothing else reveals it; every browser on iOS counts as Safari.
-- **Remove from this browser** deletes `projects/<project id>/`, `backups/<project id>/` (§10.1)
-  and the project's `localStorage` entries, after warning about undownloaded changes.
-  `storage/working-copies.ts` and `storage/backups.ts` call the OPFS API directly on the app's
-  own private directories; `ProjectStore` still has no delete operation, so nothing that can reach a
+- **Remove from this browser** deletes `projects/<project id>/` and the project's
+  `localStorage` entries, after warning about undownloaded changes.
+  `storage/working-copies.ts` calls the OPFS API directly on the app's own private
+  directory; `ProjectStore` still has no delete operation, so nothing that can reach a
   user's real folder is able to delete.
 - A browser with neither folder access nor OPFS (older versions, some private windows) is
   told so on the home screen and offered nothing else.
@@ -579,47 +559,15 @@ tests on an in-memory stand-in (`e2e/fake_opfs.js`): everything but storage is
 WebKit's own. Real storage in Safari, and private windows (which Playwright does not have),
 are the manual Safari checklist in `TESTING.md`.
 
-### 10.1 Projects from an earlier major version
-
-`session/conversion.ts`, `storage/backups.ts`, `components/ConversionNotice.svelte` (SPEC §3.8,
-`docs/VERSIONING.md`).
-
-- **Keep first.** Wherever files are read to work in them, the `compatibility` query (core
-  ARCHITECTURE §4.1) is asked before anything is written. If a coder file is from an earlier
-  major version, `prepareConversion` keeps the bytes as read in OPFS
-  `backups/<project id>/<its version>/`, one folder per version the coder files were in, each laid
-  out like a project folder: `project.json`, `data/units.json` and the coder files of that
-  version (converted ones are left out). A coder
-  file that differs from the one kept under its name is kept beside it as `<name> (2).json`, which
-  the core joins when a folder with both is opened (`sideBySide`). The places are `openProject(store, true)` (folder mode,
-  the projects list, switching coder) and `importProject`, which keeps both sides before writing
-  the joined files into the working copy.
-- **Tell once.** `IdentityPicker` shows `ConversionNotice` instead of the picker while
-  `annotation-station/converted/<project id>` in `localStorage` is not the current major. It
-  names the versions, lists each major release's notes and the losses, and offers the kept files as
-  a `.zip` (`packFiles`: the bytes as they are, not converted). The download never refuses what was
-  kept. With such second copies in it, it is no project bundle (FORMATS §9): unpacked, its folder
-  can be opened. **Open and convert** records the
-  major; **Cancel** goes home. In folder mode nothing has been written by then; a working copy
-  was already joined by the import, with the originals kept. Opened again, it converts nothing,
-  so while the user has not been told, `prepareConversion` makes the notice from the kept files
-  (a session on them, as a project).
-- Project info lists the kept versions (download, delete). Removing a project deletes
-  `backups/<project id>/` with its working copy.
-- If OPFS refuses (some private windows), the notice says the files are not kept and offers the
-  download as the only copy.
-- Working copies of older projects need nothing else: they are project files, converted like any.
-
 ## 11. Styling and UI kit
 
 - Every size is in `rem`. The root font size (`app.css`) is 125% of the browser's, which makes
   text and controls that much larger and follows the user's own setting.
 - Tailwind v4 through its Vite plugin; design tokens as CSS custom properties; light and
   dark following the system setting with a manual override.
-- Dropdowns are the browser's own `<select>`, drawn by the `native-select` utility (`app.css`).
 - shadcn-svelte components are added with its CLI and then belong to this repo. Expected
   set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
-  dropdown-menu, context-menu, command, tabs, badge, table, scroll-area,
+  dropdown-menu, context-menu, command, tabs, badge, table, separator, scroll-area,
   resizable, sonner. The CLI writes caret ranges into `package.json` (and rewrites
   existing exact versions); pin them exactly again after adding a component. Adding the
   whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
@@ -682,7 +630,7 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 | Chrome, Edge (desktop, current) | In the browser, or folder mode | Primary target |
 | Firefox 111+ | In the browser | |
 | Safari 26+ | In the browser | Seven-day storage deletion risk (§10) |
-| Mobile browsers | Not supported | |
+| Mobile browsers | Not supported in version 1 | |
 
 ## 14. Testing
 

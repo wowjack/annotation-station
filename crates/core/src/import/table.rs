@@ -12,12 +12,12 @@ use crate::options::{Choice, OptionKind, OptionSpec, OptionValue, Options, Resol
 /// Values in a project: units × fields (FORMATS §1.6).
 pub const MAX_VALUES: usize = 10_000_000;
 
-/// The one file an importer reads.
+/// The one file a version 1 importer reads.
 pub(crate) fn single_file<'a, 'b>(files: &'a [SourceFile<'b>]) -> Result<&'a SourceFile<'b>> {
     match files {
         [file] => Ok(file),
         _ => Err(CoreError::import(format!(
-            "importers read exactly one file; {} were chosen",
+            "version 1 importers read exactly one file; {} were chosen",
             files.len()
         ))),
     }

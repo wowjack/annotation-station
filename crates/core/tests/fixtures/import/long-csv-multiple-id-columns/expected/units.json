@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/units",
-  "version": "2.0",
+  "version": 1,
   "project": "p_0000000000",
   "fields": ["student", "week", "reflection"],
   "units": [

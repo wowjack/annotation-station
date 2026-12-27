@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/units",
-  "version": "2.0",
+  "version": 1,
   "project": "p_0000000000",
   "fields": ["Q1", "column_2", "Q1_3", "Q1_2", "column_5", "column_6"],
   "units": [

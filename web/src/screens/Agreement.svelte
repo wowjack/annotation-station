@@ -10,8 +10,6 @@
 	import type { Spread } from "$lib/core/types/Spread";
 	import type { Stat } from "$lib/core/types/Stat";
 	import type { Undefined } from "$lib/core/types/Undefined";
-	import { messageOf } from "$lib/errors";
-	import { count } from "$lib/text";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
@@ -31,7 +29,7 @@
 		try {
 			return { info: ws.app.query({ query: "agreement", scope, coders }), error: null };
 		} catch (e) {
-			return { info: null, error: messageOf(e) };
+			return { info: null, error: e instanceof Error ? e.message : String(e) };
 		}
 	});
 	const compared = $derived(chosen ?? result.info?.coders ?? []);
@@ -58,6 +56,7 @@
 		no_variation: "every judgement was the same",
 	};
 
+	const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 	/** Three decimals; percentages one. */
 	const shown = (value: number, percent: boolean) =>
 		percent ? `${(value * 100).toFixed(1)}%` : value.toFixed(3).replace(/^-(0\.000)$/, "$1");

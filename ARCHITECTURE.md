@@ -16,8 +16,7 @@ Related documents:
 | [`crates/core/ARCHITECTURE.md`](crates/core/ARCHITECTURE.md) | How is the Rust core organized? |
 | [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md) | How is the web app organized? |
 | [`SECURITY.md`](SECURITY.md) | What is trusted, what is not, and what are the accepted risks? |
-| [`docs/VERSIONING.md`](docs/VERSIONING.md) | When do versions change, and what keeps old projects opening? |
-| [`docs/TODO.md`](docs/TODO.md) | What is deliberately left for later? |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Milestones, acceptance checks, what is deliberately left for later |
 
 ## 1. Principles
 
@@ -39,8 +38,8 @@ These decide most questions before they are asked.
    through units) carry all the flexibility. Nothing else is pluggable.
 7. **Loud failures.** A file that cannot be read, a statistic that is undefined, units
    left out of a comparison: each is reported, never silently skipped or defaulted.
-8. **Small surface.** The app does what was asked and no more; `docs/TODO.md` lists what was
-   consciously deferred.
+8. **Small surface.** Version 1 does what was asked and no more; `docs/ROADMAP.md` lists
+   what was consciously deferred.
 
 ## 2. System overview
 
@@ -132,7 +131,7 @@ crates/
   bench/    src/lib.rs  run.mjs     performance budgets in a release WASM build
 web/        ARCHITECTURE.md  package.json  index.html  src/  tests/
 e2e/        pytest-playwright tests, fixtures, tool configuration (pyproject.toml)
-docs/       SPEC.md  FORMATS.md  VERSIONING.md  USER_GUIDE.md  TODO.md
+docs/       SPEC.md  FORMATS.md  ROADMAP.md
 .github/workflows/         ci.yml  deploy.yml
 ```
 
@@ -253,12 +252,7 @@ GitHub Actions, using the flake for the environment:
 - `deploy.yml` on push to `main`: `just build`, then publish `web/dist` to GitHub Pages.
 
 Vite's `base` is the repository path. Assets are content-hashed; `index.html` is not, so
-a reload always fetches the current app. There is no service worker.
-
-Releases follow semantic versioning (`docs/VERSIONING.md`). Every file says which format version
-wrote it; the core converts older versions step by step when it reads them, and every released
-version is a frozen project its tests open. Before working in a project from an earlier major
-version, the web app keeps its files as they were and says what changed.
+a reload always fetches the current app. There is no service worker in version 1.
 
 ## 11. Extension points
 
@@ -292,7 +286,7 @@ Decisions that are easy to forget the reason for.
   filters, search, layout) is theirs, so there are no saved views to manage.
 - **Node kind is fixed by id.** A code cannot become a group; make a group and move the
   code into it.
-- **No undo.** Code toggles are self-inverse; deletions and merges are
+- **No undo in version 1.** Code toggles are self-inverse; deletions and merges are
   restorable from the "Deleted / merged" list.
 - **No encryption.** Access control is whatever protects the folder.
 - **Identity is self-declared.** Anyone with the folder can act as anyone.
@@ -308,3 +302,5 @@ Decisions that are easy to forget the reason for.
 | Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
 | A sync client mishandles swap files or replacements | Manual checklist for that client | when the lab picks one |
 | Wrong identity chosen on a shared machine | Picker at every open, name always visible | M3 |
+
+Fallbacks are listed with each milestone in `docs/ROADMAP.md`.

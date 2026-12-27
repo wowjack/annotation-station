@@ -19,7 +19,7 @@ export default defineConfig({
 		rolldownOptions: {
 			output: {
 				// Shiki's chunks are named so, so a test can check from the network log that a
-				// project without code renderers never downloads them.
+				// project without code renderers never downloads them (docs/ROADMAP.md, M5).
 				chunkFileNames: (chunk) =>
 					chunk.moduleIds.some((id) =>
 						/[\\/]node_modules[\\/](shiki|@shikijs)[\\/]|[\\/]renderers[\\/]shiki\.ts$/.test(id),

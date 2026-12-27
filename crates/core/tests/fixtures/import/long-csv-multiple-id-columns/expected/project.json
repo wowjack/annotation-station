@@ -1,10 +1,10 @@
 {
   "format": "annotation-station/project",
-  "version": "2.0",
+  "version": 4,
   "project": "p_0000000000",
   "name": "Fixture",
   "created": 1796400000000,
-  "app": "2.0.0",
+  "app": "1.0.0",
   "import": {
     "importer": "long-table",
     "options": {

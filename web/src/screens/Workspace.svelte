@@ -36,8 +36,13 @@
 		onClose: () => void;
 	} = $props();
 
-	// Made once per open project: `App` makes this screen anew for another one.
-	const ws = untrack(() => new WorkspaceState(app));
+	// The workspace state lives as long as this screen, which is created per session. What its
+	// constructor reads must not make it anew: that would lose the place, the units kept on
+	// the screen, the filters and the selection on every change.
+	const ws = $derived.by(() => {
+		const session = app;
+		return untrack(() => new WorkspaceState(session));
+	});
 	type Panel = "compare" | "agreement" | "summary" | "codebooks" | "info";
 	/** What takes the place of the unit area. */
 	const panels: { id: Panel; label: string }[] = [
@@ -82,21 +87,19 @@
 
 	/** The single unit `n` and `f` act on: the shown unit in focus, else the active one. */
 	function current(): string | null {
-		return ws.walk.layout === "focus"
-			? (ws.walk.result.page?.units[0]?.id ?? null)
-			: ws.walk.activeUnit;
+		return ws.layout === "focus" ? (ws.result.page?.units[0]?.id ?? null) : ws.activeUnit;
 	}
 
 	function writeComment() {
 		const unit = current();
 		if (!unit) return;
-		if (ws.walk.layout === "table") ws.commentUnit = unit;
+		if (ws.layout === "table") ws.commentUnit = unit;
 		else document.getElementById(`comment-${unit}`)?.focus();
 	}
 
 	function toggleFlag() {
 		const unit = current();
-		const page = ws.walk.result.page?.units.find((u) => u.id === unit);
+		const page = ws.result.page?.units.find((u) => u.id === unit);
 		if (!unit || !page) return;
 		ws.run(() =>
 			app.execute({ command: "set_discuss", unit, on: !page.discuss.includes(app.coderId) }),
@@ -105,12 +108,12 @@
 
 	/** The next or previous group: the innermost with [ ], the outermost with { }. */
 	function goOn(key: string) {
-		const innermost = ws.walk.groupFields.length - 1;
+		const innermost = ws.groupFields.length - 1;
 		if (innermost < 0) return;
 		const level = key === "{" || key === "}" ? 0 : innermost;
-		const at = ws.walk.place?.levels[level];
+		const at = ws.place?.levels[level];
 		const step = key === "]" || key === "}" ? at?.next : at?.prev;
-		if (step) ws.walk.go(level, step);
+		if (step) ws.go(level, step);
 	}
 
 	function keydown(e: KeyboardEvent) {
@@ -121,30 +124,30 @@
 		const dialogOpen =
 			document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
 		if (e.key === "Escape") {
-			if (!dialogOpen && (target === searchBox || ws.walk.search)) {
-				ws.walk.setSearch("");
+			if (!dialogOpen && (target === searchBox || ws.search)) {
+				ws.setSearch("");
 				searchBox?.blur();
 			}
 			return;
 		}
 		if (typing || dialogOpen) return;
-		const focus = ws.walk.layout === "focus";
+		const focus = ws.layout === "focus";
 		switch (e.key) {
 			case "ArrowRight":
 			case "j":
-				ws.walk.turn(1);
+				ws.turn(1);
 				break;
 			case "ArrowLeft":
 			case "k":
-				ws.walk.turn(-1);
+				ws.turn(-1);
 				break;
 			case "ArrowDown":
 				if (focus) return;
-				ws.walk.moveActive(1);
+				ws.moveActive(1);
 				break;
 			case "ArrowUp":
 				if (focus) return;
-				ws.walk.moveActive(-1);
+				ws.moveActive(-1);
 				break;
 			case "]":
 			case "[":
@@ -153,11 +156,11 @@
 				goOn(e.key);
 				break;
 			case "u":
-				ws.walk.goToUncoded();
+				ws.goToUncoded();
 				break;
 			case "x":
-				if (focus || !ws.walk.activeUnit) return;
-				ws.toggleSelected(ws.walk.activeUnit, false);
+				if (focus || !ws.activeUnit) return;
+				ws.toggleSelected(ws.activeUnit, false);
 				break;
 			case "c":
 				ws.pickerOpen = true;

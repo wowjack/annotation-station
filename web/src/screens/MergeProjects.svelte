@@ -7,9 +7,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import { download } from "$lib/download";
-	import { messageOf } from "$lib/errors";
 	import { combineBundles } from "$lib/session/working-copy";
-	import { count } from "$lib/text";
 
 	let { onClose }: { onClose: () => void } = $props();
 
@@ -35,7 +33,7 @@
 		try {
 			merged = await combineBundles(first, second);
 		} catch (e) {
-			error = messageOf(e);
+			error = e instanceof Error ? e.message : String(e);
 		} finally {
 			busy = false;
 		}
@@ -80,7 +78,9 @@
 				<ul class="flex flex-col gap-1">
 					{#each merged.report.coders as coder (coder.id)}
 						<li>
-							{coder.name}: {count(coder.units_coded, "unit")} coded
+							{coder.name}: {coder.units_coded}
+							{coder.units_coded === 1 ? "unit" : "units"}
+							coded
 							<span class="text-muted-foreground">(from {coder.from.join(" and ")})</span>
 						</li>
 					{/each}

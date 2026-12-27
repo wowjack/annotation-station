@@ -5,7 +5,7 @@
 mod common;
 
 use annotation_station_core::error::ErrorCode;
-use annotation_station_core::format::{FORMAT_VERSION, project};
+use annotation_station_core::format::{coder as coder_file, project};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::Session;
 use annotation_station_core::setup::Setup;
@@ -27,7 +27,7 @@ fn a_setup_can_say_which_filters_everybody_starts_with() {
     p.setup = Some(setup.clone());
     let written = project::write(&p);
     let text = String::from_utf8(written.clone()).unwrap();
-    assert!(text.contains("\"version\": \"2.0\","), "{text}");
+    assert!(text.contains("\"version\": 4,"), "{text}");
     assert!(
         text.contains("\"filters\": [{\"kind\": \"disagreement\"}]"),
         "{text}"
@@ -48,7 +48,7 @@ fn a_setup_can_say_which_filters_everybody_starts_with() {
     );
     let file = String::from_utf8(alex.own_file_bytes()).unwrap();
     assert!(
-        file.contains(&format!("\"version\": {},", FORMAT_VERSION.to_json())),
+        file.contains(&format!("\"version\": {},", coder_file::VERSION)),
         "{file}"
     );
     assert!(
