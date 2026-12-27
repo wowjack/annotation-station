@@ -28,9 +28,16 @@ ROOT = Path(__file__).parents[1]
 AXE = (ROOT / "web/node_modules/axe-core/axe.min.js").read_text()
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
 
-# Colors in the middle of a fade are not the ones to judge.
-STILL = """() => document.getAnimations().every(
-  (a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity)"""
+# Colors in the middle of a fade are not the ones to judge: everything goes to its end.
+SETTLE = """async () => {
+  const fading = () => document.getAnimations().filter(
+    (a) => a.playState !== "finished" && a.effect.getTiming().iterations !== Infinity);
+  for (let left = 100; fading().length > 0; left--) {
+    if (left === 0) throw new Error("the animations never end");
+    for (const animation of fading()) animation.finish();
+    await new Promise((done) => requestAnimationFrame(done));
+  }
+}"""
 RUN = """async (tags) => (await axe.run(document, { runOnly: tags })).violations.flatMap((v) =>
   v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}\n    ${n.any.concat(n.all, n.none)
     .map((c) => c.message).join("; ")}`))"""
@@ -44,11 +51,7 @@ class Audit:
         self.found: list[str] = []
 
     def check(self, screen: str, *ignored: str) -> None:
-        # Not wait_for_function: it evaluates strings in the page, which the policy forbids.
-        for _ in range(100):
-            if self.page.evaluate(STILL):
-                break
-            self.page.wait_for_timeout(50)
+        self.page.evaluate(SETTLE)
         self.page.evaluate(AXE)
         self.found += [
             f"[{screen}] {v}"
