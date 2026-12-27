@@ -10,7 +10,7 @@ use crate::codebooks::{Change, Conflict};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::CodeSet;
 use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
-use crate::merge::{Book, Effective, StateFlag, coding_codebook};
+use crate::merge::{Book, Decision, Effective, StateFlag, Won, coding_codebook};
 use crate::model::{Color, NodeKind};
 use crate::session::Session;
 
@@ -37,6 +37,8 @@ pub struct BookInfo {
     /// The last time somebody locked or unlocked it, and who.
     pub lock_t: Option<u64>,
     pub lock_by: Option<CoderId>,
+    /// Who deleted it and when, if it is deleted.
+    pub deleted: Option<Decision>,
     /// Codes in it.
     pub codes: usize,
     /// Coders who code with it.
@@ -342,6 +344,7 @@ pub(super) fn books(session: &Session) -> CodebooksInfo {
             locked: b.locked(),
             lock_t: b.lock.as_ref().map(|l| l.t),
             lock_by: b.lock.as_ref().map(|l| l.by.clone()),
+            deleted: (b.deletion.as_ref()).filter(|d| d.v).map(Won::decided),
             codes: if b.id == eff.codebook {
                 codes_in(eff)
             } else {

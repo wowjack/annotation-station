@@ -144,6 +144,8 @@ everyone coded with. **Codebooks**, in the top bar, lists them all.
   code. **Move** takes it over; codes that are gone are dropped only then.
 - **Lock** a codebook that is done: you can still code with it and copy it, but nobody can
   change it until someone unlocks it. The list says who locked or unlocked it last.
+- **Delete…** puts away a codebook nobody needs any more, except the first one and your own. The
+  codings made with it stay. It is listed under **Deleted**, where **Restore** brings it back.
 - **What changed** lists what was added, deleted, renamed, moved, merged and so on between two
   codebooks.
 - **Merge two codebooks** makes a new one with what each of them changed. Where both changed the

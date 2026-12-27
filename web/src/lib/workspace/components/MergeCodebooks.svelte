@@ -40,7 +40,13 @@
 	/** The choice for each conflict, by node and part. */
 	let chosen = $state<Record<string, { take: Take; text: string }>>({});
 
-	const a = $derived(books.find((b) => b.id === first)?.id ?? ws.info.my_codebook);
+	const a = $derived(
+		(
+			books.find((b) => b.id === first) ??
+			books.find((b) => b.id === ws.info.my_codebook) ??
+			books[0]
+		)?.id ?? "",
+	);
 	const b = $derived(
 		books.find((x) => x.id === second && x.id !== a)?.id ?? books.find((x) => x.id !== a)?.id ?? "",
 	);

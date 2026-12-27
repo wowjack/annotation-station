@@ -1,4 +1,4 @@
-//! Codebooks as a whole: making, naming, locking, using and merging them.
+//! Codebooks as a whole: making, naming, locking, deleting, using and merging them.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ pub(super) fn create(
     p.book(BookWrite::Name(name.to_owned()));
     p.book(BookWrite::From(from.cloned().into_iter().collect()));
     if let Some(from) = from {
-        ctx.effective.known_book(from)?;
+        ctx.effective.kept_book(from)?;
         copy(&ctx.state(from), p);
     }
     p.created.push(id.to_string());
@@ -54,7 +54,7 @@ fn copy(from: &Effective, p: &mut Plan) {
 }
 
 pub(super) fn rename(codebook: &CodebookId, name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let book = ctx.effective.known_book(codebook)?;
+    let book = ctx.effective.kept_book(codebook)?;
     unlocked(ctx, codebook)?;
     codebook_name(name)?;
     if name != book.name {
@@ -66,7 +66,7 @@ pub(super) fn rename(codebook: &CodebookId, name: &str, ctx: &Context, p: &mut P
 }
 
 pub(super) fn lock(codebook: &CodebookId, locked: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let book = ctx.effective.known_book(codebook)?;
+    let book = ctx.effective.kept_book(codebook)?;
     if book.locked() != locked {
         p.codebook = codebook.clone();
         p.book(BookWrite::Locked(locked));
@@ -75,8 +75,33 @@ pub(super) fn lock(codebook: &CodebookId, locked: bool, ctx: &Context, p: &mut P
     Ok(())
 }
 
+pub(super) fn delete(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
+    let refuse = |why: &str| Err(CoreError::invalid_request(why).with("codebook", codebook));
+    if codebook == &CodebookId::original() {
+        return refuse("the project's first codebook cannot be deleted");
+    }
+    if codebook == &ctx.mine.uses() {
+        return refuse("you code with this codebook; choose another one before you delete it");
+    }
+    unlocked(ctx, codebook)?;
+    set_deleted(codebook, true, ctx, p)
+}
+
+pub(super) fn restore(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
+    set_deleted(codebook, false, ctx, p)
+}
+
+fn set_deleted(codebook: &CodebookId, deleted: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
+    if ctx.effective.known_book(codebook)?.deleted() != deleted {
+        p.codebook = codebook.clone();
+        p.book(BookWrite::Deleted(deleted));
+        p.affected = 1;
+    }
+    Ok(())
+}
+
 pub(super) fn switch_to(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    ctx.effective.known_book(codebook)?;
+    ctx.effective.kept_book(codebook)?;
     if &ctx.mine.uses() != codebook || ctx.mine.uses.is_none() {
         p.writes.push(Write::Uses(codebook.clone()));
     }
@@ -109,8 +134,8 @@ pub(super) fn merge(
     ctx: &Context,
     p: &mut Plan,
 ) -> Result<()> {
-    ctx.effective.known_book(a)?;
-    ctx.effective.known_book(b)?;
+    ctx.effective.kept_book(a)?;
+    ctx.effective.kept_book(b)?;
     if a == b {
         return Err(CoreError::invalid_request(
             "a codebook cannot be merged with itself",

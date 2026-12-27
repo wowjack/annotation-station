@@ -186,6 +186,84 @@ fn a_locked_codebook_can_be_coded_with_but_not_changed() {
 }
 
 #[test]
+fn a_deleted_codebook_is_good_for_nothing_but_restoring() {
+    let (mut s, [_, joy, _, _]) = start();
+    let v2 = make(&mut s, 130, "Version 2", Some(&CodebookId::original()));
+    let v3 = make(&mut s, 131, "Version 3", Some(&v2));
+    let on = |name: &str, codebook: &CodebookId| json!({"command": name, "codebook": codebook});
+    // Neither the first one, nor mine, nor a locked one.
+    assert_eq!(
+        rejected(&mut s, on("delete_codebook", &CodebookId::original())),
+        ErrorCode::InvalidRequest
+    );
+    run(&mut s, 140, on("use_codebook", &v3));
+    assert_eq!(
+        rejected(&mut s, on("delete_codebook", &v3)),
+        ErrorCode::InvalidRequest
+    );
+    let lock = |locked: bool| json!({"command": "lock_codebook", "codebook": v2, "locked": locked});
+    run(&mut s, 141, lock(true));
+    assert_eq!(
+        rejected(&mut s, on("delete_codebook", &v2)),
+        ErrorCode::Locked
+    );
+    run(&mut s, 142, lock(false));
+
+    run(&mut s, 150, on("delete_codebook", &v2));
+    let info = books(&s);
+    let gone = book(&info, "Version 2").deleted.clone().unwrap();
+    assert_eq!((gone.t, Some(&gone.by)), (150, s.identity()));
+    assert!(book(&info, "Version 3").deleted.is_none());
+    for refused in [
+        on("use_codebook", &v2),
+        json!({"command": "rename_codebook", "codebook": v2, "name": "Other name"}),
+        lock(true),
+        json!({"command": "create_codebook", "name": "Copy", "from": v2}),
+        json!({"command": "merge_codebooks", "a": v2, "b": v3, "name": "Both"}),
+    ] {
+        assert_eq!(rejected(&mut s, refused), ErrorCode::InvalidRequest);
+    }
+    let before = common::own_bytes(&s);
+    run(&mut s, 151, on("delete_codebook", &v2));
+    assert_eq!(common::own_bytes(&s), before, "it is deleted already");
+
+    run(&mut s, 160, on("restore_codebook", &v2));
+    assert!(book(&books(&s), "Version 2").deleted.is_none());
+    run(&mut s, 161, on("use_codebook", &v2));
+    assert!(s.effective().is_live(&joy));
+}
+
+#[test]
+fn whoever_codes_with_a_deleted_codebook_goes_on() {
+    let (mut alex, [_, joy, _, _]) = start();
+    let v2 = make(&mut alex, 130, "Version 2", Some(&CodebookId::original()));
+    let mut f = Pool::default();
+    f.sync(&mut alex, 135);
+    let (mut bo, _) = coder("Bo", &f, 136);
+    run(
+        &mut bo,
+        140,
+        json!({"command": "use_codebook", "codebook": v2}),
+    );
+    apply(&mut bo, 141, "u1", &[&joy]);
+    run(
+        &mut alex,
+        150,
+        json!({"command": "delete_codebook", "codebook": v2}),
+    );
+    f.sync(&mut alex, 160);
+    f.sync(&mut bo, 161);
+
+    assert_eq!(bo.my_codebook(), v2);
+    assert_eq!(mine(&bo, "u1"), ["Joy"]);
+    assert!(book(&books(&bo), "Version 2").deleted.is_some());
+    apply(&mut bo, 170, "u2", &[&joy]);
+    let new = create(&mut bo, 171, "code", "Surprise", None);
+    assert!(bo.effective().is_live(&new));
+    assert_eq!(book(&books(&bo), "Version 2").codings, 2);
+}
+
+#[test]
 fn an_edit_made_after_the_lock_waits_for_the_unlock() {
     let (mut alex, [_, joy, _, _]) = start();
     let mut f = Pool::default();

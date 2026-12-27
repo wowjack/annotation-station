@@ -272,6 +272,19 @@ impl Effective {
         })
     }
 
+    /// One of them that is not deleted: a deleted one is good for nothing but restoring it.
+    pub fn kept_book(&self, id: &CodebookId) -> Result<&Book> {
+        let book = self.known_book(id)?;
+        if book.deleted() {
+            let why = format!(
+                "the codebook \"{}\" is deleted; restore it first",
+                book.name
+            );
+            return Err(CoreError::invalid_request(why).with("codebook", id));
+        }
+        Ok(book)
+    }
+
     pub fn node(&self, id: &NodeId) -> Option<&Node> {
         self.nodes.get(id)
     }

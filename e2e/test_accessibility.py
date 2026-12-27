@@ -238,9 +238,16 @@ def test_codebooks(audit: Audit, page: Page, app_url: str) -> None:
     page.get_by_test_id("conflict").get_by_label("Write it:").check()
     audit.check("codebooks, two")
 
-    page.get_by_test_id("codebook").filter(has_text="Second").get_by_role(
-        "button", name="Code with this"
-    ).click()
+    second = page.get_by_test_id("codebook").filter(has_text="Second")
+    second.get_by_role("button", name="Delete…").click()
+    expect(page.get_by_role("dialog")).to_be_visible()
+    audit.check("deleting a codebook")
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+    expect(page.get_by_test_id("deleted-codebook")).to_be_visible()
+    audit.check("a deleted codebook")
+    page.get_by_role("button", name="Restore Second").click()
+
+    second.get_by_role("button", name="Code with this").click()
     codebooks.click()
     expect(page.get_by_test_id("outdated")).to_be_visible()
     expect(page.get_by_test_id("outdated-count")).to_be_visible()

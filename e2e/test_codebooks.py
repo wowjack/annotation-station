@@ -8,10 +8,12 @@ from helpers import (
     code,
     coder_file,
     create_project,
+    join_as,
     node,
     node_action,
     saved,
     shown_units,
+    switch_to,
 )
 
 
@@ -114,6 +116,62 @@ def test_a_newer_codebook_takes_over_codings_and_asks_about_the_rest(
     expect(first.get_by_role("button", name="Rename…")).to_be_disabled()
     first.get_by_role("button", name="Unlock").click()
     expect(first).to_contain_text("Unlocked by Alex")
+
+
+def test_a_codebook_is_deleted_and_restored(page: Page, app_url: str) -> None:
+    create_project(page, app_url)
+    add_node(page, "code", "Joy")
+    codebooks(page)
+    for name in ["Second round", "Third round"]:
+        new_codebook(page, name, "Codebook", use=False)
+    row(page, "Second round").get_by_role("button", name="Code with this").click()
+    # Neither the first one nor one's own can be deleted, nor a locked one.
+    delete = "Delete…"
+    for name in ["Codebook", "Second round"]:
+        expect(row(page, name).get_by_role("button", name=delete)).to_have_count(0)
+    third = row(page, "Third round")
+    third.get_by_role("button", name="Lock").click()
+    expect(third.get_by_role("button", name=delete)).to_be_disabled()
+    third.get_by_role("button", name="Unlock").click()
+
+    third.get_by_role("button", name=delete).click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+    expect(page.get_by_test_id("codebooks-status")).to_have_text('Deleted "Third round".')
+    expect(third).to_have_count(0)
+    # It is offered nowhere: neither to compare or merge with, nor to start from.
+    expect(page.get_by_label("From", exact=True).locator("option")).to_have_count(2)
+    page.get_by_role("button", name="New codebook…").click()
+    start_from = page.get_by_role("dialog").get_by_label("Start from")
+    expect(start_from.locator("option")).to_have_count(3)
+    page.keyboard.press("Escape")
+
+    # Bo codes with one that Alex deletes meanwhile, and is told.
+    join_as(page, "Bo")
+    codebooks(page)
+    row(page, "Second round").get_by_role("button", name="Code with this").click()
+    switch_to(page, "Alex")
+    codebooks(page)
+    row(page, "Codebook").get_by_role("button", name="Code with this").click()
+    row(page, "Second round").get_by_role("button", name=delete).click()
+    expect(page.get_by_role("dialog")).to_contain_text("Bo codes with it and can go on.")
+    page.get_by_role("dialog").get_by_role("button", name="Delete").click()
+    expect(page.get_by_test_id("deleted-codebook")).to_have_count(2)
+    switch_to(page, "Bo")
+    notice = page.get_by_test_id("own-codebook-deleted")
+    expect(notice).to_contain_text("Alex deleted this codebook")
+    page.get_by_test_id("unit").first.click(position={"x": 60, "y": 5})
+    code(page, "Joy").click()
+    expect(node(page, "Joy").get_by_test_id("count")).to_have_text("1")
+    notice.get_by_role("button", name="Restore it").click()
+    expect(notice).to_have_count(0)
+
+    codebooks(page)
+    page.get_by_role("button", name="Restore Third round").click()
+    expect(page.get_by_test_id("deleted-codebook")).to_have_count(0)
+    expect(row(page, "Third round")).to_contain_text("Nobody")
+    # The keyboard goes on from the list.
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button", name="New codebook…")).to_be_focused()
 
 
 def test_two_copies_merge_into_a_new_codebook(page: Page, app_url: str) -> None:

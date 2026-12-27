@@ -47,7 +47,7 @@
 			<SetupForm
 				bind:setup={draft}
 				fields={ws.info.fields}
-				codebooks={ws.books.filter((b) => !b.unknown)}
+				codebooks={ws.books.filter((b) => ws.offered.includes(b) || b.id === draft.codes?.codebook)}
 			/>
 			<section class="flex flex-col gap-1.5" aria-labelledby="starting-filters-label">
 				<span id="starting-filters-label" class="font-medium">Filters everybody starts with</span>

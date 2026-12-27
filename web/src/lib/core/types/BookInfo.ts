@@ -2,6 +2,7 @@
 import type { BookRef } from "./BookRef";
 import type { CodebookId } from "./CodebookId";
 import type { CoderId } from "./CoderId";
+import type { Decision } from "./Decision";
 
 /**
  * One codebook (SPEC §5.7).
@@ -19,6 +20,10 @@ made_t: number | null, made_by: CoderId | null, locked: boolean,
  * The last time somebody locked or unlocked it, and who.
  */
 lock_t: number | null, lock_by: CoderId | null, 
+/**
+ * Who deleted it and when, if it is deleted.
+ */
+deleted: Decision | null, 
 /**
  * Codes in it.
  */

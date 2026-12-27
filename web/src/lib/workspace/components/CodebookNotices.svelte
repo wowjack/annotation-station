@@ -1,6 +1,7 @@
 <script lang="ts">
-	// What to know before coding: that the codebook shown is not mine, which of my codings were
-	// made with another one (SPEC §5.7), and that mine of this unit is left out (§3.7).
+	// What to know before coding: that the codebook shown is not mine, that mine was deleted, which
+	// of my codings were made with another one (SPEC §5.7), and that mine of this unit is left out
+	// (§3.7).
 	import { Button } from "$lib/components/ui/button";
 	import { moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
@@ -9,6 +10,7 @@
 	let { ws, onLeave }: { ws: WorkspaceState; onLeave: () => void } = $props();
 
 	const otherCodebook = $derived(ws.walk.filters.some((f) => f.kind === "other_codebook"));
+	const mineDeleted = $derived(ws.books.find((b) => b.id === ws.info.my_codebook)?.deleted);
 </script>
 
 {#if !ws.codebook.mine}
@@ -22,6 +24,28 @@
 		>
 	</div>
 {:else}
+	{#if mineDeleted}
+		<div
+			class="flex flex-col items-start gap-1 rounded-lg border border-warning p-2 text-sm"
+			data-testid="own-codebook-deleted"
+			role="status"
+		>
+			<p>
+				{ws.nameOf(mineDeleted.by)}
+				deleted this codebook, {moment(mineDeleted.t)}. You can go on coding with it, or choose
+				another one under Codebooks.
+			</p>
+			<Button
+				variant="outline"
+				size="xs"
+				onclick={() =>
+				ws.run(() =>
+					ws.app.execute({ command: "restore_codebook", codebook: ws.info.my_codebook }),
+				)}
+				>Restore it</Button
+			>
+		</div>
+	{/if}
 	{#if ws.currentUnit?.left_out}
 		{@const { decided, with_all, coding } = ws.currentUnit.left_out}
 		{@const mine = decided.by === ws.app.coderId}

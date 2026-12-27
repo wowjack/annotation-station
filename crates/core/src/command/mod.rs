@@ -182,6 +182,13 @@ pub enum Command {
         codebook: CodebookId,
         locked: bool,
     },
+    /// Offers a codebook to nobody any more. Everything made with it stays.
+    DeleteCodebook {
+        codebook: CodebookId,
+    },
+    RestoreCodebook {
+        codebook: CodebookId,
+    },
     /// From now on I code with `codebook`. My codings made with another codebook move to it
     /// where it has every code they have; the others wait to be reviewed.
     UseCodebook {
@@ -253,6 +260,7 @@ pub enum LeftOutWrite {
 pub enum BookWrite {
     Name(String),
     From(Vec<CodebookId>),
+    Deleted(bool),
     Locked(bool),
     RootChildren(Vec<NodeId>),
     Consensus(UnitId, Coding),
@@ -475,6 +483,8 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
         Command::CreateCodebook { name, from } => books::create(name, from.as_ref(), ctx, p),
         Command::RenameCodebook { codebook, name } => books::rename(codebook, name, ctx, p),
         Command::LockCodebook { codebook, locked } => books::lock(codebook, *locked, ctx, p),
+        Command::DeleteCodebook { codebook } => books::delete(codebook, ctx, p),
+        Command::RestoreCodebook { codebook } => books::restore(codebook, ctx, p),
         Command::UseCodebook { codebook } => books::switch_to(codebook, ctx, p),
         Command::MergeCodebooks {
             a,
@@ -566,6 +576,7 @@ fn apply_to_book(write: BookWrite, t: u64, me: &CoderId, book: &mut CodebookRegs
     match write {
         BookWrite::Name(name) => book.name = Some(Reg::new(t, name)),
         BookWrite::From(from) => book.from = Some(Reg::new(t, from)),
+        BookWrite::Deleted(on) => book.deleted = Some(Reg::new(t, on)),
         BookWrite::Locked(on) => book.locked = Some(Reg::new(t, on)),
         BookWrite::RootChildren(order) => book.root_children = Some(Reg::new(t, order)),
         BookWrite::Consensus(unit, coding) => {

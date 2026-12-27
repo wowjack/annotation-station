@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The project's codebooks (SPEC §5.7): each reviewer codes with one of them, can make a
-	// new one (empty or a copy), lock one that is done, see what changed between two and
-	// merge two into a new one. Everything here comes from the core.
+	// new one (empty or a copy), lock one that is done, delete one nobody needs, see what changed
+	// between two and merge two into a new one. Everything here comes from the core.
+	import { tick } from "svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
@@ -16,7 +17,8 @@
 
 	let { ws, onEdit }: { ws: WorkspaceState; onEdit: (id: string) => void } = $props();
 
-	const books = $derived(ws.books.filter((b) => !b.unknown));
+	const books = $derived(ws.books.filter((b) => !b.unknown && !b.deleted));
+	const deleted = $derived(ws.books.filter((b) => b.deleted));
 	const mine = $derived(ws.info.my_codebook);
 	const nameOf = (id: string) => ws.books.find((b) => b.id === id)?.name ?? id;
 	const when = (t: number | null) => (t === null ? "" : new Date(t).toLocaleDateString());
@@ -49,6 +51,37 @@
 		ws.run(() =>
 			ws.app.execute({ command: "lock_codebook", codebook: book.id, locked: !book.locked }),
 		);
+	}
+
+	let list = $state<HTMLElement | null>(null);
+	/** The codebook to delete, while asking. */
+	let deleting = $state<BookInfo | null>(null);
+
+	/** What a deleted codebook leaves, and who deleted it. */
+	function fate(book: BookInfo): string {
+		const left = count(book.codings, "coding");
+		const gone = book.deleted;
+		return gone ? `${left}, deleted by ${ws.nameOf(gone.by)}, ${when(gone.t)}` : left;
+	}
+
+	function others(book: BookInfo): string {
+		const names = book.users.map((c) => ws.nameOf(c));
+		if (names.length === 0) return "";
+		return `${names.join(", ")} ${names.length === 1 ? "codes" : "code"} with it and can go on.`;
+	}
+
+	function remove(book: BookInfo) {
+		if (ws.run(() => ws.app.execute({ command: "delete_codebook", codebook: book.id })))
+			said = `Deleted "${book.name}".`;
+		deleting = null;
+	}
+
+	/** The button goes with the row: the keyboard goes on from the list. */
+	async function restore(book: BookInfo) {
+		if (ws.run(() => ws.app.execute({ command: "restore_codebook", codebook: book.id })))
+			said = `Restored "${book.name}".`;
+		await tick();
+		list?.focus();
 	}
 
 	// Making and renaming, in one dialog.
@@ -119,10 +152,23 @@
 </script>
 
 <div class="flex flex-col gap-6">
-	<section class="flex flex-col gap-3" aria-labelledby="codebooks-title">
+	<section
+		bind:this={list}
+		tabindex="-1"
+		class="flex flex-col gap-3 outline-none"
+		aria-labelledby="codebooks-title"
+	>
 		<div class="flex flex-wrap items-center gap-3">
 			<h2 id="codebooks-title" class="text-base font-semibold">Codebooks</h2>
-			<Button size="sm" onclick={() => (editing = { id: null, name: "", from: mine, use: true })}
+			<Button
+				size="sm"
+				onclick={() =>
+				(editing = {
+					id: null,
+					name: "",
+					from: (books.find((b) => b.id === mine) ?? books[0])?.id ?? "",
+					use: true,
+				})}
 				>New codebook…</Button
 			>
 		</div>
@@ -206,12 +252,44 @@
 								<Button variant="ghost" size="xs" onclick={() => lock(book)}
 									>{book.locked ? "Unlock" : "Lock"}</Button
 								>
+								<!-- The first one always stays, and one has to code with something. -->
+								{#if book.id !== mine && book.made_t !== null}
+									<Button
+										variant="ghost"
+										size="xs"
+										disabled={book.locked}
+										onclick={() => (deleting = book)}
+										>Delete…</Button
+									>
+								{/if}
 							</div>
 						</Table.Cell>
 					</Table.Row>
 				{/each}
 			</Table.Body>
 		</Table.Root>
+		{#if deleted.length > 0}
+			<h3 id="deleted-title" class="text-sm font-semibold">Deleted</h3>
+			<ul class="flex flex-col divide-y text-sm" aria-labelledby="deleted-title">
+				{#each deleted as book (book.id)}
+					<li class="flex flex-wrap items-center gap-2 py-1.5" data-testid="deleted-codebook">
+						<span class="font-medium">{book.name}</span>
+						{#if book.id === mine}
+							<Badge variant="secondary">You code with this</Badge>
+						{/if}
+						<span class="text-muted-foreground">{fate(book)}</span>
+						<Button
+							variant="outline"
+							size="xs"
+							class="ml-auto"
+							aria-label={`Restore ${book.name}`}
+							onclick={() => restore(book)}
+							>Restore</Button
+						>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 	</section>
 
 	{#if books.length > 1}
@@ -277,6 +355,43 @@
 		/>
 	{/if}
 </div>
+
+{#if deleting}
+	{@const book = deleting}
+	<Dialog.Root
+		open={true}
+		onOpenChange={(open) => {
+			if (!open) deleting = null;
+		}}
+	>
+		<Dialog.Content
+			onCloseAutoFocus={(e) => {
+				// Its button may have gone with the row.
+				if (ws.books.find((b) => b.id === book.id)?.deleted) {
+					e.preventDefault();
+					list?.focus();
+				}
+			}}
+		>
+			<Dialog.Header>
+				<Dialog.Title>Delete "{book.name}"?</Dialog.Title>
+				<Dialog.Description>
+					It will not be offered any more.
+					{#if book.codings > 0}
+						{count(book.codings, "coding")}
+						made with it {book.codings === 1 ? "stays" : "stay"}.
+					{/if}
+					{others(book)}
+					You can restore it.
+				</Dialog.Description>
+			</Dialog.Header>
+			<div class="flex gap-2">
+				<Button variant="destructive" onclick={() => remove(book)}>Delete</Button>
+				<Button variant="ghost" onclick={() => (deleting = null)}>Cancel</Button>
+			</div>
+		</Dialog.Content>
+	</Dialog.Root>
+{/if}
 
 {#if editing}
 	<Dialog.Root

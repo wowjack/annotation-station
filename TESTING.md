@@ -276,7 +276,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Concurrent edits | `worked_cases.rs` |
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |
-| §5.7 | Switching moves codings; deleted codes wait for review; locks; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
+| §5.7 | Switching moves codings; deleted codes wait for review; locks; deleting; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
 | §6.7 | The walks; a shared setup, shuffled order, unknown renderers | `test_workspace.py` (the setup tests), `test_groups.py` |
 | | The project's own setup, and changing it | `views.rs::coders_can_change_the_projects_setup`, `test_projects.py` |
 | | Codes in the data | `views.rs::a_column_of_codes_is_shown_as_one_more_coder`, `test_filters.py::test_codes_in_the_data_…` |

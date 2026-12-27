@@ -59,6 +59,8 @@ export class WorkspaceState {
 	readonly codebook: CodebookInfo;
 	/** Every codebook of the project, oldest first. */
 	readonly books: BookInfo[];
+	/** Those one can choose: not of a missing file, and not deleted unless it is mine. */
+	readonly offered: BookInfo[];
 	/** My codes of the current unit if I coded it with another codebook than mine. */
 	readonly outdated: OutdatedInfo | null;
 	readonly nodes: Map<string, TreeNode & { index: number }>;
@@ -85,6 +87,9 @@ export class WorkspaceState {
 		this.tableFields = $derived(this.setup.show.filter((f) => f.table));
 		this.codebook = $derived(app.query({ query: "codebook" }));
 		this.books = $derived(app.query({ query: "codebooks" }).books);
+		this.offered = $derived(
+			this.books.filter((b) => !b.unknown && (!b.deleted || b.id === this.info.my_codebook)),
+		);
 		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
 		this.codeLookup = $derived.by(() => {
 			const byName = new Map<string, TreeNode>();

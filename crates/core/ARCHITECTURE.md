@@ -302,11 +302,13 @@ returns an error and changes nothing.
 | `LeaveOut` | `what`: a `coder`; `codings` of a coder on `units[]`; `comments[]` of a coder; `units[]`; a `batch` | unknown coder, unit, comment or batch | `left_out[coder]`: `all`, or `units[u]` or `comments[id]` for each, := the stamp of the last thing that counts there; for units, `rows[u]` := the version they have, not counting; for a batch, `batches[id] := false`. What is left out already stays as it is. `affected`: units and comments that no longer count |
 | `BringBack` | the same | the same; codings or comments of a coder whose work is left out as a whole; a unit no batch that counts has | the same registers := `0`, or counting again |
 | `ImportCodebook` | `file`: the codebook file's text | invalid file | For every node `name`, `parent` (and `color`, `description` if it has them) on a fresh id; `children` of every group that has some; `root_children` := the displayed top level plus the new nodes. Returns the ids. |
-| `CreateCodebook` | `name`, `from?` | invalid name; unknown `from` | On a fresh codebook id: `name`, `from`, and with `from` a copy of its live nodes' registers with their stamps (FORMATS §4.6). Returns the id. |
-| `RenameCodebook` | `codebook`, `name` | unknown or locked codebook; invalid name | its `name` |
-| `LockCodebook` | `codebook`, `locked` | unknown codebook | its `locked`, if it differs |
-| `UseCodebook` | `codebook` | unknown codebook | `uses`; and for each of my codings made with another codebook that moves over without dropping a code (FORMATS §5.9), `codes` and `codebook` with the new one. `affected` is the number moved. |
-| `MergeCodebooks` | `a`, `b`, `name`, `choices[]` | unknown codebook; `a` = `b`; a conflict without a choice, or a choice for none | A fresh codebook with `name`, `from := [a, b]` and the merged registers (FORMATS §5.10). Returns the id. |
+| `CreateCodebook` | `name`, `from?` | invalid name; unknown or deleted `from` | On a fresh codebook id: `name`, `from`, and with `from` a copy of its live nodes' registers with their stamps (FORMATS §4.6). Returns the id. |
+| `RenameCodebook` | `codebook`, `name` | unknown, deleted or locked codebook; invalid name | its `name` |
+| `LockCodebook` | `codebook`, `locked` | unknown or deleted codebook | its `locked`, if it differs |
+| `DeleteCodebook` | `codebook` | the first codebook; the one I code with; unknown or locked codebook | its `deleted := true`, unless it is |
+| `RestoreCodebook` | `codebook` | unknown codebook | its `deleted := false`, if it is deleted |
+| `UseCodebook` | `codebook` | unknown or deleted codebook | `uses`; and for each of my codings made with another codebook that moves over without dropping a code (FORMATS §5.9), `codes` and `codebook` with the new one. `affected` is the number moved. |
+| `MergeCodebooks` | `a`, `b`, `name`, `choices[]` | unknown or deleted codebook; `a` = `b`; a conflict without a choice, or a choice for none | A fresh codebook with `name`, `from := [a, b]` and the merged registers (FORMATS §5.10). Returns the id. |
 
 **My codes on a unit where they are left out** are none, for every command: coding the unit again
 starts from nothing (FORMATS §5.12).

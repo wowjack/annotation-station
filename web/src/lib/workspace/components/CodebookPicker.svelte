@@ -7,7 +7,7 @@
 	let { ws, onChange }: { ws: WorkspaceState; onChange?: () => void } = $props();
 </script>
 
-{#if ws.books.length > 1}
+{#if ws.offered.length > 1 || ws.info.elsewhere > 0}
 	<div class="flex items-center gap-1.5">
 		<label for="codebook-picker">Codebook</label>
 		<select
@@ -20,7 +20,7 @@
 				onChange?.();
 			}}
 		>
-			{#each ws.books.filter((b) => !b.unknown) as book (book.id)}
+			{#each ws.offered as book (book.id)}
 				<option value={book.id}>
 					{book.name}{book.id === ws.info.my_codebook ? " (yours)" : ""}
 				</option>

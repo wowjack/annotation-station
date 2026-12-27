@@ -444,6 +444,8 @@ enum Seed {
     AcceptUnanimous,
     /// What kind of work, whose, which, and whether out or back.
     LeaveOut(u8, u8, Vec<u8>, bool),
+    /// What to do with a codebook as a whole, and which.
+    Book(u8, u8),
 }
 
 fn seed() -> impl Strategy<Value = Seed> {
@@ -467,6 +469,7 @@ fn seed() -> impl Strategy<Value = Seed> {
         i().prop_map(Seed::AcceptCoder),
         Just(Seed::AcceptUnanimous),
         (i(), i(), list(), any::<bool>()).prop_map(|(k, c, w, out)| Seed::LeaveOut(k, c, w, out)),
+        (i(), i()).prop_map(|(what, which)| Seed::Book(what, which)),
     ]
 }
 
@@ -581,6 +584,25 @@ fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
                 Command::LeaveOut { what }
             } else {
                 Command::BringBack { what }
+            }
+        }
+        Seed::Book(what, which) => {
+            let there: Vec<CodebookId> = eff.books.keys().cloned().collect();
+            let codebook = pick(&there, *which)?;
+            let name = "Round".to_owned();
+            match what % 6 {
+                0 => Command::CreateCodebook {
+                    name,
+                    from: Some(codebook),
+                },
+                1 => Command::RenameCodebook { codebook, name },
+                2 => Command::LockCodebook {
+                    codebook,
+                    locked: what % 4 < 2,
+                },
+                3 => Command::DeleteCodebook { codebook },
+                4 => Command::RestoreCodebook { codebook },
+                _ => Command::UseCodebook { codebook },
             }
         }
     })
@@ -774,7 +796,10 @@ proptest! {
             let Ok(executed) = s.execute(cmd.clone(), now, entropy(i as u64 + 1)) else { continue };
             let after = registers(&own_doc(&s));
             for (path, reg) in &after {
-                if before.get(path) != Some(reg) {
+                // The nodes of a copied codebook keep the stamps they had.
+                let copied = matches!(cmd, Command::CreateCodebook { .. })
+                    && (path.contains("/nodes/") || path.ends_with("/root_children"));
+                if before.get(path) != Some(reg) && !copied {
                     prop_assert!(reg.0 > clock, "{path} stamped {} after seeing {clock}", reg.0);
                 }
             }
@@ -789,6 +814,11 @@ proptest! {
                 prop_assert!(cycle_flags(s.effective()).is_subset(&cycles), "{cmd:?} made a cycle");
             }
             check_invariants(s.effective());
+            // Unlocking can: it brings back what was changed after the lock.
+            if let Command::DeleteCodebook { .. } | Command::RestoreCodebook { .. } | Command::LockCodebook { locked: true, .. } = &cmd {
+                prop_assert_eq!(&s.effective().coders, &old.coders, "{:?} changed a coding", cmd);
+                prop_assert!(!s.effective().books[&book(0)].deleted());
+            }
             if matches!(
                 cmd,
                 Command::SetConsensus { .. } | Command::AcceptCoder { .. } | Command::AcceptUnanimous { .. }
