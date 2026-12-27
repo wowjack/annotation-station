@@ -1,6 +1,6 @@
-//! Project bundles (FORMATS §9): a project folder as one `.zip`. Reading one treats it as
-//! hostile (SECURITY.md T2): only the folder's own paths are accepted, sizes are checked
-//! before anything is inflated, and inflation stops at the limit whatever the archive
+//! Project bundles (FORMATS §9): a project folder as one `.zip`, which says who made it. Reading
+//! one treats it as hostile (SECURITY.md T2): only the folder's own paths are accepted, sizes are
+//! checked before anything is inflated, and inflation stops at the limit whatever the archive
 //! claims.
 //!
 //! A folder zipped by hand is a bundle too. That adds a folder around the files, entries for
@@ -15,6 +15,7 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::error::{CoreError, Result};
+use crate::format::export::{self, Origin};
 use crate::format::{ProjectFile, batch, coder, project};
 use crate::ids::truncate;
 use crate::project::Project;
@@ -24,6 +25,14 @@ pub const MAX_CODERS: usize = 100;
 /// All files of a bundle together, uncompressed (FORMATS §1.6): 500 MB, counted as
 /// 500 × 2^20 bytes.
 pub const MAX_BYTES: u64 = 500 * 1024 * 1024;
+
+/// A bundle, read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bundle {
+    pub project: Project,
+    /// Who made it and when; `None` for a folder zipped by hand.
+    pub origin: Option<Origin>,
+}
 
 /// The limits, so that tests can check them without half a gigabyte of data.
 #[derive(Debug, Clone, Copy)]
@@ -75,7 +84,7 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
             if size > limits.coder_file {
                 return Err(too_big(path));
             }
-        } else if path != project::PATH && batch::of_path(path).is_none() {
+        } else if ![project::PATH, export::PATH].contains(&path) && batch::of_path(path).is_none() {
             return Err(CoreError::invalid_file(format!(
                 "the .zip contains {:?}, which is not part of a project",
                 truncate(path)
@@ -102,15 +111,18 @@ fn too_big_together() -> CoreError {
     CoreError::limit("the .zip's files are larger than 500 MB together")
 }
 
-/// Packs a project folder's files. Fails if [`unpack`] would refuse the result.
-pub fn pack(files: &[ProjectFile]) -> Result<Vec<u8>> {
-    check(
-        files
-            .iter()
-            .map(|f| (f.path.as_str(), f.bytes.len() as u64)),
-        LIMITS,
-    )?;
-    pack_as_is(files)
+/// Packs a project. Fails if [`unpack`] would refuse the result.
+pub fn pack(project: &Project, origin: &Origin) -> Result<Vec<u8>> {
+    let mut files = project.files();
+    files.push(ProjectFile {
+        path: export::PATH.to_owned(),
+        bytes: export::write(origin),
+    });
+    let sizes = files
+        .iter()
+        .map(|f| (f.path.as_str(), f.bytes.len() as u64));
+    check(sizes, LIMITS)?;
+    pack_as_is(&files)
 }
 
 /// Packs files whatever they are, for a copy that must not be refused: a project that this
@@ -132,8 +144,22 @@ pub fn pack_as_is(files: &[ProjectFile]) -> Result<Vec<u8>> {
 }
 
 /// Reads a bundle. Any problem with any file refuses all of it.
-pub fn unpack(bytes: &[u8]) -> Result<Project> {
-    Project::read(&read(bytes, LIMITS)?)
+pub fn unpack(bytes: &[u8]) -> Result<Bundle> {
+    let (about, files): (Vec<_>, Vec<_>) =
+        (read(bytes, LIMITS)?.into_iter()).partition(|f| f.path == export::PATH);
+    let project = Project::read(&files)?;
+    let origin = match about.first() {
+        None => None,
+        Some(file) => {
+            let origin = export::parse(&file.bytes).map_err(|e| e.in_file(export::PATH))?;
+            if origin.project != project.info.project {
+                let why = CoreError::invalid_file("it is about another project");
+                return Err(why.in_file(export::PATH));
+            }
+            Some(origin)
+        }
+    };
+    Ok(Bundle { project, origin })
 }
 
 fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {

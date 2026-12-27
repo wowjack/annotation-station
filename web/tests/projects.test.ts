@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
-import { recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
+import { recordDownloaded, undownloadedCoders, wholeProject } from "$lib/session/downloads";
 import { rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
 	addProject,
@@ -78,7 +78,7 @@ function withCoder(files: ProjectFile[], name: string, seed: number) {
 	const s = Session.open(files, T);
 	const id = s.setIdentity({ kind: "new", name }, T, entropy(seed));
 	s.execute({ command: "create_node", kind: "code", name: "Hope" }, T + 1, entropy(seed + 1));
-	const { name: zipName, bytes: zip } = s.export({ export: "bundle" });
+	const { name: zipName, bytes: zip } = s.export(wholeProject());
 	const result = { id, files: s.files(), zip: new File([zip as BlobPart], zipName) };
 	s.free();
 	return result;

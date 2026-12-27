@@ -2,6 +2,7 @@
 §11), and what the home screen says about each. What Safari itself does with stored projects is
 a manual check (TESTING.md)."""
 
+import json
 import re
 import zipfile
 from collections.abc import Callable
@@ -137,10 +138,17 @@ def test_creating_a_project_ends_by_offering_its_file(
     new_project(page, app_url, "Alex")
     made = download(page, "Download the project", tmp_path)
     expect(page.get_by_role("dialog")).to_have_count(0)
-    assert made.name == "reflections.zip"
+    # Named after the project, who made it and the day, and it says so inside.
+    day = page.evaluate("new Date().toLocaleDateString('sv')")
+    assert made.name == f"reflections-alex-{day}.zip"
     with zipfile.ZipFile(made) as z:
         paths = z.namelist()
-    assert [path.split("/")[0] for path in paths] == ["project.json", "data", "coders"]
+        origin = json.loads(z.read("export.json"))
+    tops = [path.split("/")[0] for path in paths]
+    assert tops == ["project.json", "data", "coders", "export.json"]
+    assert paths[2] == f"coders/{origin['by']}.json"
+    now = page.evaluate("Date.now()")
+    assert now - 60_000 < origin["exported"] <= now
     status(page, UNCHANGED)
     leave(page)
 
@@ -164,8 +172,12 @@ def test_the_home_screen_saves_a_project_as_a_file(
     expect(card).to_contain_text("changes not downloaded")
     made = download(page, "Download reflections", tmp_path)
     expect(card).not_to_contain_text("changes not downloaded")
+    # Here nobody has said who they are: it names no coder.
+    assert re.fullmatch(r"reflections-\d{4}-\d\d-\d\d\.zip", made.name)
     with zipfile.ZipFile(made) as z:
-        assert [path.split("/")[0] for path in z.namelist()] == ["project.json", "data", "coders"]
+        tops = [path.split("/")[0] for path in z.namelist()]
+        assert tops == ["project.json", "data", "coders", "export.json"]
+        assert "by" not in json.loads(z.read("export.json"))
 
     # Removing offers it too, while there is something to lose.
     page.get_by_role("button", name="Open reflections").click()

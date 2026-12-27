@@ -67,7 +67,8 @@
 				>
 				<span class="text-muted-foreground">
 					Everything in one file: the data, the codebook and everyone's work. Keep it as a backup,
-					or send it to your teammates. They open it on their home screen.
+					or send it to your teammates. They open it on their home screen. It says that you made it,
+					and when.
 				</span>
 				<!-- The work is only in this browser until it is downloaded (SPEC §11). -->
 				<span class="font-medium" data-testid="download-status" role="status"
@@ -86,7 +87,7 @@
 				variant={ws.app.undownloaded ? "default" : "outline"}
 				size="sm"
 				aria-label="Download project"
-				onclick={() => attempt(() => ws.app.download({ export: "bundle" }))}
+				onclick={() => attempt(() => ws.app.downloadProject())}
 				>Download</Button
 			>
 		</section>

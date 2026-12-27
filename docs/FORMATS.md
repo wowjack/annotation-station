@@ -857,8 +857,12 @@ told whose it is and how old:
 }
 ```
 
-`exported` is in ms since the Unix epoch, by the clock of the computer. `by` is absent if the bundle
-was made without opening the project, and the whole file is in one that was zipped by hand.
+`project` is that of `project.json`, and `exported` is in ms since the Unix epoch, by the clock of the
+computer. `by` is absent if the bundle was made without opening the project, and the whole file if it
+was zipped by hand. Nothing in the project depends on what it says.
+
+The app names a bundle `<project>-<coder>-<day>.zip`: the two names in lowercase letters, digits and
+hyphens, and the day where it was made, as `YYYY-MM-DD`. Without `by` it is `<project>-<day>.zip`.
 
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
 limits of §1.6 to the uncompressed sizes, and validates every file. Links, encrypted entries and

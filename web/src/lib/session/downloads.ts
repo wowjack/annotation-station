@@ -4,7 +4,16 @@
  * digest is kept, in `localStorage`.
  */
 import type { ProjectFile } from "$lib/core";
+import type { ExportRequest } from "$lib/core/types/ExportRequest";
 import { coderOfPath } from "$lib/storage/project-store";
+import { now, today } from "./entropy";
+
+/** The whole project in one file, made now. */
+export const wholeProject = (): ExportRequest => ({
+	export: "bundle",
+	exported_ms: now(),
+	date: today(),
+});
 
 const key = (projectId: string, coderId: string) =>
 	`annotation-station/downloaded/${projectId}/${coderId}`;

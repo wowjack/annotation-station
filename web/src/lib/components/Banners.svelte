@@ -24,11 +24,7 @@
 				this tab, and saving is tried again every few seconds. Download the project to keep them
 				safe.
 			</Alert.Description>
-			<Button
-				variant="outline"
-				size="sm"
-				class="mt-2 w-fit"
-				onclick={() => app.download({ export: "bundle" })}
+			<Button variant="outline" size="sm" class="mt-2 w-fit" onclick={() => app.downloadProject()}
 				>Download the project</Button
 			>
 		</Alert.Root>

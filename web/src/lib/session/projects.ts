@@ -11,7 +11,7 @@ import {
 	type WorkingCopy,
 	workingCopy,
 } from "$lib/storage/working-copies";
-import { recordDownloaded } from "./downloads";
+import { recordDownloaded, wholeProject } from "./downloads";
 import { now } from "./entropy";
 import { lockProject, type Release } from "./lock";
 
@@ -153,7 +153,7 @@ export async function downloadProject({ projectId, store }: WorkingCopy): Promis
 		return;
 	}
 	try {
-		download(session.export({ export: "bundle" }));
+		download(session.export(wholeProject()));
 	} finally {
 		session.free();
 	}

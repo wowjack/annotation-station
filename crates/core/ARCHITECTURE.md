@@ -49,6 +49,7 @@ crates/core/src/
 │  ├─ project.rs       project.json        (strict parse, write)
 │  ├─ batch.rs         data/<batch>.json   (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
+│  ├─ export.rs        export.json         (strict parse, write): who made a bundle, and when
 │  └─ codebook_file.rs codebook file       (parse, write)
 ├─ data.rs             Data: every batch of units, and which units count
 ├─ setup.rs            what the columns are for: Setup and its rules
@@ -706,10 +707,11 @@ Formats are FORMATS §7–§9. Notes:
 - The workbook's creation time is set explicitly with
   `DocProperties::set_creation_datetime` from the export request (never left to the
   library), so that the same request always yields the same bytes (golden files).
-- `bundle::pack` writes `project.json`, every data file and one canonical, joined coder file per
-  coder. `bundle::unpack` enforces the path whitelist
-  and size limits **before** inflating each entry (declared sizes are checked, and
-  inflation stops at the limit regardless of what the header claims).
+- `bundle::pack` writes `project.json`, every data file, one canonical, joined coder file per
+  coder, and `export.json`: who made it, and when. The request has the time and the day, since the
+  core has no clock. `bundle::unpack` returns the project and that note (`Bundle { project, origin }`).
+  It enforces the path whitelist and size limits **before** inflating each entry (declared sizes are
+  checked, and inflation stops at the limit regardless of what the header claims).
 
 As built (M8):
 
@@ -718,8 +720,8 @@ As built (M8):
   the same query the screen runs. Numbers are written in full (the shortest decimal that
   reads back as the same value); the screen rounds them.
 - Every cell of the workbook is a string: neither sheet has a numeric column.
-- The bundle's entries carry the fixed date 1980-01-01, so equal projects give equal
-  bytes. `pack` refuses what `unpack` would refuse. `unpack` takes the raw entry names,
+- The bundle's entries carry the fixed date 1980-01-01, so equal requests for equal projects give
+  equal bytes. `pack` refuses what `unpack` would refuse. `unpack` takes the raw entry names,
   which no other encoding or extra field can rename, and returns `project.json` first, then the
   data files, oldest first, and the coder files by id.
 - Codebook files are parsed into a flat, depth-first list (`FileNode { depth, … }`). The

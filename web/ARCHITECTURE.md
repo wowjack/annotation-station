@@ -449,8 +449,9 @@ The functions of `session/projects.ts`, all of which work on §4's storage and t
   core unpack and check it first). A project that is already there is never replaced. `project.json`
   is written last, so an interrupted one cannot be opened; it is listed as unfinished, and adding the
   project again starts over. If storage runs out, what was written is deleted again.
-- **`downloadProject`** saves the bundle from the home screen; the Export dialog does the same for the
-  open project.
+- **`downloadProject`** saves the bundle from the home screen, where nobody has said who they are, so
+  that it names nobody (FORMATS §9). The Export dialog does the same for the open project, and names
+  the coder.
 - **`removeProject`** deletes the project's directories and its `localStorage` entries, after the home
   screen warned about undownloaded changes.
 

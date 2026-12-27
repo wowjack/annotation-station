@@ -206,8 +206,8 @@ impl ProjectFiles {
 /// The files in a project bundle, after checking all of them. `project.json` comes first.
 #[wasm_bindgen(js_name = unpackBundle)]
 pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
-    let project = export::bundle::unpack(bytes).map_err(error)?;
-    Ok(ProjectFiles(project.files()))
+    let bundle = export::bundle::unpack(bytes).map_err(error)?;
+    Ok(ProjectFiles(bundle.project.files()))
 }
 
 /// A file to download.

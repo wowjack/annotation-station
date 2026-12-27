@@ -171,7 +171,7 @@ fn it_is_nowhere_to_be_seen_and_comes_back_as_it_was() {
     let mut s = t.ana.clone();
     let answer = page(&s)[0]["comments"][1]["id"].clone();
     let before = seen(&s);
-    let files = export(&s, json!({"export": "bundle"}));
+    let files = export(&s, common::bundle_at(1));
     let kinds = [
         (json!({"kind": "coder", "coder": bo}), 4), // three units and a comment
         (json!({"kind": "coder", "coder": ana}), 3),
@@ -199,8 +199,8 @@ fn it_is_nowhere_to_be_seen_and_comes_back_as_it_was() {
         assert_eq!(s.revision(), revision);
         assert_eq!(s.project().coders[bo], t.ana.project().coders[bo]);
         // It is still in the file one sends on, and so is that it is left out.
-        let sent = bundle::unpack(&export(&s, json!({"export": "bundle"}))).unwrap();
-        let mut again = Session::new(sent, 1000);
+        let sent = bundle::unpack(&export(&s, common::bundle_at(1))).unwrap();
+        let mut again = Session::new(sent.project, 1000);
         again
             .set_identity(
                 Identity::Existing { coder: ana.clone() },
@@ -217,7 +217,7 @@ fn it_is_nowhere_to_be_seen_and_comes_back_as_it_was() {
         assert_eq!(list(&s), json!([]), "{what}");
         assert_eq!(bring_back(&mut s, now + 3, &what), 0, "{what}");
     }
-    assert_ne!(export(&s, json!({"export": "bundle"})), files);
+    assert_ne!(export(&s, common::bundle_at(1)), files);
 }
 
 /// Alex left out the coding she knew: when its coder changes it, it counts again.

@@ -716,11 +716,11 @@ proptest! {
     fn exports_carry_the_whole_state(a in doc(0), b in doc(1), c in doc(2), copy in doc(1)) {
         let s = session_with(&[&a, &b, &c, &copy]);
         let export = |s: &Session, what: &str| {
-            let request = serde_json::from_value(serde_json::json!({"export": what})).unwrap();
-            s.export(&request).unwrap().bytes
+            let json = if what == "bundle" { common::bundle_at(1) } else { serde_json::json!({"export": what}) };
+            s.export(&serde_json::from_value(json).unwrap()).unwrap().bytes
         };
         // The bundle, opened as a project, shows the same state.
-        let project = bundle::unpack(&export(&s, "bundle")).unwrap();
+        let project = bundle::unpack(&export(&s, "bundle")).unwrap().project;
         prop_assert_eq!(&project, s.project());
         let unpacked = Session::new(project, 1);
         prop_assert_eq!(unpacked.effective(), s.effective());

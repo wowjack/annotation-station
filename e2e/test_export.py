@@ -87,11 +87,11 @@ def test_every_project_export_equals_its_golden_file(project: Page) -> None:
     assert name == "annotations.xlsx"
     assert sheets(workbook) == json.loads(golden("annotations.xlsx.json"))
     name, bundle = download(page, "Download project")
-    assert name == "caf-notes-pilot.zip"
+    assert re.fullmatch(r"caf-notes-pilot-ana-\d{4}-\d\d-\d\d\.zip", name)
     with zipfile.ZipFile(io.BytesIO(bundle)) as z:
-        assert {n: z.read(n) for n in z.namelist()} == {
-            path: (PROJECT / path).read_bytes() for path in FILES
-        }
+        files = {n: z.read(n) for n in z.namelist()}
+    assert json.loads(files.pop("export.json"))["by"] == "ana-0001"
+    assert files == {path: (PROJECT / path).read_bytes() for path in FILES}
 
 
 def rows(content: bytes) -> list[dict[str, str]]:

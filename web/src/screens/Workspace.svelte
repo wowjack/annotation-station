@@ -316,7 +316,7 @@
 				<div class="flex gap-2">
 					<Button
 						onclick={() => {
-							app.download({ export: "bundle" });
+							app.downloadProject();
 							offering = false;
 						}}
 						>Download the project</Button

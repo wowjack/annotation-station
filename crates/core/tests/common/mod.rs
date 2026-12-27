@@ -20,7 +20,7 @@ use annotation_station_core::ids::{BatchId, CoderId, NodeId, ProjectId, UnitId};
 use annotation_station_core::model::{Dataset, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Executed, Identity, Session};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub const UNITS: [&str; 4] = ["u1", "u2", "u3", "u4"];
 
@@ -177,6 +177,11 @@ pub fn coder(name: &str, pool: &Pool, now: u64) -> (Session, CoderId) {
         .set_identity(Identity::New { name: name.into() }, now, entropy(now))
         .unwrap();
     (s, id)
+}
+
+/// The request for the whole project as a `.zip`.
+pub fn bundle_at(now: u64) -> Value {
+    json!({"export": "bundle", "exported_ms": now, "date": "2026-12-28"})
 }
 
 pub fn command(json: Value) -> Command {

@@ -14,9 +14,12 @@ use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
+use annotation_station_core::VERSION;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::export::{ExportRequest, Exported, bundle};
+use annotation_station_core::format::export::{self as export_note, Origin};
 use annotation_station_core::format::{ProjectFile, codebook_file};
+use annotation_station_core::ids::{CoderId, ProjectId};
 use annotation_station_core::session::{Identity, Session};
 use calamine::{Data, Reader, Xlsx};
 use common::{Pool, create, entropy, run};
@@ -324,17 +327,71 @@ fn an_import_that_would_make_my_file_unreadable_is_refused() {
 }
 
 fn packed(s: &Session) -> Exported {
-    export(s, json!({"export": "bundle"})).unwrap()
+    export(s, common::bundle_at(NOW)).unwrap()
 }
 
 #[test]
-fn a_bundle_is_the_project_folder() {
+fn a_bundle_is_the_project_folder_and_says_who_made_it_when() {
     let file = packed(&ana());
-    assert_eq!(file.name, "caf-notes-pilot.zip");
-    assert_eq!(bundle::unpack(&file.bytes).unwrap().files(), folder());
+    assert_eq!(file.name, "caf-notes-pilot-ana-2026-12-28.zip");
+    let read = bundle::unpack(&file.bytes).unwrap();
+    assert_eq!(read.project.files(), folder());
+    let origin = read.origin.unwrap();
+    assert_eq!(origin.by, Some(CoderId::parse("ana-0001").unwrap()));
+    assert_eq!((origin.exported, origin.app.as_str()), (NOW, VERSION));
     assert_eq!(packed(&ana()).bytes, file.bytes);
+
     // Before choosing who you are, too.
-    assert_eq!(packed(&open(&folder())).bytes, file.bytes);
+    let file = packed(&open(&folder()));
+    assert_eq!(file.name, "caf-notes-pilot-2026-12-28.zip");
+    let read = bundle::unpack(&file.bytes).unwrap();
+    assert_eq!(read.project.files(), folder());
+    assert_eq!(read.origin.unwrap().by, None);
+
+    for (time, day) in [
+        (0, "2026-12-28"),
+        (NOW, "28.12.2026"),
+        (NOW, "../../../../"),
+    ] {
+        let request = json!({"export": "bundle", "exported_ms": time, "date": day});
+        let e = export(&ana(), request).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidRequest, "{time} {day}");
+    }
+}
+
+#[test]
+fn what_a_bundle_says_about_itself_is_checked() {
+    let origin = Origin {
+        project: ana().project().info.project.clone(),
+        by: None,
+        exported: NOW,
+        app: VERSION.into(),
+    };
+    let with = |note: &[u8]| {
+        let files = folder();
+        let mut all: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|f| (f.path.as_str(), &f.bytes[..]))
+            .collect();
+        all.push(("export.json", note));
+        bundle::unpack(&zip(&all))
+    };
+    let read = with(&export_note::write(&origin)).unwrap();
+    assert_eq!(read.origin.as_ref(), Some(&origin));
+
+    let other = Origin {
+        project: ProjectId::parse("p_zzzzzzzzzz").unwrap(),
+        ..origin
+    };
+    for (note, why) in [
+        (export_note::write(&other), "another project"),
+        (b"{}".to_vec(), "not an Annotation Station file"),
+    ] {
+        let e = with(&note).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidFile);
+        assert_eq!(e.detail["file"], "export.json");
+        assert!(e.message.contains(why), "{}", e.message);
+    }
 }
 
 #[test]
@@ -345,7 +402,7 @@ fn a_bundle_has_unsaved_work() {
         NOW,
         json!({"command": "add_comment", "unit": "r6", "text": "unsaved"}),
     );
-    let files = bundle::unpack(&packed(&s).bytes).unwrap().files();
+    let files = bundle::unpack(&packed(&s).bytes).unwrap().project.files();
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(
         paths,
@@ -380,7 +437,8 @@ fn only_the_paths_of_a_project_are_accepted() {
         .iter()
         .map(|f| (f.path.as_str(), f.bytes.as_slice()))
         .collect();
-    assert_eq!(bundle::unpack(&zip(&base)).unwrap().files(), files);
+    let read = bundle::unpack(&zip(&base)).unwrap();
+    assert_eq!((read.project.files(), read.origin), (files.clone(), None));
     let ana = files[2].bytes.as_slice();
     for path in [
         "../project.json",
@@ -438,19 +496,17 @@ fn only_the_paths_of_a_project_are_accepted() {
 #[test]
 fn files_are_packed_as_they_are_whatever_they_hold() {
     let mut files = folder();
-    assert_eq!(
-        bundle::pack_as_is(&files).unwrap(),
-        bundle::pack(&files).unwrap()
-    );
+    let read = bundle::unpack(&bundle::pack_as_is(&files).unwrap()).unwrap();
+    assert_eq!(read.project.files(), files);
     files.push(ProjectFile {
         path: "coders/ana-0001 (2).json".into(),
         bytes: b"another copy".to_vec(),
     });
+    let zip = bundle::pack_as_is(&files).unwrap();
     assert_eq!(
-        bundle::pack(&files).unwrap_err().code,
+        bundle::unpack(&zip).unwrap_err().code,
         ErrorCode::InvalidFile
     );
-    let zip = bundle::pack_as_is(&files).unwrap();
     let mut zip = ZipArchive::new(Cursor::new(zip)).unwrap();
     assert_eq!(zip.len(), files.len());
     for f in &files {
@@ -491,7 +547,7 @@ fn a_project_folder_zipped_by_hand_is_a_bundle() {
         }
         let bytes = zip.finish().unwrap().into_inner();
         assert_eq!(
-            bundle::unpack(&bytes).unwrap().files(),
+            bundle::unpack(&bytes).unwrap().project.files(),
             files,
             "in {around:?}"
         );
@@ -612,12 +668,13 @@ fn damaged_bundles_are_errors() {
     for cut in (0..good.len()).step_by(37) {
         assert!(bundle::unpack(&good[..cut]).is_err());
     }
-    // Whatever one changed byte does, it never yields different files.
+    // Whatever one changed byte does, it never yields anything different.
+    let whole = bundle::unpack(&good).unwrap();
     for at in 0..good.len() {
         let mut bytes = good.clone();
         bytes[at] ^= 0x55;
-        if let Ok(files) = bundle::unpack(&bytes) {
-            assert_eq!(files.files(), folder(), "byte {at}");
+        if let Ok(read) = bundle::unpack(&bytes) {
+            assert_eq!(read, whole, "byte {at}");
         }
     }
 }

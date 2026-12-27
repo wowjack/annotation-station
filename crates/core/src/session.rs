@@ -71,7 +71,7 @@ pub struct Session {
     revision: u64,
 }
 
-fn check_now(now_ms: u64) -> Result<()> {
+pub(crate) fn check_now(now_ms: u64) -> Result<()> {
     if (1..=MAX_TIME_MS).contains(&now_ms) {
         Ok(())
     } else {

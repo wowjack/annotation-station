@@ -350,6 +350,9 @@ impl Bench {
     pub fn export(&self, what: &str) -> Result<usize, JsError> {
         let request = match what {
             "workbook" => serde_json::json!({"export": what, "created_ms": 1_796_400_000_000_u64}),
+            "bundle" => serde_json::json!({
+                "export": what, "exported_ms": 1_796_400_000_000_u64, "date": "2026-12-04",
+            }),
             _ => serde_json::json!({"export": what}),
         };
         let request = serde_json::from_value(request).map_err(err)?;

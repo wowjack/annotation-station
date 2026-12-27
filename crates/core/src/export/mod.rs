@@ -11,13 +11,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::agreement::{AgreementInfo, Spread, Stat};
-use crate::error::Result;
+use crate::error::{CoreError, Result};
 use crate::format::codebook_file::{self, FileNode};
+use crate::format::export::Origin;
 use crate::ids::{CodeId, CoderId, NodeId, slug};
 use crate::merge::{Effective, Node};
 use crate::model::NodeKind;
 use crate::query;
-use crate::session::Session;
+use crate::session::{Session, check_now};
 use crate::view::engine::{describe, who_coder};
 use crate::view::{Scope, Who};
 
@@ -35,8 +36,13 @@ pub enum ExportRequest {
     },
     /// `codebook.json`, for `import_codebook` in another project.
     Codebook {},
-    /// The whole project folder as a `.zip`.
-    Bundle {},
+    /// The whole project as a `.zip`, which says who made it and when.
+    Bundle {
+        /// Now, in ms since the Unix epoch.
+        exported_ms: u64,
+        /// The day it is there, as `YYYY-MM-DD`, for the file's name.
+        date: String,
+    },
     /// `agreement.csv`: the answer to the `agreement` query.
     Agreement {
         scope: Scope,
@@ -90,11 +96,20 @@ pub fn run(session: &Session, request: &ExportRequest) -> Result<Exported> {
             "application/json",
             codebook_file::write(&file_nodes(eff))?,
         ),
-        ExportRequest::Bundle {} => (
-            format!("{}.zip", slug(&session.project().info.name, "project")),
-            "application/zip",
-            bundle::pack(&session.project().files())?,
-        ),
+        ExportRequest::Bundle { exported_ms, date } => {
+            check_now(*exported_ms)?;
+            let origin = Origin {
+                project: session.project().info.project.clone(),
+                by: session.identity().cloned(),
+                exported: *exported_ms,
+                app: crate::VERSION.to_owned(),
+            };
+            (
+                bundle_name(session, date)?,
+                "application/zip",
+                bundle::pack(session.project(), &origin)?,
+            )
+        }
         ExportRequest::Agreement { scope, coders } => (
             "agreement.csv".into(),
             CSV,
@@ -111,6 +126,22 @@ pub fn run(session: &Session, request: &ExportRequest) -> Result<Exported> {
         ),
     };
     Ok(Exported { name, mime, bytes })
+}
+
+/// `<project>-<coder>-<day>.zip`, so that several people's files can lie side by side.
+fn bundle_name(session: &Session, day: &str) -> Result<String> {
+    let is_day = |(i, b): (usize, u8)| match i {
+        4 | 7 => b == b'-',
+        _ => b.is_ascii_digit(),
+    };
+    if day.len() != 10 || !day.bytes().enumerate().all(is_day) {
+        return Err(CoreError::invalid_request("the day must be YYYY-MM-DD"));
+    }
+    let project = slug(&session.project().info.name, "project");
+    let me = session.own_document().map(|d| slug(&d.name.v, "coder"));
+    let parts = [Some(project.as_str()), me.as_deref(), Some(day)];
+    let parts: Vec<&str> = parts.into_iter().flatten().collect();
+    Ok(format!("{}.zip", parts.join("-")))
 }
 
 fn header(names: &[&'static str]) -> Row<'static> {

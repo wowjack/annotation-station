@@ -84,7 +84,7 @@ The session tests (`crates/core/tests/`):
 | `project.rs` | A project is read whole or not at all; a session writes one file |
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
-| `export.rs` | Every export against its golden file, the codebook round trip, crafted bundles |
+| `export.rs` | Every export against its golden file, the codebook round trip, what a bundle says about itself, crafted bundles |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |

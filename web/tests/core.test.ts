@@ -89,8 +89,8 @@ describe("the core through WASM", () => {
 		// Creating a workbook reads the clock of the platform, which must exist here.
 		const workbook = () => s.export({ export: "workbook", created_ms: T }).bytes;
 		expect(workbook()).toEqual(workbook());
-		const bundle = s.export({ export: "bundle" });
-		expect(bundle.name).toBe("study.zip");
+		const bundle = s.export({ export: "bundle", exported_ms: T, date: "2026-12-28" });
+		expect(bundle.name).toBe("study-alex-2026-12-28.zip");
 		expect(unpackBundle(bundle.bytes)).toEqual(s.files());
 		// Files that cannot be opened are packed as they are.
 		const odd = [{ path: "project.json", bytes: bytes("{}") }];

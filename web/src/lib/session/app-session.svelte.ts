@@ -10,7 +10,7 @@ import type { Identity } from "$lib/core/types/Identity";
 import type { Query } from "$lib/core/types/Query";
 import type { QueryResult } from "$lib/core/types/QueryResult";
 import { download } from "$lib/download";
-import { recordDownloaded, undownloadedCoders } from "./downloads";
+import { recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
 import { entropy, now } from "./entropy";
 import { rememberIdentity } from "./identity";
 import type { OpenedProject } from "./projects";
@@ -111,9 +111,13 @@ export class AppSession {
 
 	/** Makes an export and gives it to the browser to save. */
 	download(request: ExportRequest): void {
+		download(this.project.session.export(request));
+	}
+
+	/** Gives the whole project, with everyone's work, to the browser to save. */
+	downloadProject(): void {
 		const { session, projectId } = this.project;
-		download(session.export(request));
-		if (request.export !== "bundle") return;
+		this.download(wholeProject());
 		const { commands } = this;
 		void recordDownloaded(projectId, session.files()).then(() => {
 			if (this.commands === commands) this.undownloaded = false;

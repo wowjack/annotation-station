@@ -10,4 +10,12 @@ export type ExportRequest = { "export": "codes", } | { "export": "workbook",
 /**
  * Recorded in the file as its creation time, ms since the Unix epoch.
  */
-created_ms: number, } | { "export": "codebook", } | { "export": "bundle", } | { "export": "agreement", scope: Scope, coders?: Array<CoderId>, } | { "export": "summary", scope: Scope, source: Who, by_field?: string, };
+created_ms: number, } | { "export": "codebook", } | { "export": "bundle", 
+/**
+ * Now, in ms since the Unix epoch.
+ */
+exported_ms: number, 
+/**
+ * The day it is there, as `YYYY-MM-DD`, for the file's name.
+ */
+date: string, } | { "export": "agreement", scope: Scope, coders?: Array<CoderId>, } | { "export": "summary", scope: Scope, source: Who, by_field?: string, };
