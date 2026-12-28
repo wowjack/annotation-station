@@ -1,5 +1,5 @@
-//! Line diff (`crates/core/ARCHITECTURE.md` §14): what changed between two texts, line by
-//! line, for the `diff-prev` renderer.
+//! What changed between two texts (`crates/core/ARCHITECTURE.md` §14): line by line, for the
+//! `diff-prev` renderer, and word by word, for two versions of a description or a comment.
 //!
 //! A line ends at `\n` or `\r\n`; the ending is not part of the line, so texts differing
 //! only in line endings, or in a final newline, compare equal. The diff is Myers' (via
@@ -85,6 +85,75 @@ pub fn lines(old: &str, new: &str) -> Result<Vec<DiffLine>, CoreError> {
         }
     }
     Ok(out)
+}
+
+/// A piece of a text, and whether the other text has something else there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct DiffPiece {
+    pub text: String,
+    pub differs: bool,
+}
+
+/// Two texts in pieces, which put together are the texts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct DiffWords {
+    pub old: Vec<DiffPiece>,
+    pub new: Vec<DiffPiece>,
+}
+
+/// Marks where two texts differ. What is between words does not count.
+pub fn words(old: &str, new: &str) -> Result<DiffWords, CoreError> {
+    let (a, b) = (split_words(old), split_words(new));
+    for (side, text, list) in [("old", old, &a), ("new", new, &b)] {
+        if text.len() > MAX_DIFF_BYTES || list.len() > MAX_DIFF_LINES {
+            return Err(
+                CoreError::limit("A text is too long to be compared word by word.")
+                    .with("side", side),
+            );
+        }
+    }
+    let keys =
+        |words: &[&str]| -> Vec<String> { words.iter().map(|w| w.trim().to_owned()).collect() };
+    let mut out = DiffWords {
+        old: Vec::new(),
+        new: Vec::new(),
+    };
+    for op in similar::capture_diff_slices(Algorithm::Myers, &keys(&a), &keys(&b)) {
+        let (tag, old_range, new_range) = op.as_tag_tuple();
+        let differs = tag != Op::Equal;
+        for (words, range, pieces) in [(&a, old_range, &mut out.old), (&b, new_range, &mut out.new)]
+        {
+            let text: String = words.get(range).into_iter().flatten().copied().collect();
+            match pieces.last_mut() {
+                Some(last) if last.differs == differs => last.text.push_str(&text),
+                _ if text.is_empty() => {}
+                _ => pieces.push(DiffPiece { text, differs }),
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The words of a text and the signs between them, each with the space after it.
+fn split_words(text: &str) -> Vec<&str> {
+    let mut starts = Vec::new();
+    let mut before = None;
+    for (at, c) in text.char_indices() {
+        let goes_on = match before {
+            None => false,
+            Some(_) if c.is_whitespace() => true,
+            Some(last) => c.is_alphanumeric() && char::is_alphanumeric(last),
+        };
+        if !goes_on {
+            starts.push(at);
+        }
+        before = Some(c);
+    }
+    let ends = starts.iter().skip(1).copied().chain([text.len()]);
+    let words = starts.iter().zip(ends);
+    words.filter_map(|(from, to)| text.get(*from..to)).collect()
 }
 
 /// The lines of a text, without their endings. An empty text has no lines.
@@ -186,6 +255,48 @@ mod tests {
         assert_eq!(show("\n", ""), ["-"]);
     }
 
+    /// Both texts with what differs in brackets.
+    fn marked(old: &str, new: &str) -> [String; 2] {
+        let words = words(old, new).unwrap();
+        for (pieces, text) in [(&words.old, old), (&words.new, new)] {
+            let whole: String = pieces.iter().map(|p| p.text.as_str()).collect();
+            assert_eq!(whole, text);
+        }
+        [words.old, words.new].map(|pieces| {
+            let marked = pieces.into_iter().map(|p| {
+                if p.differs {
+                    format!("[{}]", p.text)
+                } else {
+                    p.text
+                }
+            });
+            marked.collect()
+        })
+    }
+
+    #[test]
+    fn marks_the_words_that_differ() {
+        assert_eq!(
+            marked(
+                "Blocked by the tool.",
+                "Blocked by a slow tool, and says so."
+            ),
+            [
+                "Blocked by [the ]tool.",
+                "Blocked by [a slow ]tool[, and says so]."
+            ]
+        );
+        assert_eq!(marked("same", "same"), ["same", "same"]);
+        assert_eq!(marked("", "é über 漢字"), ["", "[é über 漢字]"]);
+        assert_eq!(marked(" \n", ""), ["[ \n]", ""]);
+    }
+
+    #[test]
+    fn space_between_words_does_not_count() {
+        let (old, new) = ("One  word\nper line", "One word per line ");
+        assert_eq!(marked(old, new), [old, new]);
+    }
+
     #[test]
     fn refuses_inputs_above_the_limit() {
         let big = "x".repeat(MAX_DIFF_BYTES + 1);
@@ -194,6 +305,7 @@ mod tests {
             assert_eq!(err.code, ErrorCode::LimitExceeded);
             assert_eq!(err.detail.get("side").map(String::as_str), Some(side));
         }
+        assert!(words(&big, "").is_err() && words("", &"x ".repeat(MAX_DIFF_LINES + 1)).is_err());
         let at_limit = "x".repeat(MAX_DIFF_BYTES);
         assert!(lines(&at_limit, "").is_ok());
 
@@ -229,6 +341,19 @@ mod tests {
             proptest::prop_assert_eq!(new_text, split(&new).join("\n"));
             proptest::prop_assert_eq!(old_numbers, expect_numbers(split(&old).len()));
             proptest::prop_assert_eq!(new_numbers, expect_numbers(split(&new).len()));
+        }
+
+        /// The pieces put together are the texts (`marked` checks it), and what is not marked is the
+        /// same on both sides but for the space.
+        #[test]
+        fn words_that_are_not_marked_are_the_same(old in "[ab.é \n]{0,20}", new in "[ab.é \n]{0,20}") {
+            marked(&old, &new);
+            let words = words(&old, &new).unwrap();
+            let same = |pieces: &[DiffPiece]| -> String {
+                let same = pieces.iter().filter(|p| !p.differs);
+                same.flat_map(|p| p.text.split_whitespace()).collect()
+            };
+            proptest::prop_assert_eq!(same(&words.old), same(&words.new));
         }
     }
 

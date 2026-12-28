@@ -77,6 +77,12 @@ pub fn diff_lines(old: &str, new: &str) -> Result<String, JsError> {
     json(&annotation_station_core::diff::lines(old, new).map_err(error)?)
 }
 
+/// Where two texts differ, word by word, as JSON `DiffWords`.
+#[wasm_bindgen(js_name = diffWords)]
+pub fn diff_words(old: &str, new: &str) -> Result<String, JsError> {
+    json(&annotation_station_core::diff::words(old, new).map_err(error)?)
+}
+
 /// Panics, so tests can check how a core panic is handled.
 #[cfg(feature = "test-hooks")]
 #[wasm_bindgen(js_name = panicForTest)]

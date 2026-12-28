@@ -49,7 +49,7 @@ fn layer<'a>(
         Who::Anyone => Err(CoreError::invalid_request(
             "a summary is of one coder or the consensus",
         )),
-        Who::Me | Who::Coder(_) => who_coder(ctx, source)
+        Who::Me | Who::Coder(_) => who_coder(ctx.me, source)
             .and_then(|c| eff.coders.get(c))
             .map(|state| state.codes.iter().collect())
             .ok_or_else(|| CoreError::invalid_request(format!("there is no coder {source}"))),

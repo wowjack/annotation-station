@@ -277,8 +277,9 @@ fn scope_text(session: &Session, scope: &Scope) -> String {
         Scope::All {} => "all units".into(),
         Scope::View { view } if view.filters.is_empty() => "all units".into(),
         Scope::View { view } => {
-            let ctx = session.view_context();
-            let filters: Vec<String> = view.filters.iter().map(|f| describe(f, &ctx)).collect();
+            let (state, me) = (session.effective(), session.identity());
+            let filters = view.filters.iter().map(|f| describe(f, state, me));
+            let filters: Vec<String> = filters.collect();
             format!("units where: {}", filters.join("; "))
         }
         Scope::Units { ids } => {
@@ -392,7 +393,7 @@ fn summary_rows<'s>(
     by_field: Option<&str>,
 ) -> Result<Vec<Row<'s>>> {
     let info = query::summary(session, scope, source, by_field)?;
-    let source = who_coder(&session.view_context(), source)
+    let source = who_coder(session.identity(), source)
         .map_or_else(|| source.to_string(), CoderId::to_string);
     let mut head = header(&[
         "kind",

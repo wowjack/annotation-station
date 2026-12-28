@@ -165,13 +165,14 @@ pub(super) fn page_of(
 ) -> Result<PageInfo> {
     let all = placed(session, view, keep)?;
     let size = view.page_size as usize;
-    let ctx = session.view_context();
+    let (state, me) = (session.effective(), session.identity());
+    let filters = view.filters.iter().map(|f| describe(f, state, me));
     let units = (page.saturating_mul(size)..all.len())
         .take(size)
         .filter_map(|position| page_unit(session, &all, position))
         .collect();
     Ok(PageInfo {
-        filters: view.filters.iter().map(|f| describe(f, &ctx)).collect(),
+        filters: filters.collect(),
         total: all.len(),
         pages: all.len().div_ceil(size.max(1)),
         page,

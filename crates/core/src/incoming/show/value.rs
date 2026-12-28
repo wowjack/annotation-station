@@ -1,5 +1,6 @@
 //! What each copy says of what a change is about.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -20,6 +21,8 @@ use crate::merge::winner::Win;
 use crate::merge::{Effective, default_name};
 use crate::model::Color;
 use crate::setup::Setup;
+use crate::view::Filter;
+use crate::view::engine::describe;
 
 /// What one copy says of something.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -71,6 +74,8 @@ pub enum Value {
     },
     Setup {
         setup: Setup,
+        /// The filters it starts with, in words.
+        filters: Vec<String>,
     },
     NewNode {
         description: String,
@@ -124,8 +129,11 @@ impl Incoming {
                 };
                 let (before, mine, theirs) = (of(&two.before), of(&two.mine), of(&two.theirs));
                 let changed = PartOf(&before, *part) != PartOf(&mine, *part);
-                [changed.then_some(before), Some(mine), Some(theirs)]
-                    .map(|setup| Some(Value::Setup { setup: setup? }))
+                [changed.then_some(before), Some(mine), Some(theirs)].map(|setup| {
+                    let setup = setup?;
+                    let filters = setup.filters.iter().map(|f| self.in_words(f)).collect();
+                    Some(Value::Setup { setup, filters })
+                })
             }
             About::Independent {} => each(&Two::of(copies, |d| d.independent.as_ref()), on),
             About::Uses {} => {
@@ -221,6 +229,17 @@ impl Incoming {
                 [None, of(&copies.mine), of(&copies.joined)]
             }
         }
+    }
+
+    /// What a filter lets through, with codes and coders called as they come out.
+    fn in_words(&self, filter: &Filter) -> String {
+        let states = self.states(&self.my_codebook).into_iter().flatten();
+        let mut states = states.filter(|state| match filter {
+            Filter::HasCode { code, .. } => state.node(code).is_some(),
+            _ => true,
+        });
+        let state = states.next().map_or_else(Default::default, Cow::Borrowed);
+        describe(filter, &state, Some(&self.me))
     }
 
     fn said_of_unit(&self, unit: &UnitId) -> Said {

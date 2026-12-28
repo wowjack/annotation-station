@@ -6,6 +6,7 @@ import {
 	classify,
 	coreVersion,
 	diffLines,
+	diffWords,
 	ImportJob,
 	importers,
 	type ProjectFile,
@@ -240,6 +241,17 @@ describe("diffLines", () => {
 			{ tag: "equal", old_line: 3, new_line: 2, text: "c" },
 			{ tag: "insert", old_line: null, new_line: 3, text: "d" },
 		]);
+	});
+
+	it("marks the words that differ on both sides", () => {
+		expect(diffWords("a code", "a good code")).toEqual({
+			old: [{ text: "a code", differs: false }],
+			new: [
+				{ text: "a ", differs: false },
+				{ text: "good ", differs: true },
+				{ text: "code", differs: false },
+			],
+		});
 	});
 
 	it("refuses texts over its limits with limit_exceeded", () => {

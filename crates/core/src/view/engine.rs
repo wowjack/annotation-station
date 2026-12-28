@@ -50,9 +50,9 @@ pub struct Placed<'a> {
 pub type InScope<'a> = BTreeMap<usize, &'a Unit>;
 
 /// The coder a `Who` names, if it names one.
-pub fn who_coder<'a>(ctx: &Context<'a>, who: &'a Who) -> Option<&'a CoderId> {
+pub fn who_coder<'a>(me: Option<&'a CoderId>, who: &'a Who) -> Option<&'a CoderId> {
     match who {
-        Who::Me => ctx.me,
+        Who::Me => me,
         Who::Coder(c) => Some(c),
         Who::Anyone | Who::Consensus => None,
     }
@@ -97,7 +97,7 @@ fn any_coding(
         Who::Consensus => eff.consensus.get(unit).is_some_and(|c| test(&c.codes)),
         Who::Me | Who::Coder(_) => eff
             .coders
-            .get(who_coder(ctx, by)?)?
+            .get(who_coder(ctx.me, by)?)?
             .codes
             .get(unit)
             .is_some_and(test),
@@ -118,14 +118,14 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
         }
         Filter::Discuss { by } => match by {
             Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
-            _ => who_coder(ctx, by)
+            _ => who_coder(ctx.me, by)
                 .and_then(|c| eff.coders.get(c))
                 .is_some_and(|s| s.discuss.contains(id)),
         },
         Filter::Disagreement {} => eff.disagreement(id),
         Filter::OtherCodebook { by } => match by {
             Who::Anyone => eff.coders.values().any(|s| s.elsewhere.contains_key(id)),
-            _ => who_coder(ctx, by)
+            _ => who_coder(ctx.me, by)
                 .and_then(|c| eff.coders.get(c))
                 .is_some_and(|s| s.elsewhere.contains_key(id)),
         },
@@ -133,13 +133,12 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
 }
 
 /// A filter in words, for people and for exports.
-pub fn describe(filter: &Filter, ctx: &Context) -> String {
-    let name = |by: &Who| match who_coder(ctx, by) {
-        Some(c) => ctx
-            .effective
-            .coders
-            .get(c)
-            .map_or_else(|| c.to_string(), |s| s.name.clone()),
+pub fn describe(filter: &Filter, state: &Effective, me: Option<&CoderId>) -> String {
+    let name = |by: &Who| match who_coder(me, by) {
+        Some(c) => {
+            let known = state.coders.get(c);
+            known.map_or_else(|| c.to_string(), |s| s.name.clone())
+        }
         None => by.to_string(),
     };
     match filter {
@@ -164,7 +163,7 @@ pub fn describe(filter: &Filter, ctx: &Context) -> String {
         Filter::NothingApplies { by: Who::Consensus } => "nothing applies by consensus".into(),
         Filter::NothingApplies { by } => format!("nothing applies, says {}", name(by)),
         Filter::HasCode { code, by, has } => {
-            let node = ctx.effective.node(code);
+            let node = state.node(code);
             let code = node.map_or_else(|| code.to_string(), |n| n.name.clone());
             let what = if *has { "has" } else { "does not have" };
             match by {

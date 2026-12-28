@@ -14,7 +14,11 @@ codes: Array<Chip> | null, flag: boolean,
 /**
  * The codebook they are from, if it is not the one I code with.
  */
-codebook: string | null, } | { "value": "comment", text: string | null, } | { "value": "unit", fields: { [key in string]: string } | null, } | { "value": "setup", setup: Setup, } | { "value": "new_node", description: string, color: Color | null, groups: Array<string>, } | { "value": "new_codebook", codes: number, 
+codebook: string | null, } | { "value": "comment", text: string | null, } | { "value": "unit", fields: { [key in string]: string } | null, } | { "value": "setup", setup: Setup, 
+/**
+ * The filters it starts with, in words.
+ */
+filters: Array<string>, } | { "value": "new_node", description: string, color: Color | null, groups: Array<string>, } | { "value": "new_codebook", codes: number, 
 /**
  * The codebooks it was made from.
  */

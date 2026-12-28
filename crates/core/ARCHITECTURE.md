@@ -96,7 +96,7 @@ crates/core/src/
 │  └─ natural.rs       natural sort
 ├─ agreement.rs        percent agreement, Cohen, Fleiss, Krippendorff
 ├─ summary.rs          code frequencies with group roll-ups
-├─ diff.rs             line diff
+├─ diff.rs             what changed between two texts
 ├─ import/
 │  ├─ mod.rs           Importer trait, registry, ImportJob, Preview
 │  ├─ tabular.rs       CSV / TSV / XLSX → raw tables
@@ -277,7 +277,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack`, which checks them all |
 | `new ProjectFiles()`, `.add(path, bytes)`, `.zip() → Uint8Array` | files to open; `export::bundle::pack_as_is`: files as they are, unread, for a project this version cannot open |
-| `diffLines(old, new) → string` | `diff::lines` |
+| `diffLines(old, new) → string`, `diffWords(old, new) → string` | `diff::lines`, `diff::words` |
 
 `ProjectFiles` exposes `len()`, `path(i)`, `bytes(i)`; the session also exposes `projectId()`.
 Times cross as JavaScript numbers and must be whole, non-negative and below 2^53; entropy must be
@@ -506,7 +506,9 @@ impl Incoming {
 - **A decision** is kept with the latest stamp that my copy had. If I change the same thing later,
   before I merge, the decision does not count any more. Of two decisions about a change, the later
   one counts, be it about this one alone or about several. One about several is either about those
-  that have to be decided or about all others, so no conflict is settled along with the rest.
+  that have to be decided or about all others, so no conflict is settled along with the rest. To
+  take a new code in is to take it as it is proposed, which can be as the same as one of mine;
+  `Separate` makes it one of its own.
 - `unseen` is the same comparison seen from the other copy, with nothing decided.
 - **What is shown** (`show/`) is asked for after each decision and holds nothing of its own. A
   thing with several changes, like a code with a new name and a new place, is one item. Codes and
@@ -838,6 +840,11 @@ As built (M5):
 - Tests: unit tests for each rule above, and a property test that the kept and deleted
   lines rebuild the old text, the kept and inserted lines the new one, numbered
   consecutively.
+
+`diff::words(old, new)` compares in the same way word by word, for the merge viewer. It returns
+both texts in pieces, `{ text, differs }`, so that they can be shown beside each other with the
+differences marked. A word is a run of letters and digits, any other sign is one by itself, and the
+space after either belongs to it but is not compared. The limits are those of the lines.
 
 ## 15. Errors and panics
 

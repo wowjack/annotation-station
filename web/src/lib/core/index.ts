@@ -11,6 +11,7 @@ import type { CommentedOn } from "./types/CommentedOn";
 import type { CoreError as CoreErrorData } from "./types/CoreError";
 import type { Decisions } from "./types/Decisions";
 import type { DiffLine } from "./types/DiffLine";
+import type { DiffWords } from "./types/DiffWords";
 import type { ErrorCode } from "./types/ErrorCode";
 import type { Executed } from "./types/Executed";
 import type { ExportRequest } from "./types/ExportRequest";
@@ -131,6 +132,11 @@ export function importers(): ImporterInfo[] {
 /** What changed from `oldText` to `newText`, line by line (crates/core/ARCHITECTURE.md §14). */
 export function diffLines(oldText: string, newText: string): DiffLine[] {
 	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
+}
+
+/** Where two texts differ, word by word (crates/core/ARCHITECTURE.md §14). */
+export function diffWords(oldText: string, newText: string): DiffWords {
+	return JSON.parse(call(() => wasm.diffWords(oldText, newText)));
 }
 
 /** A file of a project, by its path (`docs/FORMATS.md`). */
