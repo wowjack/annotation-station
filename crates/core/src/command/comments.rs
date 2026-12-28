@@ -1,6 +1,6 @@
 //! Comments on units, codes and groups. Their threads are in [`crate::comments`].
 
-use super::{Context, Plan, Write, fresh, unit};
+use super::{Plan, unit};
 use crate::comments::Comments;
 use crate::error::{CoreError, Result};
 use crate::format::coder::{Comment, CommentedOn};
@@ -11,12 +11,11 @@ pub(super) fn add(
     on: &CommentedOn,
     text: &str,
     reply_to: Option<&CommentId>,
-    ctx: &Context,
     p: &mut Plan,
 ) -> Result<()> {
-    let eff = ctx.effective;
+    let eff = p.effective();
     match on {
-        CommentedOn::Unit { unit: u } => unit(ctx, u)?,
+        CommentedOn::Unit { unit: u } => unit(p, u)?,
         CommentedOn::Node { node } => {
             if eff.node(node).is_none() {
                 let what = format!("there is no {node} in this codebook");
@@ -41,46 +40,48 @@ pub(super) fn add(
         }
     };
     let taken = |id: &CommentId| {
-        let mut docs = ctx.project.coders.values();
+        let mut docs = p.session.project().coders.values();
         docs.any(|doc| doc.comments().any(|(there, _)| there == id))
     };
-    let id = fresh(&ctx.entropy, CommentId::generate, taken)?;
-    p.writes
-        .push(Write::NewComment(on, id.clone(), text.to_owned(), thread));
+    let id = p.fresh(CommentId::generate, taken)?;
+    let new = Comment {
+        text: text.to_owned(),
+        reply_to: thread,
+        posted: p.at.t,
+        deleted: false,
+    };
+    p.comment(&on, &id, new);
     p.created.push(id.to_string());
-    p.affected = 1;
     Ok(())
 }
 
-pub(super) fn edit(comment: &CommentId, text: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
+pub(super) fn edit(comment: &CommentId, text: &str, p: &mut Plan) -> Result<()> {
     check_text("A comment", text, 1, MAX_TEXT, true)?;
-    let (on, c) = mine(ctx, comment)?;
+    let (on, c) = mine(p, comment)?;
     if c.text != text {
         let edited = Comment {
             text: text.to_owned(),
             ..c.clone()
         };
-        p.writes.push(Write::Comment(on, comment.clone(), edited));
-        p.affected = 1;
+        p.comment(&on, comment, edited);
     }
     Ok(())
 }
 
-pub(super) fn delete(comment: &CommentId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let (on, c) = mine(ctx, comment)?;
+pub(super) fn delete(comment: &CommentId, p: &mut Plan) -> Result<()> {
+    let (on, c) = mine(p, comment)?;
     let deleted = Comment {
         text: String::new(),
         deleted: true,
         ..c.clone()
     };
-    p.writes.push(Write::Comment(on, comment.clone(), deleted));
-    p.affected = 1;
+    p.comment(&on, comment, deleted);
     Ok(())
 }
 
 /// A comment of mine that is not deleted, and what it is on: only those can be changed.
-fn mine<'a>(ctx: &'a Context, id: &CommentId) -> Result<(CommentedOn, &'a Comment)> {
-    let (on, comment) = (ctx.mine.comment(id))
+fn mine<'a>(p: &Plan<'a>, id: &CommentId) -> Result<(CommentedOn, &'a Comment)> {
+    let (on, comment) = (p.before.comment(id))
         .filter(|(_, comment)| !comment.v.deleted)
         .ok_or_else(|| {
             CoreError::invalid_request(format!(
@@ -88,7 +89,7 @@ fn mine<'a>(ctx: &'a Context, id: &CommentId) -> Result<(CommentedOn, &'a Commen
             ))
         })?;
     if let CommentedOn::Unit { unit: u } = &on {
-        unit(ctx, u)?;
+        unit(p, u)?;
     }
     Ok((on, &comment.v))
 }

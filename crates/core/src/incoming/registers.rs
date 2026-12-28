@@ -286,11 +286,11 @@ mod tests {
             own
         };
         let name = |doc: &CoderDoc, t, copy, name: &str| {
-            let mut doc = doc.clone();
             let at = Stamp { t, copy };
-            doc.goes_on(at);
-            doc.name = at.reg(name.to_owned());
-            doc
+            let mut then = doc.clone();
+            then.name = at.reg(name.to_owned());
+            then.went_on(doc, at);
+            then
         };
         // The last thing done at the desk before the laptop got a copy was the name.
         let desk = doc("ann-0001", (5, "Ann"), None);

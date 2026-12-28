@@ -6,7 +6,7 @@ pub mod coder;
 pub mod export;
 pub mod json;
 pub mod project;
-mod registers;
+pub(crate) mod registers;
 pub mod version;
 
 use std::fmt;

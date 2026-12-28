@@ -7,8 +7,8 @@ use super::nodes;
 use super::reading::{Compared, Reading, Used, lock_in, since};
 use super::registers::{Copies, Docs, Relation, Two};
 use super::{Basis, Outcome};
-use crate::command::{BookWrite, Write};
 use crate::format::coder::{CodebookRegs, Coding};
+use crate::format::registers::Registers;
 use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::winner::Win;
 use crate::merge::{Effective, default_name};
@@ -83,7 +83,7 @@ fn new(book: &CodebookId, basis: &Basis, choices: &Choices, out: &mut Outcome) {
     };
     if out.settle(choices, New::of(about, info.made.clone(), 0)) == (Fate::Leave {}) {
         out.deleted_books.insert(book.clone());
-        out.book(book, BookWrite::Deleted(true));
+        out.mine.book_mut(book).deleted = Some(choices.at.reg(true));
     }
 }
 
@@ -154,7 +154,7 @@ fn known(
         }
     }
     if on(&deletion.joined) != is_deleted {
-        out.book(book, BookWrite::Deleted(is_deleted));
+        out.mine.book_mut(book).deleted = Some(choices.at.reg(is_deleted));
     }
 
     let default = default_name(book);
@@ -176,20 +176,21 @@ fn known(
         }
     }
     if called(&name.joined) != wanted {
-        out.book(book, BookWrite::Name(wanted.clone()));
+        out.mine.book_mut(book).name = Some(choices.at.reg(wanted.clone()));
     }
     out.names.insert(book.clone(), wanted);
 
     let used = [&basis.used_here, &basis.used_there];
-    let weighed = nodes::weigh(reading, used, choices, &basis.writer);
+    let weighed = nodes::weigh(reading, used, choices, &basis.mine.coder);
     // Nothing in a locked codebook is later than its lock. So it is locked again if anything was
     // written since, or is now.
-    let late = reading.late || !weighed.writes.is_empty();
+    let writes = weighed.writes != CodebookRegs::default();
+    let late = reading.late || writes;
     if on(&lock.joined) != is_locked || (is_locked && late) {
-        out.book(book, BookWrite::Locked(is_locked));
+        out.mine.book_mut(book).locked = Some(choices.at.reg(is_locked));
     }
-    for write in weighed.writes {
-        out.book(book, write);
+    if writes {
+        out.mine.book_mut(book).join(&weighed.writes);
     }
     out.changes.extend(weighed.changes);
     out.states.insert(book.clone(), weighed.state);
@@ -261,15 +262,15 @@ pub(super) fn consensus(
         out.moot_if(same || out.absent.contains(unit) || out.deleted_books.contains(book));
     }
     if coding(&two.joined) != wanted {
-        out.book(book, BookWrite::Consensus(unit.clone(), wanted));
+        let agreed = choices.at.reg(wanted);
+        out.mine
+            .book_mut(book)
+            .consensus
+            .insert(unit.clone(), agreed);
     }
 }
 
 impl Outcome {
-    fn book(&mut self, book: &CodebookId, write: BookWrite) {
-        self.writes.push(Write::Book(book.clone(), write));
-    }
-
     /// What a codebook comes out as.
     pub fn state<'a>(&'a self, basis: &'a Basis, book: &CodebookId) -> Option<&'a Effective> {
         let unchanged = || basis.here.get(book).or_else(|| basis.there.get(book));

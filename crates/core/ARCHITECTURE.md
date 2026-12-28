@@ -81,7 +81,7 @@ crates/core/src/
 ├─ comments.rs         the comments on a unit, code or group, as threads
 ├─ recheck.rs          what a coder learned since they coded a unit, and which units that is about
 ├─ command/
-│  ├─ mod.rs           Command, Plan and Write; applying writes to my document
+│  ├─ mod.rs           Command, and the Plan it is worked out in
 │  ├─ coding.rs        codes, consensus, flags, saying that codes are still right
 │  ├─ comments.rs      comments on units, codes and groups
 │  ├─ nodes.rs         codes and groups of the codebook
@@ -104,7 +104,7 @@ crates/core/src/
 ├─ summary.rs          code frequencies with group roll-ups
 ├─ diff.rs             what changed between two texts
 ├─ import/
-│  ├─ mod.rs           Importer trait, registry, ImportJob, Preview
+│  ├─ mod.rs           the table of importers, ImportJob, Preview
 │  ├─ adding.rs        adding the units of a file to a project (§11.5)
 │  ├─ tabular.rs       CSV / TSV / XLSX → raw tables
 │  ├─ table.rs         what the table importers share: headers, row ids, limits, forms
@@ -192,9 +192,7 @@ pub struct Effective {                                         // FORMATS §5, r
 ```
 
 In a `CoderState` and in the consensus, a unit with an empty set of codes is one where nothing
-applies; a unit without an entry is not coded, or has no consensus. Writes mirror the documents:
-a `Write` to a codebook is a `BookWrite`, one to a node in it a `Said`, so every write says where
-it goes.
+applies; a unit without an entry is not coded, or has no consensus.
 
 `Setup` and `Filter` are specified in `SPEC.md` §6. A `View` is what one coder looks at:
 `{ filters, group_by, order, page_size }`. It is only ever part of a query, never stored.
@@ -281,8 +279,8 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.setViewing(id)` (`""` for my own codebook) | `set_viewing` |
 | `session.files() → ProjectFiles` | `project().files()` |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
-| `importers() → string` | importer registry listing |
-| `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
+| `importers() → string` | `import::IMPORTERS` |
+| `new ImportJob(name, bytes, modified)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
 | `.optionsLike(importer, answersJson) → string`, `.compare(session, importer, chosenJson) → string`, `.addTo(session, importer, chosenJson, howJson, nowMs, entropy) → ProjectFiles` | the same job, for units that are added to the session's project (§11.5) |
 | `Incoming.open(session, zip, decisionsJson)`, `.overview(nowMs)`, `.list(filterJson, page)`, `.detail(aboutJson)`, `.decisions()` → string, `.decide(whichJson, choiceJson)`, `.note(onJson, text)`, `.accept(nowMs, entropy) → Merged` (`files() → ProjectFiles`, `coded() → string`) | `incoming::Incoming` (§8.1) |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack`, which checks them all |
@@ -374,9 +372,9 @@ order lists. Their ids count up from the one the entropy gives (`ids::nth`).
 A command is refused (`limit_exceeded`) if my coder file would then break a limit of FORMATS §1.6:
 such a file could be written but never read back.
 
-`command::plan` turns a command into a *plan* of register writes by a pure function of the
-current state, then applies the plan with one stamp. Validation therefore cannot leave
-a command half applied.
+`command::plan` works a command out on a copy of my document, as a pure function of the session,
+with one stamp for all it writes. The copy takes the place of my document only if the command is
+accepted, so a command is never half applied.
 
 A local command can never create a parent cycle or a merge cycle through a link it
 writes (the preconditions forbid it); cycles arise only from concurrent edits and are
@@ -556,8 +554,8 @@ impl Incoming {
 - `same.rs` compares the names of new codes with mine by the pairs of letters they have in common,
   and the units they are used on. It gives up beyond a million pairs of names. What it finds is only
   suggested.
-- `accept` writes to my document only, everything with one stamp, and hands nothing out that could
-  not be read again.
+- `accept` goes through the decisions once more, now with the stamp that everything gets. It writes
+  to my document only, and hands nothing out that could not be read again.
 
 ### 8.2 What to look at again (`recheck.rs`)
 
@@ -725,62 +723,25 @@ guaranteed stable.
 
 ## 11. Importers (`import/`)
 
-### 11.1 The plugin interface
+### 11.1 The table of importers
 
-```rust
-pub trait Importer: Sync {
-    fn id(&self) -> &'static str;                 // "long-table"
-    fn label(&self) -> &'static str;              // "Long table"
-    fn description(&self) -> &'static str;        // one sentence shown in the picker
-    fn accepts(&self) -> &'static [&'static str]; // extensions, e.g. ["csv", "tsv", "xlsx"]
+An `Importer` is an entry of `import::IMPORTERS`: its id, label and description, the extensions it
+reads, and two functions. One gives the options form for the tables of a file and the answers so
+far; it is called again after every change, so earlier answers can shape later questions, and must
+answer even when they are incomplete or do not fit together. The other makes the units from the
+tables and the resolved answers.
 
-    /// The options form for these files, given what has been chosen so far.
-    /// Called again after every change, so earlier answers can shape later questions
-    /// (choosing a sheet determines the column choices). Must answer even when the
-    /// answers so far are incomplete or do not fit together.
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>, CoreError>;
+`options.rs` has the form: an `OptionSpec` has a key, a label, a help text and a kind, `resolve`
+checks answers against a form, and `fitting` keeps those that were given for another file and can be
+given here too. Renderers declare their options in the same shape, so the UI has one generic form.
 
-    /// Produce the dataset. Must validate `chosen` itself (with `options::resolve`).
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported, CoreError>;
-}
+Errors are `CoreError`s like everywhere in the core: `import_failed`, `invalid_request` for answers
+that do not fit, `limit_exceeded`.
 
-pub struct SourceFile<'a> { pub name: &'a str, pub bytes: &'a [u8], pub modified: u64 }
-pub struct Imported { pub dataset: Dataset, pub options: Options /* resolved, recorded */,
-                      pub numbered: bool /* units are only called by their rows */,
-                      pub skipped: Vec<Skipped /* reason, count */>, pub warnings: Vec<String> }
-
-// options.rs
-pub struct OptionSpec { pub key: String, pub label: String, pub help: String,
-                        pub required: bool, pub kind: OptionKind }   // kind is flattened in JSON
-pub enum OptionKind {                                                 // JSON tag "kind"
-    Choice      { choices: Vec<Choice>, default: Option<String> },
-    MultiChoice { choices: Vec<Choice>, default: Vec<String> },
-    Text        { default: String },
-    Integer     { min: i64, max: i64, default: Option<i64> },
-    Flag        { default: bool },
-}
-pub struct Choice { pub value: String, pub label: String }
-pub type Options = BTreeMap<String, OptionValue>;   // Text | List | Integer | Flag (untagged)
-pub fn resolve(specs: &[OptionSpec], chosen: &Options) -> Result<Resolved, CoreError>;
-/// Those of the answers given for another file that can be given here too.
-pub fn fitting(specs: &[OptionSpec], answers: &Options) -> Options;
-```
-
-Importers return `CoreError` like the rest of the core (code `import_failed`,
-`invalid_request` for answers that do not fit, `limit_exceeded`); there is no separate
-import error type. Importers read exactly one file each.
-
-`OptionSpec` is also the shape renderers use to declare their options, so the UI has one
-generic options form.
-
-`ImportJob` holds the source files (refusing any over 50 MB unread) and answers
-`options`, `preview` (the first 20 units, the total, skipped counts, warnings) and
-`create_project` (the bytes of `project.json` and of the first batch, with ids from the
-caller's entropy). Each call re-reads the file; caching parsed tables is left
-until the new-project screen shows it is needed.
-
-The registry is a function returning `&'static [&'static dyn Importer]`. There is no
-dynamic loading.
+`ImportJob` holds one source file (refusing any over 50 MB unread) and answers `options`, `preview`
+(the first 20 units, the total, skipped counts, warnings) and `create_project` (the bytes of
+`project.json` and of the first batch, with ids from the caller's entropy). Each call reads the file
+again; caching parsed tables is left until the new-project screen shows it is needed.
 
 ### 11.2 Shared tabular reader
 
@@ -817,8 +778,8 @@ The three v1 importers, their options and exact unit construction are specified 
 
 ### 11.4 Adding an importer
 
-1. Add `import/<name>.rs` implementing `Importer`.
-2. Add it to the registry in `import/mod.rs`.
+1. Add `import/<name>.rs` with its `Importer`.
+2. Add that to `IMPORTERS` in `import/mod.rs`.
 3. Add cases under `crates/core/tests/fixtures/import/` (one directory per case; the
    format is described at the top of `crates/core/tests/suite/import.rs`), generate their
    expected files with `BLESS=1 cargo test --test suite import::`, and review every one.

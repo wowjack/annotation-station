@@ -46,7 +46,6 @@ pub enum ExportRequest {
     /// `agreement.csv`: the answer to the `agreement` query.
     Agreement {
         scope: Scope,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         coders: Option<Vec<CoderId>>,
     },
@@ -54,7 +53,6 @@ pub enum ExportRequest {
     Summary {
         scope: Scope,
         source: Who,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         by_field: Option<String>,
     },

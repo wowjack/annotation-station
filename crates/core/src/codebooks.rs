@@ -277,7 +277,6 @@ pub struct MergeChoice {
     pub part: Part,
     pub take: Take,
     /// With `take: "text"`: the name or description to write.
-    #[serde(default)]
     #[cfg_attr(feature = "typegen", ts(optional))]
     pub text: Option<String>,
 }

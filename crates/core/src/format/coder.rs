@@ -141,12 +141,39 @@ impl CoderDoc {
         }
     }
 
-    /// Notes that the coder goes on in one of their copies, if there are several.
-    pub fn goes_on(&mut self, at: Stamp) {
-        if !self.copies.is_empty() || at.copy != CopyNumber::FIRST {
-            self.copies = self.known();
+    /// Notes that the coder went on from `before` in one of their copies, if there are several.
+    pub fn went_on(&mut self, before: &Self, at: Stamp) {
+        let several = !before.copies.is_empty() || at.copy != CopyNumber::FIRST;
+        if several && self != before {
+            self.copies = before.known();
             self.copies.insert(at.copy, at.t);
         }
+    }
+
+    pub fn unit_mut(&mut self, id: &UnitId) -> &mut UnitRegs {
+        self.units.entry(id.clone()).or_default()
+    }
+
+    pub fn book_mut(&mut self, id: &CodebookId) -> &mut CodebookRegs {
+        self.codebooks.entry(id.clone()).or_default()
+    }
+
+    pub fn left_out_mut(&mut self, coder: &CoderId) -> &mut LeftOutRegs {
+        self.left_out.entry(coder.clone()).or_default()
+    }
+
+    pub fn comments_mut(&mut self, on: &CommentedOn) -> &mut Comments {
+        match on {
+            CommentedOn::Unit { unit } => &mut self.unit_mut(unit).comments,
+            CommentedOn::Node { node } => self.code_comments.entry(node.clone()).or_default(),
+        }
+    }
+
+    /// Writes what they say about a unit with a codebook.
+    pub fn code(&mut self, unit: &UnitId, book: &CodebookId, coding: Coding, at: Stamp) {
+        let regs = self.unit_mut(unit);
+        regs.codes = Some(at.reg(coding));
+        regs.codebook = Some(at.reg(book.clone()));
     }
 
     /// Every comment, on units and on nodes.
@@ -1074,15 +1101,16 @@ pub(crate) mod tests {
         let [desk, laptop] = [0, 281_637_405].map(|n| CopyNumber::try_from(n).unwrap());
         let bo = CoderId::parse("bo-91be").unwrap();
         // As long as there is only one copy, there is nothing to say.
-        let mut a = CoderDoc::new(project(), bo, Reg::new(5, "Bo".into()));
-        a.goes_on(Stamp { t: 5, copy: desk });
+        let mut a = CoderDoc::new(project(), bo.clone(), Reg::new(5, "Bo".into()));
+        let before = CoderDoc::new(project(), bo, Reg::new(4, "B".into()));
+        a.went_on(&before, Stamp { t: 5, copy: desk });
         assert!(a.copies.is_empty());
         assert_eq!(a.known(), BTreeMap::from([(desk, 5)]));
         // Then they work in another one, and in both.
         let mut b = a.clone();
         let there = Stamp { t: 9, copy: laptop };
-        b.goes_on(there);
         b.name = there.reg("Bob".into());
+        b.went_on(&a, there);
         assert_eq!(b.copies, BTreeMap::from([(desk, 5), (laptop, 9)]));
         a.name = Reg::new(9, "Boris".into());
         assert_eq!(a.known(), BTreeMap::from([(desk, 9)]));

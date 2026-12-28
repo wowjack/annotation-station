@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{BookWrite, Context, Plan, Write, fresh, live_node, not_live, unlocked};
+use super::{Plan, live_node, not_live, unlocked};
 use crate::codes_column;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::codebook_file;
@@ -12,49 +12,65 @@ use crate::ids::{CodeId, GroupId, NodeId, nth};
 use crate::merge::{Effective, Node};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, check_text};
 use crate::recheck::CodeChange;
-use crate::setup::name_key;
+use crate::setup::{Setup, name_key};
 
-pub(super) struct NewNode<'a> {
-    pub kind: NodeKind,
-    pub name: &'a str,
-    pub parent: Option<&'a GroupId>,
-    pub color: Option<&'a Color>,
-    pub description: Option<&'a str>,
-}
-
-pub(super) fn create(new: &NewNode, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
-    node_name(new.name)?;
-    new.description.map(description).transpose()?;
-    live_group(ctx, new.parent)?;
-    let id = fresh(&ctx.entropy, |e| new_id(new.kind, e), |id| taken(ctx, id))?;
-    p.node(&id, Said::Made(ctx.mine.coder.clone()));
-    p.noticed(ctx, &id, CodeChange::Added);
-    p.node(&id, Said::Name(new.name.to_owned()));
-    p.node(&id, Said::Parent(new.parent.cloned()));
-    let color = match (new.color, new.parent) {
-        (Some(c), _) => Some(c.clone()),
-        // A new top-level node gets the next palette color no top-level node uses.
-        (None, None) => next_palette_color(eff),
-        (None, Some(_)) => None,
-    };
-    if let Some(c) = color {
-        p.node(&id, Said::Color(Some(c)));
-    }
-    if let Some(d) = new.description {
-        p.node(&id, Said::Description(d.to_owned()));
-    }
-    p.created.push(id.to_string());
+pub(super) fn create(
+    kind: NodeKind,
+    name: &str,
+    parent: Option<&GroupId>,
+    color: Option<&Color>,
+    text: Option<&str>,
+    p: &mut Plan,
+) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    node_name(name)?;
+    text.map(description).transpose()?;
+    live_group(p, parent)?;
+    let id = p.fresh(|e| new_id(kind, e), |id| taken(p, id))?;
+    // A new top-level node gets the next palette color no top-level node uses.
+    let next = || (parent.is_none().then(|| next_palette_color(p.effective()))).flatten();
+    let color = color.cloned().or_else(next);
+    let parent = parent.cloned();
+    make(
+        &id,
+        name.to_owned(),
+        parent,
+        color,
+        text.map(str::to_owned),
+        p,
+    );
     p.affected = 1;
     Ok(())
 }
 
-pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
+/// Writes a new node, and what is said about it.
+fn make(
+    id: &NodeId,
+    name: String,
+    parent: Option<GroupId>,
+    color: Option<Color>,
+    description: Option<String>,
+    p: &mut Plan,
+) {
+    p.node(id, Said::Made(p.before.coder.clone()));
+    p.noticed(id, CodeChange::Added);
+    p.node(id, Said::Name(name));
+    p.node(id, Said::Parent(parent));
+    if color.is_some() {
+        p.node(id, Said::Color(color));
+    }
+    if let Some(description) = description {
+        p.node(id, Said::Description(description));
+    }
+    p.created.push(id.to_string());
+}
+
+pub(super) fn import(file: &str, p: &mut Plan) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    let eff = p.effective();
     let nodes = codebook_file::parse(file.as_bytes())?;
-    let mut entropies = (0u64..).map(|n| nth(&ctx.entropy, n));
+    let entropy = p.entropy;
+    let mut entropies = (0u64..).map(|n| nth(&entropy, n));
     // The groups around the current node, outermost first, with their children.
     let mut top: Vec<NodeId> = eff.roots.clone();
     let mut open: Vec<(GroupId, Vec<NodeId>)> = Vec::new();
@@ -72,24 +88,15 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
         let id = entropies
             .by_ref()
             .map(|e| new_id(node.kind, &e))
-            .find(|id| !taken(ctx, id))
+            .find(|id| !taken(p, id))
             .ok_or_else(|| CoreError::invalid_request("no new id is left"))?;
         let parent = open.last().map(|(group, _)| group.clone());
         match open.last_mut() {
             Some((_, siblings)) => siblings.push(id.clone()),
             None => top.push(id.clone()),
         }
-        p.node(&id, Said::Made(ctx.mine.coder.clone()));
-        p.noticed(ctx, &id, CodeChange::Added);
-        p.node(&id, Said::Name(node.name));
-        p.node(&id, Said::Parent(parent));
-        if node.color.is_some() {
-            p.node(&id, Said::Color(node.color));
-        }
-        if !node.description.is_empty() {
-            p.node(&id, Said::Description(node.description));
-        }
-        p.created.push(id.to_string());
+        let text = Some(node.description).filter(|text| !text.is_empty());
+        make(&id, node.name, parent, node.color, text, p);
         if let NodeId::Group(group) = id {
             open.push((group, Vec::new()));
         }
@@ -97,7 +104,7 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
     close(p, &mut open, 0);
     // All these nodes get the same stamp, so only the lists give their order.
     if !p.created.is_empty() {
-        p.book(BookWrite::RootChildren(top));
+        p.book().root_children = p.now(top);
     }
     p.affected = p.created.len();
     Ok(())
@@ -111,10 +118,10 @@ fn new_id(kind: NodeKind, entropy: &[u8; 16]) -> NodeId {
 }
 
 /// Whether a node of the codebook has this id already, also one that does not show.
-fn taken(ctx: &Context, id: &NodeId) -> bool {
-    let book = &ctx.effective.codebook;
-    ctx.effective.nodes.contains_key(id)
-        || (ctx.mine.codebooks.get(book)).is_some_and(|b| b.nodes.contains_key(id))
+fn taken(p: &Plan, id: &NodeId) -> bool {
+    let book = &p.effective().codebook;
+    p.effective().nodes.contains_key(id)
+        || (p.before.codebooks.get(book)).is_some_and(|b| b.nodes.contains_key(id))
 }
 
 /// The first palette color that no displayed top-level node has as its own color; when
@@ -136,74 +143,75 @@ fn next_palette_color(eff: &Effective) -> Option<Color> {
     Color::parse(pick).ok()
 }
 
-/// What to change of a node; `color` can be taken away with `Some(None)`.
-pub(super) struct NodeChange<'a> {
-    pub name: Option<&'a str>,
-    pub description: Option<&'a str>,
-    pub color: Option<&'a Option<Color>>,
-}
-
-pub(super) fn edit(id: &NodeId, change: &NodeChange, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
-    live_node(ctx, id)?;
+/// Changes what is given of a node; `color` can be taken away with `Some(None)`.
+pub(super) fn edit(
+    id: &NodeId,
+    name: Option<&str>,
+    text: Option<&str>,
+    color: Option<&Option<Color>>,
+    p: &mut Plan,
+) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    let eff = p.effective();
+    live_node(p, id)?;
     let node = eff.node(id).ok_or_else(|| not_live(id))?;
-    if let Some(n) = change.name {
+    if let Some(n) = name {
         node_name(n)?;
         if n != node.name || node.placeholder {
             p.node(id, Said::Name(n.to_owned()));
-            p.writes.extend(keep_name(ctx, id, &node.name));
+            if let Some(setup) = keep_name(p, id, &node.name) {
+                p.mine.setup = p.now(setup);
+            }
         }
     }
-    if let Some(d) = change.description {
+    if let Some(d) = text {
         description(d)?;
         if d != node.description {
             p.node(id, Said::Description(d.to_owned()));
             // To describe a code for the first time says what it was taken for all along.
             if !d.is_empty() && !node.description.is_empty() {
-                p.noticed(ctx, id, CodeChange::Described);
+                p.noticed(id, CodeChange::Described);
             }
         }
     }
-    if let Some(c) = change.color
+    if let Some(c) = color
         && c != &node.own_color
     {
         p.node(id, Said::Color(c.clone()));
     }
-    p.affected = usize::from(!p.writes.is_empty());
+    p.affected = usize::from(p.changes());
     Ok(())
 }
 
 /// When a code gets another name but the codes column lists it by the old one, the setup
 /// has to say so.
-fn keep_name(ctx: &Context, id: &NodeId, old: &str) -> Option<Write> {
-    let (column, code) = (ctx.setup.codes.as_ref()?, id.as_code()?);
+fn keep_name(p: &Plan, id: &NodeId, old: &str) -> Option<Setup> {
+    let (column, code) = (p.session.setup().0.codes.as_ref()?, id.as_code()?);
     let key = name_key(old);
     if column.names.keys().any(|name| name_key(name) == key)
-        || !codes_column::lists(column, ctx.dataset, old)
+        || !codes_column::lists(column, p.session.dataset(), old)
     {
         return None;
     }
-    let mut setup = ctx.setup.clone();
+    let mut setup = p.session.setup().0.clone();
     setup
         .codes
         .as_mut()?
         .names
         .insert(old.to_owned(), code.clone());
-    Some(Write::Setup(setup))
+    Some(setup)
 }
 
 pub(super) fn move_to(
     id: &NodeId,
     parent: Option<&GroupId>,
     before: Option<&NodeId>,
-    ctx: &Context,
     p: &mut Plan,
 ) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
-    live_node(ctx, id)?;
-    live_group(ctx, parent)?;
+    unlocked(p, &p.effective().codebook)?;
+    let eff = p.effective();
+    live_node(p, id)?;
+    live_group(p, parent)?;
     if let Some(g) = parent {
         let g_node = NodeId::Group(g.clone());
         if &g_node == id || eff.beneath(id).contains(&g_node) {
@@ -232,17 +240,14 @@ pub(super) fn move_to(
     let parent_changes = node.parent_value.as_ref().map(Option::as_ref) != Some(parent);
     if parent_changes {
         p.node(id, Said::Parent(parent.cloned()));
-        let pinned = pin(eff, p, |n| &n.id == id, &[id]);
-        if pinned && parent.is_some() {
-            p.book(BookWrite::RootChildren(eff.roots.clone()));
-        }
+        pin(eff, p, |n| &n.id == id, &[id], parent.is_none());
     }
     // Unlisted siblings are ordered by the stamp of their `parent` register, which
     // a new `parent` write changes: list the destination whenever `parent` changes.
     if parent_changes || order != eff.children(parent) {
         list(p, parent, order);
     }
-    p.affected = usize::from(!p.writes.is_empty());
+    p.affected = usize::from(p.changes());
     Ok(())
 }
 
@@ -250,21 +255,29 @@ pub(super) fn move_to(
 fn list(p: &mut Plan, container: Option<&GroupId>, order: Vec<NodeId>) {
     match container {
         Some(g) => p.node(&NodeId::Group(g.clone()), Said::Children(order)),
-        None => p.book(BookWrite::RootChildren(order)),
+        None => p.book().root_children = p.now(order),
     }
 }
 
 /// Changing the parent links for which `changes` holds breaks the cycles they are part of, which
 /// would bring back those cycles' cancelled links and move other nodes. Keeps these nodes at the
-/// top level, where they are shown. Returns whether there are any; the order there has to be
-/// written then. `but` are nodes the command puts somewhere itself.
-fn pin(eff: &Effective, p: &mut Plan, changes: impl Fn(&Node) -> bool, but: &[&NodeId]) -> bool {
+/// top level, where they are shown, and lists them there unless that is `listed` anyway. `but` are
+/// nodes the command puts somewhere itself.
+fn pin(
+    eff: &Effective,
+    p: &mut Plan,
+    changes: impl Fn(&Node) -> bool,
+    but: &[&NodeId],
+    listed: bool,
+) {
     let mut pinned = eff.cancelled_in_cycle_with(false, changes);
     pinned.retain(|id| !but.contains(&id));
     for id in &pinned {
         p.node(id, Said::Parent(None));
     }
-    !pinned.is_empty()
+    if !pinned.is_empty() && !listed {
+        p.book().root_children = p.now(eff.roots.clone());
+    }
 }
 
 /// Whether a node is in `group`, or in one that is merged into it: these show elsewhere once
@@ -276,10 +289,10 @@ fn put_into<'a>(eff: &'a Effective, group: &'a NodeId) -> impl Fn(&Node) -> bool
     }
 }
 
-pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
-    live_node(ctx, id)?;
+pub(super) fn delete(id: &NodeId, p: &mut Plan) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    let eff = p.effective();
+    live_node(p, id)?;
     let mut targets: BTreeSet<NodeId> = eff.beneath(id).into_iter().collect();
     targets.insert(id.clone());
     // What is merged into a deleted node would otherwise come back as itself.
@@ -291,14 +304,14 @@ pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     p.affected = targets.len();
     for target in &targets {
         p.node(target, Said::Deleted(true));
-        p.noticed(ctx, target, CodeChange::Deleted);
+        p.noticed(target, CodeChange::Deleted);
     }
     Ok(())
 }
 
-pub(super) fn restore(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let mut deletions = ctx.effective.trash.iter();
+pub(super) fn restore(id: &NodeId, p: &mut Plan) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    let mut deletions = p.effective().trash.iter();
     let deletion = deletions.find(|d| d.nodes.contains(id)).ok_or_else(|| {
         CoreError::invalid_request(format!("{id} is not deleted")).with("node", id)
     })?;
@@ -309,19 +322,19 @@ pub(super) fn restore(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn merge(from: &NodeId, into: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    live_node(ctx, from)?;
-    live_node(ctx, into)?;
+pub(super) fn merge(from: &NodeId, into: &NodeId, p: &mut Plan) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    live_node(p, from)?;
+    live_node(p, into)?;
     if from == into || from.kind() != into.kind() {
         return Err(CoreError::invalid_request(
             "a code can only be merged into another code, and a group into another group",
         ));
     }
     p.node(from, Said::MergedInto(Some(into.clone())));
-    p.noticed(ctx, from, CodeChange::Merged);
+    p.noticed(from, CodeChange::Merged);
     if let (Some(from), Some(into)) = (from.as_group(), into.as_group()) {
-        merge_groups(from, into, ctx.effective, p);
+        merge_groups(from, into, p.effective(), p);
     }
     p.affected = 1;
     Ok(())
@@ -337,37 +350,25 @@ fn merge_groups(from: &GroupId, into: &GroupId, eff: &Effective, p: &mut Plan) {
         let order = [eff.children(Some(into)), &coming].concat();
         p.node(&into_id, Said::Children(order));
     }
-    let mut top_is_listed = false;
-    if eff.beneath(&from_id).contains(&into_id) {
-        let place = eff.node(&from_id).and_then(|n| n.displayed_parent.clone());
-        p.node(&into_id, Said::Parent(place.clone()));
-        // `from` stays in the list, so it finds its place again when it is unmerged.
-        list_after(eff, p, place.as_ref(), &from_id, &into_id);
-        top_is_listed = place.is_none();
-    }
-    let pinned = pin(eff, p, put_into(eff, &from_id), &[&from_id]);
-    if pinned && !top_is_listed {
-        p.book(BookWrite::RootChildren(eff.roots.clone()));
-    }
+    // `from` stays in the list, so it finds its place again when it is unmerged.
+    let listed = eff.beneath(&from_id).contains(&into_id) && put_after(eff, p, &from_id, &into_id);
+    pin(eff, p, put_into(eff, &from_id), &[&from_id], listed);
 }
 
-/// Writes the order of what is in `container` with `new` right after `there`.
-fn list_after(
-    eff: &Effective,
-    p: &mut Plan,
-    container: Option<&GroupId>,
-    there: &NodeId,
-    new: &NodeId,
-) {
-    let mut order = eff.children(container).to_vec();
+/// Puts a node right after another one. Returns whether that is at the top level.
+fn put_after(eff: &Effective, p: &mut Plan, there: &NodeId, new: &NodeId) -> bool {
+    let place = eff.node(there).and_then(|n| n.displayed_parent.clone());
+    let mut order = eff.children(place.as_ref()).to_vec();
     let at = order.iter().position(|id| id == there);
     order.insert(at.map_or(order.len(), |at| at + 1), new.clone());
-    list(p, container, order);
+    p.node(new, Said::Parent(place.clone()));
+    list(p, place.as_ref(), order);
+    place.is_none()
 }
 
-pub(super) fn unmerge(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
+pub(super) fn unmerge(id: &NodeId, p: &mut Plan) -> Result<()> {
+    unlocked(p, &p.effective().codebook)?;
+    let eff = p.effective();
     if !eff.merged.contains_key(id) {
         return Err(CoreError::invalid_request(format!("{id} is not merged")).with("node", id));
     }
@@ -378,27 +379,17 @@ pub(super) fn unmerge(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     }
     let comes_back = put_into(eff, id);
     let mut from_here_up = eff.node(id).into_iter().chain(eff.ancestors(id));
-    let mut top_is_listed = false;
-    if from_here_up.any(&comes_back) {
-        // Where the group was has meanwhile been moved into what comes back to it: it goes
-        // beside the group it was merged into.
-        let into = eff.followed(id);
-        let place = eff.node(into).and_then(|n| n.displayed_parent.clone());
-        p.node(id, Said::Parent(place.clone()));
-        list_after(eff, p, place.as_ref(), into, id);
-        top_is_listed = place.is_none();
-    }
-    let pinned = pin(eff, p, comes_back, &[id]);
-    if pinned && !top_is_listed {
-        p.book(BookWrite::RootChildren(eff.roots.clone()));
-    }
+    // Where the group was can have been moved into what comes back to it: then it goes beside the
+    // group it was merged into.
+    let listed = from_here_up.any(&comes_back) && put_after(eff, p, eff.followed(id), id);
+    pin(eff, p, comes_back, &[id], listed);
     p.affected = 1;
     Ok(())
 }
 
-fn live_group(ctx: &Context, group: Option<&GroupId>) -> Result<()> {
+fn live_group(p: &Plan, group: Option<&GroupId>) -> Result<()> {
     match group {
-        Some(g) if !ctx.effective.is_live_group(g) => Err(not_live(g)),
+        Some(g) if !p.effective().is_live_group(g) => Err(not_live(g)),
         _ => Ok(()),
     }
 }

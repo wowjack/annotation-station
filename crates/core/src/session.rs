@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::codes_column;
-use crate::command::{self, Command, Context};
+use crate::command::{self, Command, Plan};
 use crate::data::Rulings;
 use crate::error::{CoreError, Result};
 use crate::export::{self, ExportRequest, Exported};
@@ -36,7 +36,6 @@ pub enum Identity {
     /// in this copy of it before. If it is new to them, or that is not known any more, it gets one.
     Existing {
         coder: CoderId,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         copy: Option<CopyNumber>,
     },
@@ -153,9 +152,7 @@ impl Session {
         let me = match who {
             Identity::Existing { coder, copy } => {
                 let Some(doc) = self.project.coders.get(&coder) else {
-                    return Err(CoreError::invalid_request(format!(
-                        "there is no coder {coder} in this project"
-                    )));
+                    return Err(CoreError::unknown_coder(&coder));
                 };
                 let known = doc.known();
                 let new = || CopyNumber::generate(&entropy, |n| known.contains_key(&n));
@@ -201,25 +198,18 @@ impl Session {
         let mine = self
             .own_document()
             .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
-        let through = |id: &CodebookId| self.effective_of(id);
-        let ctx = Context {
-            project: &self.project,
-            rulings: &self.rulings,
-            dataset: &self.dataset,
-            effective: &self.effective,
+        let (t, copy) = (next_stamp(self.clock, now_ms)?, self.copy);
+        let at = Stamp { t, copy };
+        let mut plan = command::plan(&command, self, mine, at, entropy)?;
+        let changes = plan.changes();
+        plan.mine.went_on(mine, at);
+        let Plan {
             mine,
-            setup: self.setup().0,
-            search_text: &self.search_text,
-            to_recheck: &self.to_recheck,
-            entropy,
-            through: &through,
-        };
-        let plan = command::plan(&command, &ctx)?;
-        if !plan.writes.is_empty() {
-            let t = next_stamp(self.clock, now_ms)?;
-            let mut mine = mine.clone();
-            let copy = self.copy;
-            command::apply(plan.writes, Stamp { t, copy }, &mut mine);
+            created,
+            affected,
+            ..
+        } = plan;
+        if changes {
             // Never keep what could not be read back from the file.
             coder::check_limits(&mine)?;
             self.clock = t;
@@ -228,8 +218,8 @@ impl Session {
         }
         Ok(Executed {
             revision: self.revision,
-            created: plan.created,
-            affected: plan.affected,
+            created,
+            affected,
         })
     }
 

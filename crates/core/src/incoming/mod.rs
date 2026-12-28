@@ -18,11 +18,10 @@ mod work;
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::command::{self, Write};
 use crate::data::{Data, Rulings};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::export::bundle::{self, Bundle, MAX_CODERS};
-use crate::format::coder::{self, CoderDoc, CommentedOn};
+use crate::format::coder::{self, CoderDoc, Comment, CommentedOn};
 use crate::format::export::Origin;
 use crate::format::project::ProjectJson;
 use crate::ids::{BatchId, CodebookId, CoderId, CommentId, NodeId, UnitId, nth};
@@ -84,8 +83,8 @@ pub struct Merged {
 struct Basis {
     /// Whose copy mine is; `None` when looking from the other copy.
     me: Option<CoderId>,
-    /// In whose document decisions are written.
-    writer: CoderId,
+    /// The document that decisions are written in, as both copies together have it.
+    mine: CoderDoc,
     copies: Copies,
     /// Every batch of both.
     data: Data,
@@ -106,11 +105,17 @@ struct Basis {
     work: work::Differing,
 }
 
-/// What becomes of every change, and what to write for that.
-#[derive(Default)]
+/// The stamp of what is written as long as nothing is taken in: later than anything there is.
+const LAST: Stamp = Stamp {
+    t: u64::MAX,
+    copy: CopyNumber::FIRST,
+};
+
+/// What becomes of every change.
 struct Outcome {
     changes: Vec<Change>,
-    writes: Vec<Write>,
+    /// My document with everything that is to be written for that.
+    mine: CoderDoc,
     /// Units are coded independently in my copy, or will be: the file that turns this on is not to
     /// tell either what others said.
     independent: bool,
@@ -131,9 +136,21 @@ struct Outcome {
 }
 
 impl Outcome {
-    fn of(basis: &Basis, decisions: &Decisions) -> Self {
-        let choices = &Choices::of(decisions);
-        let mut out = Self::default();
+    fn of(basis: &Basis, decisions: &Decisions, at: Stamp) -> Self {
+        let choices = &Choices::of(decisions, at);
+        let mut out = Self {
+            changes: Vec::new(),
+            mine: basis.mine.clone(),
+            independent: false,
+            states: BTreeMap::new(),
+            locked_books: BTreeSet::new(),
+            names: BTreeMap::new(),
+            deleted_books: BTreeSet::new(),
+            rulings: Rulings::default(),
+            absent: BTreeSet::new(),
+            versions: BTreeMap::new(),
+            whole: BTreeMap::new(),
+        };
         settings::weigh(basis, choices, &mut out);
         units::weigh(basis, choices, &mut out);
         for book in &basis.books {
@@ -171,6 +188,8 @@ impl Basis {
         (batches_here, batches_there): (BTreeSet<BatchId>, BTreeSet<BatchId>),
         setup: Setup,
     ) -> Result<Self> {
+        let mine = copies.joined.get(&writer).cloned();
+        let mine = mine.ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
         let ids = copies.joined.values().flat_map(|d| d.codebooks.keys());
         let ids: BTreeSet<CodebookId> = ids.cloned().chain([CodebookId::original()]).collect();
         let states = |docs: &Docs| -> BTreeMap<CodebookId, Effective> {
@@ -196,7 +215,7 @@ impl Basis {
             units: Vec::new(),
             setup,
             me,
-            writer,
+            mine,
             copies,
             data,
             batches_here,
@@ -222,7 +241,7 @@ impl Basis {
             (self.batches_there.clone(), self.batches_here.clone()),
             self.setup.clone(),
         )?;
-        let out = Outcome::of(&there, &Decisions::default());
+        let out = Outcome::of(&there, &Decisions::default(), LAST);
         Ok(out.changes.iter().filter(|c| !c.moot).count())
     }
 }
@@ -296,7 +315,7 @@ impl Incoming {
             coded: state
                 .flat_map(|state| state.codes.keys().cloned())
                 .collect(),
-            outcome: Outcome::of(&basis, &decisions),
+            outcome: Outcome::of(&basis, &decisions, LAST),
             me: me.clone(),
             copy: session.copy(),
             info: mine.info.clone(),
@@ -323,7 +342,7 @@ impl Incoming {
                 at: self.my_clock,
             });
         }
-        self.outcome = Outcome::of(&self.basis, &self.decisions);
+        self.outcome = Outcome::of(&self.basis, &self.decisions, LAST);
     }
 
     /// Says something about a unit, code or group; an empty text takes it back.
@@ -371,20 +390,18 @@ impl Incoming {
                 "there is still something to decide",
             ));
         }
-        let t = next_stamp(self.clock, now_ms)?;
-        let copies = &self.basis.copies;
-        let mut coders = Docs::clone(&copies.joined);
-        let mine = coders
-            .get_mut(&self.me)
-            .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
-        let mut writes = self.outcome.writes.clone();
-        writes.extend(self.notes(&entropy)?);
-        let at = Stamp { t, copy: self.copy };
-        command::apply(writes, at, mine);
-        let news = self.news(&coders);
-        let mine = coders.entry(self.me.clone());
-        mine.and_modify(|mine| command::apply(news, at, mine));
-        coders.get(&self.me).map_or(Ok(()), coder::check_limits)?;
+        let at = Stamp {
+            t: next_stamp(self.clock, now_ms)?,
+            copy: self.copy,
+        };
+        let mut mine = Outcome::of(&self.basis, &self.decisions, at).mine;
+        self.write_notes(&mut mine, at, &entropy)?;
+        let mut coders = Docs::clone(&self.basis.copies.joined);
+        coders.insert(self.me.clone(), mine.clone());
+        self.learn(&mut mine, at, &coders);
+        mine.went_on(&self.basis.mine, at);
+        coder::check_limits(&mine)?;
+        coders.insert(self.me.clone(), mine);
         let project = Project {
             info: self.info.clone(),
             data: self.basis.data.clone(),
@@ -402,34 +419,32 @@ impl Incoming {
         })
     }
 
-    /// What I learn of when these documents take the place of mine: changes of the codes that I
-    /// code with, and other values of units that I have coded (FORMATS §5.13).
-    fn news(&self, coders: &Docs) -> Vec<Write> {
+    /// Notes what I learn of when these documents take the place of mine: changes of the codes that
+    /// I code with, and other values of units that I have coded (FORMATS §5.13).
+    fn learn(&self, mine: &mut CoderDoc, at: Stamp, coders: &Docs) {
         let basis = &self.basis;
-        let mine = coders.get(&self.me);
-        let Some((mine, before)) = mine.zip(basis.here.get(&self.my_codebook)) else {
-            return Vec::new();
+        let Some(before) = basis.here.get(&self.my_codebook) else {
+            return;
         };
         let bare: Vec<CoderDoc> = coders.values().map(without_work).collect();
         let bare: Vec<&CoderDoc> = bare.iter().collect();
         let after = Effective::build(&bare, &mine.uses(), &BTreeSet::new());
-        let codes = recheck::learned(mine, before, &after).into_iter();
-        let codes = codes.chain(recheck::known(mine, recheck::gone(before, &after)));
-        let codes = codes.map(|(code, change, t)| Write::Noticed(code, change, Some(t)));
+        let mut learned = recheck::learned(mine, before, &after);
+        learned.extend(recheck::known(mine, recheck::gone(before, &after)));
 
         let rulings = Rulings::of(&coders.values().collect::<Vec<_>>());
         let values = recheck::changed_values(mine, &basis.data, &units::as_it_is(basis), &rulings);
-        let values = values.into_iter();
-        let values = values.map(|(unit, batch)| Write::NoticedUnit(unit, batch));
-        codes.chain(values).collect()
+        recheck::learn(mine, learned, at);
+        for (unit, batch) in values {
+            mine.unit_mut(&unit).noticed = Some(at.reg(batch));
+        }
     }
 
-    fn notes(&self, entropy: &[u8; 16]) -> Result<Vec<Write>> {
+    fn write_notes(&self, mine: &mut CoderDoc, at: Stamp, entropy: &[u8; 16]) -> Result<()> {
         let taken: BTreeSet<&CommentId> = (self.basis.copies.joined.values())
             .flat_map(|d| d.comments().map(|(id, _)| id))
             .collect();
         let mut ids = (0..).map(|n| CommentId::generate(&nth(entropy, n)));
-        let mut writes = Vec::new();
         for Note { on, text } in &self.decisions.notes {
             check_text("A note", text, 1, MAX_TEXT, true)?;
             if !self.can_be_commented_on(on) {
@@ -437,9 +452,15 @@ impl Incoming {
             }
             let id = ids.find(|id| !taken.contains(id));
             let id = id.ok_or_else(|| CoreError::invalid_request("no new id is left"))?;
-            writes.push(Write::NewComment(on.clone(), id, text.clone(), None));
+            let note = Comment {
+                text: text.clone(),
+                reply_to: None,
+                posted: at.t,
+                deleted: false,
+            };
+            mine.comments_mut(on).insert(id, at.reg(note));
         }
-        Ok(writes)
+        Ok(())
     }
 }
 

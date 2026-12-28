@@ -9,7 +9,7 @@ use crate::format::coder::CommentedOn;
 use crate::format::coder::Part;
 use crate::ids::{BatchId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::merge::Decision;
-use crate::model::{MAX_NODE_NAME, MAX_TEXT, check_text};
+use crate::model::{MAX_NODE_NAME, MAX_TEXT, Stamp, check_text};
 
 /// What a change is about. There is at most one about each.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -61,7 +61,6 @@ pub enum About {
     /// The order of what is in a group, or at the top level.
     Order {
         codebook: CodebookId,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         group: Option<GroupId>,
     },
@@ -174,7 +173,6 @@ pub enum Choice {
     /// A new code or group is the same as one of mine, with this description if theirs differ.
     SameAs {
         node: NodeId,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         description: Option<String>,
     },
@@ -251,13 +249,16 @@ pub(super) struct Choices<'a> {
     one: BTreeMap<&'a About, (usize, &'a Act)>,
     /// Those about several changes, the last one first.
     many: Vec<(usize, &'a Act)>,
+    /// The stamp of what is written for them.
+    pub at: Stamp,
 }
 
 impl<'a> Choices<'a> {
-    pub fn of(decisions: &'a Decisions) -> Self {
+    pub fn of(decisions: &'a Decisions, at: Stamp) -> Self {
         let mut out = Self {
             one: BTreeMap::new(),
             many: Vec::new(),
+            at,
         };
         for (place, act) in decisions.acts.iter().enumerate() {
             match &act.which {

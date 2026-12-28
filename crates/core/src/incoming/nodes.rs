@@ -2,14 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::LAST;
 use super::decisions::{About, Change, Choices, Decisions, Fate, New, Preset, Why};
 use super::reading::{Clashing, PARTS, Reading, Used, Values, has, link, since};
 use super::registers::{Docs, Relation};
-use crate::command::{self, BookWrite, Write};
-use crate::format::coder::{Part, Said};
+use crate::format::coder::{CodebookRegs, Part, Said};
+use crate::format::registers::Registers;
 use crate::ids::{CoderId, NodeId};
 use crate::merge::{Decision, Effective, StateFlag};
-use crate::model::{CopyNumber, NodeKind, Stamp};
+use crate::model::NodeKind;
 use crate::setup::name_key;
 
 /// How often the changes are gone through again because they do not fit together. After that, the
@@ -20,7 +21,8 @@ const MAX_ROUNDS: usize = 50;
 #[derive(Debug)]
 pub(super) struct Weighed {
     pub changes: Vec<Change>,
-    pub writes: Vec<BookWrite>,
+    /// The registers to write.
+    pub writes: CodebookRegs,
     /// What comes out if the codebook is locked again, in case it is locked.
     pub state: Effective,
 }
@@ -28,7 +30,7 @@ pub(super) struct Weighed {
 /// Finds out which moves and merges cannot hold together with ones of my copy.
 pub(super) fn find_clashing(reading: &mut Reading, me: &CoderId) {
     let nothing = Decisions::default();
-    let (choices, used) = (Choices::of(&nothing), Used::default());
+    let (choices, used) = (Choices::of(&nothing, LAST), Used::default());
     let (_, clashing) = settle(reading, [&used, &used], &choices, me);
     reading.clashing = clashing;
 }
@@ -208,7 +210,7 @@ struct Round<'a> {
     choices: &'a Choices<'a>,
     fit: &'a Fit,
     changes: Vec<Change>,
-    writes: Vec<BookWrite>,
+    writes: CodebookRegs,
     /// What becomes of each new node. While that is not decided, it shows as if it came in.
     fates: BTreeMap<NodeId, Fate>,
     /// Whether nodes are to be deleted, where a copy changed that.
@@ -229,7 +231,7 @@ impl<'a> Round<'a> {
             choices,
             fit,
             changes: Vec::new(),
-            writes: Vec::new(),
+            writes: CodebookRegs::default(),
             fates: BTreeMap::new(),
             deleted: BTreeMap::new(),
             twins: BTreeMap::new(),
@@ -258,19 +260,12 @@ impl<'a> Round<'a> {
 
     /// What comes out, written by `me`.
     fn state(&self, me: &CoderId) -> Effective {
-        if self.writes.is_empty() {
+        if self.writes == CodebookRegs::default() {
             return self.r.together.clone();
         }
         let mut docs = Docs::clone(&self.r.copies.joined);
         if let Some(mine) = docs.get_mut(me) {
-            let writes = self.writes.iter().cloned();
-            let writes = writes.map(|w| Write::Book(self.r.book.clone(), w));
-            // Later than anything there is.
-            let last = Stamp {
-                t: u64::MAX,
-                copy: CopyNumber::FIRST,
-            };
-            command::apply(writes.collect(), last, mine);
+            mine.book_mut(&self.r.book).join(&self.writes);
         }
         let docs: Vec<_> = docs.values().collect();
         Effective::build(&docs, &self.r.book, &BTreeSet::new())
@@ -650,9 +645,14 @@ impl<'a> Round<'a> {
             gone.put(Said::Deleted(true));
             gone
         });
-        let needed = wanted.unlike(&together).cloned();
-        self.writes
-            .extend(needed.map(|said| BookWrite::Node(id.clone(), said)));
+        for said in wanted.unlike(&together) {
+            self.write(id, said.clone());
+        }
+    }
+
+    fn write(&mut self, id: &NodeId, says: Said) {
+        let regs = self.writes.nodes.entry(id.clone()).or_default();
+        regs.put(self.choices.at.reg(says));
     }
 
     /// What the copies show in a group, or at the top level, in the order it is to have.
@@ -711,7 +711,7 @@ impl<'a> Round<'a> {
     /// was any.
     fn break_circles(&mut self, state: &Effective) -> bool {
         let r = self.r;
-        let before = self.writes.len();
+        let mut any = false;
         for flag in &state.flags {
             let Some((node, merges)) = in_a_circle(flag) else {
                 continue;
@@ -730,16 +730,17 @@ impl<'a> Round<'a> {
                 true => Said::MergedInto(None),
                 false => Said::Parent(None),
             };
-            self.writes.push(BookWrite::Node(node.clone(), nowhere));
+            self.write(node, nowhere);
+            any = true;
         }
-        self.writes.len() > before
+        any
     }
 
     /// Writes the order of what is in a group where another would come out. Returns whether that
     /// was needed anywhere.
     fn put_in_order(&mut self, state: &Effective) -> bool {
-        let before = self.writes.len();
-        for (group, wanted) in &self.orders {
+        let mut any = false;
+        for (group, wanted) in std::mem::take(&mut self.orders) {
             let there = state.children(group.as_ref().and_then(NodeId::as_group));
             let known: BTreeSet<&NodeId> = wanted.iter().collect();
             let inside: BTreeSet<&NodeId> = there.iter().collect();
@@ -753,11 +754,12 @@ impl<'a> Round<'a> {
                 false => id,
             });
             let order: Vec<NodeId> = order.cloned().collect();
-            self.writes.push(match group {
-                Some(id) => BookWrite::Node(id.clone(), Said::Children(order)),
-                None => BookWrite::RootChildren(order),
-            });
+            match group {
+                Some(id) => self.write(&id, Said::Children(order)),
+                None => self.writes.root_children = Some(self.choices.at.reg(order)),
+            }
+            any = true;
         }
-        self.writes.len() > before
+        any
     }
 }

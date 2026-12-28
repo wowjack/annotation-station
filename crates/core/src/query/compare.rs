@@ -145,9 +145,7 @@ pub(super) fn tally(session: &Session, scope: &Scope, coders: Option<&[CoderId]>
             .collect(),
     };
     if let Some(unknown) = coders.iter().find(|c| !eff.coders.contains_key(*c)) {
-        return Err(CoreError::invalid_request(format!(
-            "there is no coder {unknown}"
-        )));
+        return Err(CoreError::unknown_coder(unknown));
     }
     if coders.len() < 2 {
         return Err(CoreError::invalid_request(

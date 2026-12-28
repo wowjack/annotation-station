@@ -5,7 +5,6 @@ use super::decisions::{About, Choices, New, SetupPart, Why};
 use super::reading::Compared;
 use super::registers::{Relation, Two};
 use super::{Basis, Outcome};
-use crate::command::Write;
 use crate::merge::winner::Win;
 use crate::setup::{CodesColumn, Setup};
 
@@ -33,7 +32,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         }
     }
     if on(&two.joined) != wanted {
-        out.writes.push(Write::Independent(wanted));
+        out.mine.independent = Some(choices.at.reg(wanted));
     }
     out.independent = now || wanted;
 }
@@ -65,7 +64,7 @@ fn setup(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         }
     }
     if or_own(&two.joined) != wanted {
-        out.writes.push(Write::Setup(wanted));
+        out.mine.setup = Some(choices.at.reg(wanted));
     }
 }
 

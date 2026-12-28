@@ -5,7 +5,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::decisions::{About, Choices, New, Why};
 use super::registers::{Docs, Relation, Two};
 use super::{Basis, Outcome};
-use crate::command::Write;
 use crate::data::Rulings;
 use crate::format::batch::Batch;
 use crate::format::coder::RowVersion;
@@ -108,7 +107,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
             };
             all.units
                 .insert(unit.clone(), ruling(basis, version.clone()));
-            out.writes.push(Write::Row(unit.clone(), version));
+            out.mine.rows.insert(unit.clone(), choices.at.reg(version));
         }
     }
     let all_count = all.batches.values().all(|b| b.v) && all.units.values().all(|u| u.v.counts);
@@ -142,7 +141,7 @@ fn batches(basis: &Basis, choices: &Choices, out: &mut Outcome) -> BTreeMap<Batc
             wanted = theirs;
         }
         if counts(&two.joined) != wanted {
-            out.writes.push(Write::Batch(id.clone(), wanted));
+            out.mine.batches.insert(id.clone(), choices.at.reg(wanted));
         }
         all.insert(id.clone(), wanted);
     }
@@ -161,7 +160,7 @@ pub(super) fn as_it_is(basis: &Basis) -> Rulings {
 fn ruling<T>(basis: &Basis, v: T) -> Won<T> {
     Won {
         t: u64::MAX,
-        by: basis.writer.clone(),
+        by: basis.mine.coder.clone(),
         v,
     }
 }

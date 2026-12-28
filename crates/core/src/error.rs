@@ -71,6 +71,10 @@ impl CoreError {
         Self::new(ErrorCode::ImportFailed, message)
     }
 
+    pub fn unknown_coder(coder: &dyn fmt::Display) -> Self {
+        Self::invalid_request(format!("there is no coder {coder}")).with("coder", coder)
+    }
+
     pub fn unknown_unit(unit: &UnitId) -> Self {
         Self::new(
             ErrorCode::UnknownUnit,

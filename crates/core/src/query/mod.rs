@@ -111,14 +111,12 @@ pub enum Query {
     Agreement {
         scope: Scope,
         /// At least two; everyone who coded a unit in scope if left out.
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         coders: Option<Vec<CoderId>>,
     },
     /// Cohen's κ of one code for every pair of those coders.
     AgreementPairs {
         scope: Scope,
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         coders: Option<Vec<CoderId>>,
         code: CodeId,
@@ -129,7 +127,6 @@ pub enum Query {
         /// `me`, a coder id or `consensus`.
         source: Who,
         /// Also count per value of this field.
-        #[serde(default)]
         #[cfg_attr(feature = "typegen", ts(optional))]
         by_field: Option<String>,
     },

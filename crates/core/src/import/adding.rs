@@ -7,7 +7,6 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::{Imported, PREVIEW_UNITS, PreviewUnit, Skipped};
-use crate::command::{self, Write};
 use crate::data::Data;
 use crate::error::{CoreError, Result};
 use crate::format::ProjectFile;
@@ -266,9 +265,8 @@ pub(super) fn add(
     entropy: &[u8; 16],
 ) -> Result<Vec<ProjectFile>> {
     check_now(now_ms)?;
-    let mine = session.own_document();
-    let mut mine = mine
-        .cloned()
+    let before = session
+        .own_document()
         .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
     let compared = Comparison::new(session, &imported.dataset);
     let t = next_stamp(session.clock(), now_ms)?;
@@ -277,7 +275,7 @@ pub(super) fn add(
         project: project.info.project.clone(),
         id: BatchId::generate(entropy),
         added: t,
-        by: Some(mine.coder.clone()),
+        by: Some(before.coder.clone()),
         import,
         dataset: Arc::new(coming_in(&compared, how)?),
     };
@@ -289,22 +287,28 @@ pub(super) fn add(
         let version = data.version(id, session.rulings());
         version.is_some_and(|version| version.id == batch.id)
     };
-    let version = || RowVersion {
-        batch: batch.id.clone(),
-        counts: true,
+    let at = Stamp {
+        t,
+        copy: session.copy(),
     };
-    let rows = ids.clone().filter(|id| !counts(id));
-    let rows = rows.map(|id| Write::Row(id.clone(), version()));
+    let mut mine = before.clone();
+    for id in ids.clone().filter(|id| !counts(id)) {
+        let batch = batch.id.clone();
+        let version = RowVersion {
+            batch,
+            counts: true,
+        };
+        mine.rows.insert(id.clone(), at.reg(version));
+    }
     // Whatever I have coded is there, so in the batch it has other values.
     let coded = |id: &&UnitId| {
-        let codes = mine.units.get(*id).and_then(|regs| regs.codes.as_ref());
+        let codes = before.units.get(*id).and_then(|regs| regs.codes.as_ref());
         compared.there.unit(id).is_some() && codes.is_some_and(|codes| codes.v.is_some())
     };
-    let changed = ids.clone().filter(coded);
-    let changed = changed.map(|id| Write::NoticedUnit(id.clone(), batch.id.clone()));
-    let writes: Vec<Write> = rows.chain(changed).collect();
-    let copy = session.copy();
-    command::apply(writes, Stamp { t, copy }, &mut mine);
+    for id in ids.filter(coded) {
+        mine.unit_mut(id).noticed = Some(at.reg(batch.id.clone()));
+    }
+    mine.went_on(before, at);
     coder::check_limits(&mine)?;
 
     let mut coders = project.coders.clone();

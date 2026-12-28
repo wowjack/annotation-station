@@ -52,7 +52,7 @@ fn layer<'a>(
         Who::Me | Who::Coder(_) => who_coder(ctx.me, source)
             .and_then(|c| eff.coders.get(c))
             .map(|state| state.codes.iter().collect())
-            .ok_or_else(|| CoreError::invalid_request(format!("there is no coder {source}"))),
+            .ok_or_else(|| CoreError::unknown_coder(source)),
     }
 }
 

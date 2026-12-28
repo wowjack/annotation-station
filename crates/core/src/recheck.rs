@@ -10,7 +10,7 @@ use crate::format::batch::Batch;
 use crate::format::coder::{CoderDoc, Coding, Part, Said, UnitRegs};
 use crate::ids::{BatchId, CodeId, NodeId, UnitId};
 use crate::merge::{CoderState, Effective, coding_codebook};
-use crate::model::{Dataset, Reg};
+use crate::model::{Dataset, Reg, Stamp};
 
 /// What of a code changed, so that one could code a unit otherwise. A register of the code says so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -159,6 +159,14 @@ pub fn stamp(eff: &Effective, code: &CodeId, change: CodeChange) -> Option<u64> 
 /// When a coder learned of a change of a code, and of which register.
 fn noticed<'a>(mine: &'a CoderDoc, code: &CodeId, change: CodeChange) -> Option<&'a Reg<u64>> {
     mine.noticed.get(code)?.get(&change.part())
+}
+
+/// Notes in a coder's document that they know of these changes now.
+pub fn learn(mine: &mut CoderDoc, of: Vec<Says>, at: Stamp) {
+    for (code, change, t) in of {
+        let noticed = mine.noticed.entry(code).or_default();
+        noticed.insert(change.part(), at.reg(t));
+    }
 }
 
 /// The units that a coder has coded and that have other values now, with the batches that have

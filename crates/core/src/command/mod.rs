@@ -1,8 +1,8 @@
 //! Commands: one user action, one stamp (`crates/core/ARCHITECTURE.md` §6).
 //!
-//! A command is first turned into a [`Plan`] of register writes by a pure function of the
-//! current state, which either rejects it or lists everything it will write. Only an
-//! accepted plan is applied, so a command applies completely or not at all.
+//! A command is worked out as a [`Plan`], which has a copy of my document with everything written in
+//! it. Only that of an accepted command takes the place of my document, so a command applies
+//! completely or not at all.
 
 mod books;
 mod coding;
@@ -11,30 +11,28 @@ mod left_out;
 mod nodes;
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
 use crate::codebooks::{MergeChoice, NodeSays};
-use crate::data::Rulings;
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::format::coder::{
-    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, RowVersion, Said,
-};
+use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Comment, CommentedOn, Said};
 use crate::format::json::{double_option, exactly};
 use crate::ids::{
     BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
 };
 use crate::merge::{Effective, Won, coding_codebook};
-use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
-use crate::project::Project;
-use crate::recheck::{self, CodeChange, News, Says};
+use crate::model::{Color, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
+use crate::recheck::{self, CodeChange, News};
+use crate::session::Session;
 use crate::setup::Setup;
 use crate::view::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
+#[cfg_attr(feature = "typegen", ts(optional_fields))]
 pub enum Command {
     /// For each unit: my codes become my stored set plus `add`, minus `remove` and minus
     /// stored codes that resolve to a removed code. Deleted codes are left alone.
@@ -62,8 +60,6 @@ pub enum Command {
         on: CommentedOn,
         text: String,
         /// The comment it answers; a reply to a reply answers that one's thread.
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         reply_to: Option<CommentId>,
     },
     /// New text for a comment of mine.
@@ -84,37 +80,22 @@ pub enum Command {
     CreateNode {
         kind: NodeKind,
         name: String,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         parent: Option<GroupId>,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         color: Option<Color>,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         description: Option<String>,
     },
     /// Changes the given members; `color: null` means inherit.
     EditNode {
         id: NodeId,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         name: Option<String>,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         description: Option<String>,
         #[serde(default, deserialize_with = "double_option")]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         color: Option<Option<Color>>,
     },
     /// Puts a node into `parent` (or the top level), before `before` or at the end.
     MoveNode {
         id: NodeId,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         parent: Option<GroupId>,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         before: Option<NodeId>,
     },
     /// Deletes a node, everything displayed beneath it, and every code merged into them.
@@ -147,6 +128,7 @@ pub enum Command {
     SetConsensus {
         units: Vec<UnitId>,
         #[serde(deserialize_with = "exactly")]
+        #[cfg_attr(feature = "typegen", ts(optional = false))]
         codes: Option<Vec<CodeId>>,
     },
     /// The consensus of each of these units that `coder` has coded becomes their coding.
@@ -179,8 +161,6 @@ pub enum Command {
     /// A new codebook: empty, or a copy of `from` with the same codes.
     CreateCodebook {
         name: String,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         from: Option<CodebookId>,
     },
     RenameCodebook {
@@ -235,140 +215,105 @@ pub enum Work {
     Batch { batch: BatchId },
 }
 
-/// One register to write.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Write {
-    /// My coding of a unit and the codebook it was made with.
-    Codes(UnitId, CodebookId, Coding),
-    /// I last looked at a unit then, though its codes are written now.
-    Coded(UnitId, u64),
-    /// I find my coding right as it is, or take that back.
-    Checked(UnitId, bool),
-    /// I learn that the unit is as this batch has it.
-    NoticedUnit(UnitId, BatchId),
-    /// I learn of a change of a code, which was written at this stamp, or is now.
-    Noticed(CodeId, CodeChange, Option<u64>),
-    /// A comment of mine posted now, with its text and thread.
-    NewComment(CommentedOn, CommentId, String, Option<CommentId>),
-    /// A comment of mine changed: edited or deleted.
-    Comment(CommentedOn, CommentId, Comment),
-    Discuss(UnitId, bool),
-    Name(String),
-    Uses(CodebookId),
-    Setup(Setup),
-    /// Whether units are coded independently.
-    Independent(bool),
-    /// Which version of a unit counts, if it does.
-    Row(UnitId, RowVersion),
-    /// Whether a batch counts.
-    Batch(BatchId, bool),
-    LeftOut(CoderId, LeftOutWrite),
-    Book(CodebookId, BookWrite),
-}
-
-/// One register of what is left out of a coder's work, to write: up to which stamp, 0 for
-/// nothing.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LeftOutWrite {
-    All(u64),
-    Unit(UnitId, u64),
-    Comment(CommentId, u64),
-}
-
-/// One register of a codebook to write.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BookWrite {
-    Name(String),
-    From(Vec<CodebookId>),
-    Deleted(bool),
-    Locked(bool),
-    RootChildren(Vec<NodeId>),
-    Consensus(UnitId, Coding),
-    Node(NodeId, Said),
-    /// Registers copied from another codebook, with the stamps they had there.
-    Copy(NodeId, NodeSays),
-    CopyRootChildren(Reg<Vec<NodeId>>),
-}
-
-/// What a command will do.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Plan {
-    /// The codebook whose registers [`Plan::book`] and [`Plan::node`] write.
+/// A command as it is worked out.
+pub struct Plan<'a> {
+    /// The project as it is.
+    session: &'a Session,
+    /// My document as it is.
+    before: &'a CoderDoc,
+    /// My document with everything written in it.
+    pub mine: CoderDoc,
+    /// The stamp of all of that.
+    at: Stamp,
+    entropy: [u8; 16],
+    /// The codebook that [`Plan::book`] and [`Plan::node`] write to.
     codebook: CodebookId,
-    pub writes: Vec<Write>,
     /// Ids of nodes the command creates.
     pub created: Vec<String>,
     /// How many units or nodes it changes; 1 for a name or the setup.
     pub affected: usize,
 }
 
-impl Plan {
-    fn book(&mut self, write: BookWrite) {
-        self.writes.push(Write::Book(self.codebook.clone(), write));
+impl<'a> Plan<'a> {
+    fn effective(&self) -> &'a Effective {
+        self.session.effective()
+    }
+
+    /// Whether anything is written.
+    pub fn changes(&self) -> bool {
+        &self.mine != self.before
+    }
+
+    fn now<T>(&self, v: T) -> Option<Reg<T>> {
+        Some(self.at.reg(v))
+    }
+
+    fn book(&mut self) -> &mut CodebookRegs {
+        self.mine.book_mut(&self.codebook)
     }
 
     fn node(&mut self, id: &NodeId, says: Said) {
-        self.book(BookWrite::Node(id.clone(), says));
+        let says = self.at.reg(says);
+        self.book().nodes.entry(id.clone()).or_default().put(says);
+    }
+
+    /// Writes what another codebook says about a node, with the stamps that has there.
+    fn copy(&mut self, id: NodeId, says: NodeSays) {
+        let c = self.at.copy;
+        let says = says.into_values().map(|Won { t, v, .. }| Reg { c, t, v });
+        self.book().nodes.insert(id, says.collect());
+    }
+
+    fn comment(&mut self, on: &CommentedOn, id: &CommentId, comment: Comment) {
+        let comment = self.at.reg(comment);
+        self.mine.comments_mut(on).insert(id.clone(), comment);
+        self.affected = 1;
     }
 
     /// I know of a change of a code as I make it, but it is news about what I coded before.
-    fn noticed(&mut self, ctx: &Context, id: &NodeId, change: CodeChange) {
+    fn noticed(&mut self, id: &NodeId, change: CodeChange) {
         if let Some(code) = id.as_code()
-            && self.codebook == ctx.mine.uses()
+            && self.codebook == self.before.uses()
         {
+            let mut learned = Vec::new();
             if matches!(change, CodeChange::Merged | CodeChange::Deleted) {
-                self.learned(recheck::known(ctx.mine, [code.clone()].into_iter()));
+                learned = recheck::known(self.before, [code.clone()].into_iter());
             }
-            self.writes.push(Write::Noticed(code.clone(), change, None));
+            learned.push((code.clone(), change, self.at.t));
+            recheck::learn(&mut self.mine, learned, self.at);
         }
     }
 
-    fn learned(&mut self, of: Vec<Says>) {
-        let of = of.into_iter();
-        self.writes
-            .extend(of.map(|(code, change, t)| Write::Noticed(code, change, Some(t))));
+    /// A fresh id from either half of the entropy that nothing uses yet.
+    fn fresh<T>(&self, make: impl Fn(&[u8; 16]) -> T, taken: impl Fn(&T) -> bool) -> Result<T> {
+        [self.entropy, other_half(&self.entropy)]
+            .iter()
+            .map(make)
+            .find(|id| !taken(id))
+            .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
     }
 
-    fn left_out(&mut self, coder: &CoderId, write: LeftOutWrite) {
-        self.writes.push(Write::LeftOut(coder.clone(), write));
+    /// Each of these units once; an error if one of them does not count.
+    fn units<'b>(&self, units: &'b [UnitId]) -> Result<BTreeSet<&'b UnitId>> {
+        units.iter().try_for_each(|id| unit(self, id))?;
+        Ok(units.iter().collect())
     }
-}
 
-/// What the state looks like to a command.
-pub struct Context<'a> {
-    pub project: &'a Project,
-    /// What the coders decided about units and batches.
-    pub rulings: &'a Rulings,
-    /// The units that count by that.
-    pub dataset: &'a Dataset,
-    pub effective: &'a Effective,
-    pub mine: &'a CoderDoc,
-    /// The setup that counts now.
-    pub setup: &'a Setup,
-    /// See [`crate::view::engine::Context::search_text`].
-    pub search_text: &'a [String],
-    pub to_recheck: &'a BTreeSet<UnitId>,
-    pub entropy: [u8; 16],
-    /// The effective state seen through another codebook.
-    pub through: &'a dyn Fn(&CodebookId) -> Effective,
-}
-
-impl Context<'_> {
     /// The state seen through `id`: the one at hand if it is that codebook.
-    fn state(&self, id: &CodebookId) -> Cow<'_, Effective> {
-        if &self.effective.codebook == id {
-            Cow::Borrowed(self.effective)
+    fn state(&self, id: &CodebookId) -> Cow<'a, Effective> {
+        if &self.effective().codebook == id {
+            Cow::Borrowed(self.effective())
         } else {
-            Cow::Owned((self.through)(id))
+            Cow::Owned(self.session.effective_of(id))
         }
     }
 
     /// The codes I last gave a unit, as stored, and the codebook that was with; `None` if I have
     /// not coded it or my coding is left out.
-    fn my_coding(&self, unit: &UnitId) -> Option<(&BTreeSet<CodeId>, CodebookId)> {
-        let regs = self.mine.units.get(unit)?;
+    fn my_coding(&self, unit: &UnitId) -> Option<(&'a BTreeSet<CodeId>, CodebookId)> {
+        let regs = self.before.units.get(unit)?;
         let coding = regs.codes.as_ref()?;
-        let me = self.effective.coders.get(&self.mine.coder)?;
+        let me = self.effective().coders.get(&self.before.coder)?;
         if me.left_out.on_unit(unit, coding.t).is_some() {
             return None;
         }
@@ -377,15 +322,24 @@ impl Context<'_> {
     }
 
     /// What I learned of, for what I coded with the codebook that `state` is seen through.
-    fn news<'b>(&'b self, state: &'b Effective) -> Option<News<'b>> {
-        let data = &self.project.data;
-        News::of(self.mine, state, self.dataset, data, self.rulings)
+    fn news<'b>(&self, state: &'b Effective) -> Option<News<'b>>
+    where
+        'a: 'b,
+    {
+        let (session, data) = (self.session, &self.session.project().data);
+        News::of(
+            self.before,
+            state,
+            session.dataset(),
+            data,
+            session.rulings(),
+        )
     }
 }
 
 /// Refuses to change a locked codebook.
-fn unlocked(ctx: &Context, id: &CodebookId) -> Result<()> {
-    match ctx.effective.books.get(id) {
+fn unlocked(p: &Plan, id: &CodebookId) -> Result<()> {
+    match p.effective().books.get(id) {
         Some(book) if book.locked() => Err(CoreError::new(
             ErrorCode::Locked,
             format!(
@@ -398,8 +352,8 @@ fn unlocked(ctx: &Context, id: &CodebookId) -> Result<()> {
     }
 }
 
-fn unit(ctx: &Context, id: &UnitId) -> Result<()> {
-    if ctx.dataset.unit(id).is_some() {
+fn unit(p: &Plan, id: &UnitId) -> Result<()> {
+    if p.session.dataset().unit(id).is_some() {
         Ok(())
     } else {
         Err(CoreError::unknown_unit(id))
@@ -414,59 +368,54 @@ fn not_live(id: &dyn std::fmt::Display) -> CoreError {
     .with("node", id)
 }
 
-fn live_code(ctx: &Context, code: &CodeId) -> Result<()> {
-    if ctx.effective.is_live_code(code) {
+fn live_code(p: &Plan, code: &CodeId) -> Result<()> {
+    if p.effective().is_live_code(code) {
         Ok(())
     } else {
         Err(not_live(code))
     }
 }
 
-fn live_node(ctx: &Context, id: &NodeId) -> Result<()> {
-    if ctx.effective.is_live(id) {
+fn live_node(p: &Plan, id: &NodeId) -> Result<()> {
+    if p.effective().is_live(id) {
         Ok(())
     } else {
         Err(not_live(id))
     }
 }
 
-/// A fresh id from either half of the entropy that no node uses yet.
-fn fresh<T>(
-    entropy: &[u8; 16],
-    make: impl Fn(&[u8; 16]) -> T,
-    taken: impl Fn(&T) -> bool,
-) -> Result<T> {
-    [entropy.to_owned(), other_half(entropy)]
-        .iter()
-        .map(make)
-        .find(|id| !taken(id))
-        .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
-}
-
-/// The writes `command` makes, or why it is rejected.
-pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
+/// What `command` of the coder of `before` comes to, or why it is rejected.
+pub fn plan<'a>(
+    command: &Command,
+    session: &'a Session,
+    before: &'a CoderDoc,
+    at: Stamp,
+    entropy: [u8; 16],
+) -> Result<Plan<'a>> {
     let mut plan = Plan {
-        codebook: ctx.effective.codebook.clone(),
-        ..Plan::default()
+        session,
+        before,
+        mine: before.clone(),
+        at,
+        entropy,
+        codebook: session.effective().codebook.clone(),
+        created: Vec::new(),
+        affected: 0,
     };
     let p = &mut plan;
     match command {
-        Command::SetCodes { units, add, remove } => coding::set_codes(units, add, remove, ctx, p),
-        Command::SetNothingApplies { units, on } => coding::set_nothing_applies(units, *on, ctx, p),
-        Command::SetChecked { units, on } => coding::set_checked(units, *on, ctx, p),
-        Command::SetConsensus { units, codes } => {
-            coding::set_consensus(units, codes.as_deref(), ctx, p)
-        }
-        Command::AcceptCoder { units, coder } => coding::accept_coder(units, coder, ctx, p),
-        Command::AcceptUnanimous { scope } => coding::accept_unanimous(scope, ctx, p),
-        Command::AddComment { on, text, reply_to } => {
-            comments::add(on, text, reply_to.as_ref(), ctx, p)
-        }
-        Command::EditComment { comment, text } => comments::edit(comment, text, ctx, p),
-        Command::DeleteComment { comment } => comments::delete(comment, ctx, p),
-        Command::SetDiscuss { unit, on } => coding::set_flag(unit, *on, ctx, p),
-        Command::LeaveOut { what } => left_out::leave_out(what, ctx, p),
-        Command::BringBack { what } => left_out::bring_back(what, ctx, p),
+        Command::SetCodes { units, add, remove } => coding::set_codes(units, add, remove, p),
+        Command::SetNothingApplies { units, on } => coding::set_nothing_applies(units, *on, p),
+        Command::SetChecked { units, on } => coding::set_checked(units, *on, p),
+        Command::SetConsensus { units, codes } => coding::set_consensus(units, codes.as_deref(), p),
+        Command::AcceptCoder { units, coder } => coding::accept_coder(units, coder, p),
+        Command::AcceptUnanimous { scope } => coding::accept_unanimous(scope, p),
+        Command::AddComment { on, text, reply_to } => comments::add(on, text, reply_to.as_ref(), p),
+        Command::EditComment { comment, text } => comments::edit(comment, text, p),
+        Command::DeleteComment { comment } => comments::delete(comment, p),
+        Command::SetDiscuss { unit, on } => coding::set_flag(unit, *on, p),
+        Command::LeaveOut { what } => left_out::leave_out(what, true, p),
+        Command::BringBack { what } => left_out::leave_out(what, false, p),
 
         Command::CreateNode {
             kind,
@@ -475,14 +424,8 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             color,
             description,
         } => {
-            let new = nodes::NewNode {
-                kind: *kind,
-                name,
-                parent: parent.as_ref(),
-                color: color.as_ref(),
-                description: description.as_deref(),
-            };
-            nodes::create(&new, ctx, p)
+            let (parent, color) = (parent.as_ref(), color.as_ref());
+            nodes::create(*kind, name, parent, color, description.as_deref(), p)
         }
         Command::EditNode {
             id,
@@ -490,175 +433,54 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
             description,
             color,
         } => {
-            let change = nodes::NodeChange {
-                name: name.as_deref(),
-                description: description.as_deref(),
-                color: color.as_ref(),
-            };
-            nodes::edit(id, &change, ctx, p)
+            let (name, description) = (name.as_deref(), description.as_deref());
+            nodes::edit(id, name, description, color.as_ref(), p)
         }
         Command::MoveNode { id, parent, before } => {
-            nodes::move_to(id, parent.as_ref(), before.as_ref(), ctx, p)
+            nodes::move_to(id, parent.as_ref(), before.as_ref(), p)
         }
-        Command::DeleteNode { id } => nodes::delete(id, ctx, p),
-        Command::RestoreNode { id } => nodes::restore(id, ctx, p),
-        Command::MergeNode { from, into } => nodes::merge(from, into, ctx, p),
-        Command::UnmergeNode { id } => nodes::unmerge(id, ctx, p),
-        Command::ImportCodebook { file } => nodes::import(file, ctx, p),
+        Command::DeleteNode { id } => nodes::delete(id, p),
+        Command::RestoreNode { id } => nodes::restore(id, p),
+        Command::MergeNode { from, into } => nodes::merge(from, into, p),
+        Command::UnmergeNode { id } => nodes::unmerge(id, p),
+        Command::ImportCodebook { file } => nodes::import(file, p),
 
-        Command::CreateCodebook { name, from } => books::create(name, from.as_ref(), ctx, p),
-        Command::RenameCodebook { codebook, name } => books::rename(codebook, name, ctx, p),
-        Command::LockCodebook { codebook, locked } => books::lock(codebook, *locked, ctx, p),
-        Command::DeleteCodebook { codebook } => books::delete(codebook, ctx, p),
-        Command::RestoreCodebook { codebook } => books::restore(codebook, ctx, p),
-        Command::UseCodebook { codebook } => books::switch_to(codebook, ctx, p),
+        Command::CreateCodebook { name, from } => books::create(name, from.as_ref(), p),
+        Command::RenameCodebook { codebook, name } => books::rename(codebook, name, p),
+        Command::LockCodebook { codebook, locked } => books::lock(codebook, *locked, p),
+        Command::DeleteCodebook { codebook } => books::delete(codebook, p),
+        Command::RestoreCodebook { codebook } => books::restore(codebook, p),
+        Command::UseCodebook { codebook } => books::switch_to(codebook, p),
         Command::MergeCodebooks {
             a,
             b,
             name,
             choices,
-        } => books::merge(a, b, name, choices, ctx, p),
+        } => books::merge(a, b, name, choices, p),
 
-        Command::PutSetup { setup } => put_setup(setup, ctx, p),
-        Command::SetIndependent { on } => {
-            set_independent(*on, ctx, p);
+        Command::PutSetup { setup } => {
+            setup.validate(session.dataset().fields())?;
+            if setup != session.setup().0 {
+                p.mine.setup = p.now(setup.clone());
+                p.affected = 1;
+            }
             Ok(())
         }
-        Command::SetName { name } => set_name(name, ctx, p),
+        Command::SetIndependent { on } => {
+            if *on != p.effective().is_independent() {
+                p.mine.independent = p.now(*on);
+                p.affected = 1;
+            }
+            Ok(())
+        }
+        Command::SetName { name } => {
+            check_text("A coder name", name, 1, MAX_CODER_NAME, false)?;
+            if name != &before.name.v {
+                p.mine.name = at.reg(name.clone());
+                p.affected = 1;
+            }
+            Ok(())
+        }
     }?;
     Ok(plan)
-}
-
-fn put_setup(setup: &Setup, ctx: &Context, p: &mut Plan) -> Result<()> {
-    setup.validate(ctx.dataset.fields())?;
-    if setup != ctx.setup {
-        p.writes.push(Write::Setup(setup.clone()));
-        p.affected = 1;
-    }
-    Ok(())
-}
-
-fn set_independent(on: bool, ctx: &Context, p: &mut Plan) {
-    if on != ctx.effective.is_independent() {
-        p.writes.push(Write::Independent(on));
-        p.affected = 1;
-    }
-}
-
-fn set_name(name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
-    check_text("A coder name", name, 1, MAX_CODER_NAME, false)?;
-    if name != ctx.mine.name.v {
-        p.writes.push(Write::Name(name.to_owned()));
-        p.affected = 1;
-    }
-    Ok(())
-}
-
-/// Applies planned writes to the current coder's document, all with one stamp.
-pub fn apply(writes: Vec<Write>, at: Stamp, doc: &mut CoderDoc) {
-    if !writes.is_empty() {
-        doc.goes_on(at);
-    }
-    for write in writes {
-        match write {
-            Write::Codes(unit, book, coding) => {
-                let regs = doc.units.entry(unit).or_default();
-                regs.codes = Some(at.reg(coding));
-                regs.codebook = Some(at.reg(book));
-            }
-            Write::Coded(unit, t) => {
-                doc.units.entry(unit).or_default().coded = Some(at.reg(t));
-            }
-            Write::Checked(unit, right) => {
-                doc.units.entry(unit).or_default().checked = Some(at.reg(right));
-            }
-            Write::NoticedUnit(unit, batch) => {
-                doc.units.entry(unit).or_default().noticed = Some(at.reg(batch));
-            }
-            Write::Noticed(code, change, of) => {
-                let of = at.reg(of.unwrap_or(at.t));
-                doc.noticed
-                    .entry(code)
-                    .or_default()
-                    .insert(change.part(), of);
-            }
-            Write::NewComment(on, id, text, reply_to) => {
-                let comment = Comment {
-                    text,
-                    reply_to,
-                    posted: at.t,
-                    deleted: false,
-                };
-                comments_on(doc, on).insert(id, at.reg(comment));
-            }
-            Write::Comment(on, id, comment) => {
-                comments_on(doc, on).insert(id, at.reg(comment));
-            }
-            Write::Discuss(unit, on) => {
-                doc.units.entry(unit).or_default().discuss = Some(at.reg(on));
-            }
-            Write::Name(name) => doc.name = at.reg(name),
-            Write::Uses(book) => doc.uses = Some(at.reg(book)),
-            Write::Setup(setup) => doc.setup = Some(at.reg(setup)),
-            Write::Independent(on) => doc.independent = Some(at.reg(on)),
-            Write::Row(unit, version) => {
-                doc.rows.insert(unit, at.reg(version));
-            }
-            Write::Batch(batch, counts) => {
-                doc.batches.insert(batch, at.reg(counts));
-            }
-            Write::LeftOut(coder, write) => {
-                let regs = doc.left_out.entry(coder).or_default();
-                match write {
-                    LeftOutWrite::All(until) => regs.all = Some(at.reg(until)),
-                    LeftOutWrite::Unit(unit, until) => {
-                        regs.units.insert(unit, at.reg(until));
-                    }
-                    LeftOutWrite::Comment(id, until) => {
-                        regs.comments.insert(id, at.reg(until));
-                    }
-                }
-            }
-            Write::Book(id, write) => {
-                let book = doc.codebooks.entry(id).or_default();
-                apply_to_book(write, at, book);
-            }
-        }
-    }
-}
-
-fn comments_on(doc: &mut CoderDoc, on: CommentedOn) -> &mut BTreeMap<CommentId, Reg<Comment>> {
-    match on {
-        CommentedOn::Unit { unit } => &mut doc.units.entry(unit).or_default().comments,
-        CommentedOn::Node { node } => doc.code_comments.entry(node).or_default(),
-    }
-}
-
-fn apply_to_book(write: BookWrite, at: Stamp, book: &mut CodebookRegs) {
-    match write {
-        BookWrite::Name(name) => book.name = Some(at.reg(name)),
-        BookWrite::From(from) => book.from = Some(at.reg(from)),
-        BookWrite::Deleted(on) => book.deleted = Some(at.reg(on)),
-        BookWrite::Locked(on) => book.locked = Some(at.reg(on)),
-        BookWrite::RootChildren(order) => book.root_children = Some(at.reg(order)),
-        BookWrite::Consensus(unit, coding) => {
-            book.consensus.insert(unit, at.reg(coding));
-        }
-        BookWrite::Copy(id, regs) => {
-            let copied = |won: Won<Said>| Reg {
-                c: at.copy,
-                t: won.t,
-                v: won.v,
-            };
-            book.nodes
-                .insert(id, regs.into_values().map(copied).collect());
-        }
-        BookWrite::CopyRootChildren(order) => {
-            book.root_children = Some(Reg {
-                c: at.copy,
-                ..order
-            });
-        }
-        BookWrite::Node(id, says) => book.nodes.entry(id).or_default().put(at.reg(says)),
-    }
 }

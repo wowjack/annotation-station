@@ -6,7 +6,6 @@ use super::decisions::{About, Choices, Fate, New, Preset, Why};
 use super::reading::{Compared, Used};
 use super::registers::{Copies, Docs, Relation, Two};
 use super::{Basis, Outcome};
-use crate::command::{LeftOutWrite, Write};
 use crate::format::coder::{CodeSet, CoderDoc, Coding, Comment, CommentedOn, UnitRegs};
 use crate::ids::{CodebookId, CoderId, CommentId, UnitId};
 use crate::merge::winner::Win;
@@ -268,7 +267,7 @@ fn whole(coder: &CoderId, basis: &Basis, choices: &Choices, out: &mut Outcome) -
         wanted = otherwise;
     }
     if covered(ruling.joined) != covered(wanted) {
-        out.left_out(coder, LeftOutWrite::All(wanted));
+        out.mine.left_out_mut(coder).all = Some(choices.at.reg(wanted));
     }
 
     let called = |doc: Option<&CoderDoc>| doc.map(|d| d.name.v.clone());
@@ -475,7 +474,8 @@ fn coding(
         }
     }
     if effect(ruling.joined) != effect(wanted) {
-        out.left_out(coder, LeftOutWrite::Unit(unit.clone(), wanted));
+        let units = &mut out.mine.left_out_mut(coder).units;
+        units.insert(unit.clone(), choices.at.reg(wanted));
     }
 }
 
@@ -594,7 +594,8 @@ fn own_coding(
         .chain(stamps.into_iter().flatten());
     if let Some(until) = untils.find(|until| shows(*until) == wanted) {
         if until != ruling.joined {
-            out.left_out(me, LeftOutWrite::Unit(unit.clone(), until));
+            let units = &mut out.mine.left_out_mut(me).units;
+            units.insert(unit.clone(), choices.at.reg(until));
         }
         return;
     }
@@ -604,10 +605,10 @@ fn own_coding(
             Some((book, set)) => (book, Some(set)),
             None => (coding_codebook(joined), None),
         };
-        out.writes.push(Write::Codes(unit.clone(), book, set));
+        out.mine.code(unit, &book, set, choices.at);
     }
     if shown.flag != wanted.flag {
-        out.writes.push(Write::Discuss(unit.clone(), wanted.flag));
+        out.mine.unit_mut(unit).discuss = Some(choices.at.reg(wanted.flag));
     }
 }
 
@@ -726,7 +727,8 @@ fn comment(
         }
     }
     if !now.v.deleted && effect(ruling.joined) != effect(wanted) {
-        out.left_out(coder, LeftOutWrite::Comment(id.clone(), wanted));
+        let comments = &mut out.mine.left_out_mut(coder).comments;
+        comments.insert(id.clone(), choices.at.reg(wanted));
     }
 }
 
@@ -754,7 +756,7 @@ pub(super) fn uses(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         }
     }
     if book(of(&basis.copies.joined).as_ref()) != wanted {
-        out.writes.push(Write::Uses(wanted));
+        out.mine.uses = Some(choices.at.reg(wanted));
     }
 }
 
@@ -762,9 +764,5 @@ impl Outcome {
     /// Up to which stamp everything a coder did is left out in the end.
     pub fn left_out_until(&self, coder: &CoderId) -> u64 {
         self.whole.get(coder).copied().unwrap_or(0)
-    }
-
-    fn left_out(&mut self, coder: &CoderId, write: LeftOutWrite) {
-        self.writes.push(Write::LeftOut(coder.clone(), write));
     }
 }

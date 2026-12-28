@@ -2,29 +2,24 @@
 
 use std::collections::BTreeMap;
 
-use super::{BookWrite, Context, Plan, Write, fresh, unlocked};
+use super::{Plan, unlocked};
 use crate::codebooks::{self, MergeChoice};
 use crate::error::{CoreError, Result};
 use crate::format::coder::{CodeSet, Part, Said};
 use crate::ids::{CodebookId, NodeId};
 use crate::merge::Effective;
-use crate::model::{MAX_NODE_NAME, check_text};
+use crate::model::{MAX_NODE_NAME, Reg, check_text};
 use crate::recheck;
 
-pub(super) fn create(
-    name: &str,
-    from: Option<&CodebookId>,
-    ctx: &Context,
-    p: &mut Plan,
-) -> Result<()> {
+pub(super) fn create(name: &str, from: Option<&CodebookId>, p: &mut Plan) -> Result<()> {
     codebook_name(name)?;
-    let id = fresh_codebook(ctx)?;
+    let id = fresh_codebook(p)?;
     p.codebook = id.clone();
-    p.book(BookWrite::Name(name.to_owned()));
-    p.book(BookWrite::From(from.cloned().into_iter().collect()));
+    p.book().name = p.now(name.to_owned());
+    p.book().from = p.now(from.cloned().into_iter().collect());
     if let Some(from) = from {
-        ctx.effective.kept_book(from)?;
-        copy(&ctx.state(from), p);
+        p.effective().kept_book(from)?;
+        copy(&p.state(from), p);
     }
     p.created.push(id.to_string());
     p.affected = 1;
@@ -38,7 +33,7 @@ fn copy(from: &Effective, p: &mut Plan) {
     for (id, regs) in from.regs.iter().filter(|(id, _)| kept(id)) {
         let mut regs = regs.clone();
         regs.remove(&Part::Deleted);
-        p.book(BookWrite::Copy(id.clone(), regs));
+        p.copy(id.clone(), regs);
         // A node whose parent is not copied, or does not count, is put where it is shown.
         let Some(node) = from.node(id) else { continue };
         if let Some(Some(group)) = &node.parent_value {
@@ -49,93 +44,94 @@ fn copy(from: &Effective, p: &mut Plan) {
             }
         }
     }
-    if let Some(order) = &from.root_order {
-        p.book(BookWrite::CopyRootChildren(order.clone()));
-    }
+    let c = p.at.copy;
+    p.book().root_children = from.root_order.clone().map(|order| Reg { c, ..order });
 }
 
-pub(super) fn rename(codebook: &CodebookId, name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let book = ctx.effective.kept_book(codebook)?;
-    unlocked(ctx, codebook)?;
+pub(super) fn rename(codebook: &CodebookId, name: &str, p: &mut Plan) -> Result<()> {
+    let book = p.effective().kept_book(codebook)?;
+    unlocked(p, codebook)?;
     codebook_name(name)?;
     if name != book.name {
         p.codebook = codebook.clone();
-        p.book(BookWrite::Name(name.to_owned()));
+        p.book().name = p.now(name.to_owned());
         p.affected = 1;
     }
     Ok(())
 }
 
-pub(super) fn lock(codebook: &CodebookId, locked: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let book = ctx.effective.kept_book(codebook)?;
+pub(super) fn lock(codebook: &CodebookId, locked: bool, p: &mut Plan) -> Result<()> {
+    let book = p.effective().kept_book(codebook)?;
     if book.locked() != locked {
         p.codebook = codebook.clone();
-        p.book(BookWrite::Locked(locked));
+        p.book().locked = p.now(locked);
         p.affected = 1;
     }
     Ok(())
 }
 
-pub(super) fn delete(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
+pub(super) fn delete(codebook: &CodebookId, p: &mut Plan) -> Result<()> {
     let refuse = |why: &str| Err(CoreError::invalid_request(why).with("codebook", codebook));
     if codebook == &CodebookId::original() {
         return refuse("the project's first codebook cannot be deleted");
     }
-    if codebook == &ctx.mine.uses() {
+    if codebook == &p.before.uses() {
         return refuse("you code with this codebook; choose another one before you delete it");
     }
-    unlocked(ctx, codebook)?;
-    set_deleted(codebook, true, ctx, p)
+    unlocked(p, codebook)?;
+    set_deleted(codebook, true, p)
 }
 
-pub(super) fn restore(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    set_deleted(codebook, false, ctx, p)
+pub(super) fn restore(codebook: &CodebookId, p: &mut Plan) -> Result<()> {
+    set_deleted(codebook, false, p)
 }
 
-fn set_deleted(codebook: &CodebookId, deleted: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
-    if ctx.effective.known_book(codebook)?.deleted() != deleted {
+fn set_deleted(codebook: &CodebookId, deleted: bool, p: &mut Plan) -> Result<()> {
+    if p.effective().known_book(codebook)?.deleted() != deleted {
         p.codebook = codebook.clone();
-        p.book(BookWrite::Deleted(deleted));
+        p.book().deleted = p.now(deleted);
         p.affected = 1;
     }
     Ok(())
 }
 
-pub(super) fn switch_to(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> Result<()> {
-    ctx.effective.kept_book(codebook)?;
-    if &ctx.mine.uses() != codebook || ctx.mine.uses.is_none() {
-        p.writes.push(Write::Uses(codebook.clone()));
+pub(super) fn switch_to(codebook: &CodebookId, p: &mut Plan) -> Result<()> {
+    p.effective().kept_book(codebook)?;
+    if &p.before.uses() != codebook || p.before.uses.is_none() {
+        p.mine.uses = p.now(codebook.clone());
     }
-    let to = ctx.state(codebook);
+    let to = p.state(codebook);
     let mut written_with: BTreeMap<CodebookId, Vec<_>> = BTreeMap::new();
-    for unit in ctx.dataset.units().iter().map(|unit| &unit.id) {
-        if let Some((codes, written)) = ctx.my_coding(unit).filter(|(_, w)| w != codebook) {
+    for unit in p.session.dataset().units().iter().map(|unit| &unit.id) {
+        if let Some((codes, written)) = p.my_coding(unit).filter(|(_, w)| w != codebook) {
             written_with.entry(written).or_default().push((unit, codes));
         }
     }
     for (written, codings) in written_with {
-        let from = ctx.state(&written);
-        let news = ctx.news(&from);
+        let from = p.state(&written);
+        let news = p.news(&from);
         for (unit, codes) in codings {
             let moved = codebooks::translate(codes, &from, &to);
             if !moved.dropped.is_empty() || (moved.codes.is_empty() && !codes.is_empty()) {
                 continue;
             }
             let coding = Some(CodeSet(moved.codes));
-            let write = Write::Codes(unit.clone(), codebook.clone(), coding);
-            p.writes.push(write);
+            p.mine.code(unit, codebook, coding, p.at);
             // To write it with the other codebook is not to look at it.
             let seen = news.as_ref().and_then(|news| {
                 let (_, seen) = news.seen(unit)?;
                 news.is_any(unit, seen).then_some(seen)
             });
-            p.writes.extend(seen.map(|t| Write::Coded(unit.clone(), t)));
+            if let Some(t) = seen {
+                p.mine.unit_mut(unit).coded = p.now(t);
+            }
             p.affected += 1;
         }
     }
-    let from = ctx.state(&ctx.mine.uses());
-    p.learned(recheck::learned(ctx.mine, &from, &to));
-    p.learned(recheck::known(ctx.mine, recheck::gone(&from, &to)));
+    let from = p.state(&p.before.uses());
+    let mut learned = recheck::learned(p.before, &from, &to);
+    learned.extend(recheck::known(p.before, recheck::gone(&from, &to)));
+    recheck::learn(&mut p.mine, learned, p.at);
     Ok(())
 }
 
@@ -144,35 +140,33 @@ pub(super) fn merge(
     b: &CodebookId,
     name: &str,
     choices: &[MergeChoice],
-    ctx: &Context,
     p: &mut Plan,
 ) -> Result<()> {
-    ctx.effective.kept_book(a)?;
-    ctx.effective.kept_book(b)?;
+    p.effective().kept_book(a)?;
+    p.effective().kept_book(b)?;
     if a == b {
         return Err(CoreError::invalid_request(
             "a codebook cannot be merged with itself",
         ));
     }
     codebook_name(name)?;
-    let since = codebooks::parted(&ctx.effective.books, a, b);
-    let merged = codebooks::merge(&ctx.state(a), &ctx.state(b), since, choices)?;
+    let since = codebooks::parted(&p.effective().books, a, b);
+    let merged = codebooks::merge(&p.state(a), &p.state(b), since, choices)?;
     if !merged.conflicts.is_empty() {
         return Err(CoreError::invalid_request(format!(
             "{} differences between the two codebooks have no choice yet",
             merged.conflicts.len()
         )));
     }
-    let id = fresh_codebook(ctx)?;
+    let id = fresh_codebook(p)?;
     p.codebook = id.clone();
-    p.book(BookWrite::Name(name.to_owned()));
-    p.book(BookWrite::From(vec![a.clone(), b.clone()]));
+    p.book().name = p.now(name.to_owned());
+    p.book().from = p.now(vec![a.clone(), b.clone()]);
     for (node, regs) in merged.nodes {
-        p.book(BookWrite::Copy(node, regs));
+        p.copy(node, regs);
     }
-    if let Some(order) = merged.root_order {
-        p.book(BookWrite::CopyRootChildren(order));
-    }
+    let c = p.at.copy;
+    p.book().root_children = merged.root_order.map(|order| Reg { c, ..order });
     for (node, text) in merged.texts {
         p.node(&node, text);
     }
@@ -186,8 +180,8 @@ fn codebook_name(name: &str) -> Result<()> {
 }
 
 /// A codebook id no codebook has.
-fn fresh_codebook(ctx: &Context) -> Result<CodebookId> {
-    fresh(&ctx.entropy, CodebookId::generate, |id| {
-        ctx.effective.books.contains_key(id) || ctx.mine.codebooks.contains_key(id)
+fn fresh_codebook(p: &Plan) -> Result<CodebookId> {
+    p.fresh(CodebookId::generate, |id| {
+        p.effective().books.contains_key(id) || p.before.codebooks.contains_key(id)
     })
 }

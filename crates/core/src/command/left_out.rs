@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use super::{Context, LeftOutWrite, Plan, Work, Write, unit};
+use super::{Plan, Work};
 use crate::error::{CoreError, Result};
 use crate::format::batch::Batch;
 use crate::format::coder::{CoderDoc, Comment, RowVersion, UnitRegs};
@@ -11,137 +11,107 @@ use crate::merge::{LeftOut, Out, Won};
 use crate::model::Reg;
 use crate::recheck;
 
-pub(super) fn leave_out(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let data = &ctx.project.data;
+/// Lets work or data count no more, or again if `out` is false.
+pub(super) fn leave_out(what: &Work, out: bool, p: &mut Plan) -> Result<()> {
+    let data = &p.session.project().data;
+    let rulings = p.session.rulings();
     match what {
         Work::Coder { coder } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
-            let units = (doc.units.iter()).filter_map(|(id, regs)| Some((id, regs.said()?)));
-            let on_units: Vec<u64> = units
-                .filter(|(id, t)| left_out.on_unit(id, *t).is_none())
-                .map(|(_, t)| t)
-                .collect();
-            let comments: Vec<u64> = (doc.comments())
-                .filter(|(id, c)| !c.v.deleted && left_out.comment(id, c.t).is_none())
-                .map(|(_, c)| c.t)
-                .collect();
-            // Up to the last thing that counts: what they did elsewhere and is not here yet is
-            // for whoever sees it to decide.
-            if let Some(last) = on_units.iter().chain(&comments).max() {
-                p.left_out(coder, LeftOutWrite::All(*last));
-                p.affected = on_units.len() + comments.len();
-            }
-        }
-        Work::Codings { coder, units } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
-            units.iter().try_for_each(|u| unit(ctx, u))?;
-            for u in units.iter().collect::<BTreeSet<_>>() {
-                let said = doc.units.get(u).and_then(|regs| regs.said());
-                if let Some(t) = said.filter(|t| left_out.on_unit(u, *t).is_none()) {
-                    p.left_out(coder, LeftOutWrite::Unit(u.clone(), t));
-                    p.affected += 1;
-                }
-            }
-        }
-        Work::Comments { coder, comments } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
-            for id in comments.iter().collect::<BTreeSet<_>>() {
-                let t = comment_of(doc, id)?.t;
-                if left_out.comment(id, t).is_none() {
-                    p.left_out(coder, LeftOutWrite::Comment(id.clone(), t));
-                    p.affected += 1;
-                }
-            }
-        }
-        Work::Units { units } => {
-            units.iter().try_for_each(|u| known(ctx, u))?;
-            for u in units.iter().collect::<BTreeSet<_>>() {
-                // It comes back as the version it is now.
-                if let Some(batch) = data.version(u, ctx.rulings) {
-                    let batch = batch.id.clone();
-                    let version = RowVersion {
-                        batch,
-                        counts: false,
-                    };
-                    p.writes.push(Write::Row(u.clone(), version));
-                    p.affected += 1;
-                }
-            }
-        }
-        Work::Batch { batch } => {
-            let batch = data.batch(batch).ok_or_else(|| no_batch(batch))?;
-            if ctx.rulings.counts(batch) {
-                count_batch(batch, false, ctx, p);
-            }
-        }
-    }
-    Ok(())
-}
-
-pub(super) fn bring_back(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()> {
-    let data = &ctx.project.data;
-    match what {
-        Work::Coder { coder } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
-            if left_out.all.as_ref().is_some_and(|all| all.v > 0) {
+            let (doc, left_out) = work_of(coder, p)?;
+            let comments = doc.comments().filter(|(_, c)| !c.v.deleted);
+            let (until, affected) = if out {
+                let units = (doc.units.iter()).filter_map(|(id, regs)| Some((id, regs.said()?)));
+                let on_units = units
+                    .filter(|(id, t)| left_out.on_unit(id, *t).is_none())
+                    .map(|(_, t)| t);
+                let comments = comments
+                    .filter(|(id, c)| left_out.comment(id, c.t).is_none())
+                    .map(|(_, c)| c.t);
+                let stamps: Vec<u64> = on_units.chain(comments).collect();
+                // Up to the last thing that counts: what they did elsewhere and is not here yet is
+                // for whoever sees it to decide.
+                (stamps.iter().max().copied(), stamps.len())
+            } else {
                 let with_all = |out: &Option<Out>| matches!(out, Some(Out::WithAll(_)));
-                let units = (doc.units.iter()).map(|(id, regs)| {
+                let units = (doc.units.iter()).filter(|(id, regs)| {
                     let mut outs = regs.sayings().map(|t| left_out.on_unit(id, t));
                     outs.any(|out| with_all(&out))
                 });
-                let comments = (doc.comments())
-                    .map(|(id, c)| !c.v.deleted && with_all(&left_out.comment(id, c.t)));
-                p.left_out(coder, LeftOutWrite::All(0));
-                p.affected = units.chain(comments).filter(|back| *back).count();
+                let comments = comments.filter(|(id, c)| with_all(&left_out.comment(id, c.t)));
+                let is_out = left_out.all.as_ref().is_some_and(|all| all.v > 0);
+                (is_out.then_some(0), units.count() + comments.count())
+            };
+            if let Some(until) = until {
+                p.mine.left_out_mut(coder).all = p.now(until);
+                p.affected = affected;
             }
         }
         Work::Codings { coder, units } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
-            units.iter().try_for_each(|u| unit(ctx, u))?;
-            for u in units.iter().collect::<BTreeSet<_>>() {
-                let regs = doc.units.get(u).into_iter();
-                let stamps = regs.flat_map(UnitRegs::sayings);
-                let outs = stamps.filter_map(|t| left_out.on_unit(u, t));
-                if comes_back(outs, coder)? {
-                    p.left_out(coder, LeftOutWrite::Unit(u.clone(), 0));
+            let (doc, left_out) = work_of(coder, p)?;
+            for u in p.units(units)? {
+                let regs = doc.units.get(u);
+                let until = if out {
+                    let said = regs.and_then(UnitRegs::said);
+                    said.filter(|t| left_out.on_unit(u, *t).is_none())
+                } else {
+                    let stamps = regs.into_iter().flat_map(UnitRegs::sayings);
+                    comes_back(stamps.filter_map(|t| left_out.on_unit(u, t)), coder)?
+                };
+                if let Some(until) = until {
+                    let left_out = p.mine.left_out_mut(coder);
+                    left_out.units.insert(u.clone(), p.at.reg(until));
                     p.affected += 1;
                 }
             }
         }
         Work::Comments { coder, comments } => {
-            let (doc, left_out) = work_of(coder, ctx)?;
+            let (doc, left_out) = work_of(coder, p)?;
             for id in comments.iter().collect::<BTreeSet<_>>() {
-                let out = left_out.comment(id, comment_of(doc, id)?.t);
-                if comes_back(out.into_iter(), coder)? {
-                    p.left_out(coder, LeftOutWrite::Comment(id.clone(), 0));
+                let t = comment_of(doc, id)?.t;
+                let is_out = left_out.comment(id, t);
+                let until = match out {
+                    true => is_out.is_none().then_some(t),
+                    false => comes_back(is_out.into_iter(), coder)?,
+                };
+                if let Some(until) = until {
+                    let left_out = p.mine.left_out_mut(coder);
+                    left_out.comments.insert(id.clone(), p.at.reg(until));
                     p.affected += 1;
                 }
             }
         }
         Work::Units { units } => {
-            units.iter().try_for_each(|u| known(ctx, u))?;
+            units.iter().try_for_each(|u| known(p, u))?;
             for u in units.iter().collect::<BTreeSet<_>>() {
-                if ctx.dataset.unit(u).is_some() {
-                    continue;
-                }
-                let there = data.chosen(u, ctx.rulings).is_some();
-                let Some(ruling) = ctx.rulings.units.get(u).filter(|_| there) else {
-                    return Err(CoreError::invalid_request(format!(
-                        "the unit {u} came with an import that is left out; bring that back first"
-                    )));
+                let batch = match (out, data.version(u, rulings)) {
+                    // It comes back as the version it is now.
+                    (true, Some(batch)) => batch.id.clone(),
+                    (true, None) | (false, Some(_)) => continue,
+                    (false, None) => {
+                        let there = data.chosen(u, rulings).is_some();
+                        let ruling = rulings.units.get(u).filter(|_| there);
+                        let ruling = ruling.ok_or_else(|| {
+                            CoreError::invalid_request(format!(
+                                "the unit {u} came with an import that is left out; bring that back first"
+                            ))
+                        })?;
+                        ruling.v.batch.clone()
+                    }
                 };
                 let version = RowVersion {
-                    counts: true,
-                    ..ruling.v.clone()
+                    batch,
+                    counts: !out,
                 };
-                p.writes.push(Write::Row(u.clone(), version));
+                p.mine.rows.insert(u.clone(), p.at.reg(version));
                 p.affected += 1;
             }
         }
-        Work::Batch { batch } => {
-            let batch = data.batch(batch).ok_or_else(|| no_batch(batch))?;
-            if !ctx.rulings.counts(batch) {
-                count_batch(batch, true, ctx, p);
+        Work::Batch { batch: id } => {
+            let batch = data.batch(id);
+            let batch = batch
+                .ok_or_else(|| CoreError::invalid_request(format!("there is no import {id}")))?;
+            if rulings.counts(batch) == out {
+                count_batch(batch, !out, p);
             }
         }
     }
@@ -149,29 +119,34 @@ pub(super) fn bring_back(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()>
 }
 
 /// Lets a batch count, or not. Units that I have coded can have other values then.
-fn count_batch(batch: &Batch, counts: bool, ctx: &Context, p: &mut Plan) {
-    p.writes.push(Write::Batch(batch.id.clone(), counts));
+fn count_batch(batch: &Batch, counts: bool, p: &mut Plan) {
+    p.mine.batches.insert(batch.id.clone(), p.at.reg(counts));
     p.affected = batch.dataset.len();
-    let mut after = ctx.rulings.clone();
+    let mut after = p.session.rulings().clone();
     let ruling = Won {
         t: u64::MAX,
-        by: ctx.mine.coder.clone(),
+        by: p.before.coder.clone(),
         v: counts,
     };
     after.batches.insert(batch.id.clone(), ruling);
-    let changed = recheck::changed_values(ctx.mine, &ctx.project.data, ctx.rulings, &after);
-    let news = changed.into_iter();
-    p.writes
-        .extend(news.map(|(unit, batch)| Write::NoticedUnit(unit, batch)));
+    let changed = recheck::changed_values(
+        p.before,
+        &p.session.project().data,
+        p.session.rulings(),
+        &after,
+    );
+    for (unit, batch) in changed {
+        p.mine.unit_mut(&unit).noticed = p.now(batch);
+    }
 }
 
-/// Whether something comes back when what is left out alone is brought back; an error if
-/// everything else would have to.
-fn comes_back(outs: impl Iterator<Item = Out>, coder: &CoderId) -> Result<bool> {
+/// Up to when something is left out to bring it back, if it is left out alone; an error if everything
+/// else would have to come back.
+fn comes_back(outs: impl Iterator<Item = Out>, coder: &CoderId) -> Result<Option<u64>> {
     let outs: Vec<Out> = outs.collect();
     let alone = outs.iter().any(|out| matches!(out, Out::Alone(_)));
     if alone || outs.is_empty() {
-        return Ok(alone);
+        return Ok(alone.then_some(0));
     }
     Err(CoreError::invalid_request(format!(
         "everything {coder} had done is left out; bring back all of it"
@@ -180,14 +155,12 @@ fn comes_back(outs: impl Iterator<Item = Out>, coder: &CoderId) -> Result<bool> 
 }
 
 /// A coder's document, and what of it is left out.
-fn work_of<'a>(coder: &CoderId, ctx: &'a Context) -> Result<(&'a CoderDoc, &'a LeftOut)> {
-    let doc = ctx.project.coders.get(coder);
-    let state = ctx.effective.coders.get(coder);
+fn work_of<'a>(coder: &CoderId, p: &Plan<'a>) -> Result<(&'a CoderDoc, &'a LeftOut)> {
+    let doc = p.session.project().coders.get(coder);
+    let state = p.effective().coders.get(coder);
     doc.zip(state)
         .map(|(doc, state)| (doc, &state.left_out))
-        .ok_or_else(|| {
-            CoreError::invalid_request(format!("there is no coder {coder}")).with("coder", coder)
-        })
+        .ok_or_else(|| CoreError::unknown_coder(coder))
 }
 
 fn comment_of<'a>(doc: &'a CoderDoc, id: &CommentId) -> Result<&'a Reg<Comment>> {
@@ -200,14 +173,10 @@ fn comment_of<'a>(doc: &'a CoderDoc, id: &CommentId) -> Result<&'a Reg<Comment>>
 }
 
 /// A unit of the data, whether it counts or not.
-fn known(ctx: &Context, id: &UnitId) -> Result<()> {
-    if ctx.project.data.all().unit(id).is_some() {
+fn known(p: &Plan, id: &UnitId) -> Result<()> {
+    if p.session.project().data.all().unit(id).is_some() {
         Ok(())
     } else {
         Err(CoreError::unknown_unit(id))
     }
-}
-
-fn no_batch(id: &crate::ids::BatchId) -> CoreError {
-    CoreError::invalid_request(format!("there is no import {id}"))
 }
