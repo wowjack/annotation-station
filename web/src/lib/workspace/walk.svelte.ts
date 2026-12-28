@@ -67,8 +67,8 @@ export class Walk {
 			const ask = (page: number) =>
 				this.app.query({ query: "page", view: this.view, keep: this.keep, page });
 			const asked = ask(this.page);
-			// Units before the ones on the screen can leave or join, through a teammate's
-			// change: the page to show is the one the screen's units are on now.
+			// Units before the ones on the screen can leave or join, when one codes units selected
+			// on other pages: the page to show is the one the screen's units are on now.
 			const shown = this.keep[0];
 			if (shown && !asked.units.some((u) => u.id === shown)) {
 				const { view, keep } = this;

@@ -53,13 +53,14 @@ web/
    ├─ lib/
    │  ├─ core/
    │  │  ├─ pkg/                   wasm-bindgen output (generated, git-ignored)
-   │  │  ├─ types/                 TypeScript types generated from Rust (committed)
+   │  │  ├─ types.ts               TypeScript types generated from Rust (committed)
    │  │  └─ index.ts               typed wrapper: init, Session, import job, errors
    │  ├─ storage/
    │  │  ├─ places.ts              the directories of OPFS; writing whole files, deleting
    │  │  ├─ project-store.ts       ProjectStore: the files of one project (§4.1)
    │  │  ├─ working-copies.ts      the projects in this browser (§4.2)
    │  │  ├─ shelf.ts               Shelf: files kept beside a project (§4.3)
+   │  │  ├─ local.ts               the little that is kept in `localStorage`
    │  │  └─ capabilities.ts        can this browser keep projects, and for how long?
    │  ├─ session/
    │  │  ├─ projects.ts            open, add, replace, describe, download and remove projects
@@ -102,7 +103,7 @@ web/
    │  │  ├─ stored.ts              MergeStore: the file and the decisions, kept for later (§5.6)
    │  │  ├─ words.ts               every change, conflict and choice in words
    │  │  └─ …                      Kinds, List (Row), Details (Settle, SettleNew, Change,
-   │  │                            Value, NodeChip), LastMerge, EarlierStates, GoBack
+   │  │                            Way, Value, NodeChip), LastMerge, EarlierStates, GoBack
    │  ├─ import/                   making units from a file, for a new project or to add them
    │  │  ├─ source.svelte.ts       Source: the file, the importer, its options, what comes of them
    │  │  ├─ added.ts               what was added, to be told once the project is open again
@@ -111,12 +112,13 @@ web/
    │  ├─ setup-words.ts            what the columns are for, in words
    │  ├─ keys.ts                   whether a key is for the screen, and whether the focus is lost
    │  ├─ download.ts               hand a file to the browser to save
-   │  ├─ errors.ts                 what an exception says, and which kind it is
+   │  ├─ errors.ts                 what an exception says, and whether something is not there
    │  ├─ text.ts                   counts and times in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Marked (a text with what differs marked),
-   │                               Banners, ProjectCard, Settings
+   │     └─ …                      Ask (a question in a dialog), Section (a part of a page),
+   │                               Problem, OptionsForm, Marked (a text with what differs
+   │                               marked), Banners, ProjectCard, Settings
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement  Summary
       Codebooks  ProjectInfo  Fatal
@@ -526,7 +528,7 @@ dark), and a map from language id to a dynamic import, e.g.
 C#, JavaScript, TypeScript, Go, Rust, R, SQL, HTML, CSS, JSON, Bash, Markdown. Adding a
 language is one line. `codeToTokens` is used; `codeToHtml` is not.
 
-As built (M5):
+As built:
 
 - Shiki 4.6, one package: languages and themes are imported as
   `shiki/langs/<id>.mjs` and `shiki/themes/<id>.mjs`. The themes are
@@ -594,8 +596,7 @@ nothing else reveals it; every browser on iOS counts as Safari.
 
 Requirements: OPFS with `createWritable` (Safari 26+, Firefox 111+).
 
-**Spike S2 (M0), checked under Playwright** (`e2e/test_platform.py` keeps these as
-tests):
+Checked under Playwright by `e2e/test_platform.py`:
 
 | | Chromium | Firefox | WebKit (Playwright's Linux build) |
 |---|---|---|---|
@@ -624,14 +625,9 @@ download, and removing the project deletes them too.
 - Tailwind v4 through its Vite plugin; design tokens as CSS custom properties; light and
   dark following the system setting with a manual override.
 - Dropdowns are the browser's own `<select>`, drawn by the `native-select` utility (`app.css`).
-- shadcn-svelte components are added with its CLI and then belong to this repo. Expected
-  set: button, input, textarea, checkbox, select, dialog, sheet, popover, tooltip,
-  dropdown-menu, context-menu, command, tabs, badge, table, scroll-area,
-  resizable, sonner. The CLI writes caret ranges into `package.json` (and rewrites
-  existing exact versions); pin them exactly again after adding a component. Adding the
-  whole set brings in `bits-ui`, `paneforge`, `svelte-sonner`, `mode-watcher` and
-  `@internationalized/date` (M0 spike S5); all were checked against the
-  Content-Security-Policy (SECURITY.md §6.1).
+- shadcn-svelte components are added with its CLI and then belong to this repo: only those the app
+  uses are there, and of each only the parts it uses. The CLI writes caret ranges into `package.json`
+  (and rewrites existing exact versions); pin them exactly again after adding a component.
 - Every color comes from five: four theme colors and an accent. `tokens()` in `lib/palette.ts`
   works out the value of each token in `app.css` from them. The four are sorted by luminance: in
   the dark the darkest is the page and the lightest the text, in the light the reverse; the two
@@ -643,8 +639,7 @@ download, and removing the project deletes them too.
   suit one background. Code is shown on white or a near-black page, which Shiki's colors are made for.
 - `lib/theme.ts` sets the tokens and the `dark` class on the root element before the app is mounted,
   and follows the system setting and other tabs. `Settings` (on the home screen and in the workspace's
-  top bar) is where they are chosen. It does not use mode-watcher's `<ModeWatcher>` component, which
-  emits an inline `<script>` that the Content-Security-Policy blocks.
+  top bar) is where they are chosen.
 - axe-core (a development dependency without dependencies of its own) checks every screen end to end.
 - The codebook tree (nesting, drag to reorder and re-parent) is written for this app; no
   kit provides one. It is an ARIA `tree` of rows; each row's actions are in a dropdown

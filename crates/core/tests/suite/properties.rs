@@ -1,8 +1,6 @@
 //! Property tests of coder files, the merge and commands (`crates/core/ARCHITECTURE.md`
 //! §17). Documents are drawn from small pools of ids and stamps so that concurrent links,
 //! cycles, ties and deletions are common.
-//!
-//! The milestone M2 exit check ran these with `PROPTEST_CASES=10000`.
 
 use std::collections::{BTreeMap, BTreeSet};
 

@@ -12,9 +12,7 @@
 	let { ws, mode, onClose }: { ws: WorkspaceState; mode: NodeForm; onClose: () => void } = $props();
 
 	const node = $derived(mode.kind === "edit" ? ws.nodes.get(mode.id) : undefined);
-	// The form starts from the node as it is when the sheet opens, and only what the coder
-	// changes is sent: a teammate's edit arriving meanwhile neither resets the form nor is
-	// overwritten by a field nobody touched here.
+	// The form starts from the node as it is when the sheet opens. Only what the coder changes is sent.
 	const start = untrack(() => ({
 		name: node?.name ?? "",
 		description: node?.description ?? "",

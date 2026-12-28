@@ -84,16 +84,13 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    end-to-end test fails if it is violated.
 
    `'wasm-unsafe-eval'` is required to compile the WASM module. `'unsafe-inline'` for
-   styles is the one relaxation, kept after M0 spike S5:
+   styles is the one relaxation. With this policy no screen causes a violation in Chromium,
+   Firefox or WebKit, which every end-to-end test checks.
 
-   - **S5 result.** With this policy, a production build rendering every component of
-     the expected shadcn-svelte set (`web/ARCHITECTURE.md` §11), with each overlay
-     opened, a pane dragged and a toast shown, produced **no violations** in Chromium,
-     Firefox or WebKit; nor did the Vite dev server on initial load (Chromium).
    - **Why `'unsafe-inline'` is needed.** Positioning is *not* the reason: styles set
      from JavaScript through the style object (`style.cssText`, `setProperty`), which is
-     how Svelte 5 applies dynamic `style` values and how floating-ui, paneforge,
-     svelte-sonner and the scroll lock work, are not governed by `style-src`. Without
+     how Svelte 5 applies dynamic `style` values and how floating-ui, paneforge
+     and the scroll lock work, are not governed by `style-src`. Without
      `'unsafe-inline'` there are two violations: bits-ui's Command has a static
      `style="display: contents;"` in its markup, which Svelte creates from an HTML
      template (Firefox then drops the style); and paneforge adds a `<style>` element to
@@ -105,8 +102,8 @@ deliberate decision by the project owner; app-level encryption is listed as futu
      silently break styling, and development would need a different policy. Inline
      styles cannot execute script, so the risk accepted is limited to CSS injection,
      which the text-only rendering rule (item 3) already prevents.
-   - **Do not use** mode-watcher's `<ModeWatcher>` component (it emits an inline
-     `<script>`, which `script-src` blocks) or any other component that injects script.
+   - **Do not use** a component that injects an inline `<script>`, such as mode-watcher's: the
+     policy blocks it.
 2. No run-time request to any origin other than the app's own. Every end-to-end test fails
    on any such request.
 3. No `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, `new Function`

@@ -394,8 +394,8 @@ node's link where it is shown (top level, or not merged), found with
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, whether units are coded independently with who said so last and when, how many units I should look at again, current identity, state flags |
-| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once —, how many comments there are on it, and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes) and merged codes with their targets, each with its comments |
+| `Project` | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, whether units are coded independently with who said so last and when, how many units I should look at again, current identity, state flags |
+| `Codebook` | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once —, how many comments there are on it, and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes) and merged codes with their targets, each with its comments |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, what changed since I coded it (as in `Recheck`), `prev` / `next` unit id within its group; the filters in words. While units are coded independently: of the codes, comments and flags only mine, no consensus, and how much others did (§7.1) |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
@@ -660,7 +660,7 @@ Percent agreement is defined wherever two coders coded the same unit, so a code 
 used has 100% (everyone judged it absent), while its κ and α are undefined. Such codes
 raise the mean percent agreement; the overall rows say how many codes each figure covers.
 
-**As built** (M7): one pass over the units in scope (`Tally`) counts, per code, only the
+**As built**: one pass over the units in scope (`Tally`) counts, per code, only the
 units where somebody used it; judgements of "absent" follow from the counts of coded
 units that all codes share. The cost therefore grows with the codings, not with codes ×
 units × pairs. The four statistics are functions of small count tables, in any number of
@@ -843,7 +843,7 @@ Formats are FORMATS §7–§9. Notes:
   It enforces the path whitelist and size limits **before** inflating each entry (declared sizes are
   checked, and inflation stops at the limit regardless of what the header claims).
 
-As built (M8):
+As built:
 
 - One entry point, `session.export(ExportRequest)`, gives every file including the bundle:
   `{ name, mime, bytes }`. `agreement.csv` and `summary.csv` are made from the answer to
@@ -866,7 +866,7 @@ As built (M8):
 new_line?, text }` computed with the `similar` crate (Myers, line granularity). Line
 endings are normalized to `\n` for comparison only. Inputs above 2 MB each are refused.
 
-As built (M5):
+As built:
 
 - A line ends at `\n` or `\r\n` and the ending is not part of it; a lone `\r` is
   content. There is no empty line after a final newline, so texts that differ only in
@@ -920,7 +920,7 @@ No error-handling, logging, random-number, time or CRDT crates. The canonical wr
 coder files is hand-written (about a page of code) because `serde_json`'s pretty printer
 cannot produce the one-entry-per-line layout.
 
-**Spike S1 (M0): `calamine` and `rust_xlsxwriter` on `wasm32-unknown-unknown`.** Both
+**`calamine` and `rust_xlsxwriter` on `wasm32-unknown-unknown`.** Both
 build and run (calamine 0.39 reading from a `Cursor`, rust_xlsxwriter 0.105
 `save_to_buffer`; checked by writing a workbook and reading it back under Node). Findings
 that bind the implementation:
@@ -935,7 +935,7 @@ that bind the implementation:
 - Strings beginning with `=` written with `write_string` read back as strings, not
   formulas (SECURITY.md T11).
 - Size: the two crates and `zip` add about 1.2 MB to the WASM module (about 450 KB
-  gzipped). With the exports (M8) the whole release module is 2.9 MB, 0.86 MB gzipped
+  gzipped). The whole release module is 2.9 MB, 0.86 MB gzipped
   (1.9 MB before).
 - `zip` (pulled in by both) depends on `getrandom`, which it calls only to encrypt
   archives and to name temporary extraction directories, neither of which the core
@@ -1002,39 +1002,21 @@ includes.
 
 ## 18. Performance budget
 
-Design target: 5 000 units, 5 coders, a few hundred nodes. Budgets, measured in a
-release WASM build under Node by `just bench` (`crates/bench`):
+Design target: 5 000 units, 5 coders, a few hundred nodes. `just bench` (`crates/bench`) times a
+release WASM build under Node with 300 nodes, each coder having coded about 90% of the units (medians
+of 2026-12-28 on a desktop x86-64 machine):
 
-| Operation | Budget |
-|---|---|
-| Rebuild effective state | < 20 ms |
-| `Page` query | < 5 ms |
-| `own_file` | < 30 ms |
-| `Agreement` over all units | < 100 ms |
-| `Incoming`: one more decision, then the counts, a list and that change in full | < 100 ms |
-
-If the rebuild misses its budget, the first response is to move the WASM instance into a
-Web Worker (the API is already message-shaped), not to make the merge incremental.
-
-**Measured in M2** (2026-12-04; 5 000 units, 5 coders each coding about 90% of them,
-300 nodes, 10 views; coder files of about 390 KB; a desktop x86-64 machine):
-
-| Operation | Median | Budget |
+| Operation | Budget | Measured |
 |---|---|---|
-| A command, including the full rebuild of the effective state | 11.9 ms | 20 ms |
-| `own_file_bytes` | 2.7 ms | 30 ms |
-| `put_file` of another coder's file (parse and rebuild) | 18.4 ms | — |
+| A command, with the rebuild of the effective state | < 20 ms | 19.3 ms |
+| `Page` query | < 5 ms | 2.4 ms |
+| `own_file` | < 30 ms | 2.4 ms |
+| `Agreement` over all units and coders | < 100 ms | 18.4 ms |
+| `Incoming`: one more decision, then the counts, a list and that change in full | < 100 ms | 72 ms |
+| `Incoming`: opening a file with 19 899 changes, what four coders did | — | 113 ms |
+| `Incoming`: finishing that merge | — | 116 ms |
 
-Both budgeted operations are within budget, so the core stays on the main thread. The
-margin for the rebuild is less than 2×: on a slow laptop it may approach the budget,
-which is why `just bench` exists to re-measure. `Page` and `Agreement` are measured when
-they exist (M4, M7). **Measured in M6** (same setup): `Compare` listing the
-disagreements among all units, median 3.8 ms; it has no budget of its own. **Measured in
-M7**: `Agreement` over all units and all five coders, 16 ms against its budget of 100 ms;
-`Summary` with a breakdown by field, 4.1 ms. **Measured in M10**:
-the `Codebook` query, which reruns after every change, went from 19 ms to 4 ms by looking up
-the groups above a code once per code instead of once per coding (`Effective::tally`); a
-property test holds its counts equal to those of `Summary`. **Measured for 3.0**: a file with all
-that four other coders did, 19 899 changes, takes 105 ms to open for merging, 68 ms for each
-decision with everything the merge viewer then shows, and 84 ms to merge. `just bench` is not part of
-`just ci`, because timing on shared CI machines is too noisy for a pass/fail gate.
+On a slow laptop a command can take longer than its budget. The first response to that is to move the
+WASM instance into a Web Worker (the API is already message-shaped), not to make the merge incremental.
+`just bench` is not part of `just ci`, because timing on shared CI machines is too noisy for a
+pass/fail gate.

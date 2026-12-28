@@ -136,7 +136,7 @@ crates/
 web/        ARCHITECTURE.md  package.json  index.html  src/  tests/
 e2e/        pytest-playwright tests, fixtures, tool configuration (pyproject.toml)
 docs/       SPEC.md  FORMATS.md  VERSIONING.md  USER_GUIDE.md  TODO.md
-.github/workflows/         ci.yml  deploy.yml
+.github/workflows/         ci.yml  audit.yml  deploy.yml
 ```
 
 ## 6. Technology choices
@@ -163,7 +163,7 @@ Core crates and their justification are listed in `crates/core/ARCHITECTURE.md` 
 
 Web runtime packages: `svelte`, `bits-ui` and the small helpers shadcn-svelte components
 import (`cn`, shadcn's replacement for `clsx` + `tailwind-merge`; `tailwind-variants`; the
-icon package `@lucide/svelte`), `paneforge`, `svelte-sonner`, `shiki`. Build-time:
+icon package `@lucide/svelte`), `paneforge`, `shiki`. Build-time:
 `vite`, `@sveltejs/vite-plugin-svelte`, `typescript`, `svelte-check`, `tailwindcss`,
 `@tailwindcss/vite`, `vitest`, `@tsconfig/svelte`, `@types/node` (Vitest and the Vite
 config run in Node), `shadcn-svelte` (its `tailwind.css` defines the variants and
@@ -210,7 +210,7 @@ needs a sentence of justification in the relevant architecture document.
 
 `TESTING.md` explains each kind of test and how to add one.
 
-**Spike S4 (M0): Biome is the web formatter and linter.** Biome 2.4 with
+**Biome is the web formatter and linter.** Biome 2.4 with
 `html.experimentalFullSupportEnabled` formats and lints Svelte 5 components including
 their templates (runes, snippets, `{#each}` with keys, `{@const}`, `{#await}`, `bind:`,
 `style:`, `class:`). Its output was checked to compile under `svelte-check` and to be
@@ -300,13 +300,3 @@ Decisions that are easy to forget the reason for.
   units) can be undone, since the project before it is kept.
 - **No encryption.** Access control is whatever protects the files.
 - **Identity is self-declared.** Anyone with the project can act as anyone.
-
-## 13. Risks and early checks
-
-| Risk | Check | When |
-|---|---|---|
-| `calamine` or `rust_xlsxwriter` does not build for `wasm32-unknown-unknown` | Spike S1: both work; rust_xlsxwriter needs its `wasm` feature (`crates/core/ARCHITECTURE.md` §16) | M0, done |
-| OPFS writes behave differently in WebKit or Firefox | Spike S2: Firefox matches Chromium; Playwright's WebKit has no OPFS (`web/ARCHITECTURE.md` §10), so Safari needs the manual checklist in `TESTING.md` | M0 and M9, done; Safari check open |
-| Safari deletes browser-private storage after seven days without use | Documented; warning in the Export dialog; download prompt | M9 |
-| Rebuilding the effective state on every change is too slow | Benchmark at 5 coders × 5 000 units | M2 |
-| Wrong identity chosen on a shared machine | Picker at every open, name always visible | M3 |
