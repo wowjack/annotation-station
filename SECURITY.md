@@ -43,7 +43,7 @@ deliberate decision by the project owner; app-level encryption is listed as futu
 | T9 | Study data is left behind in a browser on a shared computer | The home screen lists every project in the browser, and removing one there deletes it and what `localStorage` remembers of it. `localStorage` gets a SHA-256 of each coder's last downloaded file, never content | Anyone using the same browser profile can open the projects, and sees the names and progress of their coders on the home screen |
 | T10 | Browser deletes a working copy | `navigator.storage.persist()` is requested; an "undownloaded changes" indicator and a close-tab prompt | **Safari can delete a site's data after seven days without use.** Stated in the app; users must download the project each session |
 | T11 | A cell in an export is executed as a formula by a spreadsheet program | The workbook export writes every cell as a string, never a formula (tested on names starting with `=`); the Export dialog says to use it for spreadsheet programs | CSV exports are written verbatim, so a code named `=…` would be a formula if the CSV is opened in a spreadsheet. **Accepted**; use the workbook export for spreadsheet programs. The same holds for the agreement and summary CSVs, which have no workbook form |
-| T12 | The app obtains broader file access than needed | It never asks for access to files or folders. It gets the files the user chooses, through ordinary file inputs, and hands over downloads. What runs in the background can write exactly one file of the open project | — |
+| T12 | The app obtains broader file access than needed | It never asks for access to files or folders. It gets the files the user chooses, through ordinary file inputs, and hands over downloads. What runs in the background can write exactly one file of the open project (§6.5) | — |
 | T13 | The page is embedded in another site to trick clicks | `frame-ancestors` cannot be set from a `<meta>` policy and GitHub Pages does not allow custom headers | Low impact: an embedding page cannot read the app or its files. Revisit if hosting changes |
 | T14 | Data or the setup makes the page slow or unresponsive (a huge value, a pathological diff or grammar input) | Import limits (FORMATS §1.6); the line diff refuses inputs over 2 MB or 50 000 lines, which bounds its slowest case at about 0.2 s natively; syntax colors are skipped for values over 200 000 characters and lines over 1 000 characters; all of it runs only for the units on the current page | A crafted dataset can still make a page slow (Shiki's regex engine has no time limit, and a huge value is drawn whole; one of more than 50 000 lines shown as changes in a table froze the page for 45 s in a test). Only the person viewing it is affected, and no data is lost |
 
@@ -114,9 +114,11 @@ deliberate decision by the project owner; app-level encryption is listed as futu
 4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data (both denied by
    the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
    fuzz-style property tests for every parser entry point (`crates/core/tests/robustness.rs`).
-5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes the
-   current coder's own file, and no access to storage. An end-to-end test records every file the app
-   writes or deletes over a session: only that one.
+5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes one
+   file, and no access to storage. There are two: the current coder's own file, and what they decided
+   about the file they are merging, which is not part of the project. End-to-end tests record every
+   file the app writes or deletes over a session, and while somebody goes through a merge: only
+   these, and the file to merge itself.
 6. The only code that deletes, `web/src/lib/storage/`, reaches nothing but the directories of projects
    in OPFS (`web/ARCHITECTURE.md` §4) and the folder handles that versions before 3.0 kept. The files
    of a project are deleted only with the project, or when all of them are replaced, and then the

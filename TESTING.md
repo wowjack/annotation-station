@@ -134,7 +134,11 @@ core panic is handled; release builds never include it.
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
 | `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, which of a coder's copies it is, what counts as downloaded, removing it |
+| `replacing.test.ts` | Replacing a project by what a merge gives: closed after every change to a file, or without space at every write, it is as before or as after. Earlier states, and the merge kept for later |
 | `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
+| `merge-words.test.ts` | What the merge viewer says of each kind of change, conflict and choice, for changes the core found |
+| `renderers.test.ts`, `references.test.ts` | The renderers and their options; what counts as a code named in a text |
+| `palette.test.ts` | Colors with enough contrast, whatever ones are chosen |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
 
@@ -238,6 +242,12 @@ home screen: a project passed on to somebody else, saving from the home screen, 
 zipped by hand, a damaged project and one from an older version, what Export says about
 downloads, the close-tab question, removing a project.
 
+`e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a
+browser: with two clicks, with conflicts and by keyboard only, left for later, undone and done
+again, refused, dropped, without space, and what is written before one merges. The core tests what
+comes out for each decision. `e2e/test_study.py` goes through a whole study by three people who only
+pass files around, and compares the exports of their three copies.
+
 **WebKit runs on an in-memory stand-in for the private file system** (`e2e/fake_opfs.js`),
 because Playwright's Linux WebKit has none. So the suite says nothing about how Safari stores
 files; the Safari checklist below does.
@@ -286,6 +296,12 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §3.7 | What is left out is nowhere to be seen, and comes back as it was | `left_out.rs`, `properties.rs`, `test_left_out.py` |
 | §3.8 | Every kind of change, taken in and left out; conflicts | `incoming.rs` |
 | | Taking in everything, or nothing; copies merged in any order agree | `simulation.rs`, `properties.rs` |
+| §3.9 | Merged with two clicks | `test_merge.py::test_a_file_without_conflicts_is_merged_with_two_clicks` |
+| | Conflicts, decisions and finishing by keyboard | `test_merge.py::test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard` |
+| | Left for later | `test_merge.py::test_a_merge_can_wait_until_later`, `replacing.test.ts` |
+| | Undone, and merged with other decisions | `test_merge.py::test_a_merge_can_be_undone_and_done_again_otherwise` |
+| | Nothing changes before one confirms | `test_merge.py::test_going_through_a_merge_writes_nothing_of_the_project` |
+| §3.10 | Going back gives exactly what was there; a browser closed at any moment | `test_merge.py::test_a_merge_can_be_undone_and_done_again_otherwise`, `replacing.test.ts` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Nothing applies | `test_workspace.py::test_saying_that_nothing_applies`, `test_compare.py::test_agreeing_that_nothing_applies`, `commands.rs::nothing_applies`, `views.rs::nothing_applies_is_a_coding_like_any_other`, `agreement.rs::nothing_applies_counts_as_no_code`, `summary.rs`, `export.rs` |

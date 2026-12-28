@@ -10,9 +10,9 @@ from playwright.sync_api import Page, expect
 from helpers import (
     FIXTURES,
     add_node,
+    apply,
     changed_setup,
     choose_layout,
-    code,
     coder_called,
     coder_file,
     coder_files,
@@ -31,14 +31,6 @@ from helpers import (
 )
 
 ROWS = list(csv.DictReader((FIXTURES / "responses.csv").open()))
-
-
-def apply(page: Page, name: str, *units: str) -> None:
-    """Codes units through the table's checkboxes."""
-    for u in units:
-        page.get_by_label(f"Select unit {u}", exact=True).click()
-    code(page, name).click()
-    page.get_by_role("button", name="Clear selection").click()
 
 
 @pytest.fixture

@@ -11,6 +11,7 @@ from helpers import (
     choose_layout,
     code,
     coder_file,
+    download,
     fixture_files,
     open_export,
     open_fixture,
@@ -18,7 +19,6 @@ from helpers import (
     switch_to,
     zipped,
 )
-from test_export import download
 
 
 def screen(page: Page, name: str) -> None:

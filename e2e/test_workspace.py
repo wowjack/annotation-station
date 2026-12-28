@@ -131,7 +131,7 @@ def test_the_page_stays_still_while_it_saves(page: Page, app_url: str) -> None:
     add_node(page, "code", "Joy")
     saved(page)
     widths = page.evaluate("window.__seen")
-    assert {"Saved", "Unsaved changes"} <= widths.keys()
+    assert {"Saved", "Saving…"} <= widths.keys()
     assert len(set(widths.values())) == 1, widths
 
 
@@ -397,8 +397,9 @@ def test_merged_codes_count_as_their_target_until_unmerged(page: Page, app_url: 
 
     node_action(page, "Happy", "Merge into…", mouse=True)
     page.get_by_label("Merge into").select_option(label="Joy")
-    expect(page.get_by_role("dialog")).to_contain_text("This code has 1 coding across all coders")
-    page.get_by_role("button", name="Merge", exact=True).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("This code has 1 coding across all coders")
+    dialog.get_by_role("button", name="Merge", exact=True).click()
     expect(node(page, "Happy")).to_have_count(0)
     expect(node(page, "Joy").get_by_test_id("count")).to_have_text("2")
     expect(page.get_by_test_id("unit")).to_have_count(2)

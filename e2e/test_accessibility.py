@@ -3,6 +3,7 @@
 only part of what can be wrong; TESTING.md says what else to try by hand."""
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -11,18 +12,25 @@ from playwright.sync_api import Locator, Page, expect
 from helpers import (
     FIXTURES,
     add_node,
+    apply,
     changed_setup,
     choose_layout,
     code,
     create_project,
     filter_menu,
+    finish_merge,
     leave,
     node_action,
     open_export,
     open_fixture,
+    open_merge,
     open_picker,
+    project_file,
     switch_to,
+    take_up,
 )
+from test_merge import agree, delete, edit, show
+from test_projects import FAILING_WRITES
 from test_renderers import show_code
 
 ROOT = Path(__file__).parents[1]
@@ -178,6 +186,65 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     open_export(page)
     audit.check("export")
     page.keyboard.press("Escape")
+
+
+def test_merging(audit: Audit, page: Page, new_browser: Callable[[], Page], app_url: str) -> None:
+    """The merge viewer with each kind of change, what comes after, and what can go wrong."""
+    bo = new_browser()
+    for browser, name in [(page, "Ana"), (bo, "Bo")]:
+        open_fixture(browser, app_url, name)
+        choose_layout(browser, "table")
+        edit(browser, "Joy", "Description", f"What {name} calls joy")
+        add_node(browser, "code", "Calm", inside="Affect" if name == "Bo" else None)
+        apply(browser, "Joy" if name == "Bo" else "Frustration", "r6")
+        agree(browser, "r6", name)
+    edit(bo, "Process", "Name", "Course")
+    delete(bo, "=1+1")
+    bo.locator("[data-testid=unit][data-unit=r5]").click(position={"x": 60, "y": 5})
+    bo.keyboard.press("n")
+    bo.keyboard.type("In French")
+    bo.keyboard.press("Control+Enter")
+    bo.keyboard.press("Escape")
+    expect(bo.get_by_role("dialog")).to_have_count(0)
+    with changed_setup(bo) as editor:
+        editor.get_by_label("Order").select_option("sorted")
+
+    open_merge(page)
+    audit.check("merge")
+    take_up(page, project_file(bo))
+    expect(page.get_by_test_id("merge-counts")).to_contain_text("to decide")
+    audit.check("merge, to decide")
+    items = page.get_by_test_id("merge-item")
+    for kind in ["Everything", "Project", "Codebooks", "Codings", "Consensus", "Comments"]:
+        show(page, kind)
+        audit.check(f"merge, {kind}")
+    show(page, "To decide")
+    for i in range(items.count()):
+        items.nth(i).click()
+        page.get_by_test_id("merge-detail").get_by_role("radio").first.check()
+        audit.check(f"merge, decided {i}")
+    page.get_by_role("button", name="Discard…").click()
+    audit.check("discarding a file")
+    page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
+    # Neither the decisions nor the merge can be stored.
+    page.evaluate(FAILING_WRITES)
+    page.keyboard.press("l")
+    expect(page.get_by_role("alert")).to_contain_text("could not be stored")
+    page.get_by_role("main").get_by_role("button", name="Merge", exact=True).click()
+    expect(page.get_by_test_id("merge-error")).to_be_visible()
+    audit.check("merge, not stored")
+    page.evaluate("window.__failWrites = false")
+    finish_merge(page, "came in")
+    audit.check("merged")
+    page.get_by_role("button", name="Undo this merge…").click()
+    audit.check("undoing a merge")
+    page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
+
+    page.evaluate(FAILING_WRITES)
+    page.get_by_role("banner").get_by_role("button", name="Merge").click()
+    add_node(page, "code", "Relief")
+    expect(page.get_by_test_id("banner-not-saved")).to_be_visible()
+    audit.check("not saved")
 
 
 def test_left_out(audit: Audit, page: Page, app_url: str) -> None:

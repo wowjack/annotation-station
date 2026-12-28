@@ -150,13 +150,19 @@ def switch_to(page: Page, name: str) -> None:
     choose_coder(page, name)
 
 
-def join_as(page: Page, name: str) -> None:
-    """Lets somebody go on in this browser who is new to the project."""
-    page.get_by_role("button", name="Switch coder").click()
+def introduce(page: Page, name: str) -> None:
+    """Answers the question who one is with somebody who is new to the project."""
+    expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     page.get_by_label("I'm new to this project").check()
     page.get_by_label("Your name").fill(name)
     page.get_by_role("button", name="Continue").click()
     saved(page)
+
+
+def join_as(page: Page, name: str) -> None:
+    """Lets somebody go on in this browser who is new to the project."""
+    page.get_by_role("button", name="Switch coder").click()
+    introduce(page, name)
 
 
 def coder_file(page: Page, coder: str) -> dict:
@@ -220,10 +226,25 @@ def code(page: Page, name: str):
     return node(page, name).get_by_test_id("apply-code")
 
 
+def apply(page: Page, name: str, *units: str) -> None:
+    """Codes units through the table's checkboxes."""
+    for u in units:
+        page.get_by_label(f"Select unit {u}", exact=True).click()
+    code(page, name).click()
+    page.get_by_role("button", name="Clear selection").click()
+
+
 def open_picker(page: Page) -> None:
     """Opens the code picker with `c` and waits until typing reaches its search box."""
     page.keyboard.press("c")
     expect(page.get_by_label("Find a code")).to_be_focused()
+
+
+def download(page: Page, button: str) -> tuple[str, bytes]:
+    """Clicks a download button; returns the file's name and content."""
+    with page.expect_download() as info:
+        page.get_by_role("button", name=button, exact=True).click()
+    return info.value.suggested_filename, Path(info.value.path()).read_bytes()
 
 
 def open_export(page: Page) -> Locator:
@@ -232,6 +253,34 @@ def open_export(page: Page) -> Locator:
     dialog = page.get_by_role("dialog")
     expect(dialog.get_by_role("heading", name="Export")).to_be_visible()
     return dialog
+
+
+def project_file(page: Page) -> dict:
+    """The project as its file, to be chosen in another browser."""
+    dialog = open_export(page)
+    name, content = download(page, "Download project")
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    return {"name": name, "mimeType": "application/zip", "buffer": content}
+
+
+def open_merge(page: Page) -> None:
+    """Opens the merge viewer, if it is closed."""
+    button = page.get_by_role("banner").get_by_role("button", name="Merge")
+    if button.get_attribute("aria-pressed") == "false":
+        button.click()
+
+
+def take_up(page: Page, file: dict) -> None:
+    """Chooses a project file to be merged."""
+    open_merge(page)
+    page.set_input_files("#merge-file", file)
+
+
+def finish_merge(page: Page, came: str) -> None:
+    """Merges, and checks what the app says came in."""
+    page.get_by_role("main").get_by_role("button", name="Merge", exact=True).click()
+    expect(page.get_by_test_id("last-merge")).to_contain_text(came)
 
 
 def reopen_as(page: Page, project: str, coder: str) -> None:

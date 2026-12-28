@@ -18,6 +18,8 @@ from helpers import (
     choose_coder,
     choose_layout,
     code,
+    finish_merge,
+    introduce,
     leave,
     open_export,
     open_fixture,
@@ -112,9 +114,7 @@ def test_a_project_travels_as_a_file(
 
     bo = new_browser()
     bring_in(bo, app_url, first)
-    bo.get_by_label("I'm new to this project").check()
-    bo.get_by_label("Your name").fill("Bo")
-    bo.get_by_role("button", name="Continue").click()
+    introduce(bo, "Bo")
     add_node(bo, "code", "Relief")
     code_unit(bo, 0, "Relief")
     code_unit(bo, 1, "Relief")
@@ -125,11 +125,19 @@ def test_a_project_travels_as_a_file(
     expect(bo.get_by_test_id("progress")).to_contain_text("2 of 3 units")
     expect(bo.get_by_test_id("project")).to_contain_text("2 codes in the codebook")
 
-    # Until the merge viewer exists, a file never touches a project that is there already.
+    # Alex has the project already: the file is for merging, and touches nothing before that.
     second = download(bo, "Download reflections", tmp_path)
-    page.set_input_files("#project-file", second)
-    expect(page.get_by_role("alert")).to_contain_text("already in this browser")
+    bring_in(page, app_url, second)
+    expect(page.get_by_test_id("will-merge")).to_contain_text(f"what is new in {second.name}")
+    page.get_by_role("button", name="Cancel").click()
     assert progress(page) == {"Alex": "33%"}
+    bring_in(page, app_url, second)
+    choose_coder(page, "Alex")
+    # Downloaded on the home screen, it does not say by whom.
+    expect(page.get_by_role("heading", name="Merge a file")).to_be_visible()
+    finish_merge(page, "4 changes came in.")
+    leave(page)
+    assert progress(page) == {"Alex": "33%", "Bo": "66%"}
 
 
 def test_creating_a_project_ends_by_offering_its_file(

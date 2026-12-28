@@ -18,6 +18,7 @@ from helpers import (
     add_node,
     coder_file,
     create_project,
+    download,
     menu,
     open_export,
     open_fixture,
@@ -39,13 +40,6 @@ def project(page: Page, app_url: str) -> Page:
     """The fixture project, opened by Ana."""
     open_fixture(page, app_url)
     return page
-
-
-def download(page: Page, button: str) -> tuple[str, bytes]:
-    """Clicks a download button; returns the file's name and content."""
-    with page.expect_download() as info:
-        page.get_by_role("button", name=button, exact=True).click()
-    return info.value.suggested_filename, Path(info.value.path()).read_bytes()
 
 
 def sheets(workbook: bytes) -> dict[str, list[list[str]]]:

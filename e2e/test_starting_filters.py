@@ -7,6 +7,7 @@ from playwright.sync_api import Page, expect
 
 from helpers import (
     add_node,
+    apply,
     changed_setup,
     code,
     coder_called,
@@ -18,14 +19,6 @@ from helpers import (
     saved,
     switch_to,
 )
-
-
-def apply(page: Page, name: str, *units: str) -> None:
-    """Codes units through the table's checkboxes."""
-    for u in units:
-        page.get_by_label(f"Select unit {u}", exact=True).click()
-    code(page, name).click()
-    page.get_by_role("button", name="Clear selection").click()
 
 
 def start_with_the_disagreements(page: Page) -> None:
