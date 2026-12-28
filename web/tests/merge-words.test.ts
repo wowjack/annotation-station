@@ -6,6 +6,7 @@ import type { Command } from "$lib/core/types/Command";
 import type { MergeItem } from "$lib/core/types/MergeItem";
 import type { Work } from "$lib/core/types/Work";
 import {
+	type Coders,
 	happened,
 	heading,
 	inWords,
@@ -146,8 +147,11 @@ function choices(view: ChangeView & { of: Pair }): string[] {
 const TREE = [group("Feelings"), code("Joy", "$Feelings"), code("Fear")];
 const STAYS = "Leave out: It stays as it is in your copy.";
 
+const NOBODY: Coders = { me: "", name: (id) => id };
+
 /** What stands above a change and what happened, for each of Bo's changes. */
-const told = (views: ChangeView[]) => views.map((view) => [heading(view), happened(view)]);
+const told = (views: ChangeView[], coders = NOBODY) =>
+	views.map((view) => [heading(view, coders), happened(view, coders)]);
 
 describe("codes and groups", () => {
 	const edit = (id: string, to: object) => ({ command: "edit_node", id, ...to }) as Command;
@@ -297,10 +301,22 @@ describe("work", () => {
 		const what: Work = { kind: "codings", coder: "$Ana", units: ["r2"] };
 		const leave: Command = { command: "leave_out", what };
 		const out = change([...JOY, put("r2", ["$Joy"])], [leave]);
-		expect(told([out])).toEqual([["Codes and flag: left out", "left out"]]);
+		expect(told([out], out.of.coders)).toEqual([["Your coding left out", "your coding left out"]]);
+		// To anybody else, it says whose it is.
+		const { name } = out.of.coders;
+		expect(told([out], { me: "", name })).toEqual([
+			["Ana's coding left out", "Ana's coding left out"],
+		]);
 		expect(choices(out)).toEqual(["Take in", STAYS]);
 		const back = change([...JOY, put("r2", ["$Joy"]), leave], [{ command: "bring_back", what }]);
-		expect(told([back])).toEqual([["Codes and flag: brought back", "brought back"]]);
+		expect(told([back], back.of.coders)).toEqual([
+			["Your coding brought back", "your coding brought back"],
+		]);
+		const comments: Work = { kind: "comments", coder: "$Ana", comments: ["$last"] };
+		const hidden = change([say("r2", "Hm")], [{ command: "leave_out", what: comments }]);
+		expect(told([hidden], hidden.of.coders)).toEqual([
+			["Your comment left out", "your comment left out"],
+		]);
 	});
 
 	it("says what was agreed on", () => {
@@ -329,7 +345,7 @@ describe("units and what the columns are for", () => {
 		const more = "who,text\nz,four\nx,two\n";
 		const imports = (pair: Pair) => {
 			const views = pair.changes().filter((c) => c.change.about === "batch");
-			return views.map((v) => [happened(v), v.theirs && inWords(v.change, v.theirs)]);
+			return views.map((v) => [happened(v, NOBODY), v.theirs && inWords(v.change, v.theirs)]);
 		};
 		expect(imports(new Pair().adds("bo", more))).toEqual([["2 units added", "2 units, all new"]]);
 		expect(imports(new Pair().adds("bo", more).adds("ana", more))).toEqual([

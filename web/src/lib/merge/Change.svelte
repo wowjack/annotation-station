@@ -26,7 +26,7 @@
 	data-fate={view.fate.fate}
 >
 	<legend class="mb-1 flex w-full flex-wrap items-baseline justify-between gap-x-3">
-		<span class="font-medium">{heading(view)}</span>
+		<span class="font-medium">{heading(view, review.coders)}</span>
 		<span class="text-xs text-muted-foreground" data-testid="made-by">{who}</span>
 	</legend>
 	{#if why !== null}

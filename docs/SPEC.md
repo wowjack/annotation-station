@@ -379,7 +379,8 @@ others and these have merged it.
   Project, Coders, Units, Codebooks, Codings, **Unlike mine** (codings of units that I coded
   otherwise), Consensus, Comments and **Left out**. A list can be restricted to one coder's changes.
 - In the middle: the changes of one kind. Each says what it is about, what changes, who made it, and
-  whether it comes in. Codes and groups are shown as a tree, with the groups they are in.
+  whether it comes in. If somebody left out what another did, or brought it back, it says whose work
+  that is. Codes and groups are shown as a tree, with the groups they are in.
 - On the right: one of them in full, with what my copy says and what the file says, and for a
   conflict also what both said before. For a text it marks what differs. With a unit it shows its
   fields and everybody's codes on it, with a code how many units have it, with a deletion what goes

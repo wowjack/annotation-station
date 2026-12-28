@@ -164,7 +164,7 @@ def test_what_somebody_leaves_out_reaches_whoever_did_it(team: tuple[Page, Page]
 
     take_up(bo, project_file(ana))
     assert listed(bo) == [("coding", "in"), ("comment", "in")]
-    expect(item(bo, "left out")).to_have_count(1)
+    expect(item(bo, "your coding left out")).to_have_count(1)
     expect(item(bo, "They only say")).to_have_count(1)
     finish_merge(bo, "2 changes came in.")
     screen(bo, "Merge")

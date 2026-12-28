@@ -11,7 +11,7 @@
 	import NodeChip from "./NodeChip.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";
-	import { happened, makers, OUTCOMES, type Outcome, outcome, title } from "./words";
+	import { happened, isRuling, makers, OUTCOMES, type Outcome, outcome, title } from "./words";
 
 	let { review, item, index }: { review: Review; item: MergeItem; index: number } = $props();
 
@@ -36,8 +36,13 @@
 	});
 	const withheld = $derived(item.changes.some(({ theirs }) => theirs?.value === "withheld"));
 	const news = $derived(
-		[...item.changes.map(happened), ...(withheld ? ["withheld"] : [])].join(", "),
+		[
+			...item.changes.map((change) => happened(change, review.coders)),
+			...(withheld ? ["withheld"] : []),
+		].join(", "),
 	);
+	/** Whoever made this is not whose codes or comment these are. */
+	const ruled = $derived(item.changes.some(isRuling));
 </script>
 
 {#if item.changes.length === 0}
@@ -83,10 +88,11 @@
 				{:else}
 					<span class="truncate font-medium">{title(item)}</span>
 				{/if}
+				{#if !value || ruled}
+					<span class="break-words text-muted-foreground">{news}</span>
+				{/if}
 				{#if value}
 					<span class="line-clamp-2"><Value {about} {value} /></span>
-				{:else}
-					<span class="break-words text-muted-foreground">{news}</span>
 				{/if}
 				{#if item.like && state !== "same"}
 					<span class="text-muted-foreground">Like your "{item.like.name}"?</span>

@@ -106,12 +106,15 @@ export function title({ about, name, node, unit }: MergeItem): string {
 }
 
 /** Somebody else decided this about a coder's work, instead of the coder doing it. */
-const isRuling = ({ change, by }: ChangeView): boolean =>
+export const isRuling = ({ change, by }: ChangeView): boolean =>
 	"coder" in change && by !== null && by.by !== change.coder;
 
 /** What happened, in a few words. */
-export function happened(view: ChangeView): string {
+export function happened(view: ChangeView, coders: Coders): string {
 	const { change, mine, theirs } = view;
+	/** What somebody else decided, and about whose work. */
+	const ruled = (coder: string, what: string) =>
+		`${coder === coders.me ? "your" : `${coders.name(coder)}'s`} ${what} ${nothing(theirs) ? "left out" : "brought back"}`;
 	switch (change.about) {
 		case "setup":
 			return "changed";
@@ -154,14 +157,14 @@ export function happened(view: ChangeView): string {
 		case "order":
 			return "another order";
 		case "coding":
-			if (nothing(theirs)) return isRuling(view) ? "left out" : "taken away";
-			if (isRuling(view)) return "brought back";
+			if (isRuling(view)) return ruled(change.coder, "coding");
+			if (nothing(theirs)) return "taken away";
 			return nothing(mine) ? "new" : "changed";
 		case "consensus":
 			return nothing(theirs) ? "cleared" : nothing(mine) ? "new" : "changed";
 		case "comment":
-			if (nothing(theirs)) return isRuling(view) ? "left out" : "deleted";
-			if (isRuling(view)) return "brought back";
+			if (isRuling(view)) return ruled(change.coder, "comment");
+			if (nothing(theirs)) return "deleted";
 			return nothing(mine) ? "new" : "edited";
 	}
 }
@@ -192,8 +195,9 @@ function changed(view: ChangeView, part: Part): string {
 }
 
 /** What stands above a change where it is shown in full: which part it is about, or what happened. */
-export function heading(view: ChangeView): string {
+export function heading(view: ChangeView, coders: Coders): string {
 	const { change } = view;
+	const text = happened(view, coders);
 	switch (change.about) {
 		case "setup":
 			return SETUP_PARTS[change.part];
@@ -210,13 +214,14 @@ export function heading(view: ChangeView): string {
 			if (change.part === "deleted" || change.part === "locked") break;
 			return PARTS[change.part];
 		case "coding":
-			return `Codes and flag: ${happened(view)}`;
+			if (isRuling(view)) break;
+			return `Codes and flag: ${text}`;
 		case "consensus":
-			return `Consensus: ${happened(view)}`;
+			return `Consensus: ${text}`;
 		case "comment":
-			return `Comment: ${happened(view)}`;
+			if (isRuling(view)) break;
+			return `Comment: ${text}`;
 	}
-	const text = happened(view);
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 

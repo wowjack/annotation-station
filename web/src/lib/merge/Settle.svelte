@@ -20,12 +20,14 @@
 		fate.fate === "write" ? fate.text : view.mine?.value === "text" ? view.mine.text : "",
 	);
 	const most = $derived(longest(about) ?? undefined);
-	const label = $derived(`${heading(view)}, written anew`);
+	const label = $derived(`${heading(view, review.coders)}, written anew`);
+
+	const ways = $derived(options(view, review.coders));
 
 	/** What my copy says so far, where none of the ways to settle it says that. */
 	const soFar = $derived.by(() => {
 		const { mine } = view;
-		if (view.ask || mine === null) return null;
+		if (mine === null || ways.some((way) => way.value === mine)) return null;
 		if (mine.value === "codes")
 			return about.about === "coding" && (mine.codes !== null || mine.flag) ? mine : null;
 		return mine.value === "comment" && mine.text !== null ? mine : null;
@@ -50,7 +52,7 @@
 		{/if}
 		<p class="text-muted-foreground">There is nothing to decide about this.</p>
 	{:else}
-		{#each options(view, review.coders) as option (option.choice)}
+		{#each ways as option (option.choice)}
 			<div
 				class={[
 					"flex flex-col gap-1.5 rounded-lg border px-2.5 py-2",
