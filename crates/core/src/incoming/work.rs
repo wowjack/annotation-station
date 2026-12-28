@@ -584,6 +584,18 @@ fn hides(comment: &Reg<Comment>) -> impl Fn(u64) -> bool {
     move |until| written <= until
 }
 
+/// Up to which stamp a comment, as it is in both copies together, is left out.
+fn ruling_on(coder: &CoderId, id: &CommentId, comment: &Reg<Comment>, basis: &Basis) -> Ruling {
+    let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.comments.get(id));
+    Ruling::of(&two, hides(comment))
+}
+
+/// What a comment says that is left out up to a stamp; `None` if it does not count.
+fn text_of(comment: &Reg<Comment>, until: u64) -> Option<String> {
+    let counts = !comment.v.deleted && comment.t > until;
+    counts.then(|| comment.v.text.clone())
+}
+
 /// Whether a comment is left out as it comes out, if everything of its coder is up to `all`.
 pub(super) fn is_left_out(
     coder: &CoderId,
@@ -593,10 +605,31 @@ pub(super) fn is_left_out(
     fate: Option<&Fate>,
     basis: &Basis,
 ) -> bool {
-    let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.comments.get(id));
-    let natural = comment.t <= Ruling::of(&two, hides(comment)).natural.max(all);
+    let natural = comment.t <= ruling_on(coder, id, comment, basis).natural.max(all);
     // To leave out that it is left out is to have it back.
     natural != fate.is_some_and(Fate::keeps_out)
+}
+
+/// What a comment says in my copy, and with the other one unless I decide otherwise, if everything
+/// of its coder is left out up to `all`. The outer `None` is for a copy without the comment.
+pub(super) fn said_in_comment(
+    coder: &CoderId,
+    id: &CommentId,
+    all: u64,
+    basis: &Basis,
+) -> [Option<Option<String>>; 2] {
+    let of = |docs: &Docs| {
+        let mut comments = docs.get(coder)?.comments();
+        comments
+            .find(|(other, _)| *other == id)
+            .map(|(_, c)| c.clone())
+    };
+    let (before, Some(now)) = (of(&basis.copies.mine), of(&basis.copies.joined)) else {
+        return [None, None];
+    };
+    let ruling = ruling_on(coder, id, &now, basis);
+    let was = before.map(|before| text_of(&before, ruling.mine.max(all)));
+    [was, Some(text_of(&now, ruling.natural.max(all)))]
 }
 
 fn comment(
@@ -617,15 +650,10 @@ fn comment(
     let (before, Some(now)) = (of(&basis.copies.mine), of(&basis.copies.joined)) else {
         return;
     };
-    let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.comments.get(id));
     let effect = hides(&now);
-    let ruling = Ruling::of(&two, &effect);
-    let text = |comment: Option<&Reg<Comment>>, until: u64| {
-        let shown = comment.filter(|c| !c.v.deleted && c.t > until);
-        shown.map(|c| c.v.text.clone())
-    };
-    let was = text(before.as_ref(), ruling.mine.max(all));
-    let is = text(Some(&now), ruling.natural.max(all));
+    let ruling = ruling_on(coder, id, &now, basis);
+    let was = (before.as_ref()).and_then(|before| text_of(before, ruling.mine.max(all)));
+    let is = text_of(&now, ruling.natural.max(all));
     let mut wanted = ruling.natural;
     if was != is {
         let since = before.as_ref().map_or(0, |c| c.t);

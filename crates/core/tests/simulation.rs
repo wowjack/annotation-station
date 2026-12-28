@@ -15,8 +15,8 @@ use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use common::merging::{
-    Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, decide, decided,
-    elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
+    Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, assert_shown,
+    decide, decided, elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
     once_upon_a_time, opened, put_away, seen, story, take_in, tell,
 };
 use common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
@@ -151,6 +151,18 @@ fn run(steps: &[Step], mut check: impl FnMut(&Session, &Session, &Session)) -> V
 }
 
 proptest! {
+    #[test]
+    fn what_is_shown_is_what_comes_out(steps in steps(), decided in decided()) {
+        run(&steps, |s, _, other| {
+            // Once more the other way round, where the other copy knows more of what comes in.
+            let mut after = other.clone();
+            let mut taken = incoming(other, &file(s));
+            decide(&mut taken, &nodes(other), &decided);
+            finish(&mut after, &taken, 500);
+            assert_shown(&taken, other, &after);
+        });
+    }
+
     #[test]
     fn a_file_that_was_taken_in_has_nothing_new(steps in steps()) {
         run(&steps, |s, _, other| {

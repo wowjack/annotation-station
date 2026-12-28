@@ -7,8 +7,8 @@ use annotation_station_core::comments::Comments;
 use annotation_station_core::format::coder::{CommentedOn, UnitRegs};
 use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::incoming::{
-    About, Change, Chip, Choice, Decisions, Incoming, Listing, MergeFilter, MergeItem, Section,
-    Which,
+    About, Change, Chip, Choice, Decisions, Fate, Incoming, Listing, MergeDetail, MergeFilter,
+    MergeItem, Section, Value as Said, Which,
 };
 use annotation_station_core::merge::{Effective, coding_codebook};
 use annotation_station_core::model::CopyNumber;
@@ -384,6 +384,29 @@ pub fn listed(taken: &Incoming) -> Vec<MergeItem> {
     by_section
 }
 
+/// What is said to come in of somebody's codes or of a comment is what is there afterwards.
+fn assert_said(detail: &MergeDetail) {
+    for view in &detail.item.changes {
+        if !matches!(view.change.fate, Fate::Take {} | Fate::Shown {}) {
+            continue;
+        }
+        let told = || format!("{:?} after\n{}", view.change, story());
+        match (&view.change.change, &view.theirs) {
+            (About::Coding { coder, .. }, Some(Said::Codes { codes, flag, .. })) => {
+                let shown = detail.codings.iter().find(|of| &of.coder == coder);
+                let shown = shown.map_or((None, false), |of| (of.codes.clone(), of.flag));
+                assert_eq!((codes.clone(), *flag), shown, "{}", told());
+            }
+            (About::Comment { comment, .. }, Some(Said::Comment { text })) => {
+                let shown = detail.comments.iter().find(|c| &c.id == comment);
+                let shown = shown.filter(|c| !c.deleted && !c.left_out);
+                assert_eq!(text, &shown.map(|c| c.text.clone()), "{}", told());
+            }
+            _ => {}
+        }
+    }
+}
+
 /// What a merge into the copy `before` shows is what comes out.
 pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
     let told = |what: &str| format!("{what} after\n{}", story());
@@ -424,6 +447,7 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         }
         let detail = taken.detail(&item.about).unwrap();
         assert_eq!(detail.item.changes, item.changes, "{}", told("a detail"));
+        assert_said(&detail);
         if let (Some(on @ CommentedOn::Node { .. }), About::NewNode { codebook, .. }) =
             (&detail.on, &item.about)
         {

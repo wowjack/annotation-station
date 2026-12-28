@@ -15,7 +15,7 @@ use crate::incoming::decisions::{About, BookPart};
 use crate::incoming::reading::{Reading, Values};
 use crate::incoming::registers::{Docs, Two};
 use crate::incoming::settings::PartOf;
-use crate::incoming::work::{Seen, Sides};
+use crate::incoming::work::{Seen, Sides, said_in_comment};
 use crate::merge::winner::Win;
 use crate::merge::{Effective, default_name};
 use crate::model::Color;
@@ -63,7 +63,7 @@ pub enum Value {
         /// The codebook they are from, if it is not the one I code with.
         codebook: Option<String>,
     },
-    /// `None` if there is no such comment.
+    /// `None` if it is deleted or left out.
     Comment {
         text: Option<String>,
     },
@@ -235,14 +235,10 @@ impl Incoming {
                 })
             }
             About::Comment { coder, comment } => {
-                let of = |docs: &Docs| {
-                    let mut all = docs.get(coder)?.comments();
-                    let (_, found) = all.find(|(id, _)| *id == comment)?;
-                    Some(Value::Comment {
-                        text: (!found.v.deleted).then(|| found.v.text.clone()),
-                    })
-                };
-                [None, of(&copies.mine), of(&copies.joined)]
+                let until = self.outcome.left_out_until(coder);
+                let said = said_in_comment(coder, comment, until, &self.basis);
+                let [mine, theirs] = said.map(|said| said.map(|text| Value::Comment { text }));
+                [None, mine, theirs]
             }
         }
     }
