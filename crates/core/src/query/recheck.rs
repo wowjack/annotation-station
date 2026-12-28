@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+use crate::format::coder::CodebookRegs;
 use crate::ids::{BatchId, CodeId, CoderId, NodeId, UnitId};
 use crate::merge::{Effective, NodeRef};
 use crate::model::Color;
@@ -21,7 +22,7 @@ pub struct CodeNews {
     pub color: Option<Color>,
     /// What it is merged into, if it is.
     pub into: Option<NodeRef>,
-    /// Who changed it and when, and when I learned of that.
+    /// Who changed it, if that is still known, and when, and when I learned of that.
     pub by: Option<CoderId>,
     pub t: u64,
     pub learned: u64,
@@ -83,30 +84,35 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
         description: node.map_or_else(String::new, |n| n.description.clone()),
         color: node.and_then(|n| n.color.clone().or_else(|| n.own_color.clone())),
         into: into.map(NodeRef::from),
-        by: who_wrote(session, eff, &id, learned.change, t),
+        by: who_did(session, eff, &id, learned.change, t),
         t,
         learned: learned.t,
     }
 }
 
-/// Whose register it is that says so, going by its stamp.
-fn who_wrote(
+/// Whose change it is, going by the stamp of its register. A copy of a codebook has the registers
+/// of the other one with their stamps, but in the file of whoever copied it; whose they are is found
+/// in the other one. `None` if they say something else there by now.
+fn who_did(
     session: &Session,
     eff: &Effective,
     id: &NodeId,
     change: CodeChange,
     t: u64,
 ) -> Option<CoderId> {
-    let docs = session.project().coders.values();
-    let mut wrote = docs.filter(|doc| {
-        let regs = doc
-            .codebooks
-            .get(&eff.codebook)
-            .and_then(|b| b.nodes.get(id));
-        regs.and_then(|regs| change.stamp(regs)) == Some(t)
-    });
+    if change == CodeChange::Added {
+        return eff.regs.get(id)?.made.as_ref().map(|made| made.v.clone());
+    }
+    let wrote = |book: &CodebookRegs| {
+        let copied = book.from.as_ref().is_some_and(|from| t < from.t);
+        let says = book.nodes.get(id).and_then(|regs| change.stamp(regs));
+        !copied && says == Some(t)
+    };
     // Of equal stamps, that of the last coder counts.
-    wrote.next_back().map(|doc| doc.coder.clone())
+    let docs = || session.project().coders.values().rev();
+    let here = docs().find(|doc| doc.codebooks.get(&eff.codebook).is_some_and(wrote));
+    let doc = here.or_else(|| docs().find(|doc| doc.codebooks.values().any(wrote)));
+    doc.map(|doc| doc.coder.clone())
 }
 
 /// Why I should look at a unit again; `None` if I need not.

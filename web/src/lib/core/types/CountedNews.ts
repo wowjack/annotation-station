@@ -15,6 +15,6 @@ units: number, change: CodeChange, code: CodeId, name: string, description: stri
  */
 into: NodeRef | null, 
 /**
- * Who changed it and when, and when I learned of that.
+ * Who changed it, if that is still known, and when, and when I learned of that.
  */
 by: CoderId | null, t: number, learned: number, };

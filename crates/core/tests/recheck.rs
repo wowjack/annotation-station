@@ -389,6 +389,46 @@ fn another_codebook_brings_what_is_different_there() {
     assert_eq!(why(c.s("bo")), before);
 }
 
+/// A copy of a codebook is written by whoever makes it, which says nothing of what is in it.
+#[test]
+fn who_changed_a_code_is_known_in_a_copy_of_the_codebook_too() {
+    let mut c = Copies::new();
+    let whose = |c: &Copies| -> Value {
+        let all = c.read(&ask(c.s("ana"), json!({"query": "recheck"})));
+        let codes = all["codes"].as_array().unwrap().iter();
+        let codes = codes.map(|news| (in_words(news), news["by"].clone()));
+        Value::Object(codes.collect())
+    };
+    c.act("bo", &create("code", "Calm", Some("$affect"), "calm"));
+    c.act("bo", &edit("$joy", "name", "Gladness"));
+    c.act("bo", &edit("$joy", "description", "Being glad"));
+    c.merge("ana", "bo");
+    let mut told = json!({
+        "added Calm": "$bo", "renamed Gladness": "$bo", "described Gladness": "$bo",
+    });
+    assert_eq!(whose(&c), told);
+
+    let from = CodebookId::original();
+    c.act(
+        "ana",
+        &json!({"command": "create_codebook", "name": "2", "from": from, "as": "second"}),
+    );
+    c.act(
+        "ana",
+        &json!({"command": "use_codebook", "codebook": "$second"}),
+    );
+    assert_eq!(whose(&c), told);
+    c.act("ana", &edit("$joy", "description", "Being glad for others"));
+    told["described Gladness"] = json!("$ana");
+    assert_eq!(whose(&c), told);
+
+    // Bo's file has another name in the meantime, so nothing says whose the one in the copy is.
+    c.act("bo", &edit("$joy", "name", "Happiness"));
+    c.merge("ana", "bo");
+    told["renamed Gladness"] = Value::Null;
+    assert_eq!(whose(&c), told);
+}
+
 #[test]
 fn other_values_of_a_unit() {
     let mut c = Copies::new();
