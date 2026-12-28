@@ -160,8 +160,9 @@ Only `.xlsx` files are accepted.
   A project folder zipped by hand opens too, with a folder around the files and the files that
   operating systems add (`FORMATS.md` §9).
 - A file is taken in whole or not at all. If anything in it is damaged, missing or from another
-  version, it is refused with the reason and nothing is kept. So is a file of a project that is
-  already in the browser.
+  version, it is refused with the reason and nothing is kept.
+- A file of a project that is already in the browser is merged into it (§3.8). The app says so and
+  asks who I am first.
 - The home screen lists the projects in the browser. Each says how many of its units somebody
   has coded, in percent and as a number, the same for each coder by name, how many codes the
   codebook has, and when it was created and last saved here. These are read from the project
@@ -202,7 +203,9 @@ be downloaded and removed.
 ### 3.5 AC
 
 - A project's files are readable JSON, in the browser and in the `.zip`.
-- The app never modifies any file of a project other than the current coder's.
+- The app never modifies any file of a project other than the current coder's, except by taking in
+  what other coders' own apps wrote when I merge (§3.8) and by going back to an earlier state
+  (§3.10).
 - A change that cannot be stored is said at once and can be downloaded.
 - A second tab cannot open the project, change it or remove it.
 
@@ -319,6 +322,76 @@ AC: every kind of change in the table is shown, can be taken in and can be left 
 of them gives what both copies together say, and leaving out all of them what my copy said before;
 three copies that were changed and merged in any order agree after one of them has merged the
 others and these have merged it.
+
+### 3.9 The merge viewer
+
+**Ways in**
+
+- **Merge** in the top bar asks for a project file. Dropping one anywhere on the workspace does the
+  same, and so does opening one on the home screen if its project is in this browser (§3.1).
+- A file of another project is refused with the reason, as is one that could not be opened.
+
+**What it shows**
+
+- At the top: who made the file and when, how many changes still have to be decided, how many come
+  in, how many are left out, and how many changes of mine the file does not know.
+- On the left: the kinds of changes, each with how many there are: **To decide**, **Everything**,
+  Project, Coders, Units, Codebooks, Codings, **Unlike mine** (codings of units that I coded
+  otherwise), Consensus, Comments and **Left out**. A list can be restricted to one coder's changes.
+- In the middle: the changes of one kind. Each says what it is about, what changes, who made it, and
+  whether it comes in. Codes and groups are shown as a tree, with the groups they are in.
+- On the right: one of them in full, with what my copy says and what the file says, and for a
+  conflict also what both said before. For a text it marks what differs. With a unit it shows its
+  fields and everybody's codes on it, with a code how many units have it, with a deletion what goes
+  with it. It says what happens if I leave the change out.
+
+**Deciding**
+
+- Every change has **Take in** and **Leave out**, except those that are only shown.
+- **Everything** and each kind have them for all that is in the list, or all of it by one coder.
+  What has to be decided stays so. **To decide** has them for just that. **Unlike mine** has none:
+  leaving out whoever disagrees would make agreement look better than it is.
+- A conflict shows the values to choose from. Nothing is preset.
+- A new code or group also has **Same as…**, which lists mine, the likely ones first.
+- A **note** can be added to whatever is about a unit, a code or a group. It becomes a comment of
+  mine there when I merge, so whoever made the change reads why.
+
+| Key | Action |
+|---|---|
+| `↓`, `↑` | Next / previous change |
+| `→` / `j`, `←` / `k` | Next / previous page |
+| `t` | Take in |
+| `l` | Leave out |
+| `n` | Write a note |
+| `u` | Next change that has to be decided |
+
+**Finishing**
+
+- **Merge** is there once nothing is left to decide. Without conflicts, choosing the file and
+  confirming is all there is to do.
+- **Finish later** goes back to my work. The file and what I decided stay in this browser until I
+  go on, discard them or merge another file. What I decided about something that I change meanwhile
+  is asked again.
+- Afterwards the app says what came in, and offers to **go through the units that were coded
+  differently**, which opens Compare with those of the units that came in, to **undo the merge**
+  (§3.10), and to download my project, so that the others get what I decided.
+
+AC: a file without conflicts is merged with two clicks; every conflict can be settled, everything
+decided and the merge finished with the keyboard alone; a merge left for later goes on where it was
+after the browser was closed; what was merged can be undone, and merged again with other decisions.
+
+### 3.10 Earlier states
+
+- Before a merge, the app keeps the project as it was, for the last ten times. **Merge** lists these
+  states with when they were and what followed.
+- **Go back** puts the project back to one of them. What was done since is then gone from it. The
+  app asks first, and keeps the state it leaves too, so that going back can be undone.
+- After going back to before a merge, its file is there to be merged again, with what I decided.
+- They are only in this browser and in no file. Removing the project removes them.
+- A merge, like going back, happens completely or not at all, also if the browser closes meanwhile.
+
+AC: going back gives exactly the project that was there; a browser closed at any moment of a merge
+leaves the project as it was before or as it is after.
 
 ## 4. Workspace
 
