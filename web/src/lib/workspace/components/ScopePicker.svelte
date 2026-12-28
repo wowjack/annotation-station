@@ -14,6 +14,9 @@
 	<select id="scope" class="native-select max-w-80" bind:value={kind} onchange={onChange}>
 		<option value="all">All units</option>
 		<option value="view">{ws.walk.viewLabel}</option>
+		<option value="current" disabled={ws.walk.shownUnit === null}>
+			The current unit ({ws.walk.shownUnit?.id ?? "none"})
+		</option>
 		<option value="units" disabled={ws.selection.size === 0}>
 			Selected units ({ws.selection.size})
 		</option>

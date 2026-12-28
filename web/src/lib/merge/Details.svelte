@@ -125,6 +125,12 @@
 			</dl>
 		</section>
 	{/if}
+	{#if detail.withheld}
+		<p class="text-sm text-muted-foreground" data-testid="merge-withheld">
+			Units are coded independently, and you have not coded this one. What others said about it is
+			withheld until you have.
+		</p>
+	{/if}
 	{#if uses.length > 0}
 		<p class="text-sm text-muted-foreground" data-testid="merge-uses">On {listed(uses)}.</p>
 	{/if}

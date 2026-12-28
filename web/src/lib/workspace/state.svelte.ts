@@ -31,8 +31,11 @@ export interface Column {
 	name: string;
 }
 
-/** Which units a screen works on (SPEC §7.1): a scope of the core, or those of the last merge. */
-export type ScopeKind = Scope["kind"] | "merged";
+/**
+ * Which units a screen works on (SPEC §7.1): a scope of the core, the current unit, or those of
+ * the last merge.
+ */
+export type ScopeKind = Scope["kind"] | "current" | "merged";
 
 /** The key of the consensus among coders: no coder id can be this (FORMATS §1.3). */
 export const CONSENSUS = "consensus";
@@ -156,9 +159,14 @@ export class WorkspaceState {
 		});
 	}
 
-	/** Whether the codebook shows everyone side by side: by default, once there are others. */
+	/** Whether the codebook can show everyone side by side: not what is withheld (SPEC §4.11). */
+	get canBeSideBySide(): boolean {
+		return this.coders.length > 1 && !this.info.independent;
+	}
+
+	/** Whether it does: by default, if it can. */
 	get sideBySide(): boolean {
-		return this.sideBySideChoice ?? this.coders.length > 1;
+		return this.canBeSideBySide && (this.sideBySideChoice ?? true);
 	}
 
 	set sideBySide(on: boolean) {
@@ -188,7 +196,10 @@ export class WorkspaceState {
 	scope(kind: ScopeKind): Scope {
 		if (kind === "view") return { kind, view: this.walk.view };
 		if (kind === "units") return { kind, ids: [...this.selection] };
-		return kind === "merged" ? { kind: "units", ids: this.merged } : { kind };
+		if (kind === "merged") return { kind: "units", ids: this.merged };
+		if (kind === "all") return { kind };
+		const current = this.walk.shownUnit;
+		return { kind: "units", ids: current ? [current.id] : [] };
 	}
 
 	/** Who set a consensus, and when. */

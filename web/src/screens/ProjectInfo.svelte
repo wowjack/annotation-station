@@ -1,6 +1,6 @@
 <script lang="ts">
-	// The coders, what the columns are for, what is left out and where the units come from
-	// (SPEC §3.5), and adding more of them (§2.7).
+	// The coders, what the columns are for, whether units are coded independently (SPEC §4.11),
+	// what is left out and where the units come from, and adding more of them (§2.7).
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
@@ -144,6 +144,38 @@
 				<Button class="mt-2 w-fit" variant="outline" size="sm" onclick={() => (editing = true)}
 					>Change…</Button
 				>
+			</Card.Content>
+		</Card.Root>
+
+		<Card.Root>
+			<Card.Header>
+				<Card.Title><h2>Coding independently</h2></Card.Title>
+				<Card.Description>
+					Part of the project, the same for everybody.
+					{#if info.independent_decided}
+						Last changed by {ws.nameOf(info.independent_decided.by)},
+						{moment(info.independent_decided.t)}.
+					{/if}
+				</Card.Description>
+			</Card.Header>
+			<Card.Content class="flex flex-col gap-2 text-sm">
+				<label class="flex items-center gap-2 font-medium">
+					<input
+						type="checkbox"
+						checked={info.independent}
+						onchange={(e) => {
+							const on = e.currentTarget.checked;
+							ws.run(() => app.execute({ command: "set_independent", on }));
+						}}
+					>
+					Units are coded independently
+				</label>
+				<p class="max-w-prose text-muted-foreground">
+					What others said about a unit is then shown to you once you have coded it yourself, in
+					Compare: their codes, flags and comments, and the consensus. So agreement says how alike
+					you judge on your own. This keeps nothing secret: the project's file holds everything, and
+					anyone can turn it off.
+				</p>
 			</Card.Content>
 		</Card.Root>
 

@@ -326,9 +326,10 @@ returns an error and changes nothing.
 | `MergeNode` | `from`, `into` | either is not live; same node; one is a code and the other a group | `from.merged_into := into`. For a group also `into`'s `children` := those it has and those of `from`; and if `into` is beneath `from`, its `parent` := that of `from`, right after it in the order there |
 | `UnmergeNode` | `id` | no accepted merge link | `merged_into := null`; a node whose merge in the same cycle was cancelled gets `merged_into := null` too (see below). If the group it was in is now inside something that comes back to it, its `parent` := that of the node it was merged into, right after it in the order there |
 | `PutSetup` | `setup` | invalid setup; unknown field | the `setup` register, if it differs |
-| `SetConsensus` | `units[]`, `codes[]` or `null` | unknown unit; a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]`: nothing applies; `null` clears it) |
-| `AcceptCoder` | `units[]`, `coder` | unknown unit or coder | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
-| `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. `affected` is the count. |
+| `SetIndependent` | `on` | — | the `independent` register, if it differs |
+| `SetConsensus` | `units[]`, `codes[]` or `null` | unknown unit, or one that is withheld from me (§7.1); a code is not a live code | `consensus[unit] := codes` for each unit whose displayed consensus differs (`[]`: nothing applies; `null` clears it) |
+| `AcceptCoder` | `units[]`, `coder` | unknown unit or coder; a unit that is withheld from me | `consensus[unit] :=` that coder's resolved set, for each unit they have coded and whose consensus differs |
+| `AcceptUnanimous` | `scope` | invalid filter or unknown unit in the scope | `consensus[unit] :=` the common set, for each unit in scope that at least two coders have coded, all of them with identical sets, and whose consensus differs (`Effective::unanimous`). An existing different consensus is replaced. Units that are withheld from me are passed over. `affected` is the count. |
 | `SetName` | `name` | invalid name | `name` |
 | `LeaveOut` | `what`: a `coder`; `codings` of a coder on `units[]`; `comments[]` of a coder; `units[]`; a `batch` | unknown coder, unit, comment or batch | `left_out[coder]`: `all`, or `units[u]` or `comments[id]` for each, := the stamp of the last thing that counts there; for units, `rows[u]` := the version they have, not counting; for a batch, `batches[id] := false`. What is left out already stays as it is. `affected`: units and comments that no longer count |
 | `BringBack` | the same | the same; codings or comments of a coder whose work is left out as a whole; a unit no batch that counts has | the same registers := `0`, or counting again |
@@ -393,15 +394,15 @@ node's link where it is shown (top level, or not merged), found with
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, how many units I should look at again, current identity, state flags |
+| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, whether units are coded independently with who said so last and when, how many units I should look at again, current identity, state flags |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once —, how many comments there are on it, and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes) and merged codes with their targets, each with its comments |
-| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, what changed since I coded it (as in `Recheck`), `prev` / `next` unit id within its group; the filters in words |
+| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, what changed since I coded it (as in `Recheck`), `prev` / `next` unit id within its group; the filters in words. While units are coded independently: of the codes, comments and flags only mine, no consensus, and how much others did (§7.1) |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
 | `Beside` | the same, and `level` | every group (or unit) beside the current one at that level, with units and units coded |
 | `Select` | `view`, `keep[]?` | the ids of all units shown, for "Select all" |
 | `Values` | `view`, `field` | the field's values among the view's units, in natural order, with counts. To offer the alternatives to a filter, the caller leaves that filter out |
-| `Compare` | `view`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
+| `Compare` | `view`, `scope`, `show: all \| disagreements \| unresolved`, `page` | units in scope, units withheld and units listed; the page's units as in `Page`, each with a disagreement flag; how many units `AcceptUnanimous` would set in this scope, and how many of those have a different consensus now |
 | `Agreement` | `scope`, `coders[]?` (everyone who coded a unit in scope if left out) | §9; rejected for fewer than two coders |
 | `AgreementPairs` | `scope`, `coders[]?`, `code` | Cohen's κ of one code for every pair of coders, each with the units both coded |
 | `Summary` | `scope`, `source: coder \| consensus`, `by_field?` | §12 |
@@ -413,7 +414,7 @@ node's link where it is shown (top level, or not merged), found with
 | `NodeComments` | `id` | the comments on a node of the codebook, wherever it is, and on what is merged into it: threads as in `Page`, each saying which node it was written about if that is merged into this one |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
 | `Recheck` | — | the units that I should look at again; each change of a code since I coded them, the last that I learned of first, with who made it, when, and how many of the units it is about; how many of them have other values |
-| `LeftOut` | — | everything that is left out, newest first: one entry per action and kind of work, with who left it out and when, and what `BringBack` needs. What only comes back with another entry is not listed |
+| `LeftOut` | — | everything that is left out, newest first: one entry per action and kind of work, with who left it out and when, and what `BringBack` needs. What only comes back with another entry is not listed. Codes, flags and texts that are withheld from me are not given (§7.1) |
 | `LeftOutIn` | `scope` | how many codings of each coder in scope, made with the codebook viewed, are left out |
 
 `Project` also has the codebook viewed, mine, how many codings were made with other codebooks and
@@ -431,6 +432,23 @@ resolved). Scopes are evaluated in one place, `view::engine::scope_units`.
 
 `keep` names units that are shown whether or not they match: those on the screen, so that
 coding one does not take it away (SPEC §4.9). They keep their place in the order.
+
+### 7.1 What is withheld
+
+While units are coded independently (SPEC §4.11), what others said about a unit is withheld from me
+until I have coded it: `Effective::withholds` is the one place that says so. The answers are made
+without it, so whoever shows them cannot tell it by mistake:
+
+- `Page` never has others' work then, only `Withheld`: how many coded the unit, how many comments
+  there are, and whether I can compare. `Compare` passes over what is withheld and counts it.
+- Filters about what others said do not match such a unit, whichever way round they ask
+  (`view/engine.rs`).
+- `LeftOut` gives `withheld` instead of codes, and no text. In a merge, `Value::Withheld` stands for
+  what another coder's coding or comment says, and for a consensus that does not have to be decided.
+- Commands that set a consensus are refused for such units, or pass over them.
+
+Figures and exports are not withheld. A property test (`what_is_withheld_is_told_nowhere`) changes
+at random what others said about units that I have not coded, and expects the same answers.
 
 ## 8. Effective state (`merge/`)
 

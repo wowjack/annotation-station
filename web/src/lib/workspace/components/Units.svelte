@@ -4,21 +4,27 @@
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
-	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
-	import { count } from "$lib/text";
-	import { commentBox } from "../comments";
+	import { toRead } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
 	import Comments from "./Comments.svelte";
+	import CommentsDialog from "./CommentsDialog.svelte";
 	import Field from "./Field.svelte";
 	import Fields from "./Fields.svelte";
 	import Flag from "./Flag.svelte";
 	import LeaveOut from "./LeaveOut.svelte";
+	import Withheld from "./Withheld.svelte";
 
-	let { ws }: { ws: WorkspaceState } = $props();
+	let {
+		ws,
+		onCompare,
+	}: {
+		ws: WorkspaceState;
+		/** Shows everybody's work on a unit. */
+		onCompare: (unit: string) => void;
+	} = $props();
 
 	const page = $derived(ws.walk.result.page);
 	const layout = $derived(ws.walk.layout);
@@ -29,11 +35,14 @@
 		return `No unit matches ${reasons.filter(Boolean).join(" and ") || "what is picked"}.`;
 	});
 	const me = $derived(ws.app.coderId);
+	/** While units are coded independently, no consensus is shown here (SPEC §4.11). */
+	const columns = $derived([
+		"My codes",
+		"Others",
+		...(ws.info.independent ? [] : ["Consensus"]),
+		"Comments",
+	]);
 	const commentUnit = $derived(page?.units.find((u) => u.id === ws.commentUnit) ?? null);
-
-	/** Comments shown on a unit: the others are listed only to keep their replies' place. */
-	const commentCount = (unit: PageUnit) =>
-		unit.comments.filter((c) => !c.deleted && !c.left_out).length;
 
 	/** Changes when other units are put on the screen, not when they are coded. */
 	const screenful = $derived(`${layout} ${page?.page} ${page?.total}`);
@@ -104,7 +113,8 @@
 							</Button>
 						</div>
 						<div class="text-base"><Fields {ws} {unit} /></div>
-						<div class="border-t pt-4">
+						<div class="flex flex-col gap-3 border-t pt-4">
+							<Withheld {unit} {onCompare} />
 							{#key unit.id}
 								<Comments {ws} on={{ kind: "unit", unit: unit.id }} comments={unit.comments} />
 							{/key}
@@ -152,7 +162,7 @@
 							>
 							<div class="flex flex-1 flex-col gap-3">
 								<Fields {ws} {unit} />
-								<Coding {ws} {unit} />
+								<Coding {ws} {unit} {onCompare} />
 							</div>
 						</div>
 					</div>
@@ -167,10 +177,9 @@
 							{#each ws.tableFields as shown, i (i)}
 								<Table.Head>{shown.field}</Table.Head>
 							{/each}
-							<Table.Head>My codes</Table.Head>
-							<Table.Head>Others</Table.Head>
-							<Table.Head>Consensus</Table.Head>
-							<Table.Head>Comments</Table.Head>
+							{#each columns as column (column)}
+								<Table.Head>{column}</Table.Head>
+							{/each}
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -178,7 +187,7 @@
 							{#if ws.walk.startsGroup(page.units, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.tableFields.length + 5}
+										colspan={ws.tableFields.length + columns.length + 1}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -218,27 +227,30 @@
 									{/if}
 								</Table.Cell>
 								<Table.Cell class="align-top" data-testid="other-codes">
+									<Withheld {unit} brief {onCompare} />
 									{#each Object.entries(unit.codes).filter(([c]) => c !== me) as [ coder, codes ] (coder)}
 										<div class="text-xs" title={ws.nameOf(coder)}>
 											{ws.nameOf(coder)}: <Chips {ws} {codes} />
 										</div>
 									{/each}
 								</Table.Cell>
-								<Table.Cell class="align-top" data-testid="consensus">
-									{#if unit.consensus}
-										<span title={ws.setBy(unit.consensus)}
-											><Chips {ws} codes={unit.consensus.codes} /></span
-										>
-									{/if}
-								</Table.Cell>
+								{#if !ws.info.independent}
+									<Table.Cell class="align-top" data-testid="consensus">
+										{#if unit.consensus}
+											<span title={ws.setBy(unit.consensus)}
+												><Chips {ws} codes={unit.consensus.codes} /></span
+											>
+										{/if}
+									</Table.Cell>
+								{/if}
 								<Table.Cell class="max-w-48 align-top text-xs">
-									{#if commentCount(unit) > 0}
+									{#if toRead(unit.comments)}
 										<button
 											type="button"
 											class="underline-offset-2 hover:underline"
 											onclick={() => (ws.commentUnit = unit.id)}
 										>
-											{count(commentCount(unit), "comment")}
+											{toRead(unit.comments)}
 										</button>
 									{/if}
 									{#if unit.discuss.length > 0}
@@ -254,23 +266,4 @@
 	{/if}
 {/if}
 
-<Dialog.Root
-	open={commentUnit !== null}
-	onOpenChange={(open) => {
-		if (!open) ws.commentUnit = null;
-	}}
->
-	<Dialog.Content
-		onOpenAutoFocus={(e) => {
-			// `n` opens this to write a comment: start there, not on the first button.
-			e.preventDefault();
-			if (ws.commentUnit !== null)
-				document.getElementById(commentBox({ kind: "unit", unit: ws.commentUnit }))?.focus();
-		}}
-	>
-		<Dialog.Header><Dialog.Title>Comments and flag</Dialog.Title></Dialog.Header>
-		{#if commentUnit}
-			<Coding {ws} unit={commentUnit} />
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+<CommentsDialog {ws} unit={commentUnit} onClose={() => (ws.commentUnit = null)} {onCompare} />

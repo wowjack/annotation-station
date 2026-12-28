@@ -63,11 +63,11 @@
 		{ id: "codebooks", label: "Codebooks" },
 	];
 	let shown = $state(untrack(() => start?.shown ?? (toMerge ? "merge" : "units")));
-	/** Compare starts with what the last merge brought in. */
-	let afterMerge = $state(false);
+	/** What Compare starts with: what the last merge brought in, or the current unit. */
+	let comparing = $state<"merged" | "current" | null>(null);
 	const toggleShown = (screen: Panel) => {
 		shown = shown === screen ? "units" : screen;
-		afterMerge = false;
+		comparing = null;
 		// Choosing among the codebooks ends changing one that is not mine.
 		if (screen === "codebooks") editing = null;
 	};
@@ -139,6 +139,14 @@
 		return ws.walk.layout === "focus"
 			? (ws.walk.result.page?.units[0]?.id ?? null)
 			: ws.walk.activeUnit;
+	}
+
+	/** Shows everybody's work on a unit. */
+	function compare(unit: string) {
+		ws.commentUnit = null;
+		ws.walk.activeUnit = unit;
+		comparing = "current";
+		shown = "compare";
 	}
 
 	function writeComment() {
@@ -349,7 +357,7 @@
 				onReplaced={replace}
 				onLater={() => (shown = "units")}
 				onGoThrough={() => {
-					afterMerge = true;
+					comparing = "merged";
 					shown = "compare";
 				}}
 				onRecheck={() => {
@@ -360,7 +368,7 @@
 		</main>
 	{:else if shown === "compare"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
-			<Compare {ws} {afterMerge} onShowLeftOut={() => (shown = "info")} />
+			<Compare {ws} about={comparing} onShowLeftOut={() => (shown = "info")} />
 		</main>
 	{:else if shown === "agreement"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
@@ -386,7 +394,9 @@
 		>
 			<Resizable.Pane defaultSize={58} minSize={30}>
 				<main class="flex h-full flex-col" aria-label="Units">
-					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3"><Units {ws} /></div>
+					<div class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+						<Units {ws} onCompare={compare} />
+					</div>
 				</main>
 			</Resizable.Pane>
 			<Resizable.Handle withHandle />

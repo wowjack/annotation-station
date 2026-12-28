@@ -30,6 +30,7 @@ from helpers import (
     take_up,
 )
 from test_add_units import added, choose, start
+from test_independent import independently
 from test_merge import agree, delete, edit, screen, show
 from test_projects import FAILING_WRITES
 from test_renderers import show_code
@@ -297,6 +298,38 @@ def test_left_out(audit: Audit, page: Page, app_url: str) -> None:
     switch_to(page, "Bo")
     expect(page.get_by_test_id("own-left-out")).to_be_visible()
     audit.check("one's own codes left out")
+
+
+def test_coding_independently(
+    audit: Audit, page: Page, new_browser: Callable[[], Page], app_url: str
+) -> None:
+    open_fixture(page, app_url, "Bo")
+    choose_layout(page, "table")
+    independently(page)
+    screen(page, "Project info")
+    audit.check("the setting")
+    screen(page, "Project info")
+    apply(page, "Joy", "r2")
+    for layout in ["table", "list", "focus"]:
+        choose_layout(page, layout)
+        audit.check(f"independently, {layout}")
+    with filter_menu(page):
+        audit.check("independently, filter menu", "region")
+    screen(page, "Compare")
+    expect(page.get_by_test_id("not-listed")).to_be_visible()
+    audit.check("independently, compare")
+    page.get_by_role("button", name="1 comment on unit r4").click()
+    expect(page.get_by_role("dialog").get_by_test_id("comment-text")).to_be_visible()
+    audit.check("compare, comments")
+    page.keyboard.press("Escape")
+
+    ana = new_browser()
+    open_fixture(ana, app_url, "Ana")
+    choose_layout(ana, "table")
+    apply(ana, "Joy", "r6")
+    take_up(page, project_file(ana))
+    expect(page.get_by_test_id("merge-withheld")).to_be_visible()
+    audit.check("merge, withheld")
 
 
 def test_codebooks(audit: Audit, page: Page, app_url: str) -> None:

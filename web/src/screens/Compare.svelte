@@ -1,19 +1,22 @@
 <script lang="ts">
 	// Everyone's codes side by side, and the consensus (SPEC §7). Rows and counts come from
 	// the `compare` query; nothing here writes to anybody's own coding.
-	import { tick, untrack } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
 	import type { Command } from "$lib/core/types/Command";
 	import type { CompareInfo } from "$lib/core/types/CompareInfo";
+	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { Show } from "$lib/core/types/Show";
 	import { messageOf } from "$lib/errors";
 	import { count } from "$lib/text";
+	import { toRead } from "$lib/workspace/comments";
 	import Chips from "$lib/workspace/components/Chips.svelte";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
+	import CommentsDialog from "$lib/workspace/components/CommentsDialog.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
@@ -21,23 +24,31 @@
 
 	let {
 		ws,
-		afterMerge = false,
+		about = null,
 		onShowLeftOut,
 	}: {
 		ws: WorkspaceState;
-		/** Starts with what is coded differently since the last merge. */
-		afterMerge?: boolean;
+		/** Starts with what is coded differently since the last merge, or with the current unit. */
+		about?: "merged" | "current" | null;
 		onShowLeftOut: () => void;
 	} = $props();
 
-	let scopeKind = $state<ScopeKind>(untrack(() => (afterMerge ? "merged" : "all")));
-	let show = $state<Show>(untrack(() => (afterMerge ? "disagreements" : "all")));
+	let scopeKind = $state<ScopeKind>(untrack(() => about ?? "all"));
+	let show = $state<Show>(untrack(() => (about === "merged" ? "disagreements" : "all")));
 	let page = $state(0);
 	let confirming = $state(false);
 	let accepted = $state<number | null>(null);
 	/** The unit whose consensus the picker edits while it is open. */
 	let editing = $state("");
 	let picking = $state(false);
+	/** The unit whose comments and flags are open. */
+	let discussing = $state<string | null>(null);
+	let heading = $state<HTMLElement | null>(null);
+
+	onMount(() => {
+		// The button that led here is gone.
+		if (about !== null) heading?.focus();
+	});
 
 	const scope = $derived(ws.scope(scopeKind));
 	const result = $derived.by((): { info: CompareInfo | null; error: string | null } => {
@@ -56,18 +67,20 @@
 			return { info: null, error: messageOf(e) };
 		}
 	});
-	/** The consensus being edited, whether or not its row is still listed; `null` if none is. */
-	const edited = $derived.by((): string[] | null => {
-		if (!picking) return null;
+	/** One unit, whether or not its row is still listed. */
+	function look(unit: string): PageUnit | null {
 		const one = ws.app.query({
 			query: "compare",
 			view: ws.walk.everything,
-			scope: { kind: "units", ids: [editing] },
+			scope: { kind: "units", ids: [unit] },
 			show: "all",
 			page: 0,
 		});
-		return one.units[0]?.unit.consensus?.codes ?? null;
-	});
+		return one.units[0]?.unit ?? null;
+	}
+	/** The consensus being edited; `null` if none is. */
+	const edited = $derived(picking ? (look(editing)?.consensus?.codes ?? null) : null);
+	const discussed = $derived(discussing === null ? null : look(discussing));
 	const nothing = $derived.by((): Nothing => {
 		if (edited === null) return "none";
 		return edited.length === 0 ? "all" : "coded";
@@ -86,6 +99,16 @@
 		if (document.activeElement !== document.body) return;
 		const rows = document.querySelectorAll("[data-testid=compare-row]");
 		rows[Math.min(index, rows.length - 1)]?.querySelector("button")?.focus();
+	}
+
+	/** Why no unit is listed. */
+	function none({ in_scope, withheld }: CompareInfo): string {
+		if (in_scope === 0) return "No units here.";
+		if (withheld === in_scope) return "You have not coded any of these units.";
+		const these = withheld > 0 ? "the units that you have coded" : "these units";
+		return show === "disagreements"
+			? `No disagreements: nobody coded one of ${these} differently from someone else.`
+			: `Every one of ${these} has a consensus.`;
 	}
 
 	const agree = (codes: string[] | null) =>
@@ -108,7 +131,7 @@
 
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center gap-3 text-sm">
-		<h2 class="text-base font-semibold">Compare</h2>
+		<h2 class="text-base font-semibold outline-none" tabindex="-1" bind:this={heading}>Compare</h2>
 		<ScopePicker {ws} bind:kind={scopeKind} onChange={() => (page = 0)} />
 		<CodebookPicker {ws} onChange={() => (page = 0)} />
 		<div class="flex items-center gap-1.5">
@@ -145,15 +168,17 @@
 	{:else if result.info}
 		{@const info = result.info}
 		{@const listed = info.units.map((row) => row.unit)}
+		{#if info.withheld > 0}
+			<p class="text-sm" data-testid="not-listed">
+				{count(info.withheld, "unit is", "units are")}
+				not listed, because units are coded independently and you have not coded
+				{info.withheld === 1 ? "it" : "them"}
+				yet.
+			</p>
+		{/if}
 		<LeftOutNote {ws} {scope} onShow={onShowLeftOut} />
 		{#if info.total === 0}
-			<p class="text-muted-foreground" data-testid="no-rows">
-				{info.in_scope === 0
-					? "No units here."
-					: show === "disagreements"
-						? "No disagreements: nobody coded one of these units differently from someone else."
-						: "Every one of these units has a consensus."}
-			</p>
+			<p class="text-muted-foreground" data-testid="no-rows">{none(info)}</p>
 		{:else}
 			<div class="overflow-x-auto rounded-lg border">
 				<Table.Root data-testid="compare">
@@ -169,6 +194,7 @@
 								>
 							{/each}
 							<Table.Head>Consensus</Table.Head>
+							<Table.Head>Comments</Table.Head>
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -176,7 +202,7 @@
 							{#if ws.walk.startsGroup(listed, i)}
 								<Table.Row>
 									<Table.Cell
-										colspan={ws.tableFields.length + ws.coders.length + 2}
+										colspan={ws.tableFields.length + ws.coders.length + 3}
 										class="font-semibold"
 										data-testid="group"
 									>
@@ -278,6 +304,21 @@
 										</div>
 									</div>
 								</Table.Cell>
+								{@const said = toRead(unit.comments)}
+								<Table.Cell class="align-top" data-testid="discussion">
+									<Button
+										variant={said ? "outline" : "ghost"}
+										size="xs"
+										aria-label={`${said ?? "Comment"} on unit ${unit.id}`}
+										onclick={() => (discussing = unit.id)}
+										>{said ?? "Comment"}</Button
+									>
+									{#if unit.discuss.length > 0}
+										<span class="block text-xs text-warning"
+											>Flagged by {unit.discuss.map((c) => ws.nameOf(c)).join(", ")}</span
+										>
+									{/if}
+								</Table.Cell>
 							</Table.Row>
 						{/each}
 					</Table.Body>
@@ -314,13 +355,15 @@
 	onNothing={() => agree(edited ? null : [])}
 />
 
+<CommentsDialog {ws} unit={discussed} onClose={() => (discussing = null)} />
+
 <Dialog.Root bind:open={confirming}>
 	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>Accept unanimous codings?</Dialog.Title>
 			<Dialog.Description>
 				This sets the consensus of {count(result.info?.unanimous ?? 0, "unit")} among the
-				{count(result.info?.in_scope ?? 0, "unit")}
+				{count((result.info?.in_scope ?? 0) - (result.info?.withheld ?? 0), "unit")}
 				compared: those that at least two coders coded, all of them identically. Nobody's own codes
 				change.
 				{#if result.info?.unanimous_replacing}

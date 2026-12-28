@@ -94,7 +94,7 @@
 				>
 			{/if}
 		</h2>
-		{#if ws.coders.length > 1}
+		{#if ws.canBeSideBySide}
 			<Button
 				variant={ws.sideBySide ? "secondary" : "outline"}
 				size="xs"

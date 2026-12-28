@@ -82,9 +82,15 @@
 	>
 {/snippet}
 
+{#snippet withheld()}
+	<span class="text-muted-foreground italic">withheld until you have coded the unit</span>
+{/snippet}
+
 {#snippet coding(out: LeftOutCoding)}
 	<span class="shrink-0 font-medium">{out.unit}</span>
-	{#if out.codebook}
+	{#if out.withheld}
+		{@render withheld()}
+	{:else if out.codebook}
 		<span>coded with "{out.codebook.name}"</span>
 	{:else if out.codes}
 		<Chips {ws} codes={out.codes} />
@@ -108,8 +114,15 @@
 				<span class="shrink-0 font-medium"
 					>{comment.on.kind === "unit" ? comment.on.unit : (comment.node?.name ?? "A code of another codebook")}</span
 				>
-				<span class="truncate" title={comment.text}>{comment.text}</span>
-				{@render one(`"${comment.text}"`, { ...what, comments: [comment.id] })}
+				{#if comment.text === null}
+					{@render withheld()}
+				{:else}
+					<span class="truncate" title={comment.text}>{comment.text}</span>
+				{/if}
+				{@render one(comment.text === null ? "a comment" : `"${comment.text}"`, {
+	...what,
+	comments: [comment.id],
+})}
 			</li>
 		{/each}
 	{:else if what.kind === "units"}

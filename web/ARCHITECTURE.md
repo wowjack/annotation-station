@@ -386,12 +386,12 @@ it is not as expected, so no version of the app breaks on what another stored
 | Workspace | Walk through units and code them, and look again at those that need it; edit the codebook and discuss it; leave units out | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `NodeComments`, `Recheck`, coding and codebook commands, `ImportCodebook`, `LeaveOut` |
 | Merge | Take in a project file: go through what is new, decide, merge; undo that or go back to an earlier state (§7.1) | `Incoming.*`, `Compare` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
-| Compare | See everyone's codes side by side; set the consensus; leave out a coding | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous`, `LeaveOut` |
+| Compare | See everyone's codes side by side, and their comments and flags (`CommentsDialog`); set the consensus; leave out a coding | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous`, `LeaveOut` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
 | Summary | Code frequencies | `Summary`, `export` |
 | Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | Coders, what the columns are for, names in the data without a code, what is left out and bringing it back, where the units come from; adding units from a file (`AddUnits`), and undoing that | `Project`, `CreateNode`, `LeftOut`, `LeaveOut`, `BringBack`, `ImportJob.*` |
+| ProjectInfo | Coders, what the columns are for, names in the data without a code, whether units are coded independently, what is left out and bringing it back, where the units come from; adding units from a file (`AddUnits`), and undoing that | `Project`, `CreateNode`, `SetIndependent`, `LeftOut`, `LeaveOut`, `BringBack`, `ImportJob.*` |
 
 **Merge**, **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place
 of the unit area inside `Workspace.svelte` (its `shown` state), under the same top bar, so the
@@ -410,7 +410,7 @@ downloaded CSV answers the question on screen. Downloads go through `download.ts
 URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
 keyboard map is off while any of these screens is shown; Merge has one of its own. Compare,
 Agreement and Summary choose their units with the same `ScopePicker`, which `WorkspaceState.scope()`
-turns into a core scope. The units of the last merge are the `done.coded` of §5.6 without those that
+turns into a core scope: that of the current unit is `shownUnit`. The units of the last merge are the `done.coded` of §5.6 without those that
 do not count any more, since the core refuses a scope with units it does not have. Agreement and
 Summary only format what their queries return; Agreement asks for the pairs behind a mean κ when they
 are opened. Agreement and Compare say with `LeftOutNote`
@@ -421,6 +421,13 @@ its row may already have left the list. When an action removes the row holding t
 focused button, focus moves to the row that takes its place. The code picker is shared:
 `CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
 toggle of either does.
+
+**While units are coded independently** (SPEC §4.11), the core gives no answer with what is withheld
+(`crates/core/ARCHITECTURE.md` §7.1), so no component has to hide anything. They only say what is
+missing: `Withheld` how much others did on a unit, with the way to Compare; Compare, the filter menu,
+the merge viewer and the list of what is left out that something is withheld. What would only be
+empty is not there: the consensus in the units' table, and the codebook's columns side by side
+(`canBeSideBySide`).
 
 Screen switching between the others is a `$state` value in `App.svelte`. It also carries what a
 screen has to pass on: the file that a project in this browser was opened with, through the identity

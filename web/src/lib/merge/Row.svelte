@@ -34,7 +34,10 @@
 		if (theirs?.value === "codes") return theirs.codes !== null || theirs.flag ? theirs : null;
 		return theirs?.value === "comment" && theirs.text !== null ? theirs : null;
 	});
-	const news = $derived(item.changes.map(happened).join(", "));
+	const withheld = $derived(item.changes.some(({ theirs }) => theirs?.value === "withheld"));
+	const news = $derived(
+		[...item.changes.map(happened), ...(withheld ? ["withheld"] : [])].join(", "),
+	);
 </script>
 
 {#if item.changes.length === 0}

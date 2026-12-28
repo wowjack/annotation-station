@@ -93,6 +93,8 @@
 			<span class="text-xs text-muted-foreground">with "{value.codebook}"</span>
 		{/if}
 	</span>
+{:else if value.value === "withheld"}
+	<span class="text-muted-foreground italic">Withheld until you have coded the unit</span>
 {:else if value.value === "unit"}
 	{#if value.fields === null}
 		<span>It does not count</span>

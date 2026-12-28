@@ -299,6 +299,12 @@
 					>To re-check</Button
 				>
 			</div>
+			{#if ws.info.independent}
+				<p class="text-xs text-muted-foreground" data-testid="independently">
+					Units are coded independently: what others said about a unit is only looked for in units
+					that you have coded.
+				</p>
+			{/if}
 		</Popover.Content>
 	</Popover.Portal>
 </Popover.Root>

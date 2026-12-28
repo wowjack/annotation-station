@@ -10,7 +10,7 @@
 	import type { Stat } from "$lib/core/types/Stat";
 	import type { Undefined } from "$lib/core/types/Undefined";
 	import { messageOf } from "$lib/errors";
-	import { count } from "$lib/text";
+	import { count, moment } from "$lib/text";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
@@ -214,9 +214,17 @@
 			</Table.Root>
 		</div>
 		<p class="max-w-prose text-xs text-muted-foreground">
-			A coder who left a unit without any code counts as not having judged it. Coders can see each
-			other's codes here, so these figures describe agreement between codings that were not
-			necessarily made independently.
+			A coder who left a unit without any code counts as not having judged it.
+			{#if ws.info.independent}
+				Units are coded independently{ws.info.independent_decided
+					? ` since ${moment(ws.info.independent_decided.t)}`
+					: ""}: nobody was shown what others had said about a unit before they had coded it.
+				Codings from before, or from a copy without this setting, were not necessarily made
+				independently.
+			{:else}
+				Coders can see each other's codes here, so these figures describe agreement between codings
+				that were not necessarily made independently.
+			{/if}
 		</p>
 	{/if}
 </div>

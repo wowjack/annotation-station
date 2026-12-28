@@ -40,6 +40,12 @@ type Of<K extends MergeValue["value"]> = Extract<MergeValue, { value: K }>;
 const as = <K extends MergeValue["value"]>(kind: K, value: MergeValue | null): Of<K> | null =>
 	value?.value === kind ? (value as Of<K>) : null;
 
+/** There is nothing: not even something that is withheld. */
+const nothing = (value: MergeValue | null): boolean =>
+	value === null ||
+	(value.value === "comment" && value.text === null) ||
+	(value.value === "codes" && value.codes === null && !value.flag);
+
 const quoted = (text: string) => `"${text}"`;
 const kindOf = (node: string) => (node.startsWith("g_") ? "group" : "code");
 
@@ -147,19 +153,16 @@ export function happened(view: ChangeView): string {
 			return changed(view, change.part);
 		case "order":
 			return "another order";
-		case "coding": {
-			const [had, has] = [as("codes", mine), as("codes", theirs)];
-			if (has?.codes === null && !has.flag) return isRuling(view) ? "left out" : "taken away";
+		case "coding":
+			if (nothing(theirs)) return isRuling(view) ? "left out" : "taken away";
 			if (isRuling(view)) return "brought back";
-			return had?.codes === null && !had.flag ? "new" : "changed";
-		}
+			return nothing(mine) ? "new" : "changed";
 		case "consensus":
-			if (as("codes", theirs)?.codes === null) return "cleared";
-			return as("codes", mine)?.codes === null ? "new" : "changed";
+			return nothing(theirs) ? "cleared" : nothing(mine) ? "new" : "changed";
 		case "comment":
-			if (as("comment", theirs)?.text === null) return isRuling(view) ? "left out" : "deleted";
+			if (nothing(theirs)) return isRuling(view) ? "left out" : "deleted";
 			if (isRuling(view)) return "brought back";
-			return (as("comment", mine)?.text ?? null) === null ? "new" : "edited";
+			return nothing(mine) ? "new" : "edited";
 	}
 }
 
@@ -270,14 +273,12 @@ export function ifLeftOut(view: ChangeView, coders: Coders): string {
 			return "It goes to the trash, and codings count without it.";
 		case "coding": {
 			if (change.coder === coders.me) return STAYS;
-			const [had, has] = [as("codes", mine), as("codes", theirs)];
-			if (has?.codes === null && !has.flag) return "It goes on counting.";
-			const before = had && (had.codes !== null || had.flag);
+			if (nothing(theirs)) return "It goes on counting.";
 			const gone = "It will not be shown, counted or exported. You can bring it back later.";
-			return before ? `${gone} What was there before does not come back.` : gone;
+			return nothing(mine) ? gone : `${gone} What was there before does not come back.`;
 		}
 		case "comment":
-			return as("comment", theirs)?.text === null
+			return nothing(theirs)
 				? "It is still shown."
 				: "It will not be shown. You can bring it back later.";
 		default:

@@ -251,6 +251,11 @@ and two people who add the same file.
 code, after a merge that changes codes in every way, and after units got other values.
 `crates/core/tests/recheck.rs` covers which units these are, for every kind of change.
 
+`e2e/test_independent.py` covers coding independently (SPEC §4.11): what the workspace, Compare, a
+merge and the list of what is left out say of others' work before and after one has coded a unit, and
+that figures and exports are the same either way. `crates/core/tests/independent.rs` covers each rule,
+and a property test that nothing else tells what is withheld.
+
 `e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a
 browser: with two clicks, with conflicts and by keyboard only, left for later, undone and done
 again, refused, dropped, without space, and what is written before one merges. The core tests what
@@ -322,6 +327,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §4.8 | The three walks; every stepper, list and key; next uncoded; the project does not change | `test_groups.py`, `views.rs::walking_group_by_group`, `going_on_by_any_of_the_fields`, `what_is_beside_a_unit_and_what_is_left_to_code` |
 | §4.9 | Nothing is skipped under "not coded"; every filter; nothing is saved | `test_filters.py`, `views.rs::every_filter`, `units_on_the_screen_stay_until_one_moves_on` |
 | §4.10 | Settings are remembered; every theme is readable, also with any colors | `test_accessibility.py`, `web/tests/palette.test.ts` |
+| §4.11 | What is withheld, from what, and until when | `independent.rs`, `properties.rs`, `test_independent.py` |
 | §4.12 | Which units are to re-check, and until when | `recheck.rs`, `adding.rs`, `properties.rs`, `test_recheck.py` |
 | §5.5 | Every action by mouse and keyboard | `test_workspace.py::test_codebook_actions_by_keyboard_and_mouse`, and the delete and merge tests |
 | | Delete and restore return everything | `test_workspace.py::test_deleting_a_group_…` |
