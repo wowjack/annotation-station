@@ -159,7 +159,7 @@
 					checked={info.independent}
 					onchange={(e) => {
 						const on = e.currentTarget.checked;
-						ws.run(() => app.execute({ command: "set_independent", on }));
+						ws.execute({ command: "set_independent", on });
 					}}
 				>
 				Units are coded independently

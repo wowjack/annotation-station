@@ -41,10 +41,6 @@
 		else ws.commentDrafts.delete(box);
 	});
 
-	function execute(command: Parameters<typeof ws.app.execute>[0]): boolean {
-		return ws.run(() => ws.app.execute(command));
-	}
-
 	function reply(thread: string) {
 		replying = thread;
 		replyText = "";
@@ -70,7 +66,7 @@
 				bind:value={editText}
 				focus
 				onsubmit={(text) => {
-					const done = execute({ command: "edit_comment", comment: c.id, text });
+					const done = ws.execute({ command: "edit_comment", comment: c.id, text });
 					if (done) editing = null;
 					return done;
 				}}
@@ -87,7 +83,7 @@
 						variant="destructive"
 						size="xs"
 						onclick={() => {
-							if (execute({ command: "delete_comment", comment: c.id })) deleting = null;
+							if (ws.execute({ command: "delete_comment", comment: c.id })) deleting = null;
 						}}
 						>Delete</Button
 					>
@@ -132,7 +128,7 @@
 							bind:value={replyText}
 							focus
 							onsubmit={(text) => {
-								const done = execute({
+								const done = ws.execute({
 									command: "add_comment",
 									on,
 									text,
@@ -154,6 +150,6 @@
 		label="Write a comment"
 		submit="Comment"
 		bind:value={draft}
-		onsubmit={(text) => execute({ command: "add_comment", on, text })}
+		onsubmit={(text) => ws.execute({ command: "add_comment", on, text })}
 	/>
 </div>

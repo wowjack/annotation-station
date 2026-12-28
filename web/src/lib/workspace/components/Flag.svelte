@@ -16,7 +16,7 @@
 		variant={flagged ? "default" : "outline"}
 		size="sm"
 		aria-pressed={flagged}
-		onclick={() => ws.run(() => ws.app.execute({ command: "set_discuss", unit: unit.id, on: !flagged }))}
+		onclick={() => ws.execute({ command: "set_discuss", unit: unit.id, on: !flagged })}
 		>Flag</Button
 	>
 	{#if others.length > 0}

@@ -1,13 +1,14 @@
 <script lang="ts">
-	import Marked from "$lib/components/Marked.svelte";
 	// A new code or group (SPEC §3.8): it can be one of its own, the same as one of mine, or be
 	// left out. If it is the same but described differently, one of the descriptions is chosen.
+	import Marked from "$lib/components/Marked.svelte";
 	import type { Candidate, ChangeView, IncomingChoice } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import Change from "./Change.svelte";
 	import NodeChip from "./NodeChip.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";
+	import Way from "./Way.svelte";
 	import { ifLeftOut, kind, whose } from "./words";
 
 	let { review, view, candidates }: { review: Review; view: ChangeView; candidates: Candidate[] } =
@@ -15,7 +16,6 @@
 
 	const about = $derived(view.change);
 	const fate = $derived(view.fate);
-	const name = $derived(JSON.stringify(about));
 	const what = $derived(kind(about).toLowerCase());
 	/** One is to be chosen, though none is yet. */
 	let choosing = $state(false);
@@ -67,28 +67,14 @@
 		</div>
 	{/if}
 	{#if candidates.length > 0}
-		<div
-			class={[
-				"flex flex-col gap-2 rounded-lg border px-2.5 py-2",
-				(twin !== null || choosing) && "border-primary",
-			]}
+		<Way
+			{about}
+			value="same_as"
+			label="The same as one of yours"
+			note={`They become one ${what}, with the codings of both.`}
+			chosen={twin !== null || choosing}
+			onChoose={same}
 		>
-			<label class="flex items-start gap-2">
-				<input
-					type="radio"
-					class="mt-0.5"
-					{name}
-					value="same_as"
-					checked={twin !== null || choosing}
-					onchange={same}
-				>
-				<span class="flex flex-col gap-0.5">
-					<span class="font-medium">The same as one of yours</span>
-					<span class="text-muted-foreground"
-						>They become one {what}, with the codings of both.</span
-					>
-				</span>
-			</label>
 			{#if twin !== null || choosing}
 				<select
 					class="native-select max-w-full"
@@ -129,7 +115,7 @@
 							<input
 								type="radio"
 								class="mt-0.5"
-								name={`${name} description`}
+								name={`${JSON.stringify(about)} description`}
 								checked={description === side.text}
 								onchange={() => twin && decide({ choice: "same_as", node: twin, description: side.text })}
 							>
@@ -141,47 +127,21 @@
 					{/each}
 				</fieldset>
 			{/if}
-		</div>
+		</Way>
 	{/if}
-	<div
-		class={[
-			"rounded-lg border px-2.5 py-2",
-			fate.fate === "take" && !choosing && "border-primary",
-		]}
-	>
-		<label class="flex items-start gap-2">
-			<input
-				type="radio"
-				class="mt-0.5"
-				{name}
-				value="separate"
-				checked={fate.fate === "take" && !choosing}
-				onchange={() => decide({ choice: "separate" })}
-			>
-			<span class="font-medium"
-				>{candidates.length > 0 ? `Take in as a ${what} of its own` : "Take in"}</span
-			>
-		</label>
-	</div>
-	<div
-		class={[
-			"rounded-lg border px-2.5 py-2",
-			fate.fate === "leave" && !choosing && "border-primary",
-		]}
-	>
-		<label class="flex items-start gap-2">
-			<input
-				type="radio"
-				class="mt-0.5"
-				{name}
-				value="leave"
-				checked={fate.fate === "leave" && !choosing}
-				onchange={() => decide({ choice: "leave" })}
-			>
-			<span class="flex flex-col gap-0.5">
-				<span class="font-medium">Leave out</span>
-				<span class="text-muted-foreground">{ifLeftOut(view, review.coders)}</span>
-			</span>
-		</label>
-	</div>
+	<Way
+		{about}
+		value="separate"
+		label={candidates.length > 0 ? `Take in as a ${what} of its own` : "Take in"}
+		chosen={fate.fate === "take" && !choosing}
+		onChoose={() => decide({ choice: "separate" })}
+	/>
+	<Way
+		{about}
+		value="leave"
+		label="Leave out"
+		note={ifLeftOut(view, review.coders)}
+		chosen={fate.fate === "leave" && !choosing}
+		onChoose={() => decide({ choice: "leave" })}
+	/>
 </Change>

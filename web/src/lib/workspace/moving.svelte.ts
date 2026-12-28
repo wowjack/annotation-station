@@ -25,14 +25,12 @@ export class Moving {
 	}
 
 	private move(id: string, parent: string | null, before: string | null): void {
-		this.ws.run(() =>
-			this.ws.app.execute({
-				command: "move_node",
-				id,
-				parent: parent ?? undefined,
-				before: before ?? undefined,
-			}),
-		);
+		this.ws.execute({
+			command: "move_node",
+			id,
+			parent: parent ?? undefined,
+			before: before ?? undefined,
+		});
 	}
 
 	step(node: TreeNode, by: -1 | 1): void {

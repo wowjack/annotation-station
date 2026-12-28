@@ -5,21 +5,7 @@
  * (§6.3).
  */
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type {
-	BookInfo,
-	CodebookInfo,
-	CoderInfo,
-	ConsensusInfo,
-	OutdatedInfo,
-	PageUnit,
-	ProjectInfo,
-	Scope,
-	SelectionInfo,
-	Setup,
-	ShownField,
-	TreeNode,
-	Work,
-} from "$lib/core/types";
+import type { Command, ConsensusInfo, Executed, Scope, TreeNode, Work } from "$lib/core/types";
 import { messageOf } from "$lib/errors";
 import { MergeState } from "$lib/merge/state.svelte";
 import type { CodeLookup } from "$lib/renderers/references";
@@ -64,101 +50,89 @@ export class WorkspaceState {
 	private right = $state.raw({ units: [] as string[], revision: 0, target: "" });
 	error = $state<string | null>(null);
 
-	readonly app: AppSession;
-	readonly info: ProjectInfo;
+	readonly info = $derived.by(() => this.app.query({ query: "project" }));
 	/** What the project says its columns are for. */
-	readonly setup: Setup;
+	readonly setup = $derived(this.info.setup);
 	readonly walk: Walk;
 	/** The project file I am merging, or merged last. */
 	readonly merge: MergeState;
 	/** The units that codes came in on with it, those that count. */
-	readonly merged: string[];
-	readonly codebook: CodebookInfo;
+	readonly merged = $derived.by(() => {
+		const coded = this.merge.stored?.done?.coded ?? [];
+		if (coded.length === 0) return [];
+		const all = new Set(this.app.query({ query: "select", view: this.walk.everything }).units);
+		return coded.filter((unit) => all.has(unit));
+	});
+	readonly codebook = $derived.by(() => this.app.query({ query: "codebook" }));
 	/** Every codebook of the project, oldest first. */
-	readonly books: BookInfo[];
+	readonly books = $derived.by(() => this.app.query({ query: "codebooks" }).books);
 	/** Those one can choose: not of a missing file, and not deleted unless it is mine. */
-	readonly offered: BookInfo[];
-	/** My codes of the current unit if I coded it with another codebook than mine. */
-	readonly outdated: OutdatedInfo | null;
-	readonly nodes: Map<string, TreeNode & { index: number }>;
+	readonly offered = $derived(
+		this.books.filter((b) => !b.unknown && (!b.deleted || b.id === this.info.my_codebook)),
+	);
+	readonly nodes = $derived(
+		new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }] as const)),
+	);
 	/** The live codes of my codebook by name, for text that names them as `[[name]]`. */
-	readonly codeLookup: CodeLookup;
-	readonly coders: CoderInfo[];
+	readonly codeLookup = $derived.by((): CodeLookup => {
+		const byName = new Map<string, TreeNode>();
+		for (const n of this.codebook.tree)
+			if (n.kind === "code" && !byName.has(n.name)) byName.set(n.name, n);
+		return { find: (name) => byName.get(name) ?? null };
+	});
+	readonly coders = $derived(this.info.coders);
 	/** The fields shown of a unit, and those that are columns of a table. */
-	readonly tableFields: ShownField[];
+	readonly tableFields = $derived(this.setup.show.filter((f) => f.table));
 	/** The one unit that a code click applies to, if it is one and on this page. */
-	readonly currentUnit: PageUnit | null;
-	/** For each code on it, who applied it; `consensus` for the consensus. */
-	readonly appliedBy: Map<string, string[]>;
-	/** Who says that nothing applies to it, likewise. */
-	readonly nothingBy: string[];
+	readonly currentUnit = $derived.by(() => {
+		const [unit, more] = this.target();
+		if (!unit || more) return null;
+		return this.walk.result.page?.units.find((u) => u.id === unit) ?? null;
+	});
+	/** My codes of the current unit if I coded it with another codebook than mine. */
+	readonly outdated = $derived.by(() => {
+		const unit = this.currentUnit?.id;
+		if (!unit || this.info.outdated === 0) return null;
+		const found = this.app.query({ query: "outdated", unit });
+		return found.codebook ? found : null;
+	});
+	/** The codes on it, by who applied them; `consensus` for the consensus. */
+	private readonly codings = $derived.by(() => {
+		const { codes, consensus } = this.currentUnit ?? {};
+		const all: [string, string[]][] = Object.entries(codes ?? {});
+		return consensus ? [...all, [CONSENSUS, consensus.codes] as [string, string[]]] : all;
+	});
+	/** For each code on it, who applied it. */
+	readonly appliedBy = $derived.by(() => {
+		const by = new Map<string, string[]>();
+		for (const [coder, codes] of this.codings)
+			for (const code of codes) by.set(code, [...(by.get(code) ?? []), coder]);
+		return by;
+	});
+	/** Who says that nothing applies to it. */
+	readonly nothingBy = $derived(
+		this.codings.filter(([, codes]) => codes.length === 0).map(([coder]) => coder),
+	);
 	/** My coding of the units a click applies to. */
-	private readonly applied: SelectionInfo;
+	private readonly applied = $derived.by(() =>
+		this.app.query({ query: "selection", units: this.target() }),
+	);
 	/** The columns of the side-by-side codebook: me, then the others, then the consensus. */
-	readonly columns: Column[];
+	readonly columns = $derived.by((): Column[] => {
+		const mine = (c: Column) => c.id === this.app.coderId;
+		const others = this.coders.filter((c) => !mine(c));
+		return [...this.coders.filter(mine), ...others, { id: CONSENSUS, name: "Consensus" }];
+	});
 
 	/** `unit` is the one to start with, if there is one of that id. */
-	constructor(app: AppSession, unit: string | null = null) {
-		this.app = app;
-		this.info = $derived(app.query({ query: "project" }));
-		this.setup = $derived(this.info.setup);
-		this.tableFields = $derived(this.setup.show.filter((f) => f.table));
-		this.codebook = $derived(app.query({ query: "codebook" }));
-		this.books = $derived(app.query({ query: "codebooks" }).books);
-		this.offered = $derived(
-			this.books.filter((b) => !b.unknown && (!b.deleted || b.id === this.info.my_codebook)),
-		);
-		this.nodes = $derived(new Map(this.codebook.tree.map((n, index) => [n.id, { ...n, index }])));
-		this.codeLookup = $derived.by(() => {
-			const byName = new Map<string, TreeNode>();
-			for (const n of this.codebook.tree)
-				if (n.kind === "code" && !byName.has(n.name)) byName.set(n.name, n);
-			return { find: (name: string) => byName.get(name) ?? null };
-		});
-		this.coders = $derived(this.info.coders);
-		this.currentUnit = $derived.by(() => {
-			const target = this.target();
-			return target.length === 1
-				? (this.walk.result.page?.units.find((u) => u.id === target[0]) ?? null)
-				: null;
-		});
-		this.outdated = $derived.by(() => {
-			const unit = this.currentUnit?.id;
-			if (!unit || this.info.outdated === 0) return null;
-			const found = app.query({ query: "outdated", unit });
-			return found.codebook ? found : null;
-		});
-		const codings = $derived.by((): [string, string[]][] => {
-			const unit = this.currentUnit;
-			const all: [string, string[]][] = Object.entries(unit?.codes ?? {});
-			return unit?.consensus ? [...all, [CONSENSUS, unit.consensus.codes]] : all;
-		});
-		this.appliedBy = $derived.by(() => {
-			const by = new Map<string, string[]>();
-			for (const [coder, codes] of codings)
-				for (const code of codes) by.set(code, [...(by.get(code) ?? []), coder]);
-			return by;
-		});
-		this.nothingBy = $derived(
-			codings.filter(([, codes]) => codes.length === 0).map(([coder]) => coder),
-		);
-		this.applied = $derived(app.query({ query: "selection", units: this.target() }));
-		this.columns = $derived.by(() => {
-			const consensus = { id: CONSENSUS, name: "Consensus" };
-			const me = this.coders.filter((c) => c.id === app.coderId);
-			const others = this.coders.filter((c) => c.id !== app.coderId);
-			return [...me, ...others, consensus];
-		});
+	constructor(
+		readonly app: AppSession,
+		unit: string | null = null,
+	) {
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
 		this.walk = new Walk(app, () => this.setup, last, unit);
 		this.merge = new MergeState(app);
-		this.merged = $derived.by(() => {
-			const coded = this.merge.stored?.done?.coded ?? [];
-			if (coded.length === 0) return [];
-			const all = new Set(app.query({ query: "select", view: this.walk.everything }).units);
-			return coded.filter((unit) => all.has(unit));
-		});
 	}
 
 	/** Whether the codebook can show everyone side by side: not what is withheld (SPEC §4.11). */
@@ -238,14 +212,12 @@ export class WorkspaceState {
 		const units = this.targetOrSay();
 		if (units.length === 0) return;
 		const all = this.codeStates().get(code) === "all";
-		this.run(() =>
-			this.app.execute({
-				command: "set_codes",
-				units,
-				add: all ? [] : [code],
-				remove: all ? [code] : [],
-			}),
-		);
+		this.execute({
+			command: "set_codes",
+			units,
+			add: all ? [] : [code],
+			remove: all ? [code] : [],
+		});
 	}
 
 	/**
@@ -257,13 +229,9 @@ export class WorkspaceState {
 		if (units.length === 0) return;
 		const { with_codes, nothing_applies } = this.applied;
 		const all = nothing_applies > 0 && with_codes + nothing_applies >= this.applied.units;
-		this.run(() => {
-			const done = this.app.execute({ command: "set_nothing_applies", units, on: !all });
-			if (done.affected === 0)
-				throw new Error(
-					"Nothing applies only where there are no codes of yours: take them off first.",
-				);
-		});
+		const done = this.execute({ command: "set_nothing_applies", units, on: !all });
+		if (done?.affected === 0)
+			this.error = "Nothing applies only where there are no codes of yours: take them off first.";
 	}
 
 	/** Shows the units that I should look at again, from the first one (SPEC §4.12). */
@@ -277,8 +245,7 @@ export class WorkspaceState {
 		const all = new Set(units);
 		const right = this.app.query({ query: "recheck" }).units.filter((unit) => all.has(unit));
 		if (right.length === 0) return;
-		if (!this.run(() => this.app.execute({ command: "set_checked", units: right, on: true })))
-			return;
+		if (!this.execute({ command: "set_checked", units: right, on: true })) return;
 		this.right = {
 			units: right,
 			revision: this.app.revision,
@@ -298,7 +265,7 @@ export class WorkspaceState {
 
 	takeBackRight(): void {
 		const units = this.saidRight;
-		this.run(() => this.app.execute({ command: "set_checked", units, on: false }));
+		this.execute({ command: "set_checked", units, on: false });
 	}
 
 	/**
@@ -307,7 +274,7 @@ export class WorkspaceState {
 	 */
 	leaveOut(what: Work): void {
 		const position = this.walk.shownUnit?.position ?? 0;
-		if (!this.run(() => this.app.execute({ command: "leave_out", what }))) return;
+		if (!this.execute({ command: "leave_out", what })) return;
 		if (what.kind !== "units" && what.kind !== "batch") return;
 		const left = new Set(this.app.query({ query: "select", view: this.walk.everything }).units);
 		for (const unit of this.selection) if (!left.has(unit)) this.selection.delete(unit);
@@ -323,16 +290,21 @@ export class WorkspaceState {
 		return units;
 	}
 
-	/** Runs a command, showing a refusal instead of throwing it. */
-	run(fn: () => unknown): boolean {
+	/** What `work` gives, or `null` if it is refused: then the refusal is shown. */
+	run<T>(work: () => T): T | null {
 		try {
-			fn();
+			const done = work();
 			this.error = null;
-			return true;
+			return done;
 		} catch (e) {
 			this.error = messageOf(e);
-			return false;
+			return null;
 		}
+	}
+
+	/** Runs a command, or shows why it is refused. */
+	execute(command: Command): Executed | null {
+		return this.run(() => this.app.execute(command));
 	}
 
 	/** Checkbox click; with shift, selects the range from the last clicked unit. */

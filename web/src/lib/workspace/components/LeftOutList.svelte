@@ -64,7 +64,7 @@
 
 	/** The button goes with what comes back: the keyboard goes on from the list. */
 	async function back(what: Work) {
-		ws.run(() => ws.app.execute({ command: "bring_back", what }));
+		ws.execute({ command: "bring_back", what });
 		await tick();
 		if (focusLost()) box?.focus();
 	}

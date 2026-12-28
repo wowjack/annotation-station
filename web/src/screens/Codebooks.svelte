@@ -36,21 +36,16 @@
 
 	/** Codes with `id` from now on, and says what became of my codings. */
 	function use(id: string) {
-		let moved = 0;
-		const ok = ws.run(() => {
-			moved = ws.app.execute({ command: "use_codebook", codebook: id }).affected;
-		});
-		if (!ok) return;
+		const done = ws.execute({ command: "use_codebook", codebook: id });
+		if (!done) return;
 		const waiting = ws.app.query({ query: "project" }).outdated;
-		said = `You code with "${nameOf(id)}" now. ${count(moved, "coding")} moved to it.`;
+		said = `You code with "${nameOf(id)}" now. ${count(done.affected, "coding")} moved to it.`;
 		if (waiting > 0)
 			said += ` ${count(waiting, "coding")} made with another codebook ${waiting === 1 ? "waits" : "wait"} for your review: filter for "Another codebook".`;
 	}
 
 	function lock(book: BookInfo) {
-		ws.run(() =>
-			ws.app.execute({ command: "lock_codebook", codebook: book.id, locked: !book.locked }),
-		);
+		ws.execute({ command: "lock_codebook", codebook: book.id, locked: !book.locked });
 	}
 
 	let list = $state<HTMLElement | null>(null);
@@ -71,14 +66,14 @@
 	}
 
 	function remove(book: BookInfo) {
-		if (ws.run(() => ws.app.execute({ command: "delete_codebook", codebook: book.id })))
+		if (ws.execute({ command: "delete_codebook", codebook: book.id }))
 			said = `Deleted "${book.name}".`;
 		deleting = null;
 	}
 
 	/** The button goes with the row: the keyboard goes on from the list. */
 	async function restore(book: BookInfo) {
-		if (ws.run(() => ws.app.execute({ command: "restore_codebook", codebook: book.id })))
+		if (ws.execute({ command: "restore_codebook", codebook: book.id }))
 			said = `Restored "${book.name}".`;
 		await tick();
 		list?.focus();
@@ -93,19 +88,14 @@
 		const form = editing;
 		if (!form) return;
 		const name = form.name.trim();
-		let created = "";
-		const ok = ws.run(() => {
-			if (form.id) ws.app.execute({ command: "rename_codebook", codebook: form.id, name });
-			else
-				created =
-					ws.app.execute({
-						command: "create_codebook",
-						name,
-						from: form.from || undefined,
-					}).created[0] ?? "";
-		});
-		if (!ok) return;
+		const done = ws.execute(
+			form.id
+				? { command: "rename_codebook", codebook: form.id, name }
+				: { command: "create_codebook", name, from: form.from || undefined },
+		);
+		if (!done) return;
 		editing = null;
+		const created = done.created[0];
 		if (created && form.use) use(created);
 		else if (created) said = `Made "${name}".`;
 	}

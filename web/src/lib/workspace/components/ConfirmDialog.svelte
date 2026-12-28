@@ -34,13 +34,15 @@
 	);
 
 	function confirm() {
-		const ok = ws.run(() => {
-			if (mode.kind === "delete") ws.app.execute({ command: "delete_node", id: mode.id });
-			else if (mode.kind === "merge")
-				ws.app.execute({ command: "merge_node", from: mode.id, into: target });
-			else ws.app.execute({ command: "move_node", id: mode.id, parent: target || undefined });
-		});
-		if (ok) onClose();
+		const { kind, id } = mode;
+		const done = ws.execute(
+			kind === "delete"
+				? { command: "delete_node", id }
+				: kind === "merge"
+					? { command: "merge_node", from: id, into: target }
+					: { command: "move_node", id, parent: target || undefined },
+		);
+		if (done) onClose();
 	}
 </script>
 

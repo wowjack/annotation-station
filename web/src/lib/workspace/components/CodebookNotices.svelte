@@ -14,6 +14,8 @@
 	const otherCodebook = $derived(ws.walk.filters.some((f) => f.kind === "other_codebook"));
 	const mineDeleted = $derived(ws.books.find((b) => b.id === ws.info.my_codebook)?.deleted);
 	let listing = $state(false);
+
+	const NOTICE = "flex flex-col items-start gap-1 rounded-lg border border-warning p-2 text-sm";
 </script>
 
 {#if !ws.codebook.mine}
@@ -28,11 +30,7 @@
 	</div>
 {:else}
 	{#if mineDeleted}
-		<div
-			class="flex flex-col items-start gap-1 rounded-lg border border-warning p-2 text-sm"
-			data-testid="own-codebook-deleted"
-			role="status"
-		>
+		<div class={NOTICE} data-testid="own-codebook-deleted" role="status">
 			<p>
 				{ws.nameOf(mineDeleted.by)}
 				deleted this codebook, {moment(mineDeleted.t)}. You can go on coding with it, or choose
@@ -42,9 +40,7 @@
 				variant="outline"
 				size="xs"
 				onclick={() =>
-				ws.run(() =>
-					ws.app.execute({ command: "restore_codebook", codebook: ws.info.my_codebook }),
-				)}
+				ws.execute({ command: "restore_codebook", codebook: ws.info.my_codebook })}
 				>Restore it</Button
 			>
 		</div>
@@ -52,11 +48,7 @@
 	{#if ws.currentUnit?.left_out}
 		{@const { decided, with_all, coding } = ws.currentUnit.left_out}
 		{@const mine = decided.by === ws.app.coderId}
-		<div
-			class="flex flex-col items-start gap-1 rounded-lg border border-warning p-2 text-sm"
-			data-testid="own-left-out"
-			role="status"
-		>
+		<div class={NOTICE} data-testid="own-left-out" role="status">
 			<p>
 				{mine ? "You" : ws.nameOf(decided.by)}
 				left out
@@ -71,14 +63,12 @@
 				variant="outline"
 				size="xs"
 				onclick={() =>
-				ws.run(() =>
-					ws.app.execute({
+				ws.execute({
 						command: "bring_back",
 						what: with_all
 							? { kind: "coder", coder: ws.app.coderId }
 							: { kind: "codings", coder: ws.app.coderId, units: [coding.unit] },
-					}),
-				)}
+					})}
 				>{with_all ? "Count all of it again" : "Count it again"}</Button
 			>
 		</div>
@@ -108,14 +98,12 @@
 				variant="outline"
 				size="xs"
 				onclick={() =>
-				ws.run(() =>
-					ws.app.execute({
+				ws.execute({
 						command: "set_codes",
 						units: [ws.currentUnit?.id ?? ""],
 						add: [],
 						remove: [],
-					}),
-				)}
+					})}
 				>Move to "{ws.codebook.codebook.name}"</Button
 			>
 		</div>

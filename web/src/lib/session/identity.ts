@@ -3,37 +3,29 @@
  * used, as a preselection that is never resumed silently, and which of each coder's copies of the
  * project is the one here.
  */
+import { store, stored } from "$lib/storage/local";
 
 const lastKey = (projectId: string) => `annotation-station/identity/${projectId}`;
 const copyKey = (projectId: string, coderId: string) =>
 	`annotation-station/copy/${projectId}/${coderId}`;
 
-function read(key: string): string | null {
-	try {
-		return localStorage.getItem(key);
-	} catch {
-		return null;
-	}
-}
-
 export function rememberedIdentity(projectId: string): string | null {
-	return read(lastKey(projectId));
+	return stored(lastKey(projectId));
 }
 
 /** The number of the copy here among a coder's. Without one, it counts as another copy of theirs. */
 export function rememberedCopy(projectId: string, coderId: string): number | undefined {
-	const stored = read(copyKey(projectId, coderId));
-	return stored !== null && /^(0|[1-9]\d{8})$/.test(stored) ? Number(stored) : undefined;
+	const copy = stored(copyKey(projectId, coderId));
+	return copy !== null && /^(0|[1-9]\d{8})$/.test(copy) ? Number(copy) : undefined;
 }
 
+/**
+ * If the browser refuses to store this, there is no preselection, and the copy gets a new number
+ * each time, which is as good.
+ */
 export function rememberIdentity(projectId: string, coderId: string, copy: number): void {
-	try {
-		localStorage.setItem(lastKey(projectId), coderId);
-		localStorage.setItem(copyKey(projectId, coderId), String(copy));
-	} catch {
-		// Private windows may refuse storage. Then there is no preselection, and the copy gets a new
-		// number each time, which is as good.
-	}
+	store(lastKey(projectId), coderId);
+	store(copyKey(projectId, coderId), String(copy));
 }
 
 /**

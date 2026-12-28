@@ -81,12 +81,9 @@
 
 	function merge() {
 		const named = name.trim();
-		let id = "";
-		const ok = ws.run(() => {
-			id =
-				ws.app.execute({ command: "merge_codebooks", a, b, name: named, choices }).created[0] ?? "";
-		});
-		if (!ok || !id) return;
+		const done = ws.execute({ command: "merge_codebooks", a, b, name: named, choices });
+		const id = done?.created[0];
+		if (!id) return;
 		chosen = {};
 		name = "";
 		onMerged(id, named, use);

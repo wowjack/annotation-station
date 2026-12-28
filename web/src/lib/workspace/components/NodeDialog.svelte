@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { untrack } from "svelte";
 	// Create or edit a group or code in a side sheet: name, description, color (SPEC §5.2).
+	import { untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
@@ -37,28 +37,24 @@
 	function save() {
 		if (!ready) return;
 		const text = name.trim();
-		const ok =
+		const done =
 			mode.kind === "create"
-				? ws.run(() =>
-						ws.app.execute({
-							command: "create_node",
-							kind: mode.nodeKind,
-							name: text,
-							parent: mode.parent ?? undefined,
-							color: color ?? undefined,
-							description: description || undefined,
-						}),
-					)
-				: ws.run(() =>
-						ws.app.execute({
-							command: "edit_node",
-							id: mode.id,
-							name: text !== start.name ? text : undefined,
-							description: description !== start.description ? description : undefined,
-							color: color !== start.color ? color : undefined,
-						}),
-					);
-		if (ok) onClose();
+				? ws.execute({
+						command: "create_node",
+						kind: mode.nodeKind,
+						name: text,
+						parent: mode.parent ?? undefined,
+						color: color ?? undefined,
+						description: description || undefined,
+					})
+				: ws.execute({
+						command: "edit_node",
+						id: mode.id,
+						name: text !== start.name ? text : undefined,
+						description: description !== start.description ? description : undefined,
+						color: color !== start.color ? color : undefined,
+					});
+		if (done) onClose();
 	}
 </script>
 

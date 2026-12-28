@@ -4,6 +4,7 @@
  * color tokens on it are what the styles look at.
  */
 import { type Colors, type FourColors, tokens } from "./palette";
+import { store, stored } from "./storage/local";
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -56,23 +57,6 @@ export function parseColors(stored: string | null): Colors {
 		};
 	} catch {
 		return DEFAULT;
-	}
-}
-
-function stored(key: string): string | null {
-	try {
-		return localStorage.getItem(key);
-	} catch {
-		return null;
-	}
-}
-
-function store(key: string, value: string | null): void {
-	try {
-		if (value === null) localStorage.removeItem(key);
-		else localStorage.setItem(key, value);
-	} catch {
-		// Storage refused: the choice lasts until the page is closed.
 	}
 }
 

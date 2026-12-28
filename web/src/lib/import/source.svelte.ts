@@ -26,16 +26,16 @@ export class Source<T> {
 	/** What the importer asks, given the answers so far. */
 	readonly form = $derived(this.asked((job, importer, options) => job.options(importer, options)));
 	/** What would come of the import. */
-	readonly preview: Answer<T>;
+	readonly preview = $derived.by(
+		(): Answer<T> => (this.form.error ? { result: null, error: null } : this.asked(this.look)),
+	);
 
 	constructor(
 		/** Says what would come of an import. */
-		look: Question<T>,
+		private readonly look: Question<T>,
 		/** An earlier import that this one is probably like. */
 		private readonly like: ImportRecipe | null = null,
-	) {
-		this.preview = $derived(this.form.error ? { result: null, error: null } : this.asked(look));
-	}
+	) {}
 
 	private asked<R>(question: Question<R>): Answer<R> {
 		if (!this.job || !this.importer) return { result: null, error: null };

@@ -7,6 +7,7 @@
 	import Change from "./Change.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";
+	import Way from "./Way.svelte";
 	import { heading, longest, type Option, options } from "./words";
 
 	let { review, view }: { review: Review; view: ChangeView } = $props();
@@ -53,35 +54,23 @@
 		<p class="text-muted-foreground">There is nothing to decide about this.</p>
 	{:else}
 		{#each ways as option (option.choice)}
-			<div
-				class={[
-					"flex flex-col gap-1.5 rounded-lg border px-2.5 py-2",
-					chosen === option.choice && "border-primary",
-				]}
+			<Way
+				{about}
+				value={option.choice}
+				label={option.label}
+				note={option.note}
+				chosen={chosen === option.choice}
+				onChoose={() => choose(option.choice)}
 			>
-				<label class="flex items-start gap-2">
-					<input
-						type="radio"
-						class="mt-0.5"
-						name={JSON.stringify(about)}
-						value={option.choice}
-						checked={chosen === option.choice}
-						onchange={() => choose(option.choice)}
-					>
-					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-						<span class="font-medium">{option.label}</span>
-						{#if option.note}
-							<span class="text-muted-foreground">{option.note}</span>
-						{/if}
-						{#if option.value}
-							<Value
-								{about}
-								value={option.value}
-								other={option.choice === "leave" ? view.theirs : view.mine}
-							/>
-						{/if}
-					</span>
-				</label>
+				{#snippet details()}
+					{#if option.value}
+						<Value
+							{about}
+							value={option.value}
+							other={option.choice === "leave" ? view.theirs : view.mine}
+						/>
+					{/if}
+				{/snippet}
 				{#if option.choice === "write" && chosen === "write"}
 					{#if most === 200}
 						<Input
@@ -103,7 +92,7 @@
 						/>
 					{/if}
 				{/if}
-			</div>
+			</Way>
 		{/each}
 	{/if}
 </Change>

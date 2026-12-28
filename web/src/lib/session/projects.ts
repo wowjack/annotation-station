@@ -118,10 +118,11 @@ export function openProject(projectId: string): Promise<OpenedProject> {
 	return whileLocked(projectId, (release) => open(projectId, release));
 }
 
-function projectIdOf(files: ProjectFile[]): string {
+/** Opens the project that these files are, only for `work`. */
+function peek<T>(files: ProjectFile[], work: (session: Session) => T): T {
 	const session = Session.open(files, now());
 	try {
-		return session.projectId();
+		return work(session);
 	} finally {
 		session.free();
 	}
@@ -129,7 +130,7 @@ function projectIdOf(files: ProjectFile[]): string {
 
 /** Keeps a project in this browser and opens it. One that is there already is never replaced. */
 export async function addProject(files: ProjectFile[]): Promise<OpenedProject> {
-	const projectId = projectIdOf(files);
+	const projectId = peek(files, (session) => session.projectId());
 	return whileLocked(projectId, async (release) => {
 		if (await hasWorkingCopy(projectId))
 			throw new Error("This project is already in this browser. Nothing was changed.");
@@ -171,7 +172,7 @@ export async function importProject(
 ): Promise<{ project: OpenedProject; merge: ToMerge | null }> {
 	const read = await readFile(file);
 	const files = unpackBundle(read.zip);
-	const projectId = projectIdOf(files);
+	const projectId = peek(files, (session) => session.projectId());
 	if (await hasWorkingCopy(projectId))
 		return { project: await openProject(projectId), merge: read };
 	const project = await addProject(files);
@@ -193,20 +194,15 @@ export interface ProjectDetails {
 }
 
 export async function describeProject(copy: WorkingCopy): Promise<ProjectDetails> {
-	const session = Session.open(await filesOf(copy), now());
-	try {
-		const info = session.query({ query: "project" });
-		return {
-			units: info.units,
-			coded: info.units_coded,
-			codes: info.codes,
-			coders: info.coders.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
-			created: info.created,
-			changed: await copy.store.lastSaved(),
-		};
-	} finally {
-		session.free();
-	}
+	const info = peek(await filesOf(copy), (session) => session.query({ query: "project" }));
+	return {
+		units: info.units,
+		coded: info.units_coded,
+		codes: info.codes,
+		coders: info.coders.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
+		created: info.created,
+		changed: await copy.store.lastSaved(),
+	};
 }
 
 const ZIP = "application/zip";
@@ -223,25 +219,17 @@ export async function undownloadedIn(copy: WorkingCopy): Promise<string[]> {
 /** Gives the whole project, as one `.zip`, to the browser to save. */
 export async function downloadProject(copy: WorkingCopy): Promise<void> {
 	const { projectId, store } = copy;
-	let files: ProjectFile[];
-	let session: Session;
 	try {
-		files = await filesOf(copy);
-		session = Session.open(files, now());
+		const files = await filesOf(copy);
+		download(peek(files, (session) => session.export(wholeProject())));
+		await recordDownloaded(projectId, files);
 	} catch (e) {
 		if (!(e instanceof CoreError)) throw e;
 		// This version cannot open it: its files as they are.
 		const pending = await pendingOf(projectId).read(PENDING_FILE);
 		const bytes = pending ?? packFiles(await store.files());
 		download({ name: `${projectId}.zip`, mime: ZIP, bytes });
-		return;
 	}
-	try {
-		download(session.export(wholeProject()));
-	} finally {
-		session.free();
-	}
-	await recordDownloaded(projectId, files);
 }
 
 /** Gives the files that version 2.0 kept when it converted the project to the browser to save. */

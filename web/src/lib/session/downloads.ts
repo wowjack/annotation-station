@@ -5,6 +5,7 @@
  */
 import type { ProjectFile } from "$lib/core";
 import type { ExportRequest } from "$lib/core/types";
+import { store, stored } from "$lib/storage/local";
 import { coderOfPath } from "$lib/storage/project-store";
 import { now, today } from "./entropy";
 
@@ -28,12 +29,8 @@ export async function recordDownloaded(projectId: string, files: ProjectFile[]):
 	for (const { path, bytes } of files) {
 		const coderId = coderOfPath(path);
 		if (coderId === null) continue;
-		const value = await digest(bytes);
-		try {
-			localStorage.setItem(key(projectId, coderId), value);
-		} catch {
-			// Storage refused: the app keeps asking to download, which is the safe side.
-		}
+		// If the browser refuses to store it, the app keeps asking to download: the safe side.
+		store(key(projectId, coderId), await digest(bytes));
 	}
 }
 
@@ -42,7 +39,7 @@ export async function recordDownloaded(projectId: string, files: ProjectFile[]):
  * for units that they add, which are files of their own.
  */
 export function forgetDownloaded(projectId: string, coderId: string): void {
-	localStorage.removeItem(key(projectId, coderId));
+	store(key(projectId, coderId), null);
 }
 
 /** The coders among whose files are changes that are nowhere else. */
@@ -54,14 +51,7 @@ export async function undownloadedCoders(
 	for (const { path, bytes } of files) {
 		const coderId = coderOfPath(path);
 		if (coderId === null) continue;
-		const value = await digest(bytes);
-		let recorded: string | null = null;
-		try {
-			recorded = localStorage.getItem(key(projectId, coderId));
-		} catch {
-			// Unknown counts as not downloaded.
-		}
-		if (recorded !== value) out.push(coderId);
+		if (stored(key(projectId, coderId)) !== (await digest(bytes))) out.push(coderId);
 	}
 	return out;
 }

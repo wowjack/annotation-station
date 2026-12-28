@@ -168,9 +168,7 @@
 		const unit = current();
 		const page = ws.walk.result.page?.units.find((u) => u.id === unit);
 		if (!unit || !page) return;
-		ws.run(() =>
-			app.execute({ command: "set_discuss", unit, on: !page.discuss.includes(app.coderId) }),
-		);
+		ws.execute({ command: "set_discuss", unit, on: !page.discuss.includes(app.coderId) });
 	}
 
 	/** The next or previous group: the innermost with [ ], the outermost with { }. */
@@ -261,6 +259,16 @@
 	}}
 />
 
+{#snippet dot(testid: string, label: string, title: string)}
+	<span
+		class="size-2 rounded-full bg-amber-500"
+		role="img"
+		aria-label={`(${label})`}
+		{title}
+		data-testid={testid}
+	></span>
+{/snippet}
+
 {#if ws.merge.busy || dropping}
 	<div class="fixed inset-0 z-50 grid place-items-center bg-background/80">
 		<p class="rounded-lg border bg-popover px-4 py-3" role="status">
@@ -284,13 +292,7 @@
 				>
 					{panel.label}
 					{#if panel.id === "merge" && ws.merge.unfinished}
-						<span
-							class="size-2 rounded-full bg-amber-500"
-							role="img"
-							aria-label="(not finished)"
-							title="You have not finished a merge"
-							data-testid="merge-unfinished"
-						></span>
+						{@render dot("merge-unfinished", "not finished", "You have not finished a merge")}
 					{/if}
 				</Button>
 			{/each}
@@ -321,13 +323,11 @@
 			<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>
 				Export
 				{#if app.undownloaded}
-					<span
-						class="size-2 rounded-full bg-amber-500"
-						role="img"
-						aria-label="(you have changes that are not downloaded)"
-						title="You have changes that are not downloaded"
-						data-testid="undownloaded"
-					></span>
+					{@render dot(
+						"undownloaded",
+						"you have changes that are not downloaded",
+						"You have changes that are not downloaded",
+					)}
 				{/if}
 			</Button>
 			<Button

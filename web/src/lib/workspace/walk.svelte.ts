@@ -8,7 +8,6 @@ import type {
 	Layout,
 	PageInfo,
 	PageUnit,
-	PlaceInfo,
 	Setup,
 	Step,
 	ValueInfo,
@@ -39,17 +38,55 @@ export class Walk {
 	/** This coder's order of the groups, once they chose one. */
 	private groupChoice = $state<string[] | null>(null);
 
-	/** Every unit, in the order and groups this coder walks through. */
-	readonly everything: View;
-	/** The units shown: those that match the filters and the search, in the groups one stays in. */
-	readonly view: View;
 	/** The fields units are grouped by, outermost first. */
-	readonly groupFields: string[];
+	readonly groupFields = $derived.by(() => {
+		const all = this.setup().group_by;
+		const chosen = this.groupChoice;
+		// A choice made before the setup changed may name other fields.
+		return chosen?.length === all.length && all.every((f) => chosen.includes(f)) ? chosen : all;
+	});
 	/** The groups one stays in that count: those of fields that group units. */
-	readonly within: Record<string, string>;
+	readonly within = $derived(
+		Object.fromEntries(
+			Object.entries(this.chosen).filter(([field]) => this.groupFields.includes(field)),
+		),
+	);
+	/** Every unit, in the order and groups this coder walks through. */
+	readonly everything = $derived.by(
+		(): View => ({
+			filters: [],
+			group_by: this.groupFields,
+			order: this.setup().order,
+			page_size: this.layout === "focus" ? 1 : this.setup().page_size,
+		}),
+	);
+	/** The units shown: those that match the filters and the search, in the groups one stays in. */
+	readonly view = $derived(this.viewWith(this.filters, this.within));
+	readonly result = $derived.by((): { page: PageInfo | null; error: string | null } => {
+		try {
+			const ask = (page: number) =>
+				this.app.query({ query: "page", view: this.view, keep: this.keep, page });
+			const asked = ask(this.page);
+			// Units before the ones on the screen can leave or join, through a teammate's
+			// change: the page to show is the one the screen's units are on now.
+			const shown = this.keep[0];
+			if (shown && !asked.units.some((u) => u.id === shown)) {
+				const { view, keep } = this;
+				const at = this.app.query({ query: "locate", view, keep, unit: shown });
+				if (at.page !== null) return { page: ask(at.page), error: null };
+			}
+			// Units can leave while one looks at the last page.
+			const past = asked.units.length === 0 && asked.pages > 0;
+			return { page: past ? ask(asked.pages - 1) : asked, error: null };
+		} catch (e) {
+			return { page: null, error: messageOf(e) };
+		}
+	});
 	/** Where the unit one looks at is in the groups, and where one can go from there. */
-	readonly place: PlaceInfo | null;
-	readonly result: { page: PageInfo | null; error: string | null };
+	readonly place = $derived.by(() => {
+		const unit = this.shownUnit?.id;
+		return unit ? this.app.query({ query: "place", ...this.from(unit) }) : null;
+	});
 
 	/**
 	 * `setup` says what the project's columns are for now, and `last` where the coder was. If they
@@ -61,47 +98,6 @@ export class Walk {
 		last: Remembered,
 		unit: string | null,
 	) {
-		this.groupFields = $derived.by(() => {
-			const all = setup().group_by;
-			const chosen = this.groupChoice;
-			// A choice made before the setup changed may name other fields.
-			return chosen?.length === all.length && all.every((f) => chosen.includes(f)) ? chosen : all;
-		});
-		this.within = $derived(
-			Object.fromEntries(
-				Object.entries(this.chosen).filter(([field]) => this.groupFields.includes(field)),
-			),
-		);
-		this.everything = $derived({
-			filters: [],
-			group_by: this.groupFields,
-			order: setup().order,
-			page_size: this.layout === "focus" ? 1 : setup().page_size,
-		});
-		this.view = $derived(this.viewWith(this.filters, this.within));
-		this.result = $derived.by(() => {
-			try {
-				const ask = (page: number) =>
-					app.query({ query: "page", view: this.view, keep: this.keep, page });
-				const asked = ask(this.page);
-				// Units before the ones on the screen can leave or join, through a teammate's
-				// change: the page to show is the one the screen's units are on now.
-				const shown = this.keep[0];
-				if (shown && !asked.units.some((u) => u.id === shown)) {
-					const at = app.query({ query: "locate", view: this.view, keep: this.keep, unit: shown });
-					if (at.page !== null) return { page: ask(at.page), error: null };
-				}
-				// Units can leave while one looks at the last page.
-				const past = asked.units.length === 0 && asked.pages > 0;
-				return { page: past ? ask(asked.pages - 1) : asked, error: null };
-			} catch (e) {
-				return { page: null, error: messageOf(e) };
-			}
-		});
-		this.place = $derived.by(() => {
-			const unit = this.shownUnit?.id;
-			return unit ? app.query({ query: "place", ...this.from(unit) }) : null;
-		});
 		this.layoutChoice = last.layout;
 		const places = last.groups;
 		if (places && new Set(places).size === places.length)

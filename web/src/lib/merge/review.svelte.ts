@@ -9,11 +9,8 @@ import type {
 	CommentedOn,
 	Decisions,
 	IncomingChoice,
-	MergeDetail,
 	MergeFilter,
 	MergeItem,
-	MergeList,
-	MergeOverview,
 	Which,
 } from "$lib/core/types";
 import { entropy, now } from "$lib/session/entropy";
@@ -31,12 +28,28 @@ export class Review {
 	/** What is shown in full, and where in the list it was when it was chosen. */
 	private at = $state.raw<{ about: About | null; index: number }>({ about: null, index: 0 });
 
-	readonly overview: MergeOverview;
-	readonly list: MergeList;
+	readonly overview = $derived.by(() => {
+		void this.revision;
+		return this.incoming.overview(now());
+	});
+	readonly list = $derived.by(() => {
+		void this.revision;
+		return this.incoming.list(this.filter, this.page);
+	});
 	/** Where in the page the one shown in full is; -1 if there is none. */
-	readonly index: number;
-	readonly item: MergeItem | null;
-	readonly detail: MergeDetail | null;
+	readonly index = $derived.by(() => {
+		const { items } = this.list;
+		const found = items.findIndex((item) => same(this.at.about, item.about));
+		if (found >= 0) return found;
+		// It is not in the list any more: what took its place, or else the last one.
+		const all = items.flatMap((item, i) => (item.changes.length > 0 ? [i] : []));
+		return all.find((i) => i >= this.at.index) ?? all.at(-1) ?? -1;
+	});
+	readonly item = $derived(this.list.items[this.index] ?? null);
+	readonly detail = $derived.by(() => {
+		void this.revision;
+		return this.item && this.incoming.detail(this.item.about);
+	});
 	readonly coders: Coders;
 	private freed = false;
 
@@ -50,27 +63,6 @@ export class Review {
 		/** The one before, to go on at the same place. */
 		before: Review | null = null,
 	) {
-		this.overview = $derived.by(() => {
-			void this.revision;
-			return incoming.overview(now());
-		});
-		this.list = $derived.by(() => {
-			void this.revision;
-			return incoming.list(this.filter, this.page);
-		});
-		this.index = $derived.by(() => {
-			const { items } = this.list;
-			const found = items.findIndex((item) => same(this.at.about, item.about));
-			if (found >= 0) return found;
-			// It is not in the list any more: what took its place, or else the last one.
-			const all = items.flatMap((item, i) => (item.changes.length > 0 ? [i] : []));
-			return all.find((i) => i >= this.at.index) ?? all.at(-1) ?? -1;
-		});
-		this.item = $derived(this.list.items[this.index] ?? null);
-		this.detail = $derived.by(() => {
-			void this.revision;
-			return this.item && incoming.detail(this.item.about);
-		});
 		this.coders = {
 			me,
 			name: (id) => this.overview.coders.find((c) => c.id === id)?.name ?? id,

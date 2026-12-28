@@ -87,7 +87,7 @@
 	 * list and take the focused button with it: focus goes to the row now in its place.
 	 */
 	async function fromRow(index: number, command: Command) {
-		ws.run(() => ws.app.execute(command));
+		ws.execute(command);
 		await tick();
 		if (!focusLost()) return;
 		const rows = document.querySelectorAll("[data-testid=compare-row]");
@@ -105,7 +105,7 @@
 	}
 
 	const agree = (codes: string[] | null) =>
-		ws.run(() => ws.app.execute({ command: "set_consensus", units: [editing], codes }));
+		ws.execute({ command: "set_consensus", units: [editing], codes });
 
 	function toggle(code: string) {
 		const now = edited ?? [];
@@ -115,9 +115,8 @@
 	}
 
 	function acceptUnanimous() {
-		ws.run(() => {
-			accepted = ws.app.execute({ command: "accept_unanimous", scope }).affected;
-		});
+		const done = ws.execute({ command: "accept_unanimous", scope });
+		if (done) accepted = done.affected;
 		confirming = false;
 	}
 </script>

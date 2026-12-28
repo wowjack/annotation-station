@@ -3,6 +3,7 @@
 	// it and Escape cancels; codes named as [[name]] are shown as chips below while typing.
 	import { Button } from "$lib/components/ui/button";
 	import { Textarea } from "$lib/components/ui/textarea";
+	import type { Executed } from "$lib/core/types";
 	import Rich from "$lib/renderers/Rich.svelte";
 	import { references } from "$lib/renderers/references";
 	import type { WorkspaceState } from "../state.svelte";
@@ -24,8 +25,8 @@
 		/** The button that posts it. */
 		submit: string;
 		value?: string;
-		/** Posts the text; false if it was refused, which keeps it here. */
-		onsubmit: (text: string) => boolean;
+		/** Posts the text; `null` if it was refused, which keeps it here. */
+		onsubmit: (text: string) => Executed | null;
 		oncancel?: (() => void) | null;
 		/** Puts the cursor in the box when it appears. */
 		focus?: boolean;

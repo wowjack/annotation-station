@@ -4,6 +4,7 @@
  * which stays out of browser storage (SECURITY.md §7).
  */
 import type { Layout } from "$lib/core/types";
+import { store, stored } from "$lib/storage/local";
 
 export interface Remembered {
 	/** The position among all units. */
@@ -22,7 +23,7 @@ const storageKey = (projectId: string) => `annotation-station/workspace/${projec
 
 export function remembered(projectId: string): Remembered {
 	try {
-		const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(projectId)) ?? "null");
+		const parsed: unknown = JSON.parse(stored(storageKey(projectId)) ?? "null");
 		if (parsed && typeof parsed === "object") {
 			const { position, layout, groups, sideBySide } = parsed as Record<string, unknown>;
 			return {
@@ -33,15 +34,10 @@ export function remembered(projectId: string): Remembered {
 			};
 		}
 	} catch {
-		// Unavailable or unreadable: start fresh.
+		// Unreadable: start fresh.
 	}
 	return { position: null, layout: null, groups: null, sideBySide: null };
 }
 
-export function remember(projectId: string, where: Remembered): void {
-	try {
-		localStorage.setItem(storageKey(projectId), JSON.stringify(where));
-	} catch {
-		// Storage refused: a convenience lost.
-	}
-}
+export const remember = (projectId: string, where: Remembered): void =>
+	store(storageKey(projectId), JSON.stringify(where));
