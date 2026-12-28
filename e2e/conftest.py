@@ -157,6 +157,9 @@ def _watch(context: BrowserContext, app_url: str) -> Callable[[], list[str]]:
             problems.append(f"console error: {message.text}")
 
     context.add_init_script(CSP_RECORDER)
+    # Playwright answers when a page asks for a file only once somebody listens, and does not wait
+    # until the browser knows. A key pressed right after that would open the browser's own dialog.
+    context.on("page", lambda page: page.on("filechooser", lambda _: None))
     context.on("request", on_request)
     context.on("console", on_console)
     context.on("weberror", lambda error: problems.append(f"uncaught: {error.error}"))
