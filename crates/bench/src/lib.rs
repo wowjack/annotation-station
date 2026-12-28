@@ -12,16 +12,14 @@ use annotation_station_core::format::coder::{
 };
 use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
-    BatchId, CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
+    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
 };
 use annotation_station_core::incoming::{
     Choice, Decisions, Incoming, Listing, MergeFilter, Section, Which,
 };
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
-use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
-use annotation_station_core::view::View;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// splitmix64: deterministic data.
@@ -158,6 +156,7 @@ impl Bench {
             t += 1;
             t
         };
+        let book = CodebookId::original();
         let mut docs = Vec::new();
         for (ci, coder) in coder_ids.iter().enumerate() {
             let mut doc = CoderDoc::new(
@@ -166,37 +165,22 @@ impl Bench {
                 Reg::new(stamp(), format!("Coder {ci}")),
             );
             if ci == 0 {
-                for (gi, g) in groups.iter().enumerate() {
-                    let parent = (gi % 4 != 0)
-                        .then(|| groups.get(gi / 4))
-                        .flatten()
-                        .cloned()
-                        .filter(|p| p != g);
-                    doc.codebooks
-                        .entry(Default::default())
-                        .or_default()
+                let in_group = |n: usize| groups.get(n).cloned();
+                let group = |(n, id): (usize, &GroupId)| {
+                    let parent = in_group(n / 4).filter(|p| n % 4 != 0 && p != id);
+                    (NodeId::Group(id.clone()), format!("Group {n}"), parent)
+                };
+                let code = |(n, id): (usize, &CodeId)| {
+                    let parent = in_group(n % groups.len().max(1));
+                    (NodeId::Code(id.clone()), format!("Code {n}"), parent)
+                };
+                let nodes = groups.iter().enumerate().map(group);
+                for (id, name, parent) in nodes.chain(codes.iter().enumerate().map(code)) {
+                    let regs = [Said::Name(name), Said::Parent(parent)];
+                    let regs = regs.map(|said| Reg::new(stamp(), said));
+                    doc.book_mut(&book)
                         .nodes
-                        .insert(
-                            NodeId::Group(g.clone()),
-                            [Said::Name(format!("Group {gi}")), Said::Parent(parent)]
-                                .map(|said| Reg::new(stamp(), said))
-                                .into_iter()
-                                .collect(),
-                        );
-                }
-                for (ki, c) in codes.iter().enumerate() {
-                    let parent = groups.get(ki % groups.len().max(1)).cloned();
-                    doc.codebooks
-                        .entry(Default::default())
-                        .or_default()
-                        .nodes
-                        .insert(
-                            NodeId::Code(c.clone()),
-                            [Said::Name(format!("Code {ki}")), Said::Parent(parent)]
-                                .map(|said| Reg::new(stamp(), said))
-                                .into_iter()
-                                .collect(),
-                        );
+                        .insert(id, regs.into_iter().collect());
                 }
             }
             for u in &unit_ids {
@@ -226,11 +210,8 @@ impl Bench {
                 }
                 doc.units.insert(u.clone(), regs);
                 if ci == 0 && rng.below(3) == 0 {
-                    doc.codebooks
-                        .entry(Default::default())
-                        .or_default()
-                        .consensus
-                        .insert(u.clone(), Reg::new(stamp(), Some(CodeSet(set))));
+                    let agreed = Reg::new(stamp(), Some(CodeSet(set)));
+                    doc.book_mut(&book).consensus.insert(u.clone(), agreed);
                 }
             }
             docs.push(doc);
@@ -358,98 +339,16 @@ impl Bench {
         files.iter().map(|f| f.bytes.len()).sum()
     }
 
-    /// A page of a view over every unit: `kind` 0 = grouped by question and sorted by
-    /// participant, 1 = "uncoded by me" filter, 2 = a search. Returns the units in view.
-    pub fn page(&self, kind: u8) -> Result<usize, JsError> {
-        let (filters, group, order) = match kind {
-            0 => (
-                serde_json::json!([]),
-                serde_json::json!(["question"]),
-                serde_json::json!({"kind": "sorted", "keys": [{"field": "participant", "descending": false}]}),
-            ),
-            1 => (
-                serde_json::json!([{"kind": "coded", "by": "me", "coded": false}]),
-                serde_json::json!([]),
-                serde_json::json!({"kind": "shuffled", "seed": 3}),
-            ),
-            _ => (
-                serde_json::json!([{"kind": "text", "query": "hundred"}]),
-                serde_json::json!([]),
-                serde_json::json!({"kind": "source"}),
-            ),
-        };
-        let view: View = serde_json::from_value(serde_json::json!({"filters": filters, "group_by": group, "order": order, "page_size": 50})).map_err(err)?;
-        match self
-            .session
-            .query(&Query::Page {
-                view,
-                keep: Vec::new(),
-                page: 3,
-            })
-            .map_err(err)?
-        {
-            annotation_station_core::query::QueryResult::Page(p) => Ok(p.total),
-            _ => Err(JsError::new("not a page")),
-        }
+    /// Answers a query as the web app asks it. Returns the length of the answer.
+    pub fn query(&self, query: &str) -> Result<usize, JsError> {
+        let answer = self.session.query(&serde_json::from_str(query)?);
+        Ok(serde_json::to_string(&answer.map_err(err)?)?.len())
     }
 
-    /// A page of the disagreements among all units. Returns how many there are.
-    pub fn compare(&self) -> Result<usize, JsError> {
-        let query: Query = serde_json::from_value(serde_json::json!({
-            "query": "compare",
-            "view": {"filters": [], "group_by": [], "order": {"kind": "source"}, "page_size": 50},
-            "scope": {"kind": "all"}, "show": "disagreements", "page": 1,
-        }))
-        .map_err(err)?;
-        match self.session.query(&query).map_err(err)? {
-            annotation_station_core::query::QueryResult::Compare(c) => Ok(c.total),
-            _ => Err(JsError::new("not a comparison")),
-        }
-    }
-
-    /// Every statistic for every code over all units and coders. Returns the codes.
-    pub fn agreement(&self) -> Result<usize, JsError> {
-        let query: Query = serde_json::from_value(
-            serde_json::json!({"query": "agreement", "scope": {"kind": "all"}}),
-        )
-        .map_err(err)?;
-        match self.session.query(&query).map_err(err)? {
-            annotation_station_core::query::QueryResult::Agreement(a) => Ok(a.codes.len()),
-            _ => Err(JsError::new("not agreement")),
-        }
-    }
-
-    /// The codebook panel's tree with its counts, which runs after every change.
-    pub fn codebook(&self) -> Result<usize, JsError> {
-        match self.session.query(&Query::Codebook {}).map_err(err)? {
-            annotation_station_core::query::QueryResult::Codebook(c) => Ok(c.tree.len()),
-            _ => Err(JsError::new("not a codebook")),
-        }
-    }
-
-    /// A summary of my codings over all units. Returns the rows.
-    pub fn summary(&self) -> Result<usize, JsError> {
-        let query: Query = serde_json::from_value(
-            serde_json::json!({"query": "summary", "scope": {"kind": "all"}, "source": "me", "by_field": "question"}),
-        )
-        .map_err(err)?;
-        match self.session.query(&query).map_err(err)? {
-            annotation_station_core::query::QueryResult::Summary(s) => Ok(s.rows.len()),
-            _ => Err(JsError::new("not a summary")),
-        }
-    }
-
-    /// An export (`codes`, `workbook`, `bundle`). Returns its size in bytes.
-    pub fn export(&self, what: &str) -> Result<usize, JsError> {
-        let request = match what {
-            "workbook" => serde_json::json!({"export": what, "created_ms": 1_796_400_000_000_u64}),
-            "bundle" => serde_json::json!({
-                "export": what, "exported_ms": 1_796_400_000_000_u64, "date": "2026-12-04",
-            }),
-            _ => serde_json::json!({"export": what}),
-        };
-        let request = serde_json::from_value(request).map_err(err)?;
-        Ok(self.session.export(&request).map_err(err)?.bytes.len())
+    /// Returns the size of an export in bytes.
+    pub fn export(&self, request: &str) -> Result<usize, JsError> {
+        let file = self.session.export(&serde_json::from_str(request)?);
+        Ok(file.map_err(err)?.bytes.len())
     }
 
     /// The size in bytes of all files together.
