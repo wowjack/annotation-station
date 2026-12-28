@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::winner::{Offer, Win};
 use super::{
-    Book, CoderState, ConsensusEntry, DeletionEvent, Effective, LeftOut, Node, ORIGINAL_NAME,
+    Book, CoderState, ConsensusEntry, Deletion, Effective, LeftOut, Node, ORIGINAL_NAME,
     SetupEntry, StateFlag, UNKNOWN_CODE, UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
 };
 use crate::format::coder::{CodeSet, CoderDoc, Coding, NodeRegs};
@@ -568,32 +568,55 @@ fn consensus(
     counting.filter_map(entry).collect()
 }
 
-/// The trash: deleted nodes grouped by the stamp and author of their deletion, newest first.
-fn trash(nodes: &Nodes) -> Vec<DeletionEvent> {
-    let mut events: BTreeMap<&(u64, CoderId), BTreeSet<&NodeId>> = BTreeMap::new();
+/// The trash: what was deleted together, newest first. A merge can delete nodes that have nothing
+/// to do with each other with one stamp, so that alone does not make them one deletion.
+fn trash(nodes: &Nodes) -> Vec<Deletion> {
+    let mut by_stamp: BTreeMap<&(u64, CoderId), BTreeSet<&NodeId>> = BTreeMap::new();
     for (id, node) in nodes {
         if let Some(key) = &node.deletion {
-            events.entry(key).or_default().insert(id);
+            by_stamp.entry(key).or_default().insert(id);
         }
     }
-    let event = |((stamp, coder), ids): (&(u64, CoderId), BTreeSet<&NodeId>)| {
-        let on_top = |id: &NodeId| {
-            let parent = nodes.get(id).and_then(|n| n.parent.clone());
-            parent.is_none_or(|p| !ids.contains(&NodeId::Group(p)))
-        };
-        DeletionEvent {
+    let mut out = Vec::new();
+    for ((stamp, coder), ids) in by_stamp.into_iter().rev() {
+        let mut went_with: BTreeMap<&NodeId, &NodeId> = BTreeMap::new();
+        for id in &ids {
+            went_with.extend(holder(nodes, &ids, id).map(|holder| (*id, holder)));
+        }
+        // Merges can be written in a circle. One of those nodes then stands for all of them.
+        for id in cycle_breakers(&went_with, |id| *id) {
+            went_with.remove(id);
+        }
+        let mut deletions: BTreeMap<&NodeId, Vec<NodeId>> = BTreeMap::new();
+        for id in &ids {
+            let top = std::iter::successors(Some(*id), |at| went_with.get(at).copied()).last();
+            deletions
+                .entry(top.unwrap_or(id))
+                .or_default()
+                .push((*id).clone());
+        }
+        out.extend(deletions.into_iter().map(|(top, nodes)| Deletion {
             stamp: *stamp,
             coder: coder.clone(),
-            nodes: ids.iter().copied().cloned().collect(),
-            top: ids
-                .iter()
-                .copied()
-                .filter(|id| on_top(id))
-                .cloned()
-                .collect(),
-        }
-    };
-    events.into_iter().rev().map(event).collect()
+            top: top.clone(),
+            nodes,
+        }));
+    }
+    out
+}
+
+/// The node among `deleted` that `id` was deleted with: the nearest one it is in, or else the one
+/// it is merged into.
+fn holder<'a>(nodes: &'a Nodes, deleted: &BTreeSet<&'a NodeId>, id: &NodeId) -> Option<&'a NodeId> {
+    let node = nodes.get(id)?;
+    let above = |node: &'a Node| nodes.get(&NodeId::Group(node.parent.clone()?));
+    // The links have no cycles, so there are never more steps than nodes.
+    let around = std::iter::successors(above(node), |group| above(group)).take(nodes.len());
+    let mut around = around.map(|group| &group.id);
+    let into = || node.merged_value.as_ref()?.as_ref();
+    around
+        .find(|group| deleted.contains(group))
+        .or_else(|| into().filter(|into| deleted.contains(into)))
 }
 
 fn flag_duplicate_names(nodes: &Nodes, flags: &mut Vec<StateFlag>) {

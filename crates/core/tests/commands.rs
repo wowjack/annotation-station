@@ -9,9 +9,12 @@
 
 mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use annotation_station_core::command::Command;
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::{CodeId, NodeId};
+use annotation_station_core::model::Reg;
 use annotation_station_core::session::{Identity, Session};
 use common::{Pool, coder, command, create, entropy, run, unit};
 
@@ -361,6 +364,54 @@ fn move_nodes() {
         json!({"command": "move_node", "id": joy, "before": g}),
     );
     assert_eq!(s.effective().roots, [joy, g]);
+}
+
+/// A merge deletes everything it leaves out with one stamp. Each node comes back with what was in
+/// it or merged into it, and with nothing else.
+#[test]
+fn what_one_stamp_deleted_comes_back_node_by_node() {
+    let (mut s, g, joy, fear) = setup();
+    let other = create(&mut s, 200, "code", "Other", None);
+    let into_other = create(&mut s, 201, "code", "Another", None);
+    let circle = ["One", "Two"].map(|name| create(&mut s, 202, "code", name, None));
+    let mut project = s.project().clone();
+    let me = s.identity().unwrap().clone();
+    let doc = project.coders.get_mut(&me).unwrap();
+    let nodes = &mut doc.codebooks.values_mut().next().unwrap().nodes;
+    for node in nodes.values_mut() {
+        node.deleted = Some(Reg::new(300, true));
+    }
+    let links = [
+        (&into_other, &other),
+        (&circle[0], &circle[1]),
+        (&circle[1], &circle[0]),
+    ];
+    for (from, into) in links {
+        nodes.get_mut(from).unwrap().merged_into = Some(Reg::new(250, Some(into.clone())));
+    }
+    let mut s = Session::new(project, 400);
+    s.set_identity(Identity::Existing { coder: me }, 400, entropy(1))
+        .unwrap();
+
+    let trash = |s: &Session| -> BTreeMap<NodeId, BTreeSet<NodeId>> {
+        let trash = s.effective().trash.iter();
+        trash
+            .map(|d| (d.top.clone(), d.nodes.iter().cloned().collect()))
+            .collect()
+    };
+    let last = circle.iter().max().unwrap().clone();
+    let expected = BTreeMap::from([
+        (g.clone(), BTreeSet::from([g.clone(), joy, fear.clone()])),
+        (other.clone(), BTreeSet::from([other.clone(), into_other])),
+        (last.clone(), circle.into_iter().collect()),
+    ]);
+    assert_eq!(trash(&s), expected);
+
+    run(&mut s, 401, json!({"command": "restore_node", "id": fear}));
+    assert_eq!(s.effective().roots, [g]);
+    assert_eq!(trash(&s).len(), 2);
+    run(&mut s, 402, json!({"command": "restore_node", "id": other}));
+    assert_eq!(trash(&s).into_keys().collect::<Vec<_>>(), [last]);
 }
 
 #[test]

@@ -289,19 +289,14 @@ pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
 
 pub(super) fn restore(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     unlocked(ctx, &ctx.effective.codebook)?;
-    let eff = ctx.effective;
-    let deletion = eff
-        .node(id)
-        .and_then(|n| n.deletion.clone())
-        .ok_or_else(|| {
-            CoreError::invalid_request(format!("{id} is not deleted")).with("node", id)
-        })?;
-    for (other, node) in &eff.nodes {
-        if node.deletion.as_ref() == Some(&deletion) {
-            p.node(other, NodeWrite::Deleted(false));
-        }
+    let mut deletions = ctx.effective.trash.iter();
+    let deletion = deletions.find(|d| d.nodes.contains(id)).ok_or_else(|| {
+        CoreError::invalid_request(format!("{id} is not deleted")).with("node", id)
+    })?;
+    for node in &deletion.nodes {
+        p.node(node, NodeWrite::Deleted(false));
     }
-    p.affected = p.writes.len();
+    p.affected = deletion.nodes.len();
     Ok(())
 }
 

@@ -115,7 +115,7 @@ pub enum Command {
     DeleteNode {
         id: NodeId,
     },
-    /// Restores everything deleted by the action that deleted `id`.
+    /// Restores a deleted node with everything that was deleted along with it.
     RestoreNode {
         id: NodeId,
     },

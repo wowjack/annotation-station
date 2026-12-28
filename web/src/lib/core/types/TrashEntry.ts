@@ -4,10 +4,10 @@ import type { NodeRef } from "./NodeRef";
 
 export type TrashEntry = { stamp: number, by: CoderId, 
 /**
- * The topmost deleted nodes, which name the deletion.
+ * The node that was deleted.
  */
-top: Array<NodeRef>, 
+node: NodeRef, 
 /**
- * All nodes the deletion removed.
+ * How many others went with it: what was in it, or merged into it.
  */
-nodes: number, };
+others: number, };

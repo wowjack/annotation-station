@@ -14,11 +14,11 @@
 			Deleted / merged ({ws.codebook.trash.length + ws.codebook.merged.length})
 		</summary>
 		<ul class="mt-2 flex flex-col gap-1.5">
-			{#each ws.codebook.trash as entry (`${entry.stamp}-${entry.by}`)}
+			{#each ws.codebook.trash as entry (entry.node.id)}
 				<li class="flex items-center gap-2">
 					<span class="flex-1 truncate">
-						{entry.top.map((n) => n.name).join(", ")}
-						{entry.nodes > entry.top.length ? ` and ${entry.nodes - entry.top.length} more` : ""}
+						{entry.node.name}
+						{entry.others > 0 ? ` and ${entry.others} more` : ""}
 						<span class="block text-xs text-muted-foreground"
 							>deleted by {ws.nameOf(entry.by)}, {new Date(entry.stamp).toLocaleString()}</span
 						>
@@ -27,7 +27,7 @@
 						variant="outline"
 						size="xs"
 						disabled={locked}
-						onclick={() => ws.run(() => ws.app.execute({ command: "restore_node", id: entry.top[0]?.id ?? "" }))}
+						onclick={() => ws.run(() => ws.app.execute({ command: "restore_node", id: entry.node.id }))}
 						>Restore</Button
 					>
 				</li>

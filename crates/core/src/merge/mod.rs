@@ -43,7 +43,7 @@ pub struct Effective {
     /// `resolve` of every code: `None` if the code is deleted.
     pub resolved: BTreeMap<CodeId, Option<CodeId>>,
     /// Restorable deletions, newest first.
-    pub trash: Vec<DeletionEvent>,
+    pub trash: Vec<Deletion>,
     /// Accepted merge links (rule 6), between nodes of the same kind.
     pub merged: BTreeMap<NodeId, NodeId>,
     /// The setup a coder saved last; `None` if the project's own one counts.
@@ -215,15 +215,16 @@ pub struct ConsensusEntry {
     pub t: u64,
 }
 
-/// Nodes deleted by one action: the same `(stamp, coder)` on their `deleted` registers.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct DeletionEvent {
+/// A deleted node and all that was deleted along with it: with the same `(stamp, coder)`, and
+/// inside it or merged into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deletion {
     pub stamp: u64,
     pub coder: CoderId,
+    /// The node that the others went with.
+    pub top: NodeId,
+    /// All of them, `top` too.
     pub nodes: Vec<NodeId>,
-    /// The nodes of the event whose parent is not in it, which label the event.
-    pub top: Vec<NodeId>,
 }
 
 /// Something someone may want to tidy up (`crates/core/ARCHITECTURE.md` §8).

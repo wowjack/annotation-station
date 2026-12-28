@@ -182,10 +182,10 @@ pub struct NodeRef {
 pub struct TrashEntry {
     pub stamp: u64,
     pub by: CoderId,
-    /// The topmost deleted nodes, which name the deletion.
-    pub top: Vec<NodeRef>,
-    /// All nodes the deletion removed.
-    pub nodes: usize,
+    /// The node that was deleted.
+    pub node: NodeRef,
+    /// How many others went with it: what was in it, or merged into it.
+    pub others: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -291,8 +291,8 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         .map(|e| TrashEntry {
             stamp: e.stamp,
             by: e.coder.clone(),
-            top: e.top.iter().map(|id| node_ref(session, id)).collect(),
-            nodes: e.nodes.len(),
+            node: node_ref(session, &e.top),
+            others: e.nodes.len().saturating_sub(1),
         })
         .collect();
     let merged = eff

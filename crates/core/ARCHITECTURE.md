@@ -154,7 +154,7 @@ pub struct Effective {                                         // FORMATS §5, r
                                                                // and what of all that is left out
     pub nodes: BTreeMap<NodeId, Node>, pub roots: Vec<NodeId>, // displayed parents, order, colors
     pub resolved: BTreeMap<CodeId, Option<CodeId>>,            // what each code counts as
-    pub trash: Vec<DeletionEvent>,                             // deleted nodes grouped by (stamp, coder)
+    pub trash: Vec<Deletion>,                                  // deleted nodes, each with what went with it
     pub merged: BTreeMap<NodeId, NodeId>,                      // accepted merge links, of codes and of groups
     pub setup: Option<SetupEntry>,                             // the winning register, who wrote it and when
     pub independent: Option<Won<bool>>,                        // the same
@@ -292,7 +292,7 @@ returns an error and changes nothing.
 | `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers. If a code gets a new name and the codes column lists the old one, also `setup`, with the old name in `codes.names` |
 | `MoveNode` | `id`, `parent?`, `before?` | node not live; parent not a live group; parent is the node or beneath it; `before` not a displayed child of parent | `parent` if it changes; the destination's `children` (or `root_children`) := its displayed children with the node placed before `before`, or last, whenever that differs from the displayed order **or `parent` is written** (unlisted siblings are ordered by their `parent` stamp, which the write changes). If the node's old link was part of a cycle whose newest link was cancelled, that cancelled node is pinned with `parent := null` (and the top-level order) so it does not move (see below). |
 | `DeleteNode` | `id` | node not live | `deleted := true` on the node, on every node beneath it in the displayed tree, and on every code merged into any of them |
-| `RestoreNode` | `id` | node not deleted | `deleted := false` on every node whose winning `deleted` register is `true` with the same `(stamp, coder)` as this node's |
+| `RestoreNode` | `id` | node not deleted | `deleted := false` on every node of its entry in the trash: those deleted with the same `(stamp, coder)` that were in the same node or merged into it |
 | `MergeNode` | `from`, `into` | either is not live; same node; one is a code and the other a group | `from.merged_into := into`. For a group also `into`'s `children` := those it has and those of `from`; and if `into` is beneath `from`, its `parent` := that of `from`, right after it in the order there |
 | `UnmergeNode` | `id` | no accepted merge link | `merged_into := null`; a node whose merge in the same cycle was cancelled gets `merged_into := null` too (see below). If the group it was in is now inside something that comes back to it, its `parent` := that of the node it was merged into, right after it in the order there |
 | `PutSetup` | `setup` | invalid setup; unknown field | the `setup` register, if it differs |
