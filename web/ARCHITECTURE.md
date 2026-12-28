@@ -198,7 +198,8 @@ tab can have the project, so that opening it again right after works.
 
 The identity picker is shown **every time a project is opened**. The coder last used for this
 project in this browser is preselected (kept in `localStorage`), but never resumed silently:
-several coders may share one machine and browser profile. Switching the coder closes the project and
+several coders may share one machine and browser profile. If there is none, nobody is preselected,
+since the project most likely comes from the coder who is there. Switching the coder closes the project and
 opens it again. Identity is self-declared; nothing authenticates it.
 
 `localStorage` also keeps, for each coder, which of their copies of the project is the one here

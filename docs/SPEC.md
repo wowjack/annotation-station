@@ -214,7 +214,9 @@ be downloaded and removed.
 ### 3.2 Identity
 
 - Every time a project opens, the app asks **who you are**: pick an existing coder or
-  enter a name to join as a new one. The coder last used in this browser is preselected.
+  enter a name to join as a new one. The coder last used in this browser is preselected. Where nobody
+  has used the project yet, nobody is: it came from somebody else. If I enter a name that is already
+  there, the app points that out.
 - Your name is always visible in the top bar, with **Switch coder**.
 - A project is open in one tab of a browser at a time.
 - Identity is not authenticated. Anyone who has the project can choose any coder.
@@ -706,7 +708,7 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
 | Action | How | Effect |
 |---|---|---|
 | Add group / code | "+" on a group or at top level; type a name | Appended at the end of that parent |
-| Rename, describe, recolor | Inline / side sheet | |
+| Rename, describe, recolor | In a side sheet, which Enter in the name and Ctrl+Enter in the description save | |
 | Move, reorder | Drag: onto a group = into it (at the end); between nodes = that position | Works across groups |
 | Delete | Menu; confirmation states how many codes are beneath and how many codings will be hidden, across all coders | The node and everything beneath it disappear from the tree and from every coding |
 | Restore | From the **Deleted / merged** list, which shows each deletion with who and when | The node returns with everything that was deleted along with it, codings included |

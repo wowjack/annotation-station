@@ -1,6 +1,7 @@
 """Files and sessions in the browser: the acceptance criteria of SPEC §2 and §3."""
 
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from playwright.sync_api import BrowserContext, Page, expect
 from helpers import (
     FIXTURES,
     add_node,
+    bring_in,
     changed_setup,
     choose_coder,
     coder_file,
@@ -22,6 +24,7 @@ from helpers import (
     read_file,
     saved,
     show_one_field,
+    zipped_fixture,
 )
 
 
@@ -105,6 +108,30 @@ def test_the_new_project_is_remembered(page: Page, app_url: str) -> None:
     page.get_by_role("button", name="Open reflections").click()
     expect(page.get_by_role("heading", name="Who are you?")).to_be_visible()
     expect(page.get_by_label("Alex")).to_be_checked()
+
+
+def test_whoever_opens_a_project_first_is_not_taken_for_who_sent_it(
+    page: Page, app_url: str
+) -> None:
+    bring_in(page, app_url, zipped_fixture())
+    chosen = page.locator("input[name=coder]:checked")
+    go_on = page.get_by_role("button", name="Continue")
+    expect(page.get_by_label("Ana")).to_be_visible()
+    expect(chosen).to_have_count(0)
+    expect(go_on).to_be_disabled()
+    page.get_by_label("I'm new to this project").check()
+    expect(go_on).to_be_disabled()
+    name, namesake = page.get_by_label("Your name"), page.get_by_test_id("namesake")
+    name.fill("ana ")
+    expect(namesake).to_contain_text("a coder called Ana already")
+    expect(go_on).to_be_enabled()  # two people can have one name
+    name.fill("Cy")
+    expect(namesake).to_have_count(0)
+    name.press("Enter")
+    saved(page)
+    leave(page)
+    page.get_by_role("button", name=re.compile("^Open (?!project)")).click()
+    expect(page.get_by_label("Cy")).to_be_checked()
 
 
 @pytest.mark.skip_browser("webkit")  # its stand-in for storage is not shared between tabs
