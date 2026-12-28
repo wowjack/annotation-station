@@ -26,6 +26,7 @@ from helpers import (
     open_merge,
     open_picker,
     project_file,
+    saved,
     switch_to,
     take_up,
 )
@@ -278,6 +279,8 @@ def test_merging(audit: Audit, page: Page, new_browser: Callable[[], Page], app_
     expect(page.get_by_role("dialog")).to_have_count(0)
     audit.check("still right")
 
+    # Or the banner comes, and moves the page, while the button is being clicked.
+    saved(page)
     page.evaluate(FAILING_WRITES)
     add_node(page, "code", "Relief")
     expect(page.get_by_test_id("banner-not-saved")).to_be_visible()
