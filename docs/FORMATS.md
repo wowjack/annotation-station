@@ -88,10 +88,13 @@ Every mutable value is a **register**:
 
 ```json
 {"t": 1796400845123, "v": <value>}
+{"c": 281637405, "t": 1796400912345, "v": <value>}
 ```
 
 - `v` is the value.
 - `t` is the **stamp**: an integer from 1 to 8 640 000 000 000 000.
+- `c` says in which of the author's copies of the project it was written: a **copy number** of nine
+  digits. It is left out for the copy in which they joined the project, which is number 0.
 
 Stamps are assigned by the app, one per command (one user action):
 
@@ -110,6 +113,11 @@ All registers written by one command carry the same stamp. Consequences:
 
 The author of a register is not stored in it: it is the `coder` of the file it is in.
 
+A person can go on in another copy of the project, for example on a second computer. The app draws
+the number of such a copy by chance when they first say who they are in it, and remembers it there.
+It draws a new one if that is lost, or if an earlier state of the project is restored: what was
+done since can have been passed on already.
+
 ### 1.5 Canonical form
 
 Coder files are always written in canonical form, so that the same state always yields
@@ -118,15 +126,15 @@ diffs small):
 
 - top-level members in the order shown in §4.1, one per line, not indented;
 - every map sorted by key (byte order);
-- one entry of `units`, `code_comments`, `noticed`, `rows`, `batches`, `nodes`, `consensus` and
-  of the maps in `left_out` per line, not indented;
+- one entry of `copies`, `units`, `code_comments`, `noticed`, `rows`, `batches`, `nodes`,
+  `consensus` and of the maps in `left_out` per line, not indented;
 - a register that is absent is left out, and so is an empty map, except that `units`,
   `codebooks`, `nodes` and `consensus` are then written as `{}` on the member's line;
 - each entry of `codebooks` starts on its own line with its id and `{`, then has its members
   one per line in the order `name`, `from`, `deleted`, `locked`, `root_children`, `nodes`,
   `consensus`, and ends with `}` on a line of its own; so does each entry of `left_out`, in the
   order `all`, `units`, `comments`;
-- inside a register, `t` then `v`; other object members in byte order of their names;
+- inside a register, `c`, `t`, `v`; other object members in byte order of their names;
 - sets (`codes`, consensus values) sorted ascending; ordered lists (`children`,
   `root_children`) kept in their order;
 - one space after the colon of each top-level member and of each map entry, exactly as
@@ -281,9 +289,13 @@ accept them in any order but reject a missing, extra or repeated one.
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
 "uses": {"t":1796401000000,"v":"b_7q2w4e6r8t"},
+"copies": {
+"0": 1796401300000,
+"281637405": 1796400912345
+},
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
 },
 "code_comments": {
 "c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
@@ -328,8 +340,10 @@ accept them in any order but reject a missing, extra or repeated one.
 "from": {"t":1796401000000,"v":["b_0000000000"]},
 "root_children": {"t":1796400500000,"v":["g_2b7d9k3mzz"]},
 "nodes": {
+"c_1n6s0v3w8y": {"made":{"t":1796401060000,"v":"alex-7f3a"},"merged_into":{"t":1796401070000,"v":"c_8h3n4p7rcd"},"name":{"t":1796401060000,"v":"Annoyed"},"parent":{"t":1796401060000,"v":"g_2b7d9k3mzz"}},
 "c_5k2m9x1qab": {"color":{"t":1796400100000,"v":null},"made":{"t":1796400100000,"v":"alex-7f3a"},"name":{"t":1796401050000,"v":"Delight"},"parent":{"t":1796400100000,"v":"g_2b7d9k3mzz"}},
-"c_8h3n4p7rcd": {"made":{"t":1796400150000,"v":"alex-7f3a"},"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
+"c_6t9w2y5b8e": {"deleted":{"t":1796401090000,"v":true},"made":{"t":1796401080000,"v":"alex-7f3a"},"name":{"t":1796401080000,"v":"Calm"},"parent":{"t":1796401080000,"v":null}},
+"c_8h3n4p7rcd": {"description":{"t":1796401055000,"v":"Blocked by the task."},"made":{"t":1796400150000,"v":"alex-7f3a"},"name":{"t":1796400150000,"v":"Frustration"},"parent":{"t":1796400150000,"v":"g_2b7d9k3mzz"}},
 "g_2b7d9k3mzz": {"children":{"t":1796400400000,"v":["c_8h3n4p7rcd","c_5k2m9x1qab"]},"color":{"t":1796400050000,"v":"#e5a50a"},"made":{"t":1796400050000,"v":"alex-7f3a"},"name":{"t":1796400050000,"v":"Affect"},"parent":{"t":1796400050000,"v":null}}
 },
 "consensus": {}
@@ -350,6 +364,7 @@ accept them in any order but reject a missing, extra or repeated one.
 | `project` | project id | Must equal `project.json`'s. |
 | `coder` | coder id | Whose document this is. The file is named after it. |
 | `name` | register of string | Display name. |
+| `copies` | map copy number → stamp | Up to which stamp this document has what its coder did in each of their copies of the project (§1.4, §5.14). Absent as long as they have only one: then it has all of it up to its latest stamp. |
 
 **Personal**: what this coder did.
 
@@ -390,7 +405,8 @@ A **comment** is an object, kept in its author's file only, so only they can cha
 | `deleted` | boolean | Optional, `false` if absent. A deleted comment is kept so its replies keep their thread. |
 
 In §4.1, Alex's comment on `R_1a2b|Q1` answers comment `m_2b7d9k3mzz`, from another coder's
-file; it was posted at `1796400950000` and edited at `1796400960000`.
+file; it was posted at `1796400950000` and edited at `1796400960000`. The comment and the flag on
+`R_1a2b|Q2` are from Alex's second computer.
 
 The **noticed registers** of a node have the members `made`, `name`, `description`, `merged_into`
 and `deleted`, all optional. Each is a register of a stamp: the node register of that name with
@@ -436,6 +452,9 @@ rejected, and with it the project (§5.1). Nothing is ever partially used:
   batch id; a unit's `rows` and `noticed` name a batch that has the unit;
 - every stamp is an integer in range; so are the values of a node's `noticed` registers, which are
   no later than their `t`; the values of `left_out` registers are 0 or no later than their `t`;
+- `c` is a number from 100 000 000 to 999 999 999. If a register has one, or if there is `copies`,
+  then `copies` has the number that each register was written in (`0` for one without `c`) with a
+  stamp no earlier than the register's;
 - `codes` and consensus values are `null` or contain only `c_` ids, without duplicates;
 - `parent` is `null` or a `g_` id; `merged_into` is `null` or an id of the same kind as the
   node's; `children` appears only on `g_` nodes and has no duplicates;
@@ -474,8 +493,8 @@ never pruned. In particular:
 | `nodes` | map node id → node registers (§4.3) | Edits of this codebook's codes and groups. |
 | `consensus` | map unit id → register of a set of code ids, or `null` | The team-agreed set for a unit, in this codebook. `[]`: agreed that nothing applies. `null`: cleared. |
 
-All members are optional. A copy writes the registers of the codebook it copies with the stamps
-they had there; nodes keep their ids, so a node id means the same code in every codebook.
+All members are optional. Whoever copies a codebook writes its registers with the stamps that they
+had there. Nodes keep their ids, so a node id means the same code in every codebook.
 Deleted nodes are not copied; a node whose parent is not copied is placed under its displayed
 parent, with a new stamp.
 
@@ -492,7 +511,9 @@ project is not opened: nobody should go on without noticing that somebody's work
 
 Two copies of a project can hold different documents of the same coder: an older and a newer
 one, or two that the same person wrote on two devices. They are **joined**: for every
-register, the entry with the highest `(t, canonical bytes of v)` is kept.
+register, the entry with the highest `(t, c, canonical bytes of v)` is kept, and in `copies` the
+later stamp for every number. A document without `copies` then counts as one that has its latest
+stamp for the number 0; if neither has it, nor does what comes out.
 
 Join is commutative, associative and idempotent. Two copies of a project are put together by
 joining the two documents of each coder and taking the data files of both.
@@ -723,6 +744,64 @@ again iff one of these is news since *max(c, k)* or later:
   unit or of one it is merged into;
 - the version of the unit.
 
+### 5.14 Taking in another copy
+
+When *X* takes in another copy of the project, the two are joined (§5.2). What *X* decided about it
+(`SPEC.md` §3.8) is written on top, into *X*'s document only, with one stamp that is later than any
+in either copy. Both copies must have the same `project.json`, and a batch that both have must be
+the same in both.
+
+**Knowing.** A document knows an entry that its coder wrote in a register iff it has the same one,
+or if it has one that counts over it (§5.2) and its `copies` say that it has what was done at that
+time in that copy. A copy of the project knows an entry of coder *C* iff the document of *C* in it
+does. What nobody wrote is known everywhere.
+
+**Shared registers.** For each, let *m* be the winner in *X*'s copy and *o* the one in the other
+copy, each read with the locks of its own copy (§5.9). Let *b* be the latest one, of any coder, that
+both copies know. Where there is none, its default takes its place. If *m* and *o* have different
+values, *o* is
+
+1. nothing new, if *X*'s copy knows it;
+2. otherwise a change, if the other copy knows *m*;
+3. otherwise nothing new if its value is that of *b*, as then only *X*'s copy changed it, and *m* is
+   to stay; a change if *m*'s value is that of *b*; and a conflict if neither is.
+
+The setup is compared part by part in this way.
+
+**Units.** What a unit is in a copy (§5.11) follows from its winning `rows` register and from the
+batches that have the unit. A copy knows what the other says of a unit if it knows that register
+and has those batches. If the unit is not the same in both, it is as above: nothing new, a change or
+a conflict.
+
+**Personal registers** of another coder are as in the joined document. Of *X*'s own, two different
+values are nothing new if *X*'s copy knows the other one, a change if the other copy knows the one
+in *X*'s, and a conflict if neither knows the other. (If somebody else took in both before, the
+later one counts there, and comes back to *X* as a change.)
+
+**What is written.** *X*'s decisions say which value a register is to have. It is written only where
+the joined documents would give another one, so taking in changes without a conflict writes nothing.
+
+- What stays as it was gets the value of *m*, or the default.
+- A new node or codebook that is left out gets `deleted: true`; a new batch `false`; a unit the
+  version that it had, and whether it counted.
+- Work that is left out gets a `left_out` register with the latest stamp of what is there. If that
+  would leave out too much of *X*'s own codes and flag on a unit, they are written anew instead.
+- **Moves.** A node that both copies show in the same place was not moved, even if its `parent`
+  names another group, as after a merge of groups. If moves or merges that are taken in close a
+  cycle that neither copy had, the link that §5.4 cancels is taken back, so that it stays the same
+  one whatever is written later.
+- **Order.** The order of a group is compared by the nodes that both copies show in it.
+  `children` or `root_children` are written only if another order would come out than the one it is
+  to have.
+- **The same node made twice.** Of the two, the one with the larger id gets `merged_into` with the
+  other. That one gets the name, color, parent and place of *X*'s and the description that *X*
+  chose. So two people who each find the same pair write the same link.
+- **Locked codebooks.** Nothing in a locked codebook is later than its lock. If the codebook is to
+  be locked, and something in either document was written after the lock, or is written now, then
+  `locked: true` is written again. With the same stamp, every register that would count differently
+  if there were no lock gets the value it is to have. So nothing that was left out comes back when
+  the codebook is unlocked.
+
 ---
 
 ## 6. Writing files
@@ -731,9 +810,8 @@ An app instance acting as coder *X*
 
 1. changes only `coders/X.json`. When *X* adds rows, it also makes a new file in `data/`. It never
    changes or deletes a data file or `project.json`;
-2. takes in another copy of the project by joining it with its own (§5.2). What it then writes to
-   somebody else's file is only what that person's app wrote. What *X* decided about it goes into
-   `coders/X.json`;
+2. takes in another copy of the project as §5.14 says. What it then writes to somebody else's file
+   is only what that person's app wrote;
 3. writes a file whole, in canonical form, replacing the old one only once all of it is
    written;
 4. writes nothing before *X* was chosen, and never writes to a project that could not be

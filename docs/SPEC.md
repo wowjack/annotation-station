@@ -194,11 +194,8 @@ be downloaded and removed.
 ### 3.4 Seeing each other's work
 
 - Everyone works in their own copy of the project. A copy holds everybody's work as it was when
-  the copy was passed on.
+  the copy was passed on. What they did since comes in by merging their file (§3.8).
 - Other coders' codings, comments and flags are always visible.
-- When two people change the same thing without seeing each other's change, the later change
-  wins. Contradictions that cannot both hold (two groups moved into each other; a code merged
-  both ways) are resolved automatically and marked in the codebook so someone can tidy up.
 - **Project info** lists the coders. One whose computer's clock is far ahead is named in a
   banner, because times shown may then be off.
 
@@ -247,6 +244,81 @@ Codes, groups and codebooks are deleted instead (§5.2, §5.7), which can be und
 
 AC: work that is left out is in no list, count, figure or export except the project's `.zip`;
 bringing it back restores it exactly.
+
+### 3.8 Merging
+
+Work comes together when one person takes another's project file into their own copy. They look at
+everything that is new in it and decide what to take in. Nothing changes before they confirm, and
+then all of it does, or nothing.
+
+**What is new**
+
+- What the file says like my copy is not shown.
+- What my copy had already, and has changed since, is not shown either: there the file is behind.
+  That is only counted ("Bob has not seen 14 of your changes").
+- A change by somebody who knew what my copy says is an **ordinary change**. It is taken in unless
+  I leave it out.
+- Where both copies changed the same thing and neither knew of the other's change, there is a
+  **conflict**. I have to settle it before I can merge.
+
+Merging the same file again, or an older one, therefore shows nothing. Each change names who made
+it, which need not be who sent the file.
+
+**What can come in**
+
+| Change | If I leave it out | To be settled when |
+|---|---|---|
+| A new coder | Nothing they did counts (§3.7) | |
+| New work of a coder I left out altogether | The same. This is preset if the file does not know yet that I left them out | |
+| A coding or flag, new or changed | It does not count (§3.7). What it was before does not come back. One that its coder took away is only shown | It is my own, and I coded the unit differently in both copies |
+| Work somebody left out, or brought back | It counts, or does not, as before | |
+| A comment, new or edited | It is not shown (§3.7) | |
+| A new code or group | It goes to the trash | My copy has one with that name (below) |
+| A code or group renamed, described anew, recolored, moved, merged or unmerged | It is as before | Both copies changed the same; or two moves or merges cannot both hold |
+| A code or group deleted | It stays | My copy has changed or used it since. The same if I deleted it and the file has changed or used it since |
+| Another order in a group | My order stays, also if both copies changed it | |
+| A new codebook | It is among the deleted codebooks | |
+| A codebook renamed, locked, unlocked or deleted | It is as before | Both copies changed the same; or it was locked or deleted, and my copy has changed it since |
+| A consensus set, changed or cleared | It is as before | Both copies set a different one |
+| Units added with an import | None of them counts (§3.7) | |
+| A unit with other values, left out or brought back | It is as before | Both copies changed it |
+| What the columns are for (§6), part by part, and independent coding | It is as before | Both copies changed the same part |
+
+A conflict is settled by keeping mine or using theirs; a name or a description can also be written
+anew. Of two moves or merges that cannot both hold (two groups moved into each other, a code merged
+both ways), the one I decide for holds, and the other is taken back. A change that makes no
+difference any more because of another choice, like the new name of a code whose deletion I take in,
+is not shown.
+
+Taking in the deletion of a group does not delete what I have put into it since. That moves up one
+level.
+
+**The same code made twice.** Two coders who build up a codebook apart often make the same code. A
+new code or group can therefore be marked as **the same as** one of mine: they become one, with the
+codings of both, my code's name, color and place, and the description I choose.
+
+- One with the same name in the same place, regardless of case, is preset to be the same. If both
+  have a description and they differ, I choose.
+- With the same name elsewhere, I have to say whether it is the same.
+- With a similar name, or if it is used on mostly the same units as one of mine, that is suggested.
+
+**Locked codebooks.** Changes by somebody who did not know that a codebook is locked in my copy are
+preset to be left out. I can still take them in; it stays locked. Taking in a lock sets the codebook
+back to what it was when it was locked: that is said, and I have to settle it if whoever locked it
+did not know of my changes. Unlocking a codebook later brings back nothing that a merge left out.
+
+**My own work** from another copy, for example from a second computer, comes in like that of others.
+My comments always do.
+
+**What happens to my decisions.** They are my own changes, made on top of everybody's work. Nobody
+else's work is altered. When others merge my file, my decisions are ordinary changes to them, which
+they can take in or leave out in turn. So anyone can merge with anyone, in any order: once everyone
+has taken in what the others decided, all copies say the same.
+
+AC: every kind of change in the table is shown, can be taken in and can be left out; taking in all
+of them gives what both copies together say, and leaving out all of them what my copy said before;
+three copies that were changed and merged in any order agree after one of them has merged the
+others and these have merged it.
 
 ## 4. Workspace
 
