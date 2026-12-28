@@ -1,32 +1,15 @@
 /**
- * The projects kept in this browser (web/ARCHITECTURE.md §4): one directory each in the
- * origin-private file system. This is the only module that can delete, and it can reach
- * nothing but those directories.
+ * The projects kept in this browser (web/ARCHITECTURE.md §4): their files, and removing them with
+ * all that is kept beside them.
  */
+import type { ProjectFile } from "$lib/core";
 import { isNotFound } from "$lib/errors";
-import { PROJECT_FILE, ProjectStore } from "./project-store";
-
-const PROJECTS = "projects";
-/** Where version 2.0 kept the files of 1.x projects as they were, one directory per version. */
-const ORIGINALS = "backups";
-
-async function root(name: string): Promise<FileSystemDirectoryHandle> {
-	return (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
-}
-
-/** The directories in another, by name. */
-async function directories(
-	parent: FileSystemDirectoryHandle,
-): Promise<[string, FileSystemDirectoryHandle][]> {
-	const out: [string, FileSystemDirectoryHandle][] = [];
-	for await (const [name, handle] of parent.entries())
-		if (handle.kind === "directory") out.push([name, handle as FileSystemDirectoryHandle]);
-	return out;
-}
+import { directoriesIn, ORIGINALS, PLACES, PROJECTS, removeFrom, rootOf } from "./places";
+import { PROJECT_FILE, ProjectStore, segments } from "./project-store";
 
 /** The place of a project that is kept in this browser. */
 export async function workingCopy(projectId: string): Promise<ProjectStore> {
-	return new ProjectStore(await (await root(PROJECTS)).getDirectoryHandle(projectId));
+	return new ProjectStore(await (await rootOf(PROJECTS)).getDirectoryHandle(projectId));
 }
 
 /** Whether a project is kept here. An interrupted copy, which has no `project.json`, is not. */
@@ -44,8 +27,27 @@ export async function hasWorkingCopy(projectId: string): Promise<boolean> {
 export async function createWorkingCopy(projectId: string): Promise<ProjectStore> {
 	await deleteWorkingCopy(projectId);
 	return new ProjectStore(
-		await (await root(PROJECTS)).getDirectoryHandle(projectId, { create: true }),
+		await (await rootOf(PROJECTS)).getDirectoryHandle(projectId, { create: true }),
 	);
+}
+
+/**
+ * Puts these files in the place of all files of a project. If it is interrupted, only some of them
+ * are: whoever calls this has to see to it that it is done again (§5.5).
+ */
+export async function replaceFiles(projectId: string, files: ProjectFile[]): Promise<void> {
+	const directory = await (await rootOf(PROJECTS)).getDirectoryHandle(projectId);
+	const store = new ProjectStore(directory);
+	for (const { path, bytes } of files) await store.write(path, bytes);
+	const kept = new Set(files.map((f) => f.path));
+	for (const { path } of await store.files()) {
+		if (kept.has(path)) continue;
+		const [parent, name] = segments(path);
+		await removeFrom(
+			parent === null ? directory : await directory.getDirectoryHandle(parent),
+			name,
+		);
+	}
 }
 
 export interface WorkingCopy {
@@ -76,12 +78,12 @@ async function nameOf(store: ProjectStore): Promise<string | null> {
 }
 
 export async function listWorkingCopies(): Promise<WorkingCopy[]> {
-	const kept = new Map(await directories(await root(ORIGINALS)));
+	const kept = new Map(await directoriesIn(await rootOf(ORIGINALS)));
 	const out: WorkingCopy[] = [];
-	for (const [projectId, handle] of await directories(await root(PROJECTS))) {
+	for (const [projectId, handle] of await directoriesIn(await rootOf(PROJECTS))) {
 		const store = new ProjectStore(handle);
 		const versions = kept.get(projectId);
-		const originals = versions ? await directories(versions) : [];
+		const originals = versions ? await directoriesIn(versions) : [];
 		out.push({
 			projectId,
 			name: await nameOf(store),
@@ -92,15 +94,9 @@ export async function listWorkingCopies(): Promise<WorkingCopy[]> {
 	return out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }
 
-/** Deletes a project and everything kept with it. */
+/** Deletes a project and everything kept beside it. */
 export async function deleteWorkingCopy(projectId: string): Promise<void> {
-	for (const place of [PROJECTS, ORIGINALS]) {
-		try {
-			await (await root(place)).removeEntry(projectId, { recursive: true });
-		} catch (e) {
-			if (!isNotFound(e)) throw e;
-		}
-	}
+	for (const place of PLACES) await removeFrom(await rootOf(place), projectId);
 }
 
 /**

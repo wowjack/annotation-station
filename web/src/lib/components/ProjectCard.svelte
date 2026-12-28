@@ -32,7 +32,7 @@
 
 	const MAX_CODERS = 8;
 
-	const details = $derived(describeProject(copy.store));
+	const details = $derived(describeProject(copy));
 	/** Not before it has been read: below it says why if it cannot be. */
 	let openable = $state(false);
 	$effect(() => {

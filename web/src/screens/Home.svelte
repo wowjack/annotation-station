@@ -40,7 +40,13 @@
 	function bringIn(input: HTMLInputElement) {
 		const file = input.files?.[0];
 		input.value = "";
-		if (file) void attempt(async () => onOpened(await importProject(file)));
+		if (!file) return;
+		void attempt(async () => {
+			const { project, merge } = await importProject(file);
+			if (merge === null) return onOpened(project);
+			await project.close();
+			throw new Error("This project is already in this browser. Nothing was changed.");
+		});
 	}
 </script>
 

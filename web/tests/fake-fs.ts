@@ -1,13 +1,25 @@
 /**
- * An in-memory fake of the directory-handle API subset `DirectoryHandleStore` uses
- * (web/ARCHITECTURE.md §14.1). Writes replace a file only on `close()`, as browsers do.
+ * An in-memory fake of the directory-handle API subset the app uses (web/ARCHITECTURE.md §14.1).
+ * Writes replace a file only on `close()`, as browsers do.
  */
 
+/** Counts the changes to a file system, and can put an end to them. */
 export class FakeClock {
+	changes = 0;
+	/** After this many changes nothing works any more, as when the browser is closed. */
+	endsAfter = Number.POSITIVE_INFINITY;
+
 	constructor(public now = 1_000) {}
+
 	tick(): number {
 		this.now += 1;
 		return this.now;
+	}
+
+	/** Called before each change. */
+	change(): void {
+		if (this.changes >= this.endsAfter) throw new Error("the browser was closed");
+		this.changes += 1;
 	}
 }
 
@@ -42,6 +54,7 @@ export class FakeFile {
 				pending = bytes.slice();
 			},
 			close: async () => {
+				this.clock.change();
 				this.content = pending ?? new Uint8Array();
 				this.lastModified = this.clock.tick();
 			},
@@ -66,6 +79,7 @@ export class FakeDir {
 		if (found instanceof FakeDir) return found;
 		if (found || !options?.create)
 			throw new DOMException(name, found ? "TypeMismatchError" : "NotFoundError");
+		this.clock.change();
 		const dir = new FakeDir(name, this.clock);
 		this.children.set(name, dir);
 		return dir;
@@ -76,6 +90,7 @@ export class FakeDir {
 		if (found instanceof FakeFile) return found;
 		if (found || !options?.create)
 			throw new DOMException(name, found ? "TypeMismatchError" : "NotFoundError");
+		this.clock.change();
 		const file = new FakeFile(name, this.clock);
 		this.children.set(name, file);
 		return file;
@@ -86,6 +101,7 @@ export class FakeDir {
 		if (!found) throw new DOMException(name, "NotFoundError");
 		if (found instanceof FakeDir && found.children.size > 0 && !options?.recursive)
 			throw new DOMException(name, "InvalidModificationError");
+		this.clock.change();
 		this.children.delete(name);
 	}
 

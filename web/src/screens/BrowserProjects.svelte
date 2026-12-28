@@ -3,13 +3,13 @@
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
-	import { undownloadedCoders } from "$lib/session/downloads";
 	import {
 		downloadOriginal,
 		downloadProject,
 		type OpenedProject,
 		openProject,
 		removeProject,
+		undownloadedIn,
 	} from "$lib/session/projects";
 	import { listWorkingCopies, type WorkingCopy } from "$lib/storage/working-copies";
 
@@ -32,7 +32,7 @@
 		copies = await Promise.all(
 			(await listWorkingCopies()).map(async (copy) => ({
 				...copy,
-				undownloaded: await undownloadedCoders(copy.projectId, await copy.store.files()),
+				undownloaded: await undownloadedIn(copy),
 			})),
 		);
 	}

@@ -39,7 +39,7 @@ deliberate decision by the project owner; app-level encryption is listed as futu
 | T5 | The served app is tampered with (dependency, CI or hosting compromise) | Few dependencies, each justified; lockfiles committed and installed exactly; `cargo audit` and `npm audit` in CI; GitHub Actions pinned by commit; deployment only from `main` | Users trust whatever the site serves on each visit. A lab that needs more can host a pinned build itself |
 | T6 | Someone without permission reads a project file | None in the app. Files are plain JSON by design | **Accepted.** Protect the files with the drive's permissions and disk encryption, and send them only through services your data may use |
 | T7 | Someone who has the project alters or forges work, or acts as another coder | Each person's work is in their own file, so accidents are contained; nothing prevents deliberate edits | **Accepted.** Rely on trust within the team and on keeping the files that were sent |
-| T8 | Work is lost through a bug or a storage glitch | The app writes only the current coder's file, as a whole-file atomic replace, and a project is open in one tab at a time; a project that cannot be read is never written to; on a core fault the app stops writing; a failed write is a persistent banner that offers the project for download, unsaved changes included | The last ~2 s before a crash or forced close can be lost. What was not downloaded is lost with the browser's storage (T10) |
+| T8 | Work is lost through a bug or a storage glitch | The app writes only the current coder's file, as a whole-file atomic replace, and a project is open in one tab at a time; a merge replaces all files completely or not at all, and the last ten states before one are kept; a project that cannot be read is never written to; on a core fault the app stops writing; a failed write is a persistent banner that offers the project for download, unsaved changes included | The last ~2 s before a crash or forced close can be lost. What was not downloaded is lost with the browser's storage (T10) |
 | T9 | Study data is left behind in a browser on a shared computer | The home screen lists every project in the browser, and removing one there deletes it and what `localStorage` remembers of it. `localStorage` gets a SHA-256 of each coder's last downloaded file, never content | Anyone using the same browser profile can open the projects, and sees the names and progress of their coders on the home screen |
 | T10 | Browser deletes a working copy | `navigator.storage.persist()` is requested; an "undownloaded changes" indicator and a close-tab prompt | **Safari can delete a site's data after seven days without use.** Stated in the app; users must download the project each session |
 | T11 | A cell in an export is executed as a formula by a spreadsheet program | The workbook export writes every cell as a string, never a formula (tested on names starting with `=`); the Export dialog says to use it for spreadsheet programs | CSV exports are written verbatim, so a code named `=…` would be a formula if the CSV is opened in a spreadsheet. **Accepted**; use the workbook export for spreadsheet programs. The same holds for the agreement and summary CSVs, which have no workbook form |
@@ -117,10 +117,12 @@ deliberate decision by the project owner; app-level encryption is listed as futu
 5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes the
    current coder's own file, and no access to storage. An end-to-end test records every file the app
    writes or deletes over a session: only that one.
-6. The only code that deletes, `web/src/lib/storage/working-copies.ts`, reaches nothing but the
-   directories of projects in OPFS (`web/ARCHITECTURE.md` §4) and the folder handles that versions
-   before 3.0 kept.
-7. No study data in `localStorage` or IndexedDB. OPFS is used only for the projects
+6. The only code that deletes, `web/src/lib/storage/`, reaches nothing but the directories of projects
+   in OPFS (`web/ARCHITECTURE.md` §4) and the folder handles that versions before 3.0 kept. The files
+   of a project are deleted only with the project, or when all of them are replaced, and then the
+   state before is kept.
+7. No study data in `localStorage` or IndexedDB. OPFS is used only for the projects and what belongs
+   to them: their earlier states and the files being merged. Removing a project removes these too
    (`docs/SPEC.md` §11).
 8. Exports go through the core; the workbook writer never uses a formula API.
 9. Trusted Types are enforced: the browser refuses any string given to an HTML or script

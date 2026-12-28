@@ -4,6 +4,7 @@
  */
 import type { ProjectFile } from "$lib/core";
 import { isNotFound } from "$lib/errors";
+import { writeWhole } from "./places";
 
 export const PROJECT_FILE = "project.json";
 const DATA = "data";
@@ -43,17 +44,7 @@ export class ProjectStore {
 
 	/** Replaces the whole file, creating it (and its directory) if needed. */
 	async write(path: string, bytes: Uint8Array): Promise<void> {
-		const handle = await this.fileHandle(path, true);
-		// The browser writes to a copy and replaces the file only on close(), so a reader
-		// sees the old or the new content, never a mix.
-		const writable = await handle.createWritable();
-		try {
-			await writable.write(bytes as Uint8Array<ArrayBuffer>);
-			await writable.close();
-		} catch (e) {
-			await writable.abort().catch(() => {});
-			throw e;
-		}
+		await writeWhole(await this.fileHandle(path, true), bytes);
 	}
 
 	/** The `.json` files in one directory, by name; none if it does not exist. */

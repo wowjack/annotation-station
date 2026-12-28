@@ -1,4 +1,4 @@
-/** What this browser can do (web/ARCHITECTURE.md §4.3). */
+/** What this browser can do (web/ARCHITECTURE.md §4.4). */
 
 /**
  * Can it keep projects? Some versions lack the API, and private windows may refuse it,

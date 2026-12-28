@@ -1,18 +1,22 @@
 /** Opening, adding, downloading and removing the projects of this browser (web/ARCHITECTURE.md §5, §10). */
 import { CoreError, type ProjectFile, packFiles, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
-import { isNotFound } from "$lib/errors";
+import { isNotFound, messageOf } from "$lib/errors";
+import { PENDING } from "$lib/storage/places";
 import { PROJECT_FILE, type ProjectStore } from "$lib/storage/project-store";
+import { Shelf } from "$lib/storage/shelf";
 import {
 	askToPersist,
 	createWorkingCopy,
 	deleteWorkingCopy,
 	hasWorkingCopy,
+	replaceFiles,
 	type WorkingCopy,
 	workingCopy,
 } from "$lib/storage/working-copies";
-import { recordDownloaded, wholeProject } from "./downloads";
+import { recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
 import { now } from "./entropy";
+import { forgetCopies } from "./identity";
 import { lockProject, type Release } from "./lock";
 
 /** More than any project can usefully be; a larger file is not read at all. */
@@ -24,8 +28,25 @@ export interface OpenedProject {
 	name: string;
 	session: Session;
 	store: ProjectStore;
+	/**
+	 * Puts these files in the place of all of its files, completely or not at all, and opens the
+	 * project again (§5.5). This one is over then. Before that, nothing may be written any more. If
+	 * it fails with anything but `ReplacedLater`, nothing has changed.
+	 */
+	replace: (files: ProjectFile[]) => Promise<OpenedProject>;
 	/** Lets go of the project, so that it can be opened again. */
 	close: Release;
+}
+
+/** The files of a project will be replaced once it is opened again; until then it is closed. */
+export class ReplacedLater extends Error {
+	constructor(why: string) {
+		const reason = why.replace(/\.$/, "");
+		super(
+			`The project could not be written (${reason}). Nothing is lost: it is finished when you open the project again.`,
+		);
+		this.name = "ReplacedLater";
+	}
 }
 
 /** Runs `work` while this tab alone has the project. `work` lets go of it, unless it fails. */
@@ -46,17 +67,51 @@ async function whileLocked<T>(
 	}
 }
 
+/** Where the files are that are to replace a project's: all of them in one. */
+const pendingOf = (projectId: string) => new Shelf(PENDING, [projectId]);
+const PENDING_FILE = "project.zip";
+
+/** Goes on with replacing the files of a project, if that was begun. */
+async function replacePending(projectId: string): Promise<void> {
+	const pending = pendingOf(projectId);
+	const zip = await pending.read(PENDING_FILE);
+	if (zip === null) return;
+	await replaceFiles(projectId, unpackBundle(zip));
+	// Before anybody works in the project: from now on, what is there is newer.
+	await pending.remove(PENDING_FILE);
+}
+
+/** The files of a project. While they are being replaced (§5.5), they are the new ones. */
+async function filesOf({ projectId, store }: WorkingCopy): Promise<ProjectFile[]> {
+	const zip = await pendingOf(projectId).read(PENDING_FILE);
+	return zip === null ? store.files() : unpackBundle(zip);
+}
+
 async function open(projectId: string, release: Release): Promise<OpenedProject> {
 	const store = await workingCopy(projectId).catch((e) => {
 		throw isNotFound(e) ? new Error("This project is no longer in this browser.") : e;
 	});
+	await replacePending(projectId);
 	const session = Session.open(await store.files(), now());
 	let closed: Promise<void> | null = null;
 	const close = () => {
 		closed ??= release().finally(() => session.free());
 		return closed;
 	};
-	return { projectId, name: session.query({ query: "project" }).name, session, store, close };
+	const replace = async (files: ProjectFile[]) => {
+		await pendingOf(projectId).write(PENDING_FILE, packFiles(files));
+		// From here on, these are the project.
+		closed = Promise.resolve();
+		session.free();
+		try {
+			return await open(projectId, release);
+		} catch (e) {
+			await release();
+			throw new ReplacedLater(messageOf(e));
+		}
+	};
+	const { name } = session.query({ query: "project" });
+	return { projectId, name, session, store, replace, close };
 }
 
 export function openProject(projectId: string): Promise<OpenedProject> {
@@ -79,6 +134,7 @@ export async function addProject(files: ProjectFile[]): Promise<OpenedProject> {
 		if (await hasWorkingCopy(projectId))
 			throw new Error("This project is already in this browser. Nothing was changed.");
 		const store = await createWorkingCopy(projectId);
+		forgetCopies(projectId);
 		askToPersist();
 		try {
 			// `project.json` goes last: without it, an interrupted copy cannot be opened.
@@ -93,19 +149,34 @@ export async function addProject(files: ProjectFile[]): Promise<OpenedProject> {
 	});
 }
 
-/** The files in a project file (`.zip`), all checked. */
-export async function readProjectFile(file: File): Promise<ProjectFile[]> {
-	if (file.size > MAX_FILE_BYTES)
-		throw new Error(`${file.name} is larger than 500 MB, the most the app reads.`);
-	return unpackBundle(new Uint8Array(await file.arrayBuffer()));
+/** A project file, to be merged into a project that is open. */
+export interface ToMerge {
+	name: string;
+	zip: Uint8Array;
 }
 
-/** Opens a project file from outside this browser. */
-export async function importProject(file: File): Promise<OpenedProject> {
-	const files = await readProjectFile(file);
+/** Reads a project file whole, without looking into it. */
+export async function readFile(file: File): Promise<ToMerge> {
+	if (file.size > MAX_FILE_BYTES)
+		throw new Error(`${file.name} is larger than 500 MB, the most the app reads.`);
+	return { name: file.name, zip: new Uint8Array(await file.arrayBuffer()) };
+}
+
+/**
+ * Opens a project file from outside this browser. If its project is here already, that is opened,
+ * and the file is to be merged into it.
+ */
+export async function importProject(
+	file: File,
+): Promise<{ project: OpenedProject; merge: ToMerge | null }> {
+	const read = await readFile(file);
+	const files = unpackBundle(read.zip);
+	const projectId = projectIdOf(files);
+	if (await hasWorkingCopy(projectId))
+		return { project: await openProject(projectId), merge: read };
 	const project = await addProject(files);
-	await recordDownloaded(project.projectId, files);
-	return project;
+	await recordDownloaded(projectId, files);
+	return { project, merge: null };
 }
 
 /** What the home screen says about a project (SPEC §3.1). */
@@ -121,8 +192,8 @@ export interface ProjectDetails {
 	changed: number | null;
 }
 
-export async function describeProject(store: ProjectStore): Promise<ProjectDetails> {
-	const session = Session.open(await store.files(), now());
+export async function describeProject(copy: WorkingCopy): Promise<ProjectDetails> {
+	const session = Session.open(await filesOf(copy), now());
 	try {
 		const info = session.query({ query: "project" });
 		return {
@@ -131,7 +202,7 @@ export async function describeProject(store: ProjectStore): Promise<ProjectDetai
 			codes: info.codes,
 			coders: info.coders.map((c) => ({ id: c.id, name: c.name, coded: c.units_coded })),
 			created: info.created,
-			changed: await store.lastSaved(),
+			changed: await copy.store.lastSaved(),
 		};
 	} finally {
 		session.free();
@@ -140,16 +211,29 @@ export async function describeProject(store: ProjectStore): Promise<ProjectDetai
 
 const ZIP = "application/zip";
 
+/** The coders whose work in a project has changes that are nowhere else. */
+export async function undownloadedIn(copy: WorkingCopy): Promise<string[]> {
+	const files = await filesOf(copy).catch((e) => {
+		if (!(e instanceof CoreError)) throw e;
+		return copy.store.files();
+	});
+	return undownloadedCoders(copy.projectId, files);
+}
+
 /** Gives the whole project, as one `.zip`, to the browser to save. */
-export async function downloadProject({ projectId, store }: WorkingCopy): Promise<void> {
-	const files = await store.files();
+export async function downloadProject(copy: WorkingCopy): Promise<void> {
+	const { projectId, store } = copy;
+	let files: ProjectFile[];
 	let session: Session;
 	try {
+		files = await filesOf(copy);
 		session = Session.open(files, now());
 	} catch (e) {
 		if (!(e instanceof CoreError)) throw e;
 		// This version cannot open it: its files as they are.
-		download({ name: `${projectId}.zip`, mime: ZIP, bytes: packFiles(files) });
+		const pending = await pendingOf(projectId).read(PENDING_FILE);
+		const bytes = pending ?? packFiles(await store.files());
+		download({ name: `${projectId}.zip`, mime: ZIP, bytes });
 		return;
 	}
 	try {

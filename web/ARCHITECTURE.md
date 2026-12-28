@@ -56,11 +56,14 @@ web/
    │  │  ├─ types/                 TypeScript types generated from Rust (committed)
    │  │  └─ index.ts               typed wrapper: init, Session, import job, errors
    │  ├─ storage/
+   │  │  ├─ places.ts              the directories of OPFS; writing whole files, deleting
    │  │  ├─ project-store.ts       ProjectStore: the files of one project (§4.1)
-   │  │  ├─ working-copies.ts      the projects in this browser; the only code that deletes
+   │  │  ├─ working-copies.ts      the projects in this browser (§4.2)
+   │  │  ├─ shelf.ts               Shelf: files kept beside a project (§4.3)
    │  │  └─ capabilities.ts        can this browser keep projects, and for how long?
    │  ├─ session/
-   │  │  ├─ projects.ts            open, add, describe, download and remove projects
+   │  │  ├─ projects.ts            open, add, replace, describe, download and remove projects
+   │  │  ├─ earlier.ts             the project as it was before a merge (§5.5)
    │  │  ├─ lock.ts                one tab per project (§5.1)
    │  │  ├─ app-session.svelte.ts  reactive state: revision, save status, queries, commands
    │  │  ├─ saver.ts               when my file is written (§5.2)
@@ -116,8 +119,17 @@ this browser profile. The app never asks for access to the user's own files.
 
 ```
 projects/<project id>/                 the files of one project (FORMATS)
+pending/<project id>/project.zip       what is to take their place (§5.5)
+earlier/<project id>/<time>.zip        what they were before a merge, and
+earlier/<project id>/<time>.json       what followed (§5.5)
+merges/<project id>/<coder id>/        the file somebody is merging (§5.6)
 backups/<project id>/<version>/        only from version 2.0 (§10.1)
 ```
+
+`places.ts` names these directories. Every write goes through its `writeWhole`, which uses
+`createWritable()`: the browser writes to a copy and replaces the file only when `close()` succeeds,
+so a reader sees the old or the new content, never a partial file. A new file is there, empty, from
+before its first content is.
 
 ### 4.1 One project: `ProjectStore`
 
@@ -130,20 +142,25 @@ class ProjectStore {
 }
 ```
 
-It refuses any path that is not a project file's. `write` goes through `createWritable()`, which
-writes to a copy and replaces the file only when `close()` succeeds, so a reader sees the old or
-the new content, never a partial file. It cannot delete.
+It refuses any path that is not a project file's. It cannot delete.
 
-`ProjectStore.write` is used in two places: when a project is added (`addProject`), and for the
-current coder's own file.
+`ProjectStore.write` is used in three places: when a project is added (`addProject`), when all of
+its files are replaced (`replaceFiles`, §5.5), and for the current coder's own file.
 
 ### 4.2 All projects: `working-copies.ts`
 
-Lists, finds, makes and deletes the directories of projects. It is the only module that can
-delete, and it reaches nothing but the directories above. It also forgets the folders that
-versions before 3.0 worked in (their handles were in IndexedDB).
+Lists, finds, makes and deletes the directories of projects, and replaces all files of one. Deleting
+a project deletes what is kept beside it too, and the project itself last: until that is gone,
+removing it can be tried again. It also forgets the folders that versions before 3.0 worked in (their
+handles were in IndexedDB).
 
-### 4.3 Capabilities
+### 4.3 Beside a project: `Shelf`
+
+A `Shelf` is a directory of whole files that belong to a project but are no part of it: `pending`,
+`earlier` or `merges`, and the path within. It reads, writes, lists and removes files by name, and
+cannot be made for `projects`. An empty file was never finished, and counts as none.
+
+### 4.4 Capabilities
 
 `capabilities.ts` answers two questions. Can the browser keep projects? If not, the home screen
 says so and offers nothing else. Is it one that deletes a site's data after seven days without use?
@@ -209,6 +226,29 @@ and its memory can no longer be trusted. The wrapper then:
 2. shows a full-screen message: work up to the last "Saved" is safe in the coder file;
    reload to continue;
 3. logs the panic message to the console.
+
+### 5.5 Replacing all files
+
+A merge, and going back to an earlier state, put other files in the place of all files of a project.
+That must happen completely or not at all, and OPFS replaces only one file at a time. So
+`OpenedProject.replace`, under the lock that the project is open with:
+
+1. writes the whole new state to `pending/<project id>/project.zip`. If that fails, nothing has
+   changed and the session goes on;
+2. opens the project again. **Opening always looks for a pending file first**, writes its files over
+   the project's, deletes the ones that are not in it, and then the pending file. Only then does
+   anybody work in the project.
+
+If the browser is closed after step 1, or writing fails, the next opening does step 2 again from the
+start. The app then says that the project is finished when it is opened again (`ReplacedLater`).
+Until then, whatever reads a project without opening it (its card, what is not downloaded, the
+download on the home screen) reads the pending file.
+
+`AppSession.replace` wraps this for a session: it saves, refuses commands from then on, keeps the
+present state with `keepEarlier` (`earlier.ts`: the last ten, each a `.zip` and a note of what
+followed), and ends. `returnTo` does the same with the files of an earlier state. It also forgets
+which copies are the ones here (`forgetCopies`): others can have what this copy did after that state,
+so whoever goes on does it in another copy of theirs (`docs/FORMATS.md` §1.4).
 
 ## 6. Reactive state
 
@@ -286,7 +326,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 | Where | What |
 |---|---|
 | `localStorage` | last identity per project id; the number of the copy here per project and coder (§5.1); the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
-| OPFS | the projects (§4) |
+| OPFS | the projects, and what is kept beside them (§4) |
 
 Everything in `localStorage` is checked when read and falls back to the default when
 it is not as expected, so no version of the app breaks on what another stored
@@ -449,10 +489,11 @@ the chosen renderer).
 
 The functions of `session/projects.ts`, all of which work on §4's storage and take §5.1's lock:
 
-- **`addProject`** keeps the files of a new project or of a `.zip` (`importProject`, which has the
-  core unpack and check it first). A project that is already there is never replaced. `project.json`
-  is written last, so an interrupted one cannot be opened; it is listed as unfinished, and adding the
-  project again starts over. If storage runs out, what was written is deleted again.
+- **`addProject`** keeps the files of a new project or of a `.zip`. `project.json` is written last, so
+  an interrupted one cannot be opened; it is listed as unfinished, and adding the project again
+  starts over. If storage runs out, what was written is deleted again.
+- **`importProject`** has the core unpack and check a `.zip` and adds its project. If that is here
+  already, it is opened as it is, and the file is handed back to be merged into it.
 - **`downloadProject`** saves the bundle from the home screen, where nobody has said who they are, so
   that it names nobody (FORMATS §9). The Export dialog does the same for the open project, and names
   the coder.
@@ -574,9 +615,12 @@ Summarized here because they constrain everyday UI work; the reasoning is in
 
 Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 
-- `ProjectStore` against an in-memory fake of the directory-handle API subset.
-- The projects of the browser on the same fake: adding, opening in one tab at a time, damaged and
-  interrupted ones, removing; what counts as downloaded.
+- `ProjectStore` against an in-memory fake of the directory-handle API subset (`fake-fs.ts`).
+- The projects of the browser on the same fake (`browser.ts`): adding, opening in one tab at a time,
+  damaged and interrupted ones, removing; what counts as downloaded.
+- Replacing a project (`replacing.test.ts`): the browser is closed after every single change to its
+  files, or refuses every single write, and the project is as before or as after. Earlier states, and
+  the file being merged.
 - The saver with fake timers: delays, changes during a write, retry after a failed write.
 - The core wrapper: error conversion, fatal handling.
 - Renderer registry: unique ids, valid option specs.

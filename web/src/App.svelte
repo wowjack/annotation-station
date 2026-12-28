@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Screen switching (web/ARCHITECTURE.md §7) and the fatal stop (§5.6).
+	// Screen switching (web/ARCHITECTURE.md §7) and the fatal stop (§5.4).
 	import { onFatal } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { type OpenedProject, openProject } from "$lib/session/projects";

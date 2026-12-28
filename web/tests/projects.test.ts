@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
-import { recordDownloaded, undownloadedCoders, wholeProject } from "$lib/session/downloads";
+import { type ProjectFile, Session, unpackBundle } from "$lib/core";
+import { recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
 import { rememberedCopy, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
 	addProject,
@@ -8,83 +8,22 @@ import {
 	importProject,
 	openProject,
 	removeProject,
+	undownloadedIn,
 } from "$lib/session/projects";
 import { mayDeleteStoredData } from "$lib/storage/capabilities";
-import { listWorkingCopies, workingCopy } from "$lib/storage/working-copies";
-import { FakeDir } from "./fake-fs";
+import { listWorkingCopies, type WorkingCopy, workingCopy } from "$lib/storage/working-copies";
+import { newBrowser, newProject, show, T, withCoder } from "./browser";
+import type { FakeDir } from "./fake-fs";
 import { bytes, entropy, loadCore, text } from "./wasm";
 
-const T = 1_800_000_000_000;
 let opfs: FakeDir;
-
-/** Web Locks as far as the app uses them: exclusive, if available. */
-function fakeLocks() {
-	const held = new Set<string>();
-	return {
-		async request(
-			name: string,
-			_options: LockOptions,
-			run: (lock: { name: string } | null) => Promise<void> | undefined,
-		) {
-			if (held.has(name)) return run(null);
-			held.add(name);
-			try {
-				await run({ name });
-			} finally {
-				held.delete(name);
-			}
-		},
-	};
-}
-
-/** `localStorage`: entries are the object's own properties, methods are not. */
-function fakeLocalStorage(): Storage {
-	return Object.create({
-		getItem(this: Record<string, string>, key: string) {
-			return this[key] ?? null;
-		},
-		setItem(this: Record<string, string>, key: string, value: string) {
-			this[key] = value;
-		},
-		removeItem(this: Record<string, string>, key: string) {
-			delete this[key];
-		},
-	}) as Storage;
-}
 
 beforeAll(loadCore);
 beforeEach(() => {
-	opfs = new FakeDir();
-	vi.stubGlobal("navigator", {
-		storage: { getDirectory: async () => opfs.asHandle(), persist: async () => true },
-		locks: fakeLocks(),
-	});
-	vi.stubGlobal("localStorage", fakeLocalStorage());
+	opfs = newBrowser();
 });
 afterEach(() => vi.unstubAllGlobals());
 
-/** A new project's files. */
-function newProject(csv = "text\none\ntwo\n"): ProjectFile[] {
-	const job = new ImportJob();
-	job.addFile("a.csv", bytes(csv), 1);
-	const setup = job.preview("long-table", {}).default_setup;
-	const files = job.createProject("long-table", {}, "Study", setup, T, entropy(9));
-	job.free();
-	return files;
-}
-
-/** The project after someone joined it and added a code, their id, and it as a `.zip`. */
-function withCoder(files: ProjectFile[], name: string, seed: number) {
-	const s = Session.open(files, T);
-	const id = s.setIdentity({ kind: "new", name }, T, entropy(seed));
-	s.execute({ command: "create_node", kind: "code", name: "Hope" }, T + 1, entropy(seed + 1));
-	const { name: zipName, bytes: zip } = s.export(wholeProject());
-	const result = { id, files: s.files(), zip: new File([zip as BlobPart], zipName) };
-	s.free();
-	return result;
-}
-
-const show = (files: ProjectFile[]) => files.map((f) => [f.path, text(f.bytes)]);
 const stored = async (projectId: string) => show(await (await workingCopy(projectId)).files());
 
 /** Adds the project and lets go of it. Returns its id. */
@@ -92,6 +31,13 @@ async function add(files: ProjectFile[]): Promise<string> {
 	const project = await addProject(files);
 	await project.close();
 	return project.projectId;
+}
+
+/** The only project that is kept. */
+async function kept(): Promise<WorkingCopy> {
+	const [copy, ...others] = await listWorkingCopies();
+	if (copy === undefined || others.length > 0) throw new Error("not exactly one project");
+	return copy;
 }
 
 /** The directory of a project in the fake browser. */
@@ -115,8 +61,14 @@ describe("adding a project", () => {
 	it("never replaces one that is there", async () => {
 		const files = newProject();
 		const projectId = await add(files);
-		const { zip } = withCoder(files, "Alex", 20);
-		await expect(importProject(zip)).rejects.toThrow("already in this browser");
+		const { files: theirs, zip } = withCoder(files, "Alex", 20);
+		await expect(addProject(theirs)).rejects.toThrow("already in this browser");
+		// A file of it is to be merged, once somebody has said who they are.
+		const { project, merge } = await importProject(zip);
+		expect(merge?.name).toBe(zip.name);
+		expect(show(unpackBundle(merge?.zip ?? new Uint8Array()))).toEqual(show(theirs));
+		expect(show(project.session.files())).toEqual(show(files));
+		await project.close();
 		expect(await stored(projectId)).toEqual(show(files));
 	});
 
@@ -198,7 +150,8 @@ describe("opening a project", () => {
 	it("is not needed to see how far it is", async () => {
 		const { files } = withCoder(newProject(), "Alex", 20);
 		const projectId = await add(files);
-		const details = await describeProject(await workingCopy(projectId));
+		expect(projectId).toBe((await kept()).projectId);
+		const details = await describeProject(await kept());
 		expect(details).toMatchObject({ units: 2, coded: 0, codes: 1, created: T });
 		expect(details.coders.map((c) => [c.name, c.coded])).toEqual([["Alex", 0]]);
 		expect(details.changed).toBeGreaterThan(0);
@@ -225,11 +178,13 @@ describe("what was downloaded", () => {
 
 	it("includes what came in a file, but not what was made here", async () => {
 		const { id, files, zip } = withCoder(newProject(), "Alex", 20);
-		const project = await importProject(zip);
+		const { project, merge } = await importProject(zip);
+		expect(merge).toBeNull();
 		await project.close();
-		expect(await undownloadedCoders(project.projectId, files)).toEqual([]);
+		expect(await undownloadedIn(await kept())).toEqual([]);
 		await removeProject(project.projectId);
-		expect(await undownloadedCoders(await add(files), files)).toEqual([id]);
+		await add(files);
+		expect(await undownloadedIn(await kept())).toEqual([id]);
 	});
 });
 
@@ -252,6 +207,10 @@ describe("removing a project from this browser", () => {
 		const { id, files } = withCoder(newProject(), "Alex", 20);
 		const projectId = await add(files);
 		opfs.put(`backups/${projectId}/1.0/project.json`, "{}");
+		for (const place of ["merges", "earlier", "pending"]) {
+			opfs.put(`${place}/${projectId}/x.json`, "{}");
+			opfs.put(`${place}/other/x.json`, "{}");
+		}
 		opfs.put("projects/other/project.json", '{"name":"Other"}');
 		opfs.put("backups/other/1.0/project.json", "{}");
 		expect(
@@ -264,7 +223,8 @@ describe("removing a project from this browser", () => {
 		rememberIdentity("other", "bo", 0);
 		await removeProject(projectId);
 		expect((await listWorkingCopies()).map((c) => c.name)).toEqual(["Other"]);
-		expect([...(await opfs.getDirectoryHandle("backups")).children.keys()]).toEqual(["other"]);
+		for (const place of ["projects", "backups", "merges", "earlier", "pending"])
+			expect([...(await opfs.getDirectoryHandle(place)).children.keys()]).toEqual(["other"]);
 		expect(Object.keys(localStorage)).toEqual([
 			"annotation-station/identity/other",
 			"annotation-station/copy/other/bo",

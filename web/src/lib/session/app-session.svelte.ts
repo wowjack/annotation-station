@@ -3,6 +3,7 @@
  * saves it, and the state the UI shows. Components read through `query`, which re-runs
  * whenever `revision` changes.
  */
+import type { ProjectFile } from "$lib/core";
 import type { Command } from "$lib/core/types/Command";
 import type { Executed } from "$lib/core/types/Executed";
 import type { ExportRequest } from "$lib/core/types/ExportRequest";
@@ -11,9 +12,10 @@ import type { Query } from "$lib/core/types/Query";
 import type { QueryResult } from "$lib/core/types/QueryResult";
 import { download } from "$lib/download";
 import { recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
+import { dropEarlier, keepEarlier, readEarlier, type Step } from "./earlier";
 import { entropy, now } from "./entropy";
-import { rememberedCopy, rememberIdentity } from "./identity";
-import type { OpenedProject } from "./projects";
+import { forgetCopies, rememberedCopy, rememberIdentity } from "./identity";
+import { type OpenedProject, ReplacedLater } from "./projects";
 import { Saver, type SaveState } from "./saver";
 
 export class AppSession {
@@ -28,6 +30,8 @@ export class AppSession {
 	/** Ends when the project is closed. */
 	private readonly ended = new AbortController();
 	private commands = 0;
+	/** Nothing may change while other files are put in the place of the project's. */
+	private replacing = false;
 
 	private constructor(
 		readonly project: OpenedProject,
@@ -108,6 +112,7 @@ export class AppSession {
 
 	/** One user action; saved right after. */
 	execute(command: Command): Executed {
+		if (this.replacing) throw new Error("The project is being replaced.");
 		const executed = this.project.session.execute(command, now(), entropy());
 		if (executed.revision !== this.revision) this.changed();
 		return executed;
@@ -131,6 +136,46 @@ export class AppSession {
 	/** Resolves when my work is saved, or could not be. */
 	flush(): Promise<void> {
 		return this.saver.flush();
+	}
+
+	/**
+	 * Keeps the project as it is, and puts these files in the place of all of its files (§5.5).
+	 * Resolves to the project, opened again, and when it was kept. This session is over then, and
+	 * also if it fails with `ReplacedLater`. If it fails otherwise, nothing has changed.
+	 */
+	async replace(
+		files: ProjectFile[],
+		step: Step,
+	): Promise<{ project: OpenedProject; kept: number }> {
+		const { projectId, session } = this.project;
+		const me = session.query({ query: "project" }).coders.find((c) => c.id === this.coderId);
+		this.replacing = true;
+		try {
+			await this.flush();
+			if (this.save.status !== "saved")
+				throw new Error("Your last changes are not saved, so nothing was done.");
+			const kept = await keepEarlier(projectId, session.files(), { ...step, by: me?.name ?? "" });
+			const project = await this.project.replace(files).catch(async (e) => {
+				// One state too many does no harm, so this is not worth another message.
+				if (!(e instanceof ReplacedLater)) await dropEarlier(projectId, kept).catch(() => {});
+				throw e;
+			});
+			this.halt();
+			return { project, kept };
+		} catch (e) {
+			if (e instanceof ReplacedLater) this.halt();
+			else this.replacing = false;
+			throw e;
+		}
+	}
+
+	/** Puts the project back as it was when it was kept at `to`, in the same way. */
+	async returnTo(to: number): Promise<OpenedProject> {
+		const { projectId } = this.project;
+		const files = await readEarlier(projectId, to);
+		// Others can have what I did since. The copy that did that is not the one I go on with.
+		forgetCopies(projectId);
+		return (await this.replace(files, { what: "return", to })).project;
 	}
 
 	/** Lets go of the project. What could not be saved is lost. */
