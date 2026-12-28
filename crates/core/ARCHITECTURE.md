@@ -935,8 +935,8 @@ that bind the implementation:
 - Strings beginning with `=` written with `write_string` read back as strings, not
   formulas (SECURITY.md T11).
 - Size: the two crates and `zip` add about 1.2 MB to the WASM module (about 450 KB
-  gzipped). The whole release module is 2.9 MB, 0.86 MB gzipped
-  (1.9 MB before).
+  gzipped). The whole release module is 5.1 MB, 1.3 MB gzipped, of which the names of functions,
+  for stack traces, are 1.4 MB and 0.1 MB.
 - `zip` (pulled in by both) depends on `getrandom`, which it calls only to encrypt
   archives and to name temporary extraction directories, neither of which the core
   uses. The core still has no randomness of its own.
