@@ -23,6 +23,7 @@ use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{BatchId, CoderId, NodeId, ProjectId, UnitId};
 use annotation_station_core::model::{CopyNumber, Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
+use annotation_station_core::query::Query;
 use annotation_station_core::session::{Executed, Identity, Session};
 use serde_json::{Value, json};
 
@@ -198,6 +199,33 @@ pub fn command(json: Value) -> Command {
 pub fn run(s: &mut Session, now: u64, json: Value) -> Executed {
     s.execute(command(json.clone()), now, entropy(now))
         .unwrap_or_else(|e| panic!("{json}: {e:?}"))
+}
+
+/// The answer to a query, as the interface gets it.
+pub fn ask(s: &Session, query: Value) -> Value {
+    let query: Query = serde_json::from_value(query).unwrap();
+    serde_json::to_value(s.query(&query).unwrap()).unwrap()
+}
+
+/// A view of all units that pass the filters, in the order of the data.
+pub fn view(filters: Value) -> Value {
+    json!({"filters": filters, "group_by": [], "order": {"kind": "source"}, "page_size": 50})
+}
+
+/// Every unit as the workspace shows it.
+pub fn page(s: &Session) -> Vec<Value> {
+    let query = json!({"query": "page", "view": view(json!([])), "page": 0});
+    ask(s, query)["units"].as_array().unwrap().clone()
+}
+
+/// The units that pass a filter.
+pub fn found(s: &Session, filter: &Value) -> Vec<String> {
+    let query = json!({"query": "page", "view": view(json!([filter])), "page": 0});
+    let units = ask(s, query)["units"].as_array().unwrap().clone();
+    let ids = units
+        .iter()
+        .map(|unit| unit["id"].as_str().unwrap().to_owned());
+    ids.collect()
 }
 
 /// Creates a node and returns its id.

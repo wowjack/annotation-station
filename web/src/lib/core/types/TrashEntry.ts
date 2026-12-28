@@ -10,4 +10,8 @@ node: NodeRef,
 /**
  * How many others went with it: what was in it, or merged into it.
  */
-others: number, };
+others: number, 
+/**
+ * Comments on it.
+ */
+comments: number, };

@@ -131,6 +131,14 @@ impl Data {
         last
     }
 
+    /// What a batch says about a unit, for every field that there is.
+    pub fn values<'a>(&self, batch: &'a Batch, unit: &UnitId) -> Vec<&'a str> {
+        let unit = batch.dataset.unit(unit);
+        let value = |field: &String| Some(unit?.value(batch.dataset.field_index(field)?));
+        let fields = self.all.fields().iter();
+        fields.map(|field| value(field).unwrap_or("")).collect()
+    }
+
     /// The fields of every batch, in the order they first appear.
     fn fields(&self) -> Vec<String> {
         let mut seen = BTreeSet::new();

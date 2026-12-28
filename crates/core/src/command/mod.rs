@@ -6,6 +6,7 @@
 
 mod books;
 mod coding;
+mod comments;
 mod left_out;
 mod nodes;
 
@@ -18,13 +19,13 @@ use crate::codebooks::MergeChoice;
 use crate::data::Rulings;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{
-    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, NodeRegs, RowVersion,
+    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, NodeRegs, RowVersion,
 };
 use crate::format::json::{double_option, exactly};
 use crate::ids::{
     BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
 };
-use crate::merge::{CommentedOn, Effective, coding_codebook};
+use crate::merge::{Effective, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
 use crate::project::Project;
 use crate::setup::Setup;
@@ -49,9 +50,9 @@ pub enum Command {
         units: Vec<UnitId>,
         on: bool,
     },
-    /// A new comment of mine on a unit, starting a thread or answering one. Returns its id.
+    /// A new comment of mine, starting a thread or answering one. Returns its id.
     AddComment {
-        unit: UnitId,
+        on: CommentedOn,
         text: String,
         /// The comment it answers; a reply to a reply answers that one's thread.
         #[serde(default)]
@@ -60,13 +61,11 @@ pub enum Command {
     },
     /// New text for a comment of mine.
     EditComment {
-        unit: UnitId,
         comment: CommentId,
         text: String,
     },
     /// Takes a comment of mine away; its replies stay.
     DeleteComment {
-        unit: UnitId,
         comment: CommentId,
     },
     /// My discuss flag on a unit.
@@ -429,17 +428,11 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
         }
         Command::AcceptCoder { units, coder } => coding::accept_coder(units, coder, ctx, p),
         Command::AcceptUnanimous { scope } => coding::accept_unanimous(scope, ctx, p),
-        Command::AddComment {
-            unit,
-            text,
-            reply_to,
-        } => coding::add_comment(unit, text, reply_to.as_ref(), ctx, p),
-        Command::EditComment {
-            unit,
-            comment,
-            text,
-        } => coding::edit_comment(unit, comment, text, ctx, p),
-        Command::DeleteComment { unit, comment } => coding::delete_comment(unit, comment, ctx, p),
+        Command::AddComment { on, text, reply_to } => {
+            comments::add(on, text, reply_to.as_ref(), ctx, p)
+        }
+        Command::EditComment { comment, text } => comments::edit(comment, text, ctx, p),
+        Command::DeleteComment { comment } => comments::delete(comment, ctx, p),
         Command::SetDiscuss { unit, on } => coding::set_flag(unit, *on, ctx, p),
         Command::LeaveOut { what } => left_out::leave_out(what, ctx, p),
         Command::BringBack { what } => left_out::bring_back(what, ctx, p),

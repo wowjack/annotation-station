@@ -401,7 +401,7 @@ fn a_bundle_has_unsaved_work() {
     run(
         &mut s,
         NOW,
-        json!({"command": "add_comment", "unit": "r6", "text": "unsaved"}),
+        json!({"command": "add_comment", "on": {"kind": "unit", "unit": "r6"}, "text": "unsaved"}),
     );
     let files = bundle::unpack(&packed(&s).bytes).unwrap().project.files();
     let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();

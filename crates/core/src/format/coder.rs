@@ -60,6 +60,15 @@ pub struct Comment {
     pub deleted: bool,
 }
 
+/// What a comment is about.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub enum CommentedOn {
+    Unit { unit: UnitId },
+    Node { node: NodeId },
+}
+
 /// A coder's personal registers for one unit.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -452,6 +461,23 @@ impl CoderDoc {
     pub fn comments(&self) -> impl Iterator<Item = (&CommentId, &Reg<Comment>)> {
         let on_units = self.units.values().map(|u| &u.comments);
         on_units.chain(self.code_comments.values()).flatten()
+    }
+
+    /// The same by what they are on.
+    pub fn comments_on(
+        &self,
+    ) -> impl Iterator<Item = (CommentedOn, &BTreeMap<CommentId, Reg<Comment>>)> {
+        let on_units = (self.units.iter())
+            .map(|(unit, regs)| (CommentedOn::Unit { unit: unit.clone() }, &regs.comments));
+        let on_nodes = (self.code_comments.iter())
+            .map(|(node, on)| (CommentedOn::Node { node: node.clone() }, on));
+        on_units.chain(on_nodes)
+    }
+
+    /// One of them, and what it is on.
+    pub fn comment(&self, id: &CommentId) -> Option<(CommentedOn, &Reg<Comment>)> {
+        let mut all = self.comments_on();
+        all.find_map(|(on, comments)| Some((on, comments.get(id)?)))
     }
 }
 

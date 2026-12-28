@@ -1,13 +1,13 @@
-//! The comments on a unit, as threads one level deep (SPEC §4.2): every reply belongs to the
-//! comment that started its thread.
+//! Comments on a unit, or on a code or group, as threads one level deep (SPEC §4.2, §5.8): every
+//! reply belongs to the comment that started its thread.
 
 use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::format::coder::Comment;
-use crate::ids::{CoderId, CommentId, UnitId};
-use crate::merge::Effective;
+use crate::format::coder::{Comment, CommentedOn};
+use crate::ids::{CoderId, CommentId, NodeId, UnitId};
+use crate::merge::{CoderState, Effective};
 use crate::model::Reg;
 
 /// A comment as shown: threads in the order they were started, each one's replies after it in
@@ -28,38 +28,78 @@ pub struct CommentInfo {
     pub edited: Option<u64>,
     pub deleted: bool,
     pub left_out: bool,
+    /// The code or group it was written about, if that is merged into the one asked about.
+    pub about: Option<NodeId>,
 }
 
-/// Everybody's comments on one unit, deleted ones and those left out too.
-pub struct UnitComments<'a>(BTreeMap<&'a CommentId, Entry<'a>>);
+/// Comments on one thing, deleted ones and those left out too.
+pub struct Comments<'a>(BTreeMap<&'a CommentId, Entry<'a>>);
 
-struct Entry<'a> {
-    coder: &'a CoderId,
-    comment: &'a Reg<Comment>,
-    left_out: bool,
+pub struct Entry<'a> {
+    pub coder: &'a CoderId,
+    pub comment: &'a Reg<Comment>,
+    /// The code or group it is on, if that is not what was asked about but merged into it.
+    pub node: Option<&'a NodeId>,
+    pub left_out: bool,
 }
 
-impl Entry<'_> {
+impl<'a> Entry<'a> {
+    fn of(
+        coder: &'a CoderId,
+        state: &CoderState,
+        node: Option<&'a NodeId>,
+        (id, comment): (&'a CommentId, &'a Reg<Comment>),
+    ) -> (&'a CommentId, Self) {
+        let left_out = state.left_out.comment(id, comment.t).is_some();
+        let entry = Self {
+            coder,
+            comment,
+            node,
+            left_out,
+        };
+        (id, entry)
+    }
+
     fn shown(&self) -> bool {
         !self.comment.v.deleted && !self.left_out
     }
 }
 
-impl<'a> UnitComments<'a> {
-    pub fn new(eff: &'a Effective, unit: &UnitId) -> Self {
-        let of = |(coder, state): (&'a CoderId, &'a crate::merge::CoderState)| {
+impl<'a> FromIterator<(&'a CommentId, Entry<'a>)> for Comments<'a> {
+    fn from_iter<T: IntoIterator<Item = (&'a CommentId, Entry<'a>)>>(entries: T) -> Self {
+        Self(entries.into_iter().collect())
+    }
+}
+
+impl<'a> Comments<'a> {
+    /// Everybody's comments on a unit, or on a code or group and what is merged into it.
+    pub fn on(eff: &'a Effective, on: &CommentedOn) -> Self {
+        match on {
+            CommentedOn::Unit { unit } => Self::on_unit(eff, unit),
+            CommentedOn::Node { node } => Self::on_node(eff, node),
+        }
+    }
+
+    pub fn on_unit(eff: &'a Effective, unit: &UnitId) -> Self {
+        let coders = eff.coders.iter();
+        let comments = coders.flat_map(|(coder, state)| {
             let comments = state.comments.get(unit).into_iter().flatten();
-            comments.map(move |(id, comment)| {
-                let left_out = state.left_out.comment(id, comment.t).is_some();
-                let entry = Entry {
-                    coder,
-                    comment,
-                    left_out,
-                };
-                (id, entry)
+            comments.map(move |comment| Entry::of(coder, state, None, comment))
+        });
+        comments.collect()
+    }
+
+    fn on_node(eff: &'a Effective, node: &NodeId) -> Self {
+        let belongs = |other: &NodeId| eff.merge_chain(other).any(|id| id == node);
+        let comments = eff.coders.iter().flat_map(|(coder, state)| {
+            let there = state.code_comments.iter().filter(|(id, _)| belongs(id));
+            there.flat_map(move |(id, comments)| {
+                let other = Some(id).filter(|id| *id != node);
+                let comments = comments.iter();
+                comments.map(move |comment| Entry::of(coder, state, other, comment))
             })
-        };
-        Self(eff.coders.iter().flat_map(of).collect())
+        });
+        comments.collect()
     }
 
     /// The comment that starts the thread `id` is in: the one it answers, or the one that one
@@ -75,10 +115,17 @@ impl<'a> UnitComments<'a> {
         at
     }
 
-    /// The thread that a reply to `id` belongs to; `None` if there is no such comment to
-    /// answer any more.
-    pub fn thread_of_reply_to(&self, id: &CommentId) -> Option<CommentId> {
-        self.0.get(id)?.shown().then(|| self.thread(id).clone())
+    /// The thread that a reply to `id` belongs to, and the node that this is on if it is not on
+    /// what was asked about; `None` if there is no such comment to answer any more.
+    pub fn answered_by_reply_to(&self, id: &CommentId) -> Option<(Option<&'a NodeId>, CommentId)> {
+        self.0.get(id).filter(|entry| entry.shown())?;
+        let thread = self.thread(id);
+        Some((self.0.get(thread)?.node, thread.clone()))
+    }
+
+    /// How many of them there are to see.
+    pub fn count(&self) -> usize {
+        self.0.values().filter(|entry| entry.shown()).count()
     }
 
     /// The comments as [`CommentInfo`] says.
@@ -100,6 +147,7 @@ impl<'a> UnitComments<'a> {
                 edited: (c.t != c.v.posted && shown).then_some(c.t),
                 deleted: c.v.deleted,
                 left_out: entry.left_out,
+                about: entry.node.cloned(),
             };
             if thread == id {
                 starts.push((id, shown, info));

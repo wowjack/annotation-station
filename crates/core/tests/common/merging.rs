@@ -3,12 +3,14 @@
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
+use annotation_station_core::comments::Comments;
+use annotation_station_core::format::coder::CommentedOn;
 use annotation_station_core::ids::NodeId;
 use annotation_station_core::incoming::{
     About, Change, Chip, Choice, Decisions, Incoming, Listing, MergeFilter, MergeItem, Section,
     Which,
 };
-use annotation_station_core::merge::{CommentedOn, Effective, coding_codebook};
+use annotation_station_core::merge::{Effective, coding_codebook};
 use annotation_station_core::model::CopyNumber;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
@@ -113,6 +115,11 @@ pub fn assert_eq_told(is: &Value, should: &Value, why: &str) {
                 for key in x.keys().chain(y.keys()).collect::<BTreeSet<_>>() {
                     let of = |m: &serde_json::Map<_, _>| m.get(key).cloned().unwrap_or_default();
                     compare(&format!("{path}/{key}"), &of(x), &of(y), out);
+                }
+            }
+            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+                for (place, (a, b)) in x.iter().zip(y).enumerate() {
+                    compare(&format!("{path}/{place}"), a, b, out);
                 }
             }
             _ if a != b => *out += &format!("{path}: {a}, not {b}\n"),
@@ -402,6 +409,13 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         }
         let detail = taken.detail(&item.about).unwrap();
         assert_eq!(detail.item.changes, item.changes, "{}", told("a detail"));
+        if let (Some(on @ CommentedOn::Node { .. }), About::NewNode { codebook, .. }) =
+            (&detail.on, &item.about)
+        {
+            let eff = &after.effective_of(codebook);
+            let comments = Comments::on(eff, on).list();
+            assert_eq!(detail.comments, comments, "{}", told("comments on a node"));
+        }
         let Some(CommentedOn::Unit { unit }) = &detail.on else {
             continue;
         };
@@ -413,6 +427,8 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         } else {
             continue; // nothing on it counts
         }
+        let comments = Comments::on_unit(after.effective(), unit).list();
+        assert_eq!(detail.comments, comments, "{}", told("comments on a unit"));
         let codes_of = |chips: &Vec<Chip>, state: &Effective| {
             let there = chips.iter().filter(|chip| !chip.gone);
             let codes = there.filter_map(|chip| chip.id.as_code()).cloned();

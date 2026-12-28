@@ -71,7 +71,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         }
         let version = |rulings: &Rulings| data.version(unit, rulings);
         let (m, t) = (version(&mine), version(&theirs));
-        let values = |batch| values(basis, batch, unit);
+        let values = |batch: Option<_>| batch.map(|b: &Batch| data.values(b, unit));
         let has = |batches: &BTreeSet<BatchId>, version: Option<&Batch>| {
             version.is_none_or(|b| batches.contains(&b.id))
         };
@@ -163,17 +163,4 @@ fn ruling<T>(basis: &Basis, v: T) -> Won<T> {
 fn added(batch: &Batch) -> Option<Decision> {
     let by = batch.by.clone()?;
     Some(Decision { t: batch.added, by })
-}
-
-/// The values of a unit in the batch that counts, if any does, for every field of the project.
-pub(super) fn values<'a>(
-    basis: &'a Basis,
-    batch: Option<&'a Batch>,
-    unit: &UnitId,
-) -> Option<Vec<&'a str>> {
-    let dataset = &batch?.dataset;
-    let unit = dataset.unit(unit);
-    let value = |field: &String| Some(unit?.value(dataset.field_index(field)?));
-    let fields = basis.data.all().fields().iter();
-    Some(fields.map(|field| value(field).unwrap_or("")).collect())
 }

@@ -7,28 +7,11 @@ mod common;
 
 use annotation_station_core::export::{ExportRequest, bundle};
 use annotation_station_core::ids::{CoderId, NodeId};
-use annotation_station_core::query::Query;
 use annotation_station_core::session::{Identity, Session};
-use common::{Pool, batch, coder as join, command, create, entropy, project_from, run};
+use common::{
+    Pool, ask, batch, coder as join, command, create, entropy, page, project_from, run, view,
+};
 use serde_json::{Value, json};
-
-/// The answer to a query, as the interface gets it.
-fn ask(s: &Session, query: Value) -> Value {
-    let query: Query = serde_json::from_value(query).unwrap();
-    serde_json::to_value(s.query(&query).unwrap()).unwrap()
-}
-
-fn view(filters: Value) -> Value {
-    json!({"filters": filters, "group_by": [], "order": {"kind": "source"}, "page_size": 50})
-}
-
-fn page(s: &Session) -> Vec<Value> {
-    let page = ask(
-        s,
-        json!({"query": "page", "view": view(json!([])), "page": 0}),
-    );
-    page["units"].as_array().unwrap().clone()
-}
 
 fn export(s: &Session, request: Value) -> Vec<u8> {
     let request: ExportRequest = serde_json::from_value(request).unwrap();
@@ -120,7 +103,8 @@ fn team() -> Team {
     let joy = create(&mut ana, 101, "code", "Joy", None);
     let fear = create(&mut ana, 102, "code", "Fear", None);
     code(&mut ana, 110, &["u1", "u2"], &joy);
-    let asked = json!({"command": "add_comment", "unit": "u1", "text": "Is it?"});
+    let asked =
+        json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Is it?"});
     let asked = run(&mut ana, 111, asked).created.remove(0);
     pool.sync(&mut ana, 120);
     let (mut bo, bo_id) = start("Bo", &pool, 130);
@@ -136,8 +120,7 @@ fn team() -> Team {
         143,
         json!({"command": "set_discuss", "unit": "u1", "on": true}),
     );
-    let answer =
-        json!({"command": "add_comment", "unit": "u1", "text": "It is.", "reply_to": asked});
+    let answer = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "It is.", "reply_to": asked});
     run(&mut bo, 144, answer);
     run(
         &mut bo,
@@ -316,10 +299,10 @@ fn comments_that_are_left_out() {
         (&json!(""), &json!(true))
     );
     assert_eq!(shown[1]["reply_to"], asked);
-    let expected = json!([{"id": asked, "on": {"kind": "unit", "unit": "u1"}, "text": "Is it?"}]);
+    let on = json!({"kind": "unit", "unit": "u1"});
+    let expected = json!([{"id": asked, "on": on, "node": null, "text": "Is it?"}]);
     assert_eq!(list(&s)[0]["what"]["comments"], expected);
-    let answering =
-        json!({"command": "add_comment", "unit": "u1", "text": "No.", "reply_to": asked});
+    let answering = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "No.", "reply_to": asked});
     assert!(refused(&mut s, 210, answering).contains("to answer"));
     leave_out(&mut s, 220, &of(bo, &answer));
     assert_eq!(comments(&s), Vec::<Value>::new());
@@ -328,7 +311,7 @@ fn comments_that_are_left_out() {
     run(
         &mut s,
         240,
-        json!({"command": "delete_comment", "unit": "u1", "comment": answer}),
+        json!({"command": "delete_comment", "comment": answer}),
     );
     let gone = json!({"command": "leave_out", "what": of(bo, &answer)});
     assert!(refused(&mut s, 250, gone).contains("there is no comment"));

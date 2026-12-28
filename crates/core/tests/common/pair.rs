@@ -4,11 +4,9 @@
 use std::collections::BTreeMap;
 
 use annotation_station_core::data::Data;
-use annotation_station_core::format::coder::{CoderDoc, Comment};
-use annotation_station_core::ids::{CommentId, NodeId};
+use annotation_station_core::ids::NodeId;
 use annotation_station_core::incoming::{Change, Incoming};
 use annotation_station_core::model::Reg;
-use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use serde_json::{Value, json};
 
@@ -117,18 +115,19 @@ impl Copies {
 
     /// The other way round: names for the ids, and codes and groups only as they are called.
     pub fn read(&self, json: &Value) -> Value {
+        let called = |id: &String| {
+            let name = self.names.iter().find(|(_, known)| *known == id);
+            name.map_or(id, |(name, _)| name).clone()
+        };
         match json {
-            Value::String(id) => {
-                let name = self.names.iter().find(|(_, known)| *known == id);
-                json!(name.map_or(id, |(name, _)| name))
-            }
+            Value::String(id) => json!(called(id)),
             Value::Array(all) => all.iter().map(|v| self.read(v)).collect(),
             Value::Object(chip) if chip.contains_key("gone") => {
                 let gone = if chip["gone"] == true { " (gone)" } else { "" };
                 json!(format!("{}{gone}", chip["name"].as_str().unwrap()))
             }
             Value::Object(all) => {
-                let named = all.iter().map(|(k, v)| (k.clone(), self.read(v)));
+                let named = all.iter().map(|(k, v)| (called(k), self.read(v)));
                 Value::Object(named.collect())
             }
             _ => json.clone(),
@@ -151,11 +150,19 @@ impl Copies {
         let name = json.as_object_mut().unwrap().remove("as");
         let s = self.of.get_mut(who).unwrap();
         let created = match json["act"].as_str() {
-            Some(act) => {
-                let done = special(s, now, act, &json);
+            Some("add") => {
+                let done = add_units(s, now, &json);
                 *s = done.0;
                 done.1
             }
+            Some("independent") => {
+                let mut project = s.project().clone();
+                let doc = project.coders.get_mut(s.identity().unwrap()).unwrap();
+                doc.independent = Some(Reg::new(now, json["on"].as_bool().unwrap()));
+                *s = opened(project, s, now);
+                None
+            }
+            Some(other) => panic!("{other}"),
             None => {
                 let done = run(s, now, json.clone());
                 assert!(done.affected > 0, "{json} does nothing");
@@ -199,54 +206,44 @@ impl Copies {
     }
 }
 
-/// What there will be commands for: a new import, comments on codes, coding independently.
-fn special(s: &Session, now: u64, act: &str, json: &Value) -> (Session, Option<String>) {
+/// Adds units as an import of their own, which takes files and not a command.
+fn add_units(s: &Session, now: u64, json: &Value) -> (Session, Option<String>) {
     let mut project = s.project().clone();
-    let me = s.identity().unwrap().clone();
-    let mut created = None;
-    let change = |project: &mut Project, change: &mut dyn FnMut(&mut CoderDoc)| {
-        change(project.coders.get_mut(&me).unwrap());
-    };
-    match act {
-        "add" => {
-            let n = json["batch"].as_u64().unwrap();
-            let rows = json["units"].as_object().unwrap().iter().map(|(id, text)| {
-                let text = text.as_str().unwrap().to_owned();
-                (id.clone(), vec![text, "x".to_owned()])
-            });
-            let mut batch = batch(n, &["text", "topic"], rows);
-            batch.added = now;
-            batch.by = s.identity().cloned();
-            created = Some(batch.id.to_string());
-            let batches = project.data.batches().iter().cloned().chain([batch]);
-            project.data = Data::new(batches.collect()).unwrap();
-        }
-        "independent" => change(&mut project, &mut |doc| {
-            doc.independent = Some(Reg::new(now, json["on"].as_bool().unwrap()));
-        }),
-        "comment" => {
-            let id = CommentId::generate(&entropy(now));
-            created = Some(id.to_string());
-            let node = NodeId::parse(json["node"].as_str().unwrap()).unwrap();
-            let comment = Comment {
-                posted: now,
-                text: json["text"].as_str().unwrap().to_owned(),
-                reply_to: None,
-                deleted: false,
-            };
-            change(&mut project, &mut |doc| {
-                let on = doc.code_comments.entry(node.clone()).or_default();
-                on.insert(id.clone(), Reg::new(now, comment.clone()));
-            });
-        }
-        other => panic!("{other}"),
-    }
-    (opened(project, s, now), created)
+    let rows = json["units"].as_object().unwrap().iter().map(|(id, text)| {
+        let text = text.as_str().unwrap().to_owned();
+        (id.clone(), vec![text, "x".to_owned()])
+    });
+    let mut batch = batch(json["batch"].as_u64().unwrap(), &["text", "topic"], rows);
+    batch.added = now;
+    batch.by = s.identity().cloned();
+    let created = batch.id.to_string();
+    let batches = project.data.batches().iter().cloned().chain([batch]);
+    project.data = Data::new(batches.collect()).unwrap();
+    (opened(project, s, now), Some(created))
 }
 
 /// Applies codes to a unit.
 pub fn codes(unit: &str, add: &[&str]) -> Value {
     json!({"command": "set_codes", "units": [unit], "add": add})
+}
+
+pub fn create(kind: &str, name: &str, parent: Option<&str>, called: &str) -> Value {
+    json!({"command": "create_node", "kind": kind, "name": name, "parent": parent, "as": called})
+}
+
+/// Something that is done to a code or group as it is.
+pub fn on_node(command: &str, id: &str) -> Value {
+    json!({"command": command, "id": id})
+}
+
+pub fn merge(from: &str, into: &str) -> Value {
+    json!({"command": "merge_node", "from": from, "into": into})
+}
+
+/// Says something about a code or group.
+pub fn comment(node: &str, text: &str, name: &str) -> Value {
+    let on = json!({"kind": "node", "node": node});
+    json!({"command": "add_comment", "on": on, "text": text, "as": name})
 }
 
 /// Changes a code or group.

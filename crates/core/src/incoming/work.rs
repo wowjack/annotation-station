@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::decisions::{About, Choices, New, Preset, Why};
+use super::decisions::{About, Choices, Fate, New, Preset, Why};
 use super::reading::{Compared, Used};
 use super::registers::{Copies, Docs, Relation, Two};
 use super::{Basis, Outcome};
 use crate::command::{LeftOutWrite, Write};
-use crate::format::coder::{CodeSet, CoderDoc, Coding, Comment, UnitRegs};
+use crate::format::coder::{CodeSet, CoderDoc, Coding, Comment, CommentedOn, UnitRegs};
 use crate::ids::{CodebookId, CoderId, CommentId, UnitId};
 use crate::merge::winner::Win;
-use crate::merge::{CommentedOn, Decision, coding_codebook};
+use crate::merge::{Decision, coding_codebook};
 use crate::model::Reg;
 
 /// Codings and comments that may be new, and when each coder did what counts.
@@ -81,11 +81,7 @@ impl Differing {
                 }
             }
             let mine: BTreeMap<_, _> = mine.iter().flat_map(|d| d.comments()).collect();
-            let on_units = (doc.units.iter())
-                .map(|(unit, regs)| (CommentedOn::Unit { unit: unit.clone() }, &regs.comments));
-            let on_nodes = (doc.code_comments.iter())
-                .map(|(node, on)| (CommentedOn::Node { node: node.clone() }, on));
-            for (on, there) in on_units.chain(on_nodes) {
+            for (on, there) in doc.comments_on() {
                 for (id, comment) in there {
                     if comments.contains(id) || mine.get(id) != Some(&comment) {
                         out.comments.push((coder.clone(), id.clone(), on.clone()));
@@ -580,6 +576,27 @@ fn own_coding(
     }
 }
 
+/// Whether a comment is left out up to a stamp.
+fn hides(comment: &Reg<Comment>) -> impl Fn(u64) -> bool {
+    let written = comment.t;
+    move |until| written <= until
+}
+
+/// Whether a comment is left out as it comes out, if everything of its coder is up to `all`.
+pub(super) fn is_left_out(
+    coder: &CoderId,
+    id: &CommentId,
+    comment: &Reg<Comment>,
+    all: u64,
+    fate: Option<&Fate>,
+    basis: &Basis,
+) -> bool {
+    let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.comments.get(id));
+    let natural = comment.t <= Ruling::of(&two, hides(comment)).natural.max(all);
+    // To leave out that it is left out is to have it back.
+    natural != fate.is_some_and(Fate::keeps_out)
+}
+
 fn comment(
     (coder, id, on): &(CoderId, CommentId, CommentedOn),
     all: u64,
@@ -599,7 +616,8 @@ fn comment(
         return;
     };
     let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.comments.get(id));
-    let ruling = Ruling::of(&two, |until| now.t <= until);
+    let effect = hides(&now);
+    let ruling = Ruling::of(&two, &effect);
     let text = |comment: Option<&Reg<Comment>>, until: u64| {
         let shown = comment.filter(|c| !c.v.deleted && c.t > until);
         shown.map(|c| c.v.text.clone())
@@ -630,19 +648,19 @@ fn comment(
             ..New::of(about, Some(by), since.max(ruling.since))
         };
         let fate = out.settle(choices, new);
+        // Those on a deleted code can be read, too: they can say why it was deleted.
         let there = match on {
             CommentedOn::Unit { unit } => !out.absent.contains(unit),
             CommentedOn::Node { node } => basis.books().any(|book| {
-                let node = out.state(basis, book).and_then(|state| state.node(node));
-                node.is_some_and(|n| !n.deleted) && !out.deleted_books.contains(book)
+                let state = out.state(basis, book);
+                state.is_some_and(|s| s.node(node).is_some()) && !out.deleted_books.contains(book)
             }),
         };
         out.moot_if(!there);
-        if fate.keeps_out() {
+        if fate.keeps_out() && there {
             wanted = if is.is_none() { 0 } else { now.t };
         }
     }
-    let effect = |until: u64| now.t <= until;
     if !now.v.deleted && effect(ruling.joined) != effect(wanted) {
         out.left_out(coder, LeftOutWrite::Comment(id.clone(), wanted));
     }

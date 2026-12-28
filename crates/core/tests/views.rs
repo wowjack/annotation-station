@@ -16,7 +16,7 @@ use annotation_station_core::query::{CompareInfo, Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::{CodesColumn, Layout, Setup};
 use annotation_station_core::view::View;
-use common::{Pool, coder, command, create, entropy, run};
+use common::{Pool, ask, coder, command, create, entropy, run};
 use serde_json::{Value, json};
 
 fn view(filters: Value) -> View {
@@ -1069,11 +1069,6 @@ fn attempts() -> Session {
         )
     });
     Session::new(common::project_with(&["person", "task", "try"], rows), 1)
-}
-
-fn ask(s: &Session, query: Value) -> Value {
-    let query: Query = serde_json::from_value(query).unwrap();
-    serde_json::to_value(s.query(&query).unwrap()).unwrap()
 }
 
 #[test]

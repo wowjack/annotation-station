@@ -7,7 +7,9 @@ use annotation_station_core::command::Command;
 use annotation_station_core::data::Data;
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::batch::{Batch, ImportRecipe, SourceInfo};
-use annotation_station_core::format::coder::{CodeSet, CoderDoc, Comment, NodeRegs, UnitRegs};
+use annotation_station_core::format::coder::{
+    CodeSet, CoderDoc, Comment, CommentedOn, NodeRegs, UnitRegs,
+};
 use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
     BatchId, CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
@@ -326,7 +328,7 @@ impl Bench {
         self.session
             .execute(
                 Command::AddComment {
-                    unit,
+                    on: CommentedOn::Unit { unit },
                     text,
                     reply_to: None,
                 },

@@ -2,6 +2,7 @@
 import type { Candidate } from "./Candidate";
 import type { Chip } from "./Chip";
 import type { CodeUse } from "./CodeUse";
+import type { CommentInfo } from "./CommentInfo";
 import type { CommentedOn } from "./CommentedOn";
 import type { MergeItem } from "./MergeItem";
 import type { Quote } from "./Quote";
@@ -21,6 +22,10 @@ fields: { [key in string]: string } | null,
  * Everybody's codes on the unit as they come out, and what is agreed on.
  */
 codings: Array<UnitCodes>, consensus: Array<Chip> | null, 
+/**
+ * The comments on the unit, code or group as they come out.
+ */
+comments: Array<CommentInfo>, 
 /**
  * The comment that a comment replies to.
  */

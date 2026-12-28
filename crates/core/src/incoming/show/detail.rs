@@ -7,14 +7,17 @@ use serde::Serialize;
 use super::value::groups;
 use super::{Chip, MergeItem, Row, UnitLabel};
 use crate::codebooks::Part;
+use crate::comments::{CommentInfo, Comments, Entry};
+use crate::format::coder::{Comment, CommentedOn};
 use crate::ids::{CodebookId, CoderId, CommentId, NodeId, UnitId};
 use crate::incoming::Incoming;
 use crate::incoming::decisions::{About, Change, Fate};
 use crate::incoming::reading::has;
 use crate::incoming::registers::Two;
 use crate::incoming::same::Alike;
-use crate::incoming::work::Sides;
-use crate::merge::{CommentedOn, Node, coding_codebook};
+use crate::incoming::work::{Sides, is_left_out};
+use crate::merge::{Node, coding_codebook};
+use crate::model::Reg;
 
 /// How many units of an import, and how many codes, are shown at most.
 const SAMPLE: usize = 20;
@@ -30,6 +33,8 @@ pub struct MergeDetail {
     /// Everybody's codes on the unit as they come out, and what is agreed on.
     pub codings: Vec<UnitCodes>,
     pub consensus: Option<Vec<Chip>>,
+    /// The comments on the unit, code or group as they come out.
+    pub comments: Vec<CommentInfo>,
     /// The comment that a comment replies to.
     pub reply_to: Option<Quote>,
     /// Who has the code on how many units.
@@ -110,6 +115,7 @@ impl Incoming {
             fields: None,
             codings: Vec::new(),
             consensus: None,
+            comments: Vec::new(),
             reply_to: None,
             uses: Vec::new(),
             nodes: Vec::new(),
@@ -118,10 +124,13 @@ impl Incoming {
             note: note.map(|n| n.text.clone()).unwrap_or_default(),
             on,
         };
-        if let Some(CommentedOn::Unit { unit }) = &out.on {
-            out.fields = self.fields(unit);
-            out.codings = self.codings(unit);
-            out.consensus = self.agreed(unit);
+        if let Some(on) = &out.on {
+            if let CommentedOn::Unit { unit } = on {
+                out.fields = self.fields(unit);
+                out.codings = self.codings(unit);
+                out.consensus = self.agreed(unit);
+            }
+            out.comments = self.comments(&row.about, on);
         }
         match &row.about {
             About::NewNode { codebook, node } => {
@@ -197,17 +206,75 @@ impl Incoming {
         Some(self.codes(book, codes.0.iter()))
     }
 
+    /// The comments on a unit, or on a code or group and what comes out as merged into it.
+    fn comments(&self, about: &About, on: &CommentedOn) -> Vec<CommentInfo> {
+        let comments: Comments = match on {
+            CommentedOn::Unit { unit } => {
+                let docs = self.basis.copies.joined.iter();
+                let there = docs.filter_map(|(coder, doc)| {
+                    let comments = &doc.units.get(unit)?.comments;
+                    Some((coder, None, comments))
+                });
+                there
+                    .flat_map(|there| self.as_they_come_out(there))
+                    .collect()
+            }
+            CommentedOn::Node { node } => {
+                let book = self.book_about(about, node);
+                let state = book.and_then(|book| self.outcome.state(&self.basis, book));
+                let into = |other| state.is_some_and(|s| s.merge_chain(other).any(|id| id == node));
+                let docs = self.basis.copies.joined.iter();
+                let there = docs.flat_map(|(coder, doc)| {
+                    let there = doc.code_comments.iter();
+                    there.map(move |(id, comments)| {
+                        let other = Some(id).filter(|id| *id != node);
+                        (coder, other, comments)
+                    })
+                });
+                let there = there.filter(|(_, other, _)| other.is_none_or(into));
+                there
+                    .flat_map(|there| self.as_they_come_out(there))
+                    .collect()
+            }
+        };
+        comments.list()
+    }
+
+    fn as_they_come_out<'a>(
+        &'a self,
+        (coder, node, comments): (
+            &'a CoderId,
+            Option<&'a NodeId>,
+            &'a BTreeMap<CommentId, Reg<Comment>>,
+        ),
+    ) -> impl Iterator<Item = (&'a CommentId, Entry<'a>)> {
+        let all = self.outcome.left_out_until(coder);
+        comments.iter().map(move |(id, comment)| {
+            let about = About::Comment {
+                coder: coder.clone(),
+                comment: id.clone(),
+            };
+            let fate = self.fate(&about);
+            let entry = Entry {
+                coder,
+                comment,
+                node,
+                left_out: is_left_out(coder, id, comment, all, fate, &self.basis),
+            };
+            (id, entry)
+        })
+    }
+
     fn reply_to(&self, coder: &CoderId, comment: &CommentId) -> Option<Quote> {
         let docs = &self.basis.copies.joined;
-        let find = |coder: &CoderId, comment: &CommentId| {
-            let mut all = docs.get(coder)?.comments();
-            all.find(|(id, _)| *id == comment).map(|(_, reg)| &reg.v)
-        };
-        let to = find(coder, comment)?.reply_to.as_ref()?;
-        docs.keys().find_map(|by| {
+        let (_, reply) = docs.get(coder)?.comment(comment)?;
+        let to = reply.v.reply_to.as_ref()?;
+        let mut all = docs.iter();
+        all.find_map(|(by, doc)| {
+            let (_, comment) = doc.comment(to)?;
             Some(Quote {
-                text: find(by, to)?.text.clone(),
                 by: by.clone(),
+                text: comment.v.text.clone(),
             })
         })
     }

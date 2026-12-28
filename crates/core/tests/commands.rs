@@ -78,7 +78,7 @@ fn nothing_runs_without_an_identity() {
 fn commands_reject_unknown_members() {
     assert!(
         serde_json::from_value::<Command>(
-            json!({"command": "add_comment", "unit": "u1", "text": "x", "x": 1})
+            json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "x", "x": 1})
         )
         .is_err()
     );

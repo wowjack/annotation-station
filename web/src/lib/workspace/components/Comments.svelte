@@ -3,6 +3,7 @@
 	// reply box per thread, editing and deleting one's own, and a box for a new comment last.
 	import { untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
+	import type { CommentedOn } from "$lib/core/types/CommentedOn";
 	import type { CommentInfo } from "$lib/core/types/CommentInfo";
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import Rich from "$lib/renderers/Rich.svelte";
@@ -13,6 +14,7 @@
 	let { ws, unit }: { ws: WorkspaceState; unit: PageUnit } = $props();
 
 	const me = $derived(ws.app.coderId);
+	const on = $derived<CommentedOn>({ kind: "unit", unit: unit.id });
 
 	/** Each thread with its replies, in the order the core lists them. */
 	const threads = $derived.by(() => {
@@ -81,7 +83,7 @@
 				bind:value={editText}
 				focus
 				onsubmit={(text) => {
-					const done = execute({ command: "edit_comment", unit: unit.id, comment: c.id, text });
+					const done = execute({ command: "edit_comment", comment: c.id, text });
 					if (done) editing = null;
 					return done;
 				}}
@@ -98,8 +100,7 @@
 						variant="destructive"
 						size="xs"
 						onclick={() => {
-							if (execute({ command: "delete_comment", unit: unit.id, comment: c.id }))
-								deleting = null;
+							if (execute({ command: "delete_comment", comment: c.id })) deleting = null;
 						}}
 						>Delete</Button
 					>
@@ -146,7 +147,7 @@
 							onsubmit={(text) => {
 								const done = execute({
 									command: "add_comment",
-									unit: unit.id,
+									on,
 									text,
 									reply_to: root.id,
 								});
@@ -166,6 +167,6 @@
 		label="Write a comment"
 		submit="Comment"
 		bind:value={draft}
-		onsubmit={(text) => execute({ command: "add_comment", unit: unit.id, text })}
+		onsubmit={(text) => execute({ command: "add_comment", on, text })}
 	/>
 </div>

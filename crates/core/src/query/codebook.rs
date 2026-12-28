@@ -7,8 +7,9 @@ use serde::Serialize;
 
 use super::left_out;
 use crate::codebooks::{Change, Conflict};
+use crate::comments::{CommentInfo, Comments};
 use crate::error::{CoreError, ErrorCode, Result};
-use crate::format::coder::CodeSet;
+use crate::format::coder::{CodeSet, CommentedOn};
 use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
 use crate::merge::{Book, Decision, Effective, StateFlag, Won, coding_codebook};
 use crate::model::{Color, NodeKind};
@@ -160,6 +161,8 @@ pub struct TreeNode {
     pub depth: usize,
     /// Units carrying this code (for a group: any code beneath it), per coder.
     pub counts: BTreeMap<CoderId, usize>,
+    /// Comments on it and on what is merged into it.
+    pub comments: usize,
     /// Another live node has the same name.
     pub duplicate_name: bool,
     /// Used but defined in no available file.
@@ -186,6 +189,8 @@ pub struct TrashEntry {
     pub node: NodeRef,
     /// How many others went with it: what was in it, or merged into it.
     pub others: usize,
+    /// Comments on it.
+    pub comments: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -193,6 +198,18 @@ pub struct TrashEntry {
 pub struct MergedEntry {
     pub node: NodeRef,
     pub into: NodeRef,
+    /// Comments on it and on what is merged into it in turn.
+    pub comments: usize,
+}
+
+/// The comments on a code or group (SPEC §5.8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct NodeCommentsInfo {
+    pub node: NodeRef,
+    pub color: Option<Color>,
+    /// Thread by thread, as on a unit.
+    pub comments: Vec<CommentInfo>,
 }
 
 pub(super) fn book_ref(eff: &Effective, id: &CodebookId) -> BookRef {
@@ -220,6 +237,23 @@ fn node_ref(session: &Session, id: &NodeId) -> NodeRef {
             .map(|n| n.name.clone())
             .unwrap_or_default(),
     }
+}
+
+fn comments_on<'a>(eff: &'a Effective, id: &NodeId) -> Comments<'a> {
+    Comments::on(eff, &CommentedOn::Node { node: id.clone() })
+}
+
+/// The comments on a code or group, be it deleted or merged into another one.
+pub(super) fn node_comments(session: &Session, id: &NodeId) -> Result<NodeCommentsInfo> {
+    let eff = session.effective();
+    let node = eff.node(id).ok_or_else(|| {
+        CoreError::invalid_request(format!("there is no {id} in this codebook")).with("node", id)
+    })?;
+    Ok(NodeCommentsInfo {
+        node: node_ref(session, id),
+        color: node.color.clone().or_else(|| node.own_color.clone()),
+        comments: comments_on(eff, id).list(),
+    })
 }
 
 pub(super) fn codebook(session: &Session) -> CodebookInfo {
@@ -277,6 +311,7 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
             parent: node.displayed_parent.clone(),
             depth,
             counts: counts.remove(id).unwrap_or_default(),
+            comments: comments_on(eff, id).count(),
             duplicate_name: duplicates.contains(id),
             unknown: node.placeholder,
             cycle_cancelled: cycles.contains(id),
@@ -293,6 +328,7 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
             by: e.coder.clone(),
             node: node_ref(session, &e.top),
             others: e.nodes.len().saturating_sub(1),
+            comments: comments_on(eff, &e.top).count(),
         })
         .collect();
     let merged = eff
@@ -301,6 +337,7 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         .map(|(from, into)| MergedEntry {
             node: node_ref(session, from),
             into: node_ref(session, into),
+            comments: comments_on(eff, from).count(),
         })
         .collect();
     let nothing_applies = eff.coders.iter().filter_map(|(coder, state)| {

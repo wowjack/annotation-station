@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::codebook::{BookRef, book_ref};
+use super::codebook::{BookRef, NodeRef, book_ref};
 use super::page::fields_of;
 use crate::error::Result;
-use crate::format::coder::{Coding, UnitRegs};
+use crate::format::coder::{Coding, CommentedOn, UnitRegs};
 use crate::ids::{BatchId, CodeId, CoderId, CommentId, UnitId};
-use crate::merge::{CommentedOn, Decision, Effective, LeftOut, Out, coding_codebook};
+use crate::merge::{Decision, Effective, LeftOut, Out, coding_codebook};
 use crate::session::Session;
 use crate::view::Scope;
 use crate::view::engine::scope_units;
@@ -75,6 +75,8 @@ pub struct LeftOutCoding {
 pub struct LeftOutComment {
     pub id: CommentId,
     pub on: CommentedOn,
+    /// The code or group it is on, if the codebook has it.
+    pub node: Option<NodeRef>,
     pub text: String,
 }
 
@@ -185,24 +187,28 @@ pub(super) fn left_out(session: &Session) -> LeftOutInfo {
                 }
             }
         }
-        let on_units = (doc.units.iter())
-            .filter(|(id, _)| counting(id))
-            .flat_map(|(id, regs)| {
-                let on = CommentedOn::Unit { unit: id.clone() };
-                regs.comments.iter().map(move |c| (on.clone(), c))
-            });
-        let on_nodes = doc.code_comments.iter().flat_map(|(id, on_node)| {
-            let on = CommentedOn::Node { node: id.clone() };
-            on_node.iter().map(move |c| (on.clone(), c))
+        let on_what_counts = doc.comments_on().filter(|(on, _)| match on {
+            CommentedOn::Unit { unit } => counting(unit),
+            CommentedOn::Node { .. } => true,
         });
-        for (on, (id, comment)) in on_units.chain(on_nodes) {
+        let comments_on =
+            on_what_counts.flat_map(|(on, comments)| comments.iter().map(move |c| (on.clone(), c)));
+        for (on, (id, comment)) in comments_on {
             if comment.v.deleted {
                 continue;
             }
             match left_out.comment(id, comment.t) {
                 Some(Out::Alone(decided)) => {
+                    let node = match &on {
+                        CommentedOn::Unit { .. } => None,
+                        CommentedOn::Node { node } => eff.node(node),
+                    };
                     comments.entry(decided).or_default().push(LeftOutComment {
                         id: id.clone(),
+                        node: node.map(|node| NodeRef {
+                            id: node.id.clone(),
+                            name: node.name.clone(),
+                        }),
                         on,
                         text: comment.v.text.clone(),
                     });

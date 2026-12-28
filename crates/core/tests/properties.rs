@@ -14,14 +14,14 @@ use annotation_station_core::codebooks::Part;
 use annotation_station_core::command::{Command, Work};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
-    self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, LeftOutRegs, NodeRegs, NoticedRegs,
-    RowVersion, UnitRegs,
+    self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, LeftOutRegs, NodeRegs,
+    NoticedRegs, RowVersion, UnitRegs,
 };
 use annotation_station_core::ids::{BatchId, CoderId, CommentId, NodeId, UnitId};
 use annotation_station_core::incoming::{
     About, Act, BookPart, Choice, Decisions, Incoming, Note, SetupPart, Which,
 };
-use annotation_station_core::merge::{CommentedOn, Effective, Out, StateFlag};
+use annotation_station_core::merge::{Effective, Out, StateFlag};
 use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
@@ -253,7 +253,9 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
         units
     });
     let nodes = 0..GROUPS + CODES;
-    let commented = (nodes.clone()).prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
+    let commented = nodes
+        .clone()
+        .prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
     let on_nodes = (
         prop::collection::vec(commented, 0..3)
             .prop_map(|on| on.into_iter().collect::<BTreeMap<_, _>>()),

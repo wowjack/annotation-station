@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 pub use codebook::{
     BookInfo, BookRef, CodebookChanges, CodebookInfo, CodebooksInfo, ImpactInfo, MergePreview,
-    MergedEntry, NodeRef, OutdatedCode, OutdatedInfo, SelectionInfo, TrashEntry, TreeNode,
+    MergedEntry, NodeCommentsInfo, NodeRef, OutdatedCode, OutdatedInfo, SelectionInfo, TrashEntry,
+    TreeNode,
 };
 pub(crate) use compare::agreement;
 pub use compare::{AgreementPairsInfo, CompareInfo, CompareUnit, Show};
@@ -157,6 +158,10 @@ pub enum Query {
     Outdated {
         unit: UnitId,
     },
+    /// The comments on a code or group.
+    NodeComments {
+        id: NodeId,
+    },
     /// Everything that is left out, by whom and when.
     LeftOut {},
     /// How many codings in scope are left out, and whose.
@@ -187,6 +192,7 @@ pub enum QueryResult {
     CompareCodebooks(CodebookChanges),
     MergeCodebooks(MergePreview),
     Outdated(OutdatedInfo),
+    NodeComments(NodeCommentsInfo),
     LeftOut(LeftOutInfo),
     LeftOutIn(LeftOutCounts),
 }
@@ -273,6 +279,9 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             })
         }
         Query::Outdated { unit } => QueryResult::Outdated(codebook::outdated(session, unit)?),
+        Query::NodeComments { id } => {
+            QueryResult::NodeComments(codebook::node_comments(session, id)?)
+        }
         Query::LeftOut {} => QueryResult::LeftOut(left_out::left_out(session)),
         Query::LeftOutIn { scope } => QueryResult::LeftOutIn(left_out::counts(session, scope)?),
     })

@@ -10,7 +10,7 @@ use annotation_station_core::incoming::{
 };
 use annotation_station_core::setup::Setup;
 use common::merging::leave_everything;
-use common::pair::{Copies, codes, edit};
+use common::pair::{Copies, codes, create, edit, on_node};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";
@@ -23,14 +23,6 @@ fn apart(before: &[Value], ana: &[Value], bo: &[Value]) -> Copies {
     c.all_act("bo", bo);
     c.all_act("ana", ana);
     c
-}
-
-fn create(kind: &str, name: &str, parent: Option<&str>, called: &str) -> Value {
-    json!({"command": "create_node", "kind": kind, "name": name, "parent": parent, "as": called})
-}
-
-fn on_node(command: &str, id: &str) -> Value {
-    json!({"command": command, "id": id})
 }
 
 fn put(id: &str, parent: Option<&str>) -> Value {
@@ -349,8 +341,8 @@ fn each_change_says_what_the_copies_say() {
         codes_of(json!(["Joy"])),
     );
 
-    let say = json!({"command": "add_comment", "unit": "u1", "text": "Hm", "as": "hm"});
-    let again = json!({"command": "edit_comment", "unit": "u1", "comment": "$hm", "text": "Hm!"});
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Hm", "as": "hm"});
+    let again = json!({"command": "edit_comment", "comment": "$hm", "text": "Hm!"});
     let comment = json!({"about": "comment", "coder": "$bo", "comment": "$hm"});
     let said = |text: &str| json!({"value": "comment", "text": text});
     let mut c = apart(&[], &[], &[say]);
@@ -474,10 +466,10 @@ fn a_coding_is_shown_with_its_unit_and_what_others_say() {
     assert_eq!(shown["note"], "Not at all");
 
     // There is a word about a reply only with what it replies to.
-    let say = json!({"command": "add_comment", "unit": "u1", "text": "Fear?", "as": "one"});
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Fear?", "as": "one"});
     c.act("ana", &say);
     c.in_step("ana", "bo");
-    let reply = json!({"command": "add_comment", "unit": "u1", "text": "Yes", "reply_to": "$one", "as": "two"});
+    let reply = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Yes", "reply_to": "$one", "as": "two"});
     c.act("bo", &reply);
     let taken = c.open("ana", "bo");
     let shown = detail(

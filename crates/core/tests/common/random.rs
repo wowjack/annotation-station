@@ -2,8 +2,10 @@
 //! small pools, so that what different people do often meets.
 
 use annotation_station_core::command::{Command, Work};
-use annotation_station_core::ids::{CodeId, CodebookId, GroupId, NodeId, UnitId};
-use annotation_station_core::merge::Effective;
+use annotation_station_core::comments::Comments;
+use annotation_station_core::format::coder::CommentedOn;
+use annotation_station_core::ids::{CodeId, CodebookId, CommentId, GroupId, NodeId, UnitId};
+use annotation_station_core::merge::{CoderState, Effective};
 use annotation_station_core::model::{Color, NodeKind};
 use annotation_station_core::project::Project;
 use annotation_station_core::setup::Setup;
@@ -72,7 +74,10 @@ const TEXTS: [&str; 3] = ["", "One way", "Another way"];
 pub enum Seed {
     Codes(u8, Vec<u8>, Vec<u8>),
     NothingApplies(Vec<u8>, bool),
-    Comment(u8, bool),
+    /// What it is on, what it says, and which one it answers.
+    Comment(u8, bool, Option<u8>),
+    /// Which one, and whether it is deleted or edited.
+    Recomment(u8, bool),
     Discuss(u8, bool),
     /// What to call it, and where to put it.
     Create(bool, u8, Option<u8>),
@@ -99,7 +104,8 @@ pub fn seed() -> impl Strategy<Value = Seed> {
     prop_oneof![
         (i(), list(), list()).prop_map(|(u, a, r)| Seed::Codes(u, a, r)),
         (list(), any::<bool>()).prop_map(|(u, on)| Seed::NothingApplies(u, on)),
-        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Comment(u, b)),
+        (i(), any::<bool>(), prop::option::of(i())).prop_map(|(u, b, r)| Seed::Comment(u, b, r)),
+        (i(), any::<bool>()).prop_map(|(c, b)| Seed::Recomment(c, b)),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
         (any::<bool>(), i(), prop::option::of(i())).prop_map(|(g, n, p)| Seed::Create(g, n, p)),
         (
@@ -150,11 +156,38 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
             units: u.iter().filter_map(|i| pick(&units, *i)).collect(),
             on: *on,
         },
-        Seed::Comment(u, b) => Command::AddComment {
-            unit: pick(&units, *u)?,
-            text: if *b { "n".into() } else { "m".into() },
-            reply_to: None,
-        },
+        Seed::Comment(on, b, answer) => {
+            let units = units
+                .iter()
+                .map(|unit| CommentedOn::Unit { unit: unit.clone() });
+            let nodes = all
+                .iter()
+                .map(|node| CommentedOn::Node { node: node.clone() });
+            let on = pick(&units.chain(nodes).collect::<Vec<_>>(), *on)?;
+            let there: Vec<_> = Comments::on(eff, &on).list();
+            let answered = answer.and_then(|c| pick(&there, c));
+            Command::AddComment {
+                on,
+                text: if *b { "n".into() } else { "m".into() },
+                reply_to: answered.map(|c| c.id),
+            }
+        }
+        Seed::Recomment(c, delete) => {
+            let of = |s: &CoderState| {
+                let on = s.comments.values().chain(s.code_comments.values());
+                on.flat_map(|c| c.keys().cloned()).collect::<Vec<_>>()
+            };
+            let there: Vec<CommentId> = eff.coders.values().flat_map(of).collect();
+            let comment = pick(&there, *c)?;
+            if *delete {
+                Command::DeleteComment { comment }
+            } else {
+                Command::EditComment {
+                    comment,
+                    text: "o".into(),
+                }
+            }
+        }
         Seed::Discuss(u, b) => Command::SetDiscuss {
             unit: pick(&units, *u)?,
             on: *b,

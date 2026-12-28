@@ -117,7 +117,11 @@ const put = (unit: string, add: string[], remove: string[] = []): Command => ({
 	add,
 	remove,
 });
-const say = (unit: string, text: string): Command => ({ command: "add_comment", unit, text });
+const say = (unit: string, text: string): Command => ({
+	command: "add_comment",
+	on: { kind: "unit", unit },
+	text,
+});
 const agree = (unit: string, codes: string[] | null): Command => ({
 	command: "set_consensus",
 	units: [unit],
@@ -268,7 +272,7 @@ describe("work", () => {
 			put("r2", ["$Fear"]),
 			put("r3", ["$Fear"]),
 			{ command: "set_discuss", unit: "r4", on: true },
-			{ command: "edit_comment", unit: "r2", comment, text: "Is it, though?" },
+			{ command: "edit_comment", comment, text: "Is it, though?" },
 		]);
 		expect(told(after.changes())).toEqual([
 			["Codes and flag: changed", "changed"],
@@ -280,10 +284,7 @@ describe("work", () => {
 		expect(options(changed, after.coders)[1]?.note).toBe(
 			"It will not be shown, counted or exported. You can bring it back later. What was there before does not come back.",
 		);
-		after.did(pair.bo, [
-			put("r2", [], ["$Joy", "$Fear"]),
-			{ command: "delete_comment", unit: "r2", comment },
-		]);
+		after.did(pair.bo, [put("r2", [], ["$Joy", "$Fear"]), { command: "delete_comment", comment }]);
 		const [away, , , gone] = after.changes() as [ChangeView, ChangeView, ChangeView, ChangeView];
 		expect(told([away, gone])).toEqual([
 			["Codes and flag: taken away", "taken away"],

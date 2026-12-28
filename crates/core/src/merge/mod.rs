@@ -168,15 +168,6 @@ pub struct Decision {
     pub by: CoderId,
 }
 
-/// What a comment is about.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, serde::Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum CommentedOn {
-    Unit { unit: UnitId },
-    Node { node: NodeId },
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
     pub id: NodeId,

@@ -17,11 +17,11 @@ use super::Incoming;
 use super::decisions::{About, Change, Fate, Section, Why};
 use super::reading::has;
 use super::same::{Likely, find};
-use super::units::values;
 use super::work::Sides;
 use crate::format::batch::Batch;
+use crate::format::coder::CommentedOn;
 use crate::ids::{CodebookId, CoderId, NodeId, UnitId};
-use crate::merge::{CommentedOn, Effective, UNKNOWN_CODE, default_name};
+use crate::merge::{Effective, UNKNOWN_CODE, default_name};
 use crate::model::Color;
 use crate::session::CLOCK_AHEAD_MS;
 
@@ -392,11 +392,7 @@ impl Incoming {
         match self.commented_on(about) {
             Some(CommentedOn::Unit { unit }) => item.unit = Some(self.label(&unit)),
             Some(CommentedOn::Node { node }) => {
-                let book = match about {
-                    About::NewNode { codebook, .. } => Some(codebook),
-                    _ => self.book_of(&node),
-                };
-                if let Some(book) = book {
+                if let Some(book) = self.book_about(about, &node) {
                     item.place = self.place_of(book, &node);
                     item.node = Some(self.chip(book, &node));
                     let new = row.changes.iter().find(|c| &c.change == about);
@@ -466,11 +462,11 @@ impl Incoming {
         let About::Coding { coder, unit } = about else {
             return false;
         };
-        let Some(me) = self.basis.me.as_ref().filter(|me| *me != coder) else {
+        if coder == &self.me {
             return false;
-        };
+        }
         let of = |coder| Sides::of(coder, unit, self.outcome.left_out_until(coder), &self.basis);
-        let (mine, theirs) = (of(me).mine.codes, of(coder).theirs.codes);
+        let (mine, theirs) = (of(&self.me).mine.codes, of(coder).theirs.codes);
         let (Some((book, mine)), Some((other, theirs))) = (mine, theirs) else {
             return false;
         };
@@ -484,6 +480,14 @@ impl Incoming {
         let all = self.likely.get_or_init(|| find(&self.basis));
         let of_new = all.get(&(book.clone(), new.clone()));
         of_new.map_or(&[], Vec::as_slice)
+    }
+
+    /// The codebook in which a change is about a code or group.
+    fn book_about<'a>(&'a self, about: &'a About, node: &NodeId) -> Option<&'a CodebookId> {
+        match about {
+            About::NewNode { codebook, .. } => Some(codebook),
+            _ => self.book_of(node),
+        }
     }
 
     /// A codebook that has a code or group: mine, if it does.
@@ -545,7 +549,7 @@ impl Incoming {
             let mut batches = data.batches().iter().rev();
             batches.find(|b| b.dataset.unit(unit).is_some())
         });
-        values(&self.basis, batch, unit)
+        batch.map(|batch| data.values(batch, unit))
     }
 
     fn label(&self, unit: &UnitId) -> UnitLabel {

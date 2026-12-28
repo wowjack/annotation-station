@@ -231,7 +231,7 @@ fn equal_stamps() {
     let comment = run(
         &mut phone,
         100,
-        json!({"command": "add_comment", "unit": "u1", "text": "fruit"}),
+        json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "fruit"}),
     )
     .created
     .remove(0);
@@ -239,12 +239,12 @@ fn equal_stamps() {
     run(
         &mut phone,
         700,
-        json!({"command": "edit_comment", "unit": "u1", "comment": comment, "text": "apple"}),
+        json!({"command": "edit_comment", "comment": comment, "text": "apple"}),
     );
     run(
         &mut laptop,
         700,
-        json!({"command": "edit_comment", "unit": "u1", "comment": comment, "text": "banana"}),
+        json!({"command": "edit_comment", "comment": comment, "text": "banana"}),
     );
     let mut f = Pool::default();
     f.sync(&mut phone, 800);

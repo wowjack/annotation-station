@@ -1,16 +1,14 @@
-//! Coding units and what comes with it: codes, the consensus, comments and flags. The
-//! comments' threads are in [`crate::comments`].
+//! Coding units and what comes with it: codes, whether they are still right, the consensus and
+//! flags.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{BookWrite, Context, Plan, Write, fresh, live_code, unit};
+use super::{BookWrite, Context, Plan, Write, live_code, unit};
 use crate::codebooks;
-use crate::comments::UnitComments;
 use crate::error::{CoreError, Result};
-use crate::format::coder::{CodeSet, Comment};
-use crate::ids::{CodeId, CodebookId, CoderId, CommentId, UnitId};
-use crate::merge::{CommentedOn, Effective};
-use crate::model::{MAX_TEXT, check_text};
+use crate::format::coder::CodeSet;
+use crate::ids::{CodeId, CodebookId, CoderId, UnitId};
+use crate::merge::Effective;
 use crate::view::{Scope, engine};
 
 pub(super) fn set_codes(
@@ -151,95 +149,6 @@ fn agree(eff: &Effective, unit: &UnitId, codes: Option<&BTreeSet<CodeId>>, p: &m
         p.book(BookWrite::Consensus(unit.clone(), coding));
         p.affected += 1;
     }
-}
-
-pub(super) fn add_comment(
-    u: &UnitId,
-    text: &str,
-    reply_to: Option<&CommentId>,
-    ctx: &Context,
-    p: &mut Plan,
-) -> Result<()> {
-    let eff = ctx.effective;
-    unit(ctx, u)?;
-    check_text("A comment", text, 1, MAX_TEXT, true)?;
-    let on_unit = UnitComments::new(eff, u);
-    let thread = reply_to
-        .map(|id| {
-            on_unit.thread_of_reply_to(id).ok_or_else(|| {
-                CoreError::invalid_request(format!(
-                    "there is no comment {id} on this unit to answer"
-                ))
-            })
-        })
-        .transpose()?;
-    let taken = |id: &CommentId| {
-        eff.coders
-            .values()
-            .any(|s| s.comments.values().any(|c| c.contains_key(id)))
-            || ctx.mine.comments().any(|(mine, _)| mine == id)
-    };
-    let id = fresh(&ctx.entropy, CommentId::generate, taken)?;
-    let on = CommentedOn::Unit { unit: u.clone() };
-    p.writes
-        .push(Write::NewComment(on, id.clone(), text.to_owned(), thread));
-    p.created.push(id.to_string());
-    p.affected = 1;
-    Ok(())
-}
-
-pub(super) fn edit_comment(
-    u: &UnitId,
-    comment: &CommentId,
-    text: &str,
-    ctx: &Context,
-    p: &mut Plan,
-) -> Result<()> {
-    unit(ctx, u)?;
-    check_text("A comment", text, 1, MAX_TEXT, true)?;
-    let c = my_comment(ctx, u, comment)?;
-    if c.text != text {
-        let edited = Comment {
-            text: text.to_owned(),
-            ..c.clone()
-        };
-        let on = CommentedOn::Unit { unit: u.clone() };
-        p.writes.push(Write::Comment(on, comment.clone(), edited));
-        p.affected = 1;
-    }
-    Ok(())
-}
-
-pub(super) fn delete_comment(
-    u: &UnitId,
-    comment: &CommentId,
-    ctx: &Context,
-    p: &mut Plan,
-) -> Result<()> {
-    unit(ctx, u)?;
-    let c = my_comment(ctx, u, comment)?;
-    let deleted = Comment {
-        text: String::new(),
-        deleted: true,
-        ..c.clone()
-    };
-    let on = CommentedOn::Unit { unit: u.clone() };
-    p.writes.push(Write::Comment(on, comment.clone(), deleted));
-    p.affected = 1;
-    Ok(())
-}
-
-/// A comment of mine on the unit that is not deleted: only those can be changed.
-fn my_comment<'a>(ctx: &'a Context, u: &UnitId, id: &CommentId) -> Result<&'a Comment> {
-    (ctx.mine.units.get(u))
-        .and_then(|r| r.comments.get(id))
-        .map(|c| &c.v)
-        .filter(|c| !c.deleted)
-        .ok_or_else(|| {
-            CoreError::invalid_request(format!(
-                "{id} is not a comment of yours on this unit; only your own can be changed"
-            ))
-        })
 }
 
 pub(super) fn set_flag(u: &UnitId, on: bool, ctx: &Context, p: &mut Plan) -> Result<()> {

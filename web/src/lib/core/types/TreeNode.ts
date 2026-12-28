@@ -27,6 +27,10 @@ depth: number,
  */
 counts: { [key in CoderId]: number }, 
 /**
+ * Comments on it and on what is merged into it.
+ */
+comments: number, 
+/**
  * Another live node has the same name.
  */
 duplicate_name: boolean, 

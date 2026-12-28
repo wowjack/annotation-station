@@ -21,7 +21,7 @@ use common::merging::{
     assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
     leave_everything, seen,
 };
-use common::pair::{Copies, abouts, codes, edit};
+use common::pair::{Copies, abouts, codes, comment, create, edit, merge, on_node};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";
@@ -52,18 +52,6 @@ fn new_node(id: &str) -> Value {
 
 fn coding(coder: &str, unit: &str) -> Value {
     json!({"about": "coding", "coder": coder, "unit": unit})
-}
-
-fn create(kind: &str, name: &str, parent: Option<&str>, called: &str) -> Value {
-    json!({"command": "create_node", "kind": kind, "name": name, "parent": parent, "as": called})
-}
-
-fn on_node(command: &str, id: &str) -> Value {
-    json!({"command": command, "id": id})
-}
-
-fn merge(from: &str, into: &str) -> Value {
-    json!({"command": "merge_node", "from": from, "into": into})
 }
 
 fn put(id: &str, parent: Option<&str>) -> Value {
@@ -266,18 +254,18 @@ fn what_somebody_took_away_is_only_shown() {
 #[test]
 fn comments_come_in() {
     let on_bo = [json!({"about": "comment", "coder": "$bo", "comment": "$hm"})];
-    let say = json!({"command": "add_comment", "unit": "u1", "text": "Hm", "as": "hm"});
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Hm", "as": "hm"});
     comes_in(&after(&[], from_ref(&say)), &on_bo);
-    let on_joy = json!({"act": "comment", "node": "$joy", "text": "Relief?", "as": "hm"});
+    let on_joy = comment("$joy", "Relief?", "hm");
     comes_in(&after(&[], &[on_joy]), &on_bo);
 
     let mut c = after(&[], &[say]);
     c.in_step("ana", "bo");
     let mut deleted = c.clone();
-    let edit = json!({"command": "edit_comment", "unit": "u1", "comment": "$hm", "text": "Hm!"});
+    let edit = json!({"command": "edit_comment", "comment": "$hm", "text": "Hm!"});
     c.act("bo", &edit);
     comes_in(&c, &on_bo);
-    let delete = json!({"command": "delete_comment", "unit": "u1", "comment": "$hm"});
+    let delete = json!({"command": "delete_comment", "comment": "$hm"});
     deleted.act("bo", &delete);
     let taken = deleted.open("ana", "bo");
     assert_eq!(fates(&taken), [Fate::Shown {}]);
@@ -289,7 +277,7 @@ fn with_cy() -> Copies {
     c.copy("ana", "cy");
     c.join("cy", "Cy");
     c.act("cy", &codes("u2", &["$joy"]));
-    let say = json!({"command": "add_comment", "unit": "u2", "text": "Hm", "as": "hm"});
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u2"}, "text": "Hm", "as": "hm"});
     c.act("cy", &say);
     c.merge("bo", "cy");
     c
@@ -1021,7 +1009,7 @@ fn my_own_work_comes_from_another_computer() {
         "desk",
         &json!({"command": "use_codebook", "codebook": "$two"}),
     );
-    let say = json!({"command": "add_comment", "unit": "u1", "text": "Hm", "as": "hm"});
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Hm", "as": "hm"});
     c.act("desk", &say);
     let taken = c.open("ana", "desk");
     let new: Vec<_> = taken.changes().map(|c| c.change.section()).collect();

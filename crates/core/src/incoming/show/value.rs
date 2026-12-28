@@ -15,7 +15,6 @@ use crate::incoming::decisions::{About, BookPart};
 use crate::incoming::reading::{Reading, Values};
 use crate::incoming::registers::{Docs, Two};
 use crate::incoming::settings::PartOf;
-use crate::incoming::units::values;
 use crate::incoming::work::{Seen, Sides};
 use crate::merge::winner::Win;
 use crate::merge::{Effective, default_name};
@@ -245,9 +244,9 @@ impl Incoming {
     fn said_of_unit(&self, unit: &UnitId) -> Said {
         let versions = self.outcome.versions.get(unit).cloned();
         let of = |batch: Option<BatchId>| {
-            let batch = batch.and_then(|id| self.basis.data.batch(&id));
-            let values = values(&self.basis, batch, unit)?.into_iter();
-            let fields = self.basis.data.all().fields().iter().cloned();
+            let data = &self.basis.data;
+            let values = data.values(data.batch(&batch?)?, unit).into_iter();
+            let fields = data.all().fields().iter().cloned();
             Some(fields.zip(values.map(str::to_owned)).collect())
         };
         versions.map_or(NOTHING, |versions| {

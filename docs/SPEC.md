@@ -26,7 +26,7 @@ results.
 | **Coder** | A person working in the project. Identity is self-declared. |
 | **Coding** | What one coder says about one unit: the set of codes they applied, or that **nothing applies**. |
 | **Coded** | A coder has coded a unit when they applied at least one code to it or marked it *nothing applies*. |
-| **Comment**, **flag** | A remark under a coder's name on a unit, which others can reply to, and an on/off marker a coder can put on a unit. |
+| **Comment**, **flag** | A remark under a coder's name on a unit, a code or a group, which others can reply to, and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
 | **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
@@ -375,7 +375,7 @@ others and these have merged it.
 - On the right: one of them in full, with what my copy says and what the file says, and for a
   conflict also what both said before. For a text it marks what differs. With a unit it shows its
   fields and everybody's codes on it, with a code how many units have it, with a deletion what goes
-  with it. It says what happens if I leave the change out.
+  with it, and with any of them the comments on it. It says what happens if I leave the change out.
 
 **Deciding**
 
@@ -614,6 +614,7 @@ coder's own, remembered in this browser, and never part of a project.
 AC: a choice shows at once, after a reload and in other tabs; every theme meets WCAG AA in the light
 and the dark.
 
+
 ## 5. Codebook
 
 ### 5.1 Structure
@@ -666,6 +667,7 @@ Everyone can edit a codebook at any time, unless it is locked (§5.7).
   with the keyboard, shows the description beside the panel. `Esc` hides it.
 - **Counts.** Each code shows how many units carry it for the current coder and, on hover,
   per coder. Groups show the number of units carrying any code beneath them.
+- **Comments.** A code or group with comments shows how many (§5.8).
 
 ### 5.5 AC
 
@@ -733,6 +735,22 @@ AC: switching to a copy moves every coding; after a code is deleted in the new c
 codings wait for review until moved; a locked codebook refuses edits; a merge of two copies has
 both sides' changes and asks about each conflict (`e2e/test_codebooks.py`,
 `crates/core/tests/codebooks.rs`).
+
+### 5.8 Comments on codes
+
+- Everyone can comment on a code or group, and reply, as on a unit (§4.2). **Comments…** in its menu
+  opens them beside the units, as does the number on its row. A locked codebook can be commented on,
+  too.
+- They belong to the code or group in every codebook that has it, copies included (§5.7).
+- Comments on a code that is merged into another one are shown with that one, as long as it is.
+- A deleted code or group keeps its comments. The **Deleted / merged** list opens them, for example
+  to see why it was deleted.
+- A note that is written about a code in the merge viewer becomes such a comment (§3.9), so that
+  whoever made the code reads why it was changed or left out.
+
+AC: a comment on a code reaches the others with the next merge, and is there with the code in every
+codebook, after it is deleted, and with its target after it is merged (`e2e/test_code_comments.py`,
+`crates/core/tests/comments.rs`).
 
 ## 6. What the columns are for
 
@@ -870,9 +888,10 @@ version) is shown this way too.
 
 ### 7.1 Compare
 
-A table of units for a scope (all units, the units shown, the current selection, or the units that
-codes came in on in my last merge, as far as they count): the fields the setup shows in tables, one
-column per coder with their coding, and the consensus column. Rows where coders differ are marked.
+A table of units for a scope (all units, the units shown, the current selection, the current unit,
+or the units that codes came in on in my last merge, as far as they count): the fields the setup
+shows in tables, one column per coder with their coding, the consensus column, and one that counts
+comments and flags and opens them. Rows where coders differ are marked.
 Show: **all**, **disagreements** (as defined by the `disagreement` filter), or **unresolved** (no
 consensus).
 

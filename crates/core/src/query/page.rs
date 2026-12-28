@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::left_out::{self, OwnLeftOut};
-use crate::comments::{CommentInfo, UnitComments};
+use crate::comments::{CommentInfo, Comments};
 use crate::error::Result;
 use crate::ids::{CodeId, CoderId, UnitId};
 use crate::model::{Dataset, Unit};
@@ -145,7 +145,7 @@ pub(super) fn page_unit(session: &Session, all: &[Placed], position: usize) -> O
             by: c.by.clone(),
             t: c.t,
         }),
-        comments: UnitComments::new(eff, id).list(),
+        comments: Comments::on_unit(eff, id).list(),
         discuss: eff
             .coders
             .iter()
