@@ -275,7 +275,7 @@ describe("work", () => {
 		pair.did(pair.bo, [
 			put("r2", ["$Fear"]),
 			put("r3", ["$Fear"]),
-			{ command: "set_discuss", unit: "r4", on: true },
+			{ command: "set_flag", unit: "r4", on: true },
 			{ command: "edit_comment", comment, text: "Is it, though?" },
 		]);
 		expect(told(pair.changes())).toEqual([

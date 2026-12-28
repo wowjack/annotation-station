@@ -207,7 +207,7 @@ impl Bench {
                     regs.comments.insert(id, Reg::new(t, comment));
                 }
                 if rng.below(20) == 0 {
-                    regs.discuss = Some(Reg::new(stamp(), true));
+                    regs.flag = Some(Reg::new(stamp(), true));
                 }
                 doc.units.insert(u.clone(), regs);
                 if ci == 0 && rng.below(3) == 0 {

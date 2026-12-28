@@ -47,7 +47,7 @@ fn two_coders() -> (Session, NodeId, NodeId, String, String) {
     run(
         &mut alex,
         114,
-        json!({"command": "set_discuss", "unit": "u3", "on": true}),
+        json!({"command": "set_flag", "unit": "u3", "on": true}),
     );
     run(
         &mut alex,
@@ -64,7 +64,7 @@ fn two_coders() -> (Session, NodeId, NodeId, String, String) {
     run(
         &mut bo,
         141,
-        json!({"command": "set_discuss", "unit": "u4", "on": true}),
+        json!({"command": "set_flag", "unit": "u4", "on": true}),
     );
     f.sync(&mut bo, 150);
     f.sync(&mut alex, 160);
@@ -123,10 +123,10 @@ fn every_filter() {
         ["u1"]
     );
     assert_eq!(
-        ids(&alex, json!([{"kind": "discuss", "by": "anyone"}])),
+        ids(&alex, json!([{"kind": "flagged", "by": "anyone"}])),
         ["u3", "u4"]
     );
-    assert_eq!(ids(&alex, json!([{"kind": "discuss", "by": a}])), ["u3"]);
+    assert_eq!(ids(&alex, json!([{"kind": "flagged", "by": a}])), ["u3"]);
     assert_eq!(
         ids(&alex, json!([{"kind": "disagreement"}])),
         ["u2"],
@@ -412,7 +412,7 @@ fn pages_neighbors_and_locate() {
         "neighbors ignore page breaks"
     );
     assert_eq!(u.next.as_ref().unwrap().fields["text"], "text of u4");
-    assert_eq!(u.discuss.len(), 1);
+    assert_eq!(u.flagged_by.len(), 1);
 
     let searched = |q: &str| view(json!([{"kind": "text", "query": q}]));
     let p = page(&searched("u2"), 0).unwrap();

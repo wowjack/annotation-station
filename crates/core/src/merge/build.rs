@@ -443,8 +443,8 @@ fn coder_state(
                 state.codes.insert(unit.clone(), codes);
             }
         }
-        if regs.discuss.as_ref().is_some_and(|d| d.v && counts(d.t)) {
-            state.discuss.insert(unit.clone());
+        if regs.flag.as_ref().is_some_and(|d| d.v && counts(d.t)) {
+            state.flagged.insert(unit.clone());
         }
         if !regs.comments.is_empty() {
             state.comments.insert(unit.clone(), regs.comments.clone());

@@ -65,8 +65,8 @@ pub enum Filter {
     /// The code, or for a group any code beneath it, is (`has`) or is not among the codes
     /// of `by` on the unit.
     HasCode { code: NodeId, by: Who, has: bool },
-    /// `by` (`me`, a coder id or `anyone`) flagged the unit for discussion.
-    Discuss { by: Who },
+    /// `by` (`me`, a coder id or `anyone`) flagged the unit.
+    Flagged { by: Who },
     /// At least two coders coded the unit and their codings are not all identical.
     Disagreement {},
     /// `by` (`me`, a coder id or `anyone`) coded the unit with another codebook than the
@@ -167,9 +167,9 @@ impl View {
         for filter in &self.filters {
             match filter {
                 Filter::FieldIs { field, .. } => check_field(field, fields)?,
-                Filter::Discuss { by: Who::Consensus } => {
+                Filter::Flagged { by: Who::Consensus } => {
                     return Err(CoreError::invalid_request(
-                        "a \"discuss\" filter names a coder, \"me\" or \"anyone\"",
+                        "a \"flagged\" filter names a coder, \"me\" or \"anyone\"",
                     ));
                 }
                 _ => {}
@@ -200,7 +200,7 @@ mod tests {
             {"kind":"coded","by":"consensus","coded":false},
             {"kind":"has_code","code":"c_5k2m9x1qab","by":"consensus","has":true},
             {"kind":"has_code","code":"g_5k2m9x1qab","by":"alex-7f3a","has":false},
-            {"kind":"discuss","by":"anyone"},
+            {"kind":"flagged","by":"anyone"},
             {"kind":"disagreement"}
         ]"#;
         let parsed: Vec<Filter> = serde_json::from_str(filters).unwrap();
@@ -249,7 +249,7 @@ mod tests {
                     values: vec![],
                 });
             }),
-            change(&|v| v.filters.push(Filter::Discuss { by: Who::Consensus })),
+            change(&|v| v.filters.push(Filter::Flagged { by: Who::Consensus })),
         ] {
             assert!(bad.validate(&fields()).is_err(), "{bad:?}");
         }

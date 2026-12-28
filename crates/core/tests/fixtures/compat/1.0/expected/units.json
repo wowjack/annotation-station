@@ -27,7 +27,6 @@
         }
       ],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "I kept losing my place, so I printed \"i\" each time.",
         "student": "S1",
@@ -35,6 +34,7 @@
         "task": "loops",
         "year": ""
       },
+      "flagged_by": [],
       "group": [],
       "id": "S1|loops",
       "left_out": null,
@@ -80,7 +80,6 @@
       },
       "comments": [],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "For me it was easy.",
         "student": "S2",
@@ -88,6 +87,7 @@
         "task": "loops",
         "year": "2"
       },
+      "flagged_by": [],
       "group": [],
       "id": "S2|loops",
       "left_out": null,
@@ -183,7 +183,6 @@
       },
       "comments": [],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "I gave up.\nThen I asked a friend.",
         "student": "S3",
@@ -191,6 +190,7 @@
         "task": "loops",
         "year": ""
       },
+      "flagged_by": [],
       "group": [],
       "id": "S3|loops",
       "left_out": null,
@@ -267,7 +267,6 @@
       },
       "comments": [],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "Appending was fun!",
         "student": "S1",
@@ -275,6 +274,7 @@
         "task": "lists",
         "year": ""
       },
+      "flagged_by": [],
       "group": [],
       "id": "S1|lists",
       "left_out": null,
@@ -362,7 +362,6 @@
       },
       "comments": [],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "=SUM(A1:A3) is what I tried first.",
         "student": "S2",
@@ -370,6 +369,7 @@
         "task": "lists",
         "year": ""
       },
+      "flagged_by": [],
       "group": [],
       "id": "S2|lists",
       "left_out": null,
@@ -454,9 +454,6 @@
         }
       ],
       "consensus": null,
-      "discuss": [
-        "ana-63f2"
-      ],
       "fields": {
         "answer": "",
         "student": "S3",
@@ -464,6 +461,9 @@
         "task": "lists",
         "year": ""
       },
+      "flagged_by": [
+        "ana-63f2"
+      ],
       "group": [],
       "id": "S3|lists",
       "left_out": null,
@@ -499,7 +499,6 @@
       "codes": {},
       "comments": [],
       "consensus": null,
-      "discuss": [],
       "fields": {
         "answer": "The error message told me.",
         "student": "S4",
@@ -507,6 +506,7 @@
         "task": "loops",
         "year": "1"
       },
+      "flagged_by": [],
       "group": [],
       "id": "S4|loops",
       "left_out": null,

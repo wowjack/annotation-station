@@ -312,9 +312,9 @@
 										onclick={() => (discussing = unit.id)}
 										>{said ?? "Comment"}</Button
 									>
-									{#if unit.discuss.length > 0}
+									{#if unit.flagged_by.length > 0}
 										<span class="block text-xs text-warning"
-											>Flagged by {unit.discuss.map((c) => ws.nameOf(c)).join(", ")}</span
+											>Flagged by {unit.flagged_by.map((c) => ws.nameOf(c)).join(", ")}</span
 										>
 									{/if}
 								</Table.Cell>

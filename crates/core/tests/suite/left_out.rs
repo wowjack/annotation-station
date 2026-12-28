@@ -115,7 +115,7 @@ fn team() -> Team {
     run(
         &mut bo,
         143,
-        json!({"command": "set_discuss", "unit": "u1", "on": true}),
+        json!({"command": "set_flag", "unit": "u1", "on": true}),
     );
     let answer = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "It is.", "reply_to": asked});
     run(&mut bo, 144, answer);
@@ -218,7 +218,7 @@ fn a_coding_counts_again_when_its_coder_changes_it() {
     let shown = page(&t.ana);
     assert_eq!(shown[0]["codes"][bo.as_str()].as_array().unwrap().len(), 2);
     // The flag is as old as it was, so it stays out.
-    assert_eq!(shown[0]["discuss"], json!([]));
+    assert_eq!(shown[0]["flagged_by"], json!([]));
     assert_eq!(shown[1]["codes"][bo.as_str()], Value::Null);
     assert_eq!(counts(&t.ana), json!({bo.as_str(): 1}));
     let units = &list(&t.ana)[0]["what"]["units"];

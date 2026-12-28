@@ -80,7 +80,7 @@ pub enum Seed {
     Recomment(u8, bool),
     Checked(Vec<u8>, bool),
     Independent(bool),
-    Discuss(u8, bool),
+    Flag(u8, bool),
     /// What to call it, and where to put it.
     Create(bool, u8, Option<u8>),
     /// Name, description and color.
@@ -110,7 +110,7 @@ pub fn seed() -> impl Strategy<Value = Seed> {
         (i(), any::<bool>()).prop_map(|(c, b)| Seed::Recomment(c, b)),
         (list(), any::<bool>()).prop_map(|(u, on)| Seed::Checked(u, on)),
         any::<bool>().prop_map(Seed::Independent),
-        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
+        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Flag(u, b)),
         (any::<bool>(), i(), prop::option::of(i())).prop_map(|(g, n, p)| Seed::Create(g, n, p)),
         (
             i(),
@@ -197,7 +197,7 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
             on: *on,
         },
         Seed::Independent(on) => Command::SetIndependent { on: *on },
-        Seed::Discuss(u, b) => Command::SetDiscuss {
+        Seed::Flag(u, b) => Command::SetFlag {
             unit: pick(&units, *u)?,
             on: *b,
         },

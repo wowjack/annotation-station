@@ -594,7 +594,7 @@ pub(crate) mod tests {
 },
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"flag":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
 },
 "code_comments": {
 "c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
@@ -683,7 +683,7 @@ pub(crate) mod tests {
         let units = || doc.units.values();
         assert!(units().any(|u| u.checked.is_some() && u.coded.is_some()));
         assert!(units().any(|u| u.noticed.is_some()));
-        assert!(units().any(|u| u.discuss.is_some()));
+        assert!(units().any(|u| u.flag.is_some()));
         assert!(doc.independent.is_some() && doc.setup.is_some());
         assert!(doc.uses.is_some() && doc.copies.len() == 2);
         assert!(!doc.code_comments.is_empty() && !doc.noticed.is_empty());
@@ -766,8 +766,8 @@ pub(crate) mod tests {
                 "28163740 is not the number of a copy",
             ),
             (
-                r#""discuss":{"c":281637405"#,
-                r#""discuss":{"c":0"#,
+                r#""flag":{"c":281637405"#,
+                r#""flag":{"c":0"#,
                 "\"c\" is left out for the first copy",
             ),
             (
@@ -792,8 +792,8 @@ pub(crate) mod tests {
                 "appears twice",
             ),
             (
-                r#""discuss":{"c":281637405,"t":1796400900001,"v":true}"#,
-                r#""discuss":{"c":281637405,"t":1796400900001,"v":true,"x":1}"#,
+                r#""flag":{"c":281637405,"t":1796400900001,"v":true}"#,
+                r#""flag":{"c":281637405,"t":1796400900001,"v":true,"x":1}"#,
                 "unknown field",
             ),
             (
@@ -1025,8 +1025,8 @@ pub(crate) mod tests {
                 "invalid type: null",
             ),
             (
-                r#""discuss":{"c":281637405,"t":1796400900001,"v":true}"#,
-                r#""discuss":{"c":281637405,"t":1796400900001}"#,
+                r#""flag":{"c":281637405,"t":1796400900001,"v":true}"#,
+                r#""flag":{"c":281637405,"t":1796400900001}"#,
                 "missing field `v`",
             ),
         ];

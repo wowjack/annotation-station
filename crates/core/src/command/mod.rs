@@ -71,8 +71,8 @@ pub enum Command {
     DeleteComment {
         comment: CommentId,
     },
-    /// My discuss flag on a unit.
-    SetDiscuss {
+    /// My flag on a unit.
+    SetFlag {
         unit: UnitId,
         on: bool,
     },
@@ -413,7 +413,7 @@ pub fn plan<'a>(
         Command::AddComment { on, text, reply_to } => comments::add(on, text, reply_to.as_ref(), p),
         Command::EditComment { comment, text } => comments::edit(comment, text, p),
         Command::DeleteComment { comment } => comments::delete(comment, p),
-        Command::SetDiscuss { unit, on } => coding::set_flag(unit, *on, p),
+        Command::SetFlag { unit, on } => coding::set_flag(unit, *on, p),
         Command::LeaveOut { what } => left_out::leave_out(what, true, p),
         Command::BringBack { what } => left_out::leave_out(what, false, p),
 

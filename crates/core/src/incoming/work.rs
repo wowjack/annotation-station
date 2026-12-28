@@ -61,10 +61,10 @@ impl Differing {
                         coded: _,
                         codes,
                         comments: _,
-                        discuss,
+                        flag,
                         noticed: _,
                     } = regs;
-                    (codebook.clone(), codes.clone(), discuss.clone())
+                    (codebook.clone(), codes.clone(), flag.clone())
                 };
                 let in_copy = |doc: Option<&CoderDoc>| {
                     let regs = doc.and_then(|d| d.units.get(unit));
@@ -301,7 +301,7 @@ pub(super) struct Seen {
 impl Seen {
     fn of(regs: &UnitRegs, out_until: u64) -> Self {
         let codes = regs.codes.as_ref().filter(|c| c.t > out_until);
-        let flag = regs.discuss.as_ref().filter(|d| d.t > out_until);
+        let flag = regs.flag.as_ref().filter(|d| d.t > out_until);
         Self {
             codes: codes.and_then(|c| Some((coding_codebook(regs), c.v.clone()?))),
             flag: flag.is_some_and(|d| d.v),
@@ -331,7 +331,7 @@ impl Seen {
 /// What is left out of codes and a flag up to a stamp.
 fn effect(regs: &UnitRegs) -> impl Fn(u64) -> (bool, bool) {
     let codes = regs.codes.as_ref().filter(|c| c.v.is_some()).map(|c| c.t);
-    let flag = regs.discuss.as_ref().filter(|d| d.v).map(|d| d.t);
+    let flag = regs.flag.as_ref().filter(|d| d.v).map(|d| d.t);
     move |until| {
         let out = |t: Option<u64>| t.is_some_and(|t| t <= until);
         (out(codes), out(flag))
@@ -345,7 +345,7 @@ static NOTHING: UnitRegs = UnitRegs {
     coded: None,
     codes: None,
     comments: BTreeMap::new(),
-    discuss: None,
+    flag: None,
     noticed: None,
 };
 
@@ -357,7 +357,7 @@ fn regs_of<'a>(docs: &'a Docs, coder: &CoderId, unit: &UnitId) -> &'a UnitRegs {
 /// The last time anything was written about a coding.
 fn written(regs: &UnitRegs) -> u64 {
     let codes = regs.codes.as_ref().map(|c| c.t);
-    codes.max(regs.discuss.as_ref().map(|d| d.t)).unwrap_or(0)
+    codes.max(regs.flag.as_ref().map(|d| d.t)).unwrap_or(0)
 }
 
 /// What counts of somebody's codes and flag on a unit.
@@ -512,7 +512,7 @@ impl<'a> Own<'a> {
         let (here, there) = (codes(mine), codes(theirs));
         let on_codes = copies.relation(me, here.as_ref(), there.as_ref(), said);
         let flag = |reg: Option<&Reg<bool>>| reg.is_some_and(|r| r.v);
-        let (here, there) = (mine.discuss.as_ref(), theirs.discuss.as_ref());
+        let (here, there) = (mine.flag.as_ref(), theirs.flag.as_ref());
         let on_flag = copies.relation(me, here, there, flag);
         // As it is unless I decide otherwise. Where both say the same, the later entry counts.
         let from = |relation| match relation {
@@ -523,7 +523,7 @@ impl<'a> Own<'a> {
         let natural = UnitRegs {
             codes: from(on_codes).codes.clone(),
             codebook: from(on_codes).codebook.clone(),
-            discuss: from(on_flag).discuss.clone(),
+            flag: from(on_flag).flag.clone(),
             ..UnitRegs::default()
         };
         let two = Two::of(copies, |d| d.left_out.get(me)?.units.get(unit));
@@ -587,7 +587,7 @@ fn own_coding(
     let shows = |until: u64| Seen::of(joined, until.max(all));
     let stamps = [
         joined.codes.as_ref().map(|c| c.t),
-        joined.discuss.as_ref().map(|d| d.t),
+        joined.flag.as_ref().map(|d| d.t),
     ];
     let mut untils = [ruling.joined, 0]
         .into_iter()
@@ -608,7 +608,7 @@ fn own_coding(
         out.mine.code(unit, &book, set, choices.at);
     }
     if shown.flag != wanted.flag {
-        out.mine.unit_mut(unit).discuss = Some(choices.at.reg(wanted.flag));
+        out.mine.unit_mut(unit).flag = Some(choices.at.reg(wanted.flag));
     }
 }
 

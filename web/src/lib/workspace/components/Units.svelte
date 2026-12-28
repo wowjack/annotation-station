@@ -253,8 +253,8 @@
 											{toRead(unit.comments)}
 										</button>
 									{/if}
-									{#if unit.discuss.length > 0}
-										<span class="block text-warning">flagged ({unit.discuss.length})</span>
+									{#if unit.flagged_by.length > 0}
+										<span class="block text-warning">flagged ({unit.flagged_by.length})</span>
 									{/if}
 								</Table.Cell>
 							</Table.Row>

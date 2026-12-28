@@ -168,7 +168,7 @@
 		const unit = current();
 		const page = ws.walk.result.page?.units.find((u) => u.id === unit);
 		if (!unit || !page) return;
-		ws.execute({ command: "set_discuss", unit, on: !page.discuss.includes(app.coderId) });
+		ws.execute({ command: "set_flag", unit, on: !page.flagged_by.includes(app.coderId) });
 	}
 
 	/** The next or previous group: the innermost with [ ], the outermost with { }. */

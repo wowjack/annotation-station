@@ -176,8 +176,8 @@ fn agree(eff: &Effective, unit: &UnitId, codes: Option<&BTreeSet<CodeId>>, p: &m
 pub(super) fn set_flag(u: &UnitId, on: bool, p: &mut Plan) -> Result<()> {
     unit(p, u)?;
     let me = p.effective().coders.get(&p.before.coder);
-    if me.is_some_and(|s| s.discuss.contains(u)) != on {
-        p.mine.unit_mut(u).discuss = p.now(on);
+    if me.is_some_and(|s| s.flagged.contains(u)) != on {
+        p.mine.unit_mut(u).flag = p.now(on);
         p.affected = 1;
     }
     Ok(())

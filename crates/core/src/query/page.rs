@@ -48,8 +48,8 @@ pub struct PageUnit {
     pub consensus: Option<ConsensusInfo>,
     /// The comments on it, thread by thread (SPEC §4.2).
     pub comments: Vec<CommentInfo>,
-    /// Coders who flagged it for discussion.
-    pub discuss: Vec<CoderId>,
+    /// Coders who flagged it.
+    pub flagged_by: Vec<CoderId>,
     /// What others did, if that is not shown here.
     pub withheld: Option<Withheld>,
     /// Why I should look at it again, if I should.
@@ -193,8 +193,8 @@ pub(super) fn page_unit(
                 t: c.t,
             }),
         comments: Comments::on_unit(eff, id, shows).list(),
-        discuss: coders()
-            .filter(|(_, s)| s.discuss.contains(id))
+        flagged_by: coders()
+            .filter(|(_, s)| s.flagged.contains(id))
             .map(|(c, _)| c.clone())
             .collect(),
         withheld: (whose == Whose::Mine).then(withheld),

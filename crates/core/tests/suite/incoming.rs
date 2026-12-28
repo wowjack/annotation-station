@@ -189,9 +189,9 @@ fn codings_and_flags_come_in() {
     comes_in(&after(&[], &[codes("u1", &["$joy"])]), &u1);
     let nothing = json!({"command": "set_nothing_applies", "units": ["u2"], "on": true});
     comes_in(&after(&[], &[nothing]), &u2);
-    let discuss = json!({"command": "set_discuss", "unit": "u2", "on": true});
-    comes_in(&after(&[], from_ref(&discuss)), &u2);
-    comes_in(&after(&[], &[codes("u2", &["$joy"]), discuss]), &u2);
+    let flag = json!({"command": "set_flag", "unit": "u2", "on": true});
+    comes_in(&after(&[], from_ref(&flag)), &u2);
+    comes_in(&after(&[], &[codes("u2", &["$joy"]), flag]), &u2);
 }
 
 #[test]

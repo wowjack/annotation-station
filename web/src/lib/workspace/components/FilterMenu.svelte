@@ -205,7 +205,7 @@
 								<option value={String(at)}>{shownValue(v.value)} – {v.units}</option>
 							{/each}
 						</select>
-					{:else if filter.kind === "discuss"}
+					{:else if filter.kind === "flagged"}
 						<span>flagged by</span>
 						{@render whose(i, filter, "Flagged by", coders)}
 					{:else if filter.kind === "other_codebook"}
@@ -264,7 +264,7 @@
 					>A specific code</Button
 				>
 				<Button variant="outline" size="xs" onclick={addColumn}>A column value</Button>
-				<Button variant="outline" size="xs" onclick={() => add({ kind: "discuss", by: "anyone" })}
+				<Button variant="outline" size="xs" onclick={() => add({ kind: "flagged", by: "anyone" })}
 					>Flagged</Button
 				>
 				{#if ws.coders.length > 1}

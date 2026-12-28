@@ -140,15 +140,15 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
         Filter::HasCode { by, has, .. } => {
             any_coding(ctx, by, id, |set| !set.is_disjoint(&prepared.codes)) == Some(*has)
         }
-        Filter::Discuss { by } => {
+        Filter::Flagged { by } => {
             let flagged = |coder: Option<&CoderId>| {
                 let state = coder.and_then(|coder| eff.coders.get(coder));
-                state.is_some_and(|state| state.discuss.contains(id))
+                state.is_some_and(|state| state.flagged.contains(id))
             };
             match by {
                 // My own flag is no secret.
                 Who::Anyone if withheld(ctx, by, id) => flagged(ctx.me),
-                Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
+                Who::Anyone => eff.coders.values().any(|s| s.flagged.contains(id)),
                 _ => !withheld(ctx, by, id) && flagged(who_coder(ctx.me, by)),
             }
         }
@@ -202,7 +202,7 @@ pub fn describe(filter: &Filter, state: &Effective, me: Option<&CoderId>) -> Str
                 _ => format!("{what} \"{code}\" from {}", name(by)),
             }
         }
-        Filter::Discuss { by } => format!("flagged by {}", name(by)),
+        Filter::Flagged { by } => format!("flagged by {}", name(by)),
         Filter::Disagreement {} => "coders disagree".into(),
         Filter::OtherCodebook { by } => format!("coded by {} with another codebook", name(by)),
         Filter::ToRecheck {} => "to re-check".into(),

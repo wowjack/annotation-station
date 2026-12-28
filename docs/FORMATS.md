@@ -293,7 +293,7 @@ accept them in any order but reject a missing, extra or repeated one.
 },
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"flag":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
 },
 "code_comments": {
 "c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
@@ -374,7 +374,7 @@ accept them in any order but reject a missing, extra or repeated one.
 | `units[u].codes` | register of a set of code ids, or `null` | The whole set of codes this coder applies to the unit. `[]` says that they looked at it and nothing applies; `null`, that they have not coded it (any more). |
 | `units[u].coded` | register of a stamp | Written with the same stamp as `codes` if these were only carried over to another codebook: when they had last looked at the unit (§5.13). |
 | `units[u].comments` | map comment id → register of a comment | Their comments on the unit (below). |
-| `units[u].discuss` | register of boolean | Their flag ("Flag" in the app; the name is from before it was called so). |
+| `units[u].flag` | register of boolean | Their flag. |
 | `units[u].checked` | register of boolean | They looked at their coding again and found it right; `false` takes that back (§5.13). |
 | `units[u].noticed` | register of batch id | At `t`, they learned that the unit is as this batch has it (§5.13). |
 | `code_comments` | map node id → map comment id → register of a comment | Their comments on each code and group, whatever the codebook. |
@@ -578,7 +578,7 @@ What is left out (§5.11, §5.12) is passed over in everything below.
   therefore not coded, and neither is one whose register is `null`.
 - `consensus(unit)` is computed the same way from the winning consensus register of the
   codebook read through, and there is one under the same condition.
-- Comments and flags (the `discuss` register, shown as "Flag") are the coder's own registers.
+- Comments and flags are the coder's own registers.
 - The comments on a unit are everyone's together, in threads: a comment answering none, or
   one that is not there, starts a thread; any other is in the thread of the one it answers, or
   of that one's. Threads are in the order they were posted, each followed by its replies in
@@ -590,7 +590,7 @@ What is left out (§5.11, §5.12) is passed over in everything below.
 ### 5.6 Setup and codes in the data
 
 The setup is the value of the winning `setup` register if any coder file has one; otherwise
-the one in `project.json`; otherwise the default.
+the one in `project.json`.
 
 If it has `codes`, one coder is added after everything above: named `label`, with the id slug
 of `label` + `-` + the first of `0000`, `0001`, … that no coder file has. For each unit the
@@ -715,7 +715,7 @@ and flags stay in the files, and count again when the unit does.
 ### 5.12 What is left out of a coder's work
 
 For coder *C*, let `all`, `units[u]` and `comments[m]` be the values of the winners of the registers
-under `left_out[C]` in every coder's file, `0` for those nobody wrote. *C*'s `codes` and `discuss`
+under `left_out[C]` in every coder's file, `0` for those nobody wrote. *C*'s `codes` and `flag`
 registers of unit *u* are left out iff their stamps are not later than `all` or not later than
 `units[u]`; their comment *m*, iff its stamp is not later than `all` or not later than
 `comments[m]`.

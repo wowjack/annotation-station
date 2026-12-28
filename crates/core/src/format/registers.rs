@@ -107,7 +107,7 @@ registers! {
         coded: Option<Reg<u64>>,
         codes: Option<Reg<Coding>>,
         comments: BTreeMap<CommentId, Reg<Comment>>,
-        discuss: Option<Reg<bool>>,
+        flag: Option<Reg<bool>>,
         /// As which batch has it they learned that the unit is.
         noticed: Option<Reg<BatchId>>,
     }
@@ -142,7 +142,7 @@ impl UnitRegs {
     /// The stamps of the codes and of the flag, as far as they say anything.
     pub fn sayings(&self) -> impl Iterator<Item = u64> {
         let codes = self.codes.as_ref().filter(|c| c.v.is_some()).map(|c| c.t);
-        let flag = self.discuss.as_ref().filter(|d| d.v).map(|d| d.t);
+        let flag = self.flag.as_ref().filter(|d| d.v).map(|d| d.t);
         codes.into_iter().chain(flag)
     }
 

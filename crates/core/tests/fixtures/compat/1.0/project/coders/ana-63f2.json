@@ -14,7 +14,7 @@
 "S1|loops": {"checked":{"t":1796400180051,"v":true},"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"codes":{"t":1796400180060,"v":["c_5y25hjbf6y","c_m31psj7xtr"]},"comments":{"m_y530bq9j9x":{"t":1796400180049,"v":{"posted":1796400180049,"reply_to":"m_nvjwp8n70f","text":"Yes: \"I kept losing my place\"."}}}},
 "S2|lists": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060033},"codes":{"t":1796400180060,"v":["c_5y25hjbf6y"]}},
 "S2|loops": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060030},"codes":{"t":1796400180060,"v":["c_py670f9vwn"]},"noticed":{"t":1796400240072,"v":"d_tb6zyfkhwp"}},
-"S3|lists": {"comments":{"m_nkmj25kxpt":{"c":379606328,"t":1796400180070,"v":{"posted":1796400180070,"text":"They left it empty."}}},"discuss":{"c":379606328,"t":1796400180069,"v":true}},
+"S3|lists": {"comments":{"m_nkmj25kxpt":{"c":379606328,"t":1796400180070,"v":{"posted":1796400180070,"text":"They left it empty."}}},"flag":{"c":379606328,"t":1796400180069,"v":true}},
 "S3|loops": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060035},"codes":{"t":1796400180060,"v":["c_m31psj7xtr","c_se8pvw8n1c","c_wwxg8d3nww"]}}
 },
 "code_comments": {

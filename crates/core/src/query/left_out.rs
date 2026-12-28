@@ -120,7 +120,7 @@ impl<'a> Said<'a> {
         let with_another = coding_codebook(regs) != eff.codebook;
         let codes = (regs.codes.as_ref())
             .filter(|c| c.v.is_some() && (with_another || eff.coding(&c.v).is_some()));
-        let flag = regs.discuss.as_ref().filter(|d| d.v);
+        let flag = regs.flag.as_ref().filter(|d| d.v);
         Self {
             codes: codes.map(|c| (&c.v, left_out.on_unit(unit, c.t))),
             flag: flag.map(|d| left_out.on_unit(unit, d.t)),

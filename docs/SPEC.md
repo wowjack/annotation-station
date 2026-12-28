@@ -879,10 +879,10 @@ type Filter =
   | { kind: "coded";        by: Who; coded: boolean }
   | { kind: "nothing_applies"; by: Who }
   | { kind: "has_code";     code: string; by: Who; has: boolean }   // a code or a group
-  | { kind: "discuss";      by: Who }
+  | { kind: "flagged";      by: Who }
   | { kind: "disagreement" };
 
-type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus for `discuss`
+type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus for `flagged`
 ```
 
 | Filter | A unit matches when |
@@ -892,7 +892,7 @@ type Who = "me" | "anyone" | "consensus" | string;   // or a coder; no consensus
 | `coded` | it is / is not coded by that coder or by anyone, or has a / no consensus |
 | `nothing_applies` | nothing applies, for that coder, for anyone, or by consensus |
 | `has_code` | the code is / is not among the codes on it from any of these. A merged code stands for its target; a group for every code beneath it |
-| `discuss` | that coder (or anyone) flagged it ("Flagged") |
+| `flagged` | that coder (or anyone) flagged it |
 | `disagreement` | at least two coders have coded it and their codings are not all identical |
 
 The groups a coder stays in (§4.8) are `field_is` filters and the search is a `text` filter. A filter that names

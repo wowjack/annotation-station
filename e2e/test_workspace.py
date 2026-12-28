@@ -76,7 +76,7 @@ def test_a_unit_can_be_coded_uncoded_annotated_and_flagged_by_keyboard(
     saved(page)
     regs = coder_file(page, me)["units"]["r2"]
     assert [c["v"]["text"] for c in regs["comments"].values()] == ["Said by keyboard"]
-    assert regs["discuss"]["v"] is True
+    assert regs["flag"]["v"] is True
     assert regs["codes"]["v"] is None  # not coded, which is not that nothing applies
 
 

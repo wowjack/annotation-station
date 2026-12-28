@@ -26,7 +26,7 @@ fn nothing_applies(unit: &str) -> Value {
 }
 
 fn flag(unit: &str) -> Value {
-    json!({"command": "set_discuss", "unit": unit, "on": true})
+    json!({"command": "set_flag", "unit": unit, "on": true})
 }
 
 fn say(unit: &str, text: &str, called: &str) -> Value {
@@ -64,7 +64,7 @@ fn shown(c: &Copies, who: &str, unit: usize) -> Value {
     let texts: Vec<_> = texts.map(|c| c["text"].clone()).collect();
     json!([
         unit["codes"],
-        unit["discuss"],
+        unit["flagged_by"],
         texts,
         unit["consensus"]["codes"],
         unit["withheld"]
@@ -121,7 +121,7 @@ fn filters_find_only_what_is_not_withheld() {
             find(has("$joy", true)),
             find(has("$joy", false)),
             find(json!({"kind": "nothing_applies", "by": who})),
-            find(json!({"kind": "discuss", "by": who})),
+            find(json!({"kind": "flagged", "by": who})),
             find(json!({"kind": "coded", "by": who, "coded": true})),
             find(json!({"kind": "coded", "by": who, "coded": false})),
         ]
@@ -161,7 +161,7 @@ fn compare_lists_the_units_that_i_have_coded() {
     );
     let unit = c.read(&info["units"][0]["unit"]);
     assert_eq!(unit["codes"], json!({"$ana": ["$joy"], "$bo": ["$fear"]}));
-    assert_eq!(unit["discuss"], json!(["$bo"]));
+    assert_eq!(unit["flagged_by"], json!(["$bo"]));
     assert_eq!(unit["comments"][0]["text"], "Fear, I think");
     assert_eq!(unit["consensus"]["codes"], json!(["$fear"]));
     assert_eq!(unit["withheld"], Value::Null);

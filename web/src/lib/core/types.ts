@@ -407,7 +407,7 @@ export type Command = { "command": "set_codes", units: Array<UnitId>, add: Array
 /**
  * The comment it answers; a reply to a reply answers that one's thread.
  */
-reply_to?: CommentId, } | { "command": "edit_comment", comment: CommentId, text: string, } | { "command": "delete_comment", comment: CommentId, } | { "command": "set_discuss", unit: UnitId, on: boolean, } | { "command": "create_node", kind: NodeKind, name: string, parent?: GroupId, color?: Color, description?: string, } | { "command": "edit_node", id: NodeId, name?: string, description?: string, color?: Color | null, } | { "command": "move_node", id: NodeId, parent?: GroupId, before?: NodeId, } | { "command": "delete_node", id: NodeId, } | { "command": "restore_node", id: NodeId, } | { "command": "merge_node", from: NodeId, into: NodeId, } | { "command": "unmerge_node", id: NodeId, } | { "command": "put_setup", setup: Setup, } | { "command": "set_independent", on: boolean, } | { "command": "set_consensus", units: Array<UnitId>, codes: Array<CodeId> | null, } | { "command": "accept_coder", units: Array<UnitId>, coder: CoderId, } | { "command": "accept_unanimous", scope: Scope, } | { "command": "leave_out", what: Work, } | { "command": "bring_back", what: Work, } | { "command": "import_codebook", file: string, } | { "command": "set_name", name: string, } | { "command": "create_codebook", name: string, from?: CodebookId, } | { "command": "rename_codebook", codebook: CodebookId, name: string, } | { "command": "lock_codebook", codebook: CodebookId, locked: boolean, } | { "command": "delete_codebook", codebook: CodebookId, } | { "command": "restore_codebook", codebook: CodebookId, } | { "command": "use_codebook", codebook: CodebookId, } | { "command": "merge_codebooks", a: CodebookId, b: CodebookId, name: string, choices?: Array<MergeChoice>, };
+reply_to?: CommentId, } | { "command": "edit_comment", comment: CommentId, text: string, } | { "command": "delete_comment", comment: CommentId, } | { "command": "set_flag", unit: UnitId, on: boolean, } | { "command": "create_node", kind: NodeKind, name: string, parent?: GroupId, color?: Color, description?: string, } | { "command": "edit_node", id: NodeId, name?: string, description?: string, color?: Color | null, } | { "command": "move_node", id: NodeId, parent?: GroupId, before?: NodeId, } | { "command": "delete_node", id: NodeId, } | { "command": "restore_node", id: NodeId, } | { "command": "merge_node", from: NodeId, into: NodeId, } | { "command": "unmerge_node", id: NodeId, } | { "command": "put_setup", setup: Setup, } | { "command": "set_independent", on: boolean, } | { "command": "set_consensus", units: Array<UnitId>, codes: Array<CodeId> | null, } | { "command": "accept_coder", units: Array<UnitId>, coder: CoderId, } | { "command": "accept_unanimous", scope: Scope, } | { "command": "leave_out", what: Work, } | { "command": "bring_back", what: Work, } | { "command": "import_codebook", file: string, } | { "command": "set_name", name: string, } | { "command": "create_codebook", name: string, from?: CodebookId, } | { "command": "rename_codebook", codebook: CodebookId, name: string, } | { "command": "lock_codebook", codebook: CodebookId, locked: boolean, } | { "command": "delete_codebook", codebook: CodebookId, } | { "command": "restore_codebook", codebook: CodebookId, } | { "command": "use_codebook", codebook: CodebookId, } | { "command": "merge_codebooks", a: CodebookId, b: CodebookId, name: string, choices?: Array<MergeChoice>, };
 
 /**
  * A comment: `m_` + 10 characters.
@@ -623,7 +623,7 @@ export type Fate = { "fate": "shown", } | { "fate": "take", } | { "fate": "leave
  */
 description: string | null, } | { "fate": "open", };
 
-export type Filter = { "kind": "field_is", field: string, values: Array<string>, } | { "kind": "text", query: string, } | { "kind": "coded", by: Who, coded: boolean, } | { "kind": "nothing_applies", by: Who, } | { "kind": "has_code", code: NodeId, by: Who, has: boolean, } | { "kind": "discuss", by: Who, } | { "kind": "disagreement", } | { "kind": "other_codebook", by: Who, } | { "kind": "to_recheck", };
+export type Filter = { "kind": "field_is", field: string, values: Array<string>, } | { "kind": "text", query: string, } | { "kind": "coded", by: Who, coded: boolean, } | { "kind": "nothing_applies", by: Who, } | { "kind": "has_code", code: NodeId, by: Who, has: boolean, } | { "kind": "flagged", by: Who, } | { "kind": "disagreement", } | { "kind": "other_codebook", by: Who, } | { "kind": "to_recheck", };
 
 /**
  * A codebook group: `g_` + 10 characters.
@@ -1097,9 +1097,9 @@ left_out: OwnLeftOut | null, consensus: ConsensusInfo | null,
  */
 comments: Array<CommentInfo>, 
 /**
- * Coders who flagged it for discussion.
+ * Coders who flagged it.
  */
-discuss: Array<CoderId>, 
+flagged_by: Array<CoderId>, 
 /**
  * What others did, if that is not shown here.
  */

@@ -209,7 +209,7 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
             comments(c, on),
             prop::option::of(reg(any::<bool>())),
         )
-            .prop_map(|(checked, codes, comments, discuss)| UnitRegs {
+            .prop_map(|(checked, codes, comments, flag)| UnitRegs {
                 checked,
                 // It is written with the codes, so what was written at one time has only one.
                 codebook: codes.as_ref().and_then(|codes| {
@@ -223,7 +223,7 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
                 }),
                 codes,
                 comments,
-                discuss,
+                flag,
                 noticed: None,
             })
     };
@@ -463,7 +463,7 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
         }
         // That something is left out is told, and a flag alone can be that.
         if state.left_out == LeftOut::default() {
-            let flag = regs.discuss.get_or_insert(Reg::new(1, false));
+            let flag = regs.flag.get_or_insert(Reg::new(1, false));
             flag.v = !flag.v;
         }
         for comment in regs.comments.values_mut().filter(|c| !c.v.deleted) {
@@ -501,7 +501,7 @@ fn told(s: &Session) -> Vec<(Query, serde_json::Value)> {
         }
         filters.push(Filter::NothingApplies { by: by.clone() });
         if by != Who::Consensus {
-            filters.push(Filter::Discuss { by: by.clone() });
+            filters.push(Filter::Flagged { by: by.clone() });
             filters.push(Filter::OtherCodebook { by });
         }
     }

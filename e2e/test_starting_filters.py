@@ -81,7 +81,7 @@ def test_everybody_starts_one_at_a_time_with_the_disagreements(page: Page, app_u
     expect(unit.get_by_role("button", name="Flag")).to_have_attribute("aria-pressed", "true")
     saved(page)
     cy = coder_called(page, "Cy")
-    assert coder_file(page, cy)["units"]["r4"]["discuss"]["v"] is True
+    assert coder_file(page, cy)["units"]["r4"]["flag"]["v"] is True
     switch_to(page, "Alex")
     expect(unit).to_have_attribute("data-unit", "r4")
     expect(page.get_by_test_id("other-flags")).to_have_text("Flagged by Cy")

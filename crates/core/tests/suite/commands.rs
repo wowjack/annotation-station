@@ -161,17 +161,17 @@ fn flags_and_name() {
     assert_eq!(
         rejected(
             &mut s,
-            json!({"command": "set_discuss", "unit": "u9", "on": true})
+            json!({"command": "set_flag", "unit": "u9", "on": true})
         ),
         ErrorCode::UnknownUnit
     );
     run(
         &mut s,
         201,
-        json!({"command": "set_discuss", "unit": "u1", "on": true}),
+        json!({"command": "set_flag", "unit": "u1", "on": true}),
     );
     let me = s.identity().unwrap().clone();
-    assert!(s.effective().coders[&me].discuss.contains(&unit("u1")));
+    assert!(s.effective().coders[&me].flagged.contains(&unit("u1")));
     assert_eq!(
         rejected(&mut s, json!({"command": "set_name", "name": ""})),
         ErrorCode::InvalidRequest

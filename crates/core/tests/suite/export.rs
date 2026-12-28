@@ -753,7 +753,7 @@ fn the_scope_column_says_which_units_count() {
             {"kind": "nothing_applies", "by": "consensus"},
             {"kind": "has_code", "code": code, "by": "me", "has": false},
             {"kind": "has_code", "code": "c_0000000000", "by": "consensus", "has": true},
-            {"kind": "discuss", "by": "zed-0009"},
+            {"kind": "flagged", "by": "zed-0009"},
             {"kind": "disagreement"}
         ])),
         [

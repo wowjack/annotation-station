@@ -118,8 +118,8 @@ pub struct CoderState {
     pub comments: BTreeMap<UnitId, BTreeMap<CommentId, Reg<Comment>>>,
     /// Their comments on each code and group, deleted ones and those left out too.
     pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
-    /// Units this coder flagged for discussion.
-    pub discuss: BTreeSet<UnitId>,
+    /// Units this coder flagged.
+    pub flagged: BTreeSet<UnitId>,
     pub left_out: LeftOut,
 }
 

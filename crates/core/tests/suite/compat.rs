@@ -286,7 +286,7 @@ fn missing(project: &Project) -> Vec<String> {
                 coded,
                 codes,
                 comments,
-                discuss,
+                flag,
                 noticed,
             } = regs;
             uses("units.checked", checked.is_some());
@@ -303,7 +303,7 @@ fn missing(project: &Project) -> Vec<String> {
             );
             uses("codes taken back", codes == Some(None));
             uses("units.comments", !comments.is_empty());
-            uses("units.discuss", discuss.is_some());
+            uses("units.flag", flag.is_some());
             uses("units.noticed", noticed.is_some());
         }
         for regs in noticed.values() {
@@ -498,7 +498,7 @@ fn study() -> Vec<ProjectFile> {
     c.wait(60_000);
     let nothing =
         |unit: &str, on: bool| json!({"command": "set_nothing_applies", "units": [unit], "on": on});
-    let flag = |unit: &str| json!({"command": "set_discuss", "unit": unit, "on": true});
+    let flag = |unit: &str| json!({"command": "set_flag", "unit": unit, "on": true});
     c.all_act(
         "bo",
         &[

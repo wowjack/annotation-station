@@ -7,8 +7,8 @@
 	let { ws, unit }: { ws: WorkspaceState; unit: PageUnit } = $props();
 
 	const me = $derived(ws.app.coderId);
-	const flagged = $derived(unit.discuss.includes(me));
-	const others = $derived(unit.discuss.filter((c) => c !== me));
+	const flagged = $derived(unit.flagged_by.includes(me));
+	const others = $derived(unit.flagged_by.filter((c) => c !== me));
 </script>
 
 <div class="flex flex-wrap items-center justify-center gap-2 text-sm">
@@ -16,7 +16,7 @@
 		variant={flagged ? "default" : "outline"}
 		size="sm"
 		aria-pressed={flagged}
-		onclick={() => ws.execute({ command: "set_discuss", unit: unit.id, on: !flagged })}
+		onclick={() => ws.execute({ command: "set_flag", unit: unit.id, on: !flagged })}
 		>Flag</Button
 	>
 	{#if others.length > 0}

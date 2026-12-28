@@ -232,7 +232,7 @@ pub fn seen(s: &Session) -> Value {
         out["books"][id.to_string()] = seen;
     }
     for (coder, state) in &eff.coders {
-        for unit in &state.discuss {
+        for unit in &state.flagged {
             out["work"][coder.as_str()][format!("flag on {unit}")] = json!(true);
         }
         let on_units = state
@@ -492,7 +492,7 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
             }
             let of = eff.coders.get(coder);
             let codes = of.and_then(|of| of.codes.get(unit)).cloned();
-            let flag = of.is_some_and(|of| of.discuss.contains(unit));
+            let flag = of.is_some_and(|of| of.flagged.contains(unit));
             let shown = detail.codings.iter().find(|of| &of.coder == coder);
             if !shows(coder) {
                 assert_eq!(shown, None, "{}", told("something withheld"));
