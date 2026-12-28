@@ -375,6 +375,9 @@ the project from you.
 undoes it, for everyone's work, not only yours. If a coder codes such a unit again, their new codes
 count; on the unit they see that the old ones were left out, and can count them again themselves.
 
+The others are asked. When they merge your file, it says whose work you left out, and each of them can
+let it go on counting. When you merge theirs, it says if such work was brought back, or changed since.
+
 Leaving out does not erase. The texts and the work stay in the project's file, so it is **not** the
 way to remove the data of somebody who withdraws from your study.
 
