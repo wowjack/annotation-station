@@ -210,7 +210,7 @@ impl Bench {
             .cloned()
             .ok_or_else(|| JsError::new("no coders"))?;
         session
-            .set_identity(Identity::Existing { coder: first }, t, rng.bytes())
+            .set_identity(Identity::Existing { coder: first, copy: None }, t, rng.bytes())
             .map_err(err)?;
         Ok(Bench {
             files,

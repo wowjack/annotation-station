@@ -2,11 +2,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::ops::Range;
 
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::format::json::exactly;
+use crate::format::json::{canonical, exactly};
 use crate::ids::{UnitId, truncate};
 
 /// Units in a project (FORMATS §1.6).
@@ -17,11 +19,91 @@ pub const MAX_VALUES: usize = 10_000_000;
 /// The highest stamp, and the highest time in milliseconds a file may hold (FORMATS §1.4).
 pub const MAX_TIME_MS: u64 = 8_640_000_000_000_000;
 
+/// Which of a coder's copies of the project something was written in (FORMATS §1.4). Any other than
+/// the one in which they joined, like on a second computer, has a nine-digit number drawn by chance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "number"))]
+pub struct CopyNumber(u32);
+
+impl CopyNumber {
+    /// The copy in which they joined.
+    pub const FIRST: Self = Self(0);
+    const OTHERS: Range<u32> = 100_000_000..1_000_000_000;
+
+    /// A number for another copy: the first of four candidates (one per four bytes of entropy)
+    /// that is not `taken`; `None` if all of them are.
+    pub fn generate(entropy: &[u8; 16], taken: impl Fn(Self) -> bool) -> Option<Self> {
+        let Range { start, end } = Self::OTHERS;
+        let (chances, _) = entropy.as_chunks::<4>();
+        let mut numbers = (chances.iter())
+            .map(|chance| Self(start + u32::from_le_bytes(*chance) % (end - start)));
+        numbers.find(|n| !taken(*n))
+    }
+
+    fn is_first(&self) -> bool {
+        *self == Self::FIRST
+    }
+
+    /// For the member `c` of a register, which is left out for the first copy.
+    fn another<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let number = Self::deserialize(d)?;
+        if number.is_first() {
+            return Err(D::Error::custom("\"c\" is left out for the first copy"));
+        }
+        Ok(number)
+    }
+}
+
+impl TryFrom<u32> for CopyNumber {
+    type Error = String;
+    fn try_from(n: u32) -> std::result::Result<Self, String> {
+        if n == 0 || Self::OTHERS.contains(&n) {
+            Ok(Self(n))
+        } else {
+            Err(format!(
+                "{n} is not the number of a copy: 0, or nine digits"
+            ))
+        }
+    }
+}
+
+impl From<CopyNumber> for u32 {
+    fn from(n: CopyNumber) -> Self {
+        n.0
+    }
+}
+
+impl fmt::Display for CopyNumber {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// When a coder writes something, and in which of their copies of the project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stamp {
+    pub t: u64,
+    pub copy: CopyNumber,
+}
+
+impl Stamp {
+    pub fn reg<T>(self, v: T) -> Reg<T> {
+        let Self { t, copy: c } = self;
+        Reg { c, t, v }
+    }
+}
+
 /// A register: a value and the stamp of the command that wrote it (FORMATS §1.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "T: Deserialize<'de>"))]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS))]
 pub struct Reg<T> {
+    #[serde(
+        default,
+        skip_serializing_if = "CopyNumber::is_first",
+        deserialize_with = "CopyNumber::another"
+    )]
+    pub c: CopyNumber,
     pub t: u64,
     /// Required even when `T` is an `Option`: `{"t": 1}` is not a register.
     #[serde(deserialize_with = "exactly")]
@@ -29,8 +111,27 @@ pub struct Reg<T> {
 }
 
 impl<T> Reg<T> {
+    /// One written in the first copy.
     pub fn new(t: u64, v: T) -> Self {
-        Self { t, v }
+        let c = CopyNumber::FIRST;
+        Self { c, t, v }
+    }
+
+    pub fn stamp(&self) -> Stamp {
+        let (t, copy) = (self.t, self.c);
+        Stamp { t, copy }
+    }
+
+    /// Whether this one counts if the other is of the same register and coder: the one with the
+    /// higher `(t, c, canonical bytes of v)` does (FORMATS §5.2).
+    pub(crate) fn counts_over(&self, other: &Self) -> bool
+    where
+        T: Serialize,
+    {
+        let order = (self.t, self.c).cmp(&(other.t, other.c));
+        order
+            .then_with(|| canonical(&self.v).cmp(&canonical(&other.v)))
+            .is_ge()
     }
 }
 
@@ -77,7 +178,7 @@ impl fmt::Display for Color {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub enum NodeKind {

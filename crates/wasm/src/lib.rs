@@ -261,6 +261,12 @@ impl Session {
         Ok(id.to_string())
     }
 
+    /// Which of their copies of the project this is, for the `copy` of the identity next time.
+    #[wasm_bindgen(js_name = copyNumber)]
+    pub fn copy_number(&self) -> u32 {
+        self.0.copy().into()
+    }
+
     /// `command_json` is a `Command`; returns JSON `Executed`.
     pub fn execute(
         &mut self,

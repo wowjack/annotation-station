@@ -9,7 +9,7 @@ use crate::comments::UnitComments;
 use crate::error::{CoreError, Result};
 use crate::format::coder::{CodeSet, Comment};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, UnitId};
-use crate::merge::Effective;
+use crate::merge::{CommentedOn, Effective};
 use crate::model::{MAX_TEXT, check_text};
 use crate::view::{Scope, engine};
 
@@ -180,12 +180,9 @@ pub(super) fn add_comment(
             || ctx.mine.comments().any(|(mine, _)| mine == id)
     };
     let id = fresh(&ctx.entropy, CommentId::generate, taken)?;
-    p.writes.push(Write::NewComment(
-        u.clone(),
-        id.clone(),
-        text.to_owned(),
-        thread,
-    ));
+    let on = CommentedOn::Unit { unit: u.clone() };
+    p.writes
+        .push(Write::NewComment(on, id.clone(), text.to_owned(), thread));
     p.created.push(id.to_string());
     p.affected = 1;
     Ok(())
@@ -206,8 +203,8 @@ pub(super) fn edit_comment(
             text: text.to_owned(),
             ..c.clone()
         };
-        p.writes
-            .push(Write::Comment(u.clone(), comment.clone(), edited));
+        let on = CommentedOn::Unit { unit: u.clone() };
+        p.writes.push(Write::Comment(on, comment.clone(), edited));
         p.affected = 1;
     }
     Ok(())
@@ -226,8 +223,8 @@ pub(super) fn delete_comment(
         deleted: true,
         ..c.clone()
     };
-    p.writes
-        .push(Write::Comment(u.clone(), comment.clone(), deleted));
+    let on = CommentedOn::Unit { unit: u.clone() };
+    p.writes.push(Write::Comment(on, comment.clone(), deleted));
     p.affected = 1;
     Ok(())
 }

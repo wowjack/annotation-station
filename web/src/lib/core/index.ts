@@ -225,6 +225,11 @@ export class Session {
 		return call(() => this.inner.setIdentity(JSON.stringify(identity), nowMs, entropy));
 	}
 
+	/** Which of my copies of the project this is, to be given with who I am the next time. */
+	copyNumber(): number {
+		return call(() => this.inner.copyNumber());
+	}
+
 	execute(command: Command, nowMs: number, entropy: Uint8Array): Executed {
 		return JSON.parse(call(() => this.inner.execute(JSON.stringify(command), nowMs, entropy)));
 	}

@@ -63,6 +63,7 @@ fn ana() -> Session {
     let mut s = open(&folder());
     let who = Identity::Existing {
         coder: serde_json::from_value(json!("ana-0001")).unwrap(),
+        copy: None,
     };
     s.set_identity(who, NOW, [0; 16]).unwrap();
     s

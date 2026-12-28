@@ -263,7 +263,7 @@ fn nothing_applies_is_a_coding_like_any_other() {
     let mut other = Session::new(alex.project().clone(), 300);
     let coder = CoderId::parse(&bo).unwrap();
     other
-        .set_identity(Identity::Existing { coder }, 300, entropy(300))
+        .set_identity(Identity::Existing { coder, copy: None }, 300, entropy(300))
         .unwrap();
     let (alex, other, mut f) = (&mut alex, &mut other, Pool::default());
     let nothing =
@@ -746,6 +746,7 @@ fn nobody_can_be_the_codes_column() {
     let mut s = Session::new(project.clone(), 1);
     let who = Identity::Existing {
         coder: CoderId::parse(SUGGESTED).unwrap(),
+        copy: None,
     };
     assert!(s.set_identity(who, 2, entropy(2)).is_err());
     // A coder file with that id keeps it: the column gets the next one.

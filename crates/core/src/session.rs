@@ -15,7 +15,7 @@ use crate::format::ProjectFile;
 use crate::format::coder::{self, CoderDoc};
 use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::{Effective, SetupEntry, StateFlag};
-use crate::model::{Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, check_text};
+use crate::model::{CopyNumber, Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, Stamp, check_text};
 use crate::project::Project;
 use crate::query::{self, Query, QueryResult};
 use crate::setup::Setup;
@@ -29,8 +29,14 @@ pub const CLOCK_AHEAD_MS: u64 = 5 * 60 * 1000;
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub enum Identity {
-    /// A coder who already has a file in the project.
-    Existing { coder: CoderId },
+    /// A coder who already has a file in the project. `copy` is the number under which they worked
+    /// in this copy of it before. If it is new to them, or that is not known any more, it gets one.
+    Existing {
+        coder: CoderId,
+        #[serde(default)]
+        #[cfg_attr(feature = "typegen", ts(optional))]
+        copy: Option<CopyNumber>,
+    },
     /// A new coder; the id is made from the name.
     New { name: String },
 }
@@ -63,6 +69,8 @@ pub struct Session {
     /// Coders whose stamps were far ahead of the clock when the project was opened.
     ahead: Vec<StateFlag>,
     me: Option<CoderId>,
+    /// Which of my copies of the project this is.
+    copy: CopyNumber,
     /// The codebook the state is seen through, if not the one I code with.
     viewing: Option<CodebookId>,
     effective: Effective,
@@ -109,6 +117,7 @@ impl Session {
             search_text: search_text(project.data.all()),
             ahead,
             me: None,
+            copy: CopyNumber::FIRST,
             viewing: None,
             effective: Effective::default(),
             clock: (written().map(|(_, t)| t).chain(added))
@@ -136,12 +145,17 @@ impl Session {
         }
         check_now(now_ms)?;
         let me = match who {
-            Identity::Existing { coder } => {
-                if !self.project.coders.contains_key(&coder) {
+            Identity::Existing { coder, copy } => {
+                let Some(doc) = self.project.coders.get(&coder) else {
                     return Err(CoreError::invalid_request(format!(
                         "there is no coder {coder} in this project"
                     )));
-                }
+                };
+                let known = doc.known();
+                let new = || CopyNumber::generate(&entropy, |n| known.contains_key(&n));
+                self.copy = copy.or_else(new).ok_or_else(|| {
+                    CoreError::invalid_request("no free number was found for this copy; try again")
+                })?;
                 coder
             }
             Identity::New { name } => {
@@ -163,6 +177,11 @@ impl Session {
         self.me = Some(me.clone());
         self.rebuild();
         Ok(me)
+    }
+
+    /// The number of this copy, for [`Identity::Existing`] the next time.
+    pub fn copy(&self) -> CopyNumber {
+        self.copy
     }
 
     fn next_stamp(&self, now_ms: u64) -> Result<u64> {
@@ -202,7 +221,8 @@ impl Session {
         if !plan.writes.is_empty() {
             let t = self.next_stamp(now_ms)?;
             let mut mine = mine.clone();
-            command::apply(plan.writes, t, &mut mine);
+            let copy = self.copy;
+            command::apply(plan.writes, Stamp { t, copy }, &mut mine);
             // Never keep what could not be read back from the file.
             coder::check_limits(&mine)?;
             self.clock = t;

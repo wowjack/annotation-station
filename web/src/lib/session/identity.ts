@@ -1,22 +1,37 @@
 /**
- * The coder last used for a project in this browser (web/ARCHITECTURE.md §5.1): a
- * preselection, never resumed silently.
+ * What this browser remembers of who uses a project (web/ARCHITECTURE.md §5.1): the coder last
+ * used, as a preselection that is never resumed silently, and which of each coder's copies of the
+ * project is the one here.
  */
 
-const key = (projectId: string) => `annotation-station/identity/${projectId}`;
+const lastKey = (projectId: string) => `annotation-station/identity/${projectId}`;
+const copyKey = (projectId: string, coderId: string) =>
+	`annotation-station/copy/${projectId}/${coderId}`;
 
-export function rememberedIdentity(projectId: string): string | null {
+function read(key: string): string | null {
 	try {
-		return localStorage.getItem(key(projectId));
+		return localStorage.getItem(key);
 	} catch {
 		return null;
 	}
 }
 
-export function rememberIdentity(projectId: string, coderId: string): void {
+export function rememberedIdentity(projectId: string): string | null {
+	return read(lastKey(projectId));
+}
+
+/** The number of the copy here among a coder's. Without one, it counts as another copy of theirs. */
+export function rememberedCopy(projectId: string, coderId: string): number | undefined {
+	const stored = read(copyKey(projectId, coderId));
+	return stored !== null && /^(0|[1-9]\d{8})$/.test(stored) ? Number(stored) : undefined;
+}
+
+export function rememberIdentity(projectId: string, coderId: string, copy: number): void {
 	try {
-		localStorage.setItem(key(projectId), coderId);
+		localStorage.setItem(lastKey(projectId), coderId);
+		localStorage.setItem(copyKey(projectId, coderId), String(copy));
 	} catch {
-		// Private windows may refuse storage; the preselection is a convenience.
+		// Private windows may refuse storage. Then there is no preselection, and the copy gets a new
+		// number each time, which is as good.
 	}
 }

@@ -16,74 +16,33 @@ use annotation_station_core::format::coder::{
     self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, LeftOutRegs, NodeRegs, NoticedRegs,
     RowVersion, UnitRegs,
 };
-use annotation_station_core::ids::{
-    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId,
-};
+use annotation_station_core::ids::{BatchId, CoderId, CommentId, NodeId, UnitId};
 use annotation_station_core::merge::{Effective, Out, StateFlag};
-use annotation_station_core::model::{Color, NodeKind, Reg};
-use annotation_station_core::project::Project;
+use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
-use annotation_station_core::view::Scope;
-use common::{Pool, UNITS, batch, batch_id, entropy, project_from, project_id};
+use common::random::{
+    BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
+    setup_with,
+};
+use common::{Pool, UNITS, batch_id, entropy, project_id, registers};
 use proptest::prelude::*;
-use serde_json::Value;
 
 const CODERS: [&str; 3] = ["ann-0001", "bob-0002", "cat-0003"];
-const GROUPS: usize = 4;
-const CODES: usize = 6;
-
-fn group(i: usize) -> GroupId {
-    GroupId::parse(&format!("g_{:010}", i + 1)).unwrap()
-}
-
-fn code(i: usize) -> CodeId {
-    CodeId::parse(&format!("c_{:010}", i + 1)).unwrap()
-}
-
-fn node(i: usize) -> NodeId {
-    if i < GROUPS {
-        NodeId::Group(group(i))
-    } else {
-        NodeId::Code(code(i - GROUPS))
-    }
-}
-
-fn all_nodes() -> Vec<NodeId> {
-    (0..GROUPS + CODES).map(node).collect()
-}
-
-/// The original codebook and one other.
-fn book(i: usize) -> CodebookId {
-    if i == 0 {
-        CodebookId::original()
-    } else {
-        CodebookId::parse("b_1111111111").unwrap()
-    }
-}
-
 fn coder_id(i: usize) -> CoderId {
     CoderId::parse(CODERS[i]).unwrap()
 }
 
-/// Which units each batch of the project has: `u3` is in both, with different values.
-const BATCHES: [&[&str]; 2] = [&["u1", "u2", "u3"], &["u3", "u4"]];
-
-fn project() -> Project {
-    let batches = BATCHES.iter().zip(1..).map(|(units, n)| {
-        let rows = units
-            .iter()
-            .map(|u| ((*u).to_owned(), vec![format!("{u} in {n}")]));
-        batch(n, &["text"], rows)
-    });
-    project_from(batches.collect())
-}
-
+/// Now and then, a register was written in another copy than the first.
 fn reg<T: std::fmt::Debug + Clone>(
     value: impl Strategy<Value = T>,
 ) -> impl Strategy<Value = Reg<T>> {
-    (1u64..30, value).prop_map(|(t, v)| Reg::new(t, v))
+    let copy = prop_oneof![9 => Just(0), 1 => Just(100_000_001)];
+    (1u64..30, copy, value).prop_map(|(t, copy, v)| {
+        let copy = CopyNumber::try_from(copy).unwrap();
+        Stamp { t, copy }.reg(v)
+    })
 }
 
 fn text() -> impl Strategy<Value = String> {
@@ -150,13 +109,6 @@ fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
         )
 }
 
-fn setup_with(page_size: u32) -> Setup {
-    Setup {
-        page_size,
-        ..Setup::default_for(&["text".into()])
-    }
-}
-
 fn setup() -> impl Strategy<Value = Setup> {
     (10u32..20).prop_map(setup_with)
 }
@@ -169,13 +121,13 @@ fn comment_id(on: usize) -> impl Strategy<Value = CommentId> {
 /// Comments on the `on`th thing: the units, then the nodes.
 fn comments(on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>>> {
     let comment = reg(text()).prop_map(|r| {
-        let comment = Comment {
+        let at = r.stamp();
+        at.reg(Comment {
             text: r.v,
             reply_to: None,
-            posted: r.t,
+            posted: at.t,
             deleted: false,
-        };
-        Reg::new(r.t, comment)
+        })
     });
     prop::collection::btree_map(comment_id(on), comment, 0..3)
 }
@@ -209,11 +161,13 @@ fn left_out() -> impl Strategy<Value = LeftOutRegs> {
         })
 }
 
+/// A register of a stamp no later than its own.
+fn noticed_at() -> impl Strategy<Value = Reg<u64>> {
+    (1u64..30).prop_flat_map(|t| (1..=t).prop_map(move |v| Reg::new(t, v)))
+}
+
 fn noticed() -> impl Strategy<Value = NoticedRegs> {
-    let stamp = || {
-        let reg = (1u64..30).prop_flat_map(|t| (1..=t).prop_map(move |v| Reg::new(t, v)));
-        prop::option::of(reg)
-    };
+    let stamp = || prop::option::of(noticed_at());
     (stamp(), stamp(), stamp(), stamp(), stamp()).prop_map(
         |(deleted, description, made, merged_into, name)| NoticedRegs {
             deleted,
@@ -255,8 +209,8 @@ fn codebook_regs(i: usize) -> impl Strategy<Value = CodebookRegs> {
         )
 }
 
-/// A valid document of coder `c`.
-fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
+/// A valid document of coder `c`. Several in one test would not fit on the stack.
+fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
     let unit_regs = |on: usize| {
         (
             prop::option::of(reg(any::<bool>())),
@@ -279,12 +233,10 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
     let units = prop::collection::vec(units, 0..4)
         .prop_map(|units| units.into_iter().collect::<BTreeMap<_, _>>());
     let units = (units, prop::option::of(reg(unit_in_batch()))).prop_map(|(mut units, noticed)| {
-        if let Some(Reg {
-            t,
-            v: (unit, batch),
-        }) = noticed
-        {
-            units.entry(unit).or_default().noticed = Some(Reg::new(t, batch));
+        if let Some(noticed) = noticed {
+            let at = noticed.stamp();
+            let (unit, batch) = noticed.v;
+            units.entry(unit).or_default().noticed = Some(at.reg(batch));
         }
         units
     });
@@ -323,15 +275,19 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
         prop::option::of(reg(setup())),
         decided,
         codebooks,
+        // What was replaced since can have been later than what there is.
+        prop::option::of(0u64..10),
     )
         .prop_map(
-            move |(name, uses, units, (code_comments, noticed), setup, decided, codebooks)| {
+            move |(name, uses, units, on_nodes, setup, decided, codebooks, more)| {
+                let (code_comments, noticed) = on_nodes;
                 let (independent, rows, batches, left_out) = decided;
-                CoderDoc {
+                let mut doc = CoderDoc {
                     project: project_id(),
                     coder: coder_id(c),
                     name,
                     uses,
+                    copies: BTreeMap::new(),
                     units,
                     code_comments,
                     noticed,
@@ -341,9 +297,22 @@ fn doc(c: usize) -> impl Strategy<Value = CoderDoc> {
                     batches,
                     left_out,
                     codebooks,
+                };
+                let mut copies = BTreeMap::new();
+                for reg in registers(&doc).values() {
+                    let until: &mut u64 = copies.entry(reg.c).or_default();
+                    *until = reg.t.max(*until);
                 }
+                let several = copies.keys().any(|c| *c != CopyNumber::FIRST);
+                if several || more.is_some() {
+                    let more = more.unwrap_or(0);
+                    copies.values_mut().for_each(|until| *until += more);
+                    doc.copies = copies;
+                }
+                doc
             },
         )
+        .boxed()
 }
 
 /// The structural guarantees of the merge (§17): a forest of exactly the live nodes, and a
@@ -392,220 +361,16 @@ fn check_invariants(eff: &Effective) {
 }
 
 /// The project with these documents; two of one coder are joined.
-fn session_with(docs: &[&CoderDoc]) -> Session {
+fn session_with(docs: &[CoderDoc]) -> Session {
     let mut pool = Pool::default();
     for doc in docs {
         let known = pool.0.remove(&doc.coder);
-        let joined = known.map_or_else(|| (*doc).clone(), |k| coder::join(&k, doc).unwrap());
+        let joined = known.map_or_else(|| doc.clone(), |k| coder::join(&k, doc).unwrap());
         pool.0.insert(doc.coder.clone(), joined);
     }
     let mut s = Session::new(project(), 1);
     pool.load(&mut s, 1);
     s
-}
-
-/// Every register of a document by its path in the file.
-fn registers(doc: &CoderDoc) -> BTreeMap<String, (u64, Value)> {
-    fn walk(path: &str, value: &Value, out: &mut BTreeMap<String, (u64, Value)>) {
-        let Some(members) = value.as_object() else {
-            return;
-        };
-        match (members.get("t").and_then(Value::as_u64), members.get("v")) {
-            (Some(t), Some(v)) => drop(out.insert(path.to_owned(), (t, v.clone()))),
-            _ => (members.iter()).for_each(|(k, v)| walk(&format!("{path}/{k}"), v, out)),
-        }
-    }
-    let mut out = BTreeMap::new();
-    walk(
-        "",
-        &serde_json::from_slice(&coder::write(doc)).unwrap(),
-        &mut out,
-    );
-    out
-}
-
-/// A command chosen by indices into whatever exists when it runs.
-#[derive(Debug, Clone)]
-enum Seed {
-    Codes(u8, Vec<u8>, Vec<u8>),
-    NothingApplies(Vec<u8>, bool),
-    Comment(u8, bool),
-    Discuss(u8, bool),
-    Create(bool, Option<u8>),
-    Edit(u8, Option<u8>),
-    Move(u8, Option<u8>, Option<u8>),
-    Delete(u8),
-    Restore(u8),
-    Merge(u8, u8),
-    Unmerge(u8),
-    Setup(u8),
-    Consensus(u8, Option<Vec<u8>>),
-    AcceptCoder(u8),
-    AcceptUnanimous,
-    /// What kind of work, whose, which, and whether out or back.
-    LeaveOut(u8, u8, Vec<u8>, bool),
-    /// What to do with a codebook as a whole, and which.
-    Book(u8, u8),
-}
-
-fn seed() -> impl Strategy<Value = Seed> {
-    let i = any::<u8>;
-    let list = || prop::collection::vec(any::<u8>(), 0..3);
-    prop_oneof![
-        (i(), list(), list()).prop_map(|(u, a, r)| Seed::Codes(u, a, r)),
-        (list(), any::<bool>()).prop_map(|(u, on)| Seed::NothingApplies(u, on)),
-        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Comment(u, b)),
-        (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
-        (any::<bool>(), prop::option::of(i())).prop_map(|(g, p)| Seed::Create(g, p)),
-        (i(), prop::option::of(i())).prop_map(|(n, c)| Seed::Edit(n, c)),
-        (i(), prop::option::of(i()), prop::option::of(i()))
-            .prop_map(|(n, p, b)| Seed::Move(n, p, b)),
-        i().prop_map(Seed::Delete),
-        i().prop_map(Seed::Restore),
-        (i(), i()).prop_map(|(a, b)| Seed::Merge(a, b)),
-        i().prop_map(Seed::Unmerge),
-        i().prop_map(Seed::Setup),
-        (i(), prop::option::weighted(0.8, list())).prop_map(|(u, c)| Seed::Consensus(u, c)),
-        i().prop_map(Seed::AcceptCoder),
-        Just(Seed::AcceptUnanimous),
-        (i(), i(), list(), any::<bool>()).prop_map(|(k, c, w, out)| Seed::LeaveOut(k, c, w, out)),
-        (i(), i()).prop_map(|(what, which)| Seed::Book(what, which)),
-    ]
-}
-
-fn pick<T: Clone>(items: &[T], i: u8) -> Option<T> {
-    (!items.is_empty()).then(|| items[i as usize % items.len()].clone())
-}
-
-/// Turns a seed into a command against the current state.
-fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
-    let units: Vec<UnitId> = UNITS.iter().map(|u| UnitId::parse(u).unwrap()).collect();
-    let all: Vec<NodeId> = eff.nodes.keys().cloned().chain(all_nodes()).collect();
-    let live = eff.displayed();
-    let groups: Vec<GroupId> = live.iter().filter_map(|n| n.as_group().cloned()).collect();
-    let codes: Vec<CodeId> = all.iter().filter_map(|n| n.as_code().cloned()).collect();
-    let many = |is: &[u8]| {
-        is.iter()
-            .filter_map(|i| pick(&codes, *i))
-            .collect::<Vec<_>>()
-    };
-    Some(match seed {
-        Seed::Codes(u, a, r) => Command::SetCodes {
-            units: vec![pick(&units, *u)?],
-            add: many(a),
-            remove: many(r),
-        },
-        Seed::NothingApplies(u, on) => Command::SetNothingApplies {
-            units: u.iter().filter_map(|i| pick(&units, *i)).collect(),
-            on: *on,
-        },
-        Seed::Comment(u, b) => Command::AddComment {
-            unit: pick(&units, *u)?,
-            text: if *b { "n".into() } else { "m".into() },
-            reply_to: None,
-        },
-        Seed::Discuss(u, b) => Command::SetDiscuss {
-            unit: pick(&units, *u)?,
-            on: *b,
-        },
-        Seed::Create(g, p) => Command::CreateNode {
-            kind: if *g { NodeKind::Group } else { NodeKind::Code },
-            name: "New".into(),
-            parent: p.and_then(|p| pick(&groups, p)),
-            color: None,
-            description: None,
-        },
-        Seed::Edit(n, c) => Command::EditNode {
-            id: pick(&all, *n)?,
-            name: Some("Edited".into()),
-            description: None,
-            color: c.map(|c| (c % 2 == 0).then(|| Color::parse("#2ec27e").unwrap())),
-        },
-        Seed::Move(n, p, b) => {
-            let parent = p.and_then(|p| pick(&groups, p));
-            let before = b.and_then(|b| pick(eff.children(parent.as_ref()), b));
-            Command::MoveNode {
-                id: pick(&live, *n)?,
-                parent,
-                before,
-            }
-        }
-        Seed::Delete(n) => Command::DeleteNode {
-            id: pick(&all, *n)?,
-        },
-        Seed::Restore(n) => Command::RestoreNode {
-            id: pick(&all, *n)?,
-        },
-        Seed::Merge(a, b) => {
-            let from = pick(&all, *a)?;
-            let same = all.iter().filter(|id| id.kind() == from.kind());
-            let into = pick(&same.cloned().collect::<Vec<_>>(), *b)?;
-            Command::MergeNode { from, into }
-        }
-        Seed::Unmerge(a) => {
-            let merged: Vec<NodeId> = eff.merged.keys().cloned().collect();
-            Command::UnmergeNode {
-                id: pick(&merged, *a).or_else(|| pick(&all, *a))?,
-            }
-        }
-        Seed::Setup(n) => Command::PutSetup {
-            setup: setup_with(10 + u32::from(*n)),
-        },
-        Seed::Consensus(u, c) => Command::SetConsensus {
-            units: vec![pick(&units, *u)?],
-            codes: c.as_ref().map(|c| many(c)),
-        },
-        Seed::AcceptCoder(c) => Command::AcceptCoder {
-            units,
-            coder: pick(&eff.coders.keys().cloned().collect::<Vec<_>>(), *c)?,
-        },
-        Seed::AcceptUnanimous => Command::AcceptUnanimous {
-            scope: Scope::All {},
-        },
-        Seed::LeaveOut(kind, coder, which, out) => {
-            let coder = pick(&eff.coders.keys().cloned().collect::<Vec<_>>(), *coder)?;
-            let units = which.iter().filter_map(|i| pick(&units, *i)).collect();
-            let what = match kind % 5 {
-                0 => Work::Coder { coder },
-                1 => Work::Codings { coder, units },
-                2 => {
-                    let state = &eff.coders[&coder];
-                    let on = state.comments.values().chain(state.code_comments.values());
-                    let there: Vec<_> = on.flat_map(|c| c.keys().cloned()).collect();
-                    let comments = which.iter().filter_map(|i| pick(&there, *i)).collect();
-                    Work::Comments { coder, comments }
-                }
-                3 => Work::Units { units },
-                _ => Work::Batch {
-                    batch: batch_id(1 + which.len() as u64 % 2),
-                },
-            };
-            if *out {
-                Command::LeaveOut { what }
-            } else {
-                Command::BringBack { what }
-            }
-        }
-        Seed::Book(what, which) => {
-            let there: Vec<CodebookId> = eff.books.keys().cloned().collect();
-            let codebook = pick(&there, *which)?;
-            let name = "Round".to_owned();
-            match what % 6 {
-                0 => Command::CreateCodebook {
-                    name,
-                    from: Some(codebook),
-                },
-                1 => Command::RenameCodebook { codebook, name },
-                2 => Command::LockCodebook {
-                    codebook,
-                    locked: what % 4 < 2,
-                },
-                3 => Command::DeleteCodebook { codebook },
-                4 => Command::RestoreCodebook { codebook },
-                _ => Command::UseCodebook { codebook },
-            }
-        }
-    })
 }
 
 /// How each piece of `what` is left out now, `None` for one that counts.
@@ -714,7 +479,7 @@ proptest! {
 
     #[test]
     fn exports_carry_the_whole_state(a in doc(0), b in doc(1), c in doc(2), copy in doc(1)) {
-        let s = session_with(&[&a, &b, &c, &copy]);
+        let s = session_with(&[a, b, c, copy]);
         let export = |s: &Session, what: &str| {
             let json = if what == "bundle" { common::bundle_at(1) } else { serde_json::json!({"export": what}) };
             s.export(&serde_json::from_value(json).unwrap()).unwrap().bytes
@@ -745,8 +510,9 @@ proptest! {
     /// SPEC §9: a unit counts once for a group, so no total exceeds the units coded.
     #[test]
     fn no_summary_total_exceeds_the_units_coded(docs in (doc(0), doc(1))) {
-        let s = session_with(&[&docs.0, &docs.1]);
-        for coder in [&docs.0.coder, &docs.1.coder] {
+        let coders = [docs.0.coder.clone(), docs.1.coder.clone()];
+        let s = session_with(&[docs.0, docs.1]);
+        for coder in &coders {
             let query = serde_json::json!({
                 "query": "summary", "scope": {"kind": "all"}, "source": coder.to_string(),
             });
@@ -770,7 +536,7 @@ proptest! {
 
     #[test]
     fn damaged_coder_files_never_panic(d in doc(2), at in any::<prop::sample::Index>(), byte in any::<u8>()) {
-        let mut files = session_with(&[&d]).project().files();
+        let mut files = session_with(&[d]).project().files();
         let bytes = &mut files.last_mut().unwrap().bytes;
         let i = at.index(bytes.len());
         bytes[i] = byte;
@@ -784,7 +550,7 @@ proptest! {
         others in (doc(1), doc(2)),
         seeds in prop::collection::vec(seed(), 1..25),
     ) {
-        let mut s = session_with(&[&others.0, &others.1]);
+        let mut s = session_with(&[others.0, others.1]);
         s.set_identity(Identity::New { name: "Me".into() }, 100, entropy(0)).unwrap();
         for (i, seed) in seeds.iter().enumerate() {
             let Some(cmd) = command_for(seed, s.effective()) else { continue };
@@ -800,7 +566,7 @@ proptest! {
                 let copied = matches!(cmd, Command::CreateCodebook { .. })
                     && (path.contains("/nodes/") || path.ends_with("/root_children"));
                 if before.get(path) != Some(reg) && !copied {
-                    prop_assert!(reg.0 > clock, "{path} stamped {} after seeing {clock}", reg.0);
+                    prop_assert!(reg.t > clock, "{path} stamped {} after seeing {clock}", reg.t);
                 }
             }
             prop_assert!(executed.affected == 0 || after != before);

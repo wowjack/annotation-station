@@ -65,7 +65,7 @@ web/
    │  │  ├─ app-session.svelte.ts  reactive state: revision, save status, queries, commands
    │  │  ├─ saver.ts               when my file is written (§5.2)
    │  │  ├─ downloads.ts           what exists outside this browser (§10)
-   │  │  ├─ identity.ts            the coder last used per project
+   │  │  ├─ identity.ts            the coder last used per project, and the numbers of its copies
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
    │  │  ├─ registry.ts            RendererDef, list of renderers, option checks ← plugin point
@@ -166,6 +166,10 @@ The identity picker is shown **every time a project is opened**. The coder last 
 project in this browser is preselected (kept in `localStorage`), but never resumed silently:
 several coders may share one machine and browser profile. Switching the coder closes the project and
 opens it again. Identity is self-declared; nothing authenticates it.
+
+`localStorage` also keeps, for each coder, which of their copies of the project is the one here
+(`docs/FORMATS.md` §1.4). It is given to the core with who they are. If it is not known (they work
+in this browser for the first time), the core draws a new number.
 
 ### 5.2 Saving
 
@@ -281,7 +285,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
+| `localStorage` | last identity per project id; the number of the copy here per project and coder (§5.1); the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
 | OPFS | the projects (§4) |
 
 Everything in `localStorage` is checked when read and falls back to the default when

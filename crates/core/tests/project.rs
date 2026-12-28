@@ -204,7 +204,10 @@ fn a_session_writes_the_current_coders_file_only() {
     let mut s = Session::open(&files, 200).unwrap();
     assert_eq!(s.own_file(), None);
     let bo = s.project().coders.keys().nth(1).unwrap().clone();
-    let who = annotation_station_core::session::Identity::Existing { coder: bo };
+    let who = annotation_station_core::session::Identity::Existing {
+        coder: bo,
+        copy: None,
+    };
     s.set_identity(who, 200, common::entropy(1)).unwrap();
     assert_eq!(s.own_file().as_ref(), Some(&files[3]));
     create(&mut s, 210, "code", "Fear", None);

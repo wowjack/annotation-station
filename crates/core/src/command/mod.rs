@@ -10,7 +10,7 @@ mod left_out;
 mod nodes;
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -24,8 +24,8 @@ use crate::format::json::{double_option, exactly};
 use crate::ids::{
     BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
 };
-use crate::merge::{Effective, coding_codebook};
-use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, check_text};
+use crate::merge::{CommentedOn, Effective, coding_codebook};
+use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
 use crate::project::Project;
 use crate::setup::Setup;
 use crate::view::Scope;
@@ -231,13 +231,15 @@ pub enum Write {
     /// My coding of a unit and the codebook it was made with.
     Codes(UnitId, CodebookId, Coding),
     /// A comment of mine posted now, with its text and thread.
-    NewComment(UnitId, CommentId, String, Option<CommentId>),
+    NewComment(CommentedOn, CommentId, String, Option<CommentId>),
     /// A comment of mine changed: edited or deleted.
-    Comment(UnitId, CommentId, Comment),
+    Comment(CommentedOn, CommentId, Comment),
     Discuss(UnitId, bool),
     Name(String),
     Uses(CodebookId),
     Setup(Setup),
+    /// Whether units are coded independently.
+    Independent(bool),
     /// Which version of a unit counts, if it does.
     Row(UnitId, RowVersion),
     /// Whether a batch counts.
@@ -517,86 +519,100 @@ fn set_name(name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
     Ok(())
 }
 
-/// Applies planned writes to the current coder's document, all with stamp `t`.
-pub fn apply(writes: Vec<Write>, t: u64, doc: &mut CoderDoc) {
+/// Applies planned writes to the current coder's document, all with one stamp.
+pub fn apply(writes: Vec<Write>, at: Stamp, doc: &mut CoderDoc) {
+    if !writes.is_empty() {
+        doc.goes_on(at);
+    }
     for write in writes {
         match write {
             Write::Codes(unit, book, coding) => {
                 let regs = doc.units.entry(unit).or_default();
-                regs.codes = Some(Reg::new(t, coding));
-                regs.codebook = Some(Reg::new(t, book));
+                regs.codes = Some(at.reg(coding));
+                regs.codebook = Some(at.reg(book));
             }
-            Write::NewComment(unit, id, text, reply_to) => {
+            Write::NewComment(on, id, text, reply_to) => {
                 let comment = Comment {
                     text,
                     reply_to,
-                    posted: t,
+                    posted: at.t,
                     deleted: false,
                 };
-                let regs = doc.units.entry(unit).or_default();
-                regs.comments.insert(id, Reg::new(t, comment));
+                comments_on(doc, on).insert(id, at.reg(comment));
             }
-            Write::Comment(unit, id, comment) => {
-                let regs = doc.units.entry(unit).or_default();
-                regs.comments.insert(id, Reg::new(t, comment));
+            Write::Comment(on, id, comment) => {
+                comments_on(doc, on).insert(id, at.reg(comment));
             }
             Write::Discuss(unit, on) => {
-                doc.units.entry(unit).or_default().discuss = Some(Reg::new(t, on));
+                doc.units.entry(unit).or_default().discuss = Some(at.reg(on));
             }
-            Write::Name(name) => doc.name = Reg::new(t, name),
-            Write::Uses(book) => doc.uses = Some(Reg::new(t, book)),
-            Write::Setup(setup) => doc.setup = Some(Reg::new(t, setup)),
+            Write::Name(name) => doc.name = at.reg(name),
+            Write::Uses(book) => doc.uses = Some(at.reg(book)),
+            Write::Setup(setup) => doc.setup = Some(at.reg(setup)),
+            Write::Independent(on) => doc.independent = Some(at.reg(on)),
             Write::Row(unit, version) => {
-                doc.rows.insert(unit, Reg::new(t, version));
+                doc.rows.insert(unit, at.reg(version));
             }
             Write::Batch(batch, counts) => {
-                doc.batches.insert(batch, Reg::new(t, counts));
+                doc.batches.insert(batch, at.reg(counts));
             }
             Write::LeftOut(coder, write) => {
                 let regs = doc.left_out.entry(coder).or_default();
                 match write {
-                    LeftOutWrite::All(until) => regs.all = Some(Reg::new(t, until)),
+                    LeftOutWrite::All(until) => regs.all = Some(at.reg(until)),
                     LeftOutWrite::Unit(unit, until) => {
-                        regs.units.insert(unit, Reg::new(t, until));
+                        regs.units.insert(unit, at.reg(until));
                     }
                     LeftOutWrite::Comment(id, until) => {
-                        regs.comments.insert(id, Reg::new(t, until));
+                        regs.comments.insert(id, at.reg(until));
                     }
                 }
             }
             Write::Book(id, write) => {
                 let book = doc.codebooks.entry(id).or_default();
-                apply_to_book(write, t, &doc.coder, book);
+                apply_to_book(write, at, &doc.coder, book);
             }
         }
     }
 }
 
-fn apply_to_book(write: BookWrite, t: u64, me: &CoderId, book: &mut CodebookRegs) {
+fn comments_on(doc: &mut CoderDoc, on: CommentedOn) -> &mut BTreeMap<CommentId, Reg<Comment>> {
+    match on {
+        CommentedOn::Unit { unit } => &mut doc.units.entry(unit).or_default().comments,
+        CommentedOn::Node { node } => doc.code_comments.entry(node).or_default(),
+    }
+}
+
+fn apply_to_book(write: BookWrite, at: Stamp, me: &CoderId, book: &mut CodebookRegs) {
     match write {
-        BookWrite::Name(name) => book.name = Some(Reg::new(t, name)),
-        BookWrite::From(from) => book.from = Some(Reg::new(t, from)),
-        BookWrite::Deleted(on) => book.deleted = Some(Reg::new(t, on)),
-        BookWrite::Locked(on) => book.locked = Some(Reg::new(t, on)),
-        BookWrite::RootChildren(order) => book.root_children = Some(Reg::new(t, order)),
+        BookWrite::Name(name) => book.name = Some(at.reg(name)),
+        BookWrite::From(from) => book.from = Some(at.reg(from)),
+        BookWrite::Deleted(on) => book.deleted = Some(at.reg(on)),
+        BookWrite::Locked(on) => book.locked = Some(at.reg(on)),
+        BookWrite::RootChildren(order) => book.root_children = Some(at.reg(order)),
         BookWrite::Consensus(unit, coding) => {
-            book.consensus.insert(unit, Reg::new(t, coding));
+            book.consensus.insert(unit, at.reg(coding));
         }
         BookWrite::Copy(id, regs) => {
-            book.nodes.insert(id, *regs);
+            book.nodes.insert(id, regs.written_in(at.copy));
         }
-        BookWrite::CopyRootChildren(order) => book.root_children = Some(order),
+        BookWrite::CopyRootChildren(order) => {
+            book.root_children = Some(Reg {
+                c: at.copy,
+                ..order
+            });
+        }
         BookWrite::Node(id, write) => {
             let node = book.nodes.entry(id).or_default();
             match write {
-                NodeWrite::Made => node.made = Some(Reg::new(t, me.clone())),
-                NodeWrite::Name(name) => node.name = Some(Reg::new(t, name)),
-                NodeWrite::Description(text) => node.description = Some(Reg::new(t, text)),
-                NodeWrite::Color(color) => node.color = Some(Reg::new(t, color)),
-                NodeWrite::Parent(group) => node.parent = Some(Reg::new(t, group)),
-                NodeWrite::Deleted(on) => node.deleted = Some(Reg::new(t, on)),
-                NodeWrite::MergedInto(into) => node.merged_into = Some(Reg::new(t, into)),
-                NodeWrite::Children(order) => node.children = Some(Reg::new(t, order)),
+                NodeWrite::Made => node.made = Some(at.reg(me.clone())),
+                NodeWrite::Name(name) => node.name = Some(at.reg(name)),
+                NodeWrite::Description(text) => node.description = Some(at.reg(text)),
+                NodeWrite::Color(color) => node.color = Some(at.reg(color)),
+                NodeWrite::Parent(group) => node.parent = Some(at.reg(group)),
+                NodeWrite::Deleted(on) => node.deleted = Some(at.reg(on)),
+                NodeWrite::MergedInto(into) => node.merged_into = Some(at.reg(into)),
+                NodeWrite::Children(order) => node.children = Some(at.reg(order)),
             }
         }
     }

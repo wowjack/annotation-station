@@ -12,7 +12,7 @@ import type { QueryResult } from "$lib/core/types/QueryResult";
 import { download } from "$lib/download";
 import { recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
 import { entropy, now } from "./entropy";
-import { rememberIdentity } from "./identity";
+import { rememberedCopy, rememberIdentity } from "./identity";
 import type { OpenedProject } from "./projects";
 import { Saver, type SaveState } from "./saver";
 
@@ -48,8 +48,12 @@ export class AppSession {
 
 	/** Says who "I" am in a project, for as long as it is open. */
 	static async begin(project: OpenedProject, who: Identity): Promise<AppSession> {
-		const coderId = project.session.setIdentity(who, now(), entropy());
-		rememberIdentity(project.projectId, coderId);
+		const me =
+			who.kind === "existing"
+				? { ...who, copy: rememberedCopy(project.projectId, who.coder) }
+				: who;
+		const coderId = project.session.setIdentity(me, now(), entropy());
+		rememberIdentity(project.projectId, coderId, project.session.copyNumber());
 		const app = new AppSession(project, coderId);
 		if (who.kind === "new") {
 			app.changed();

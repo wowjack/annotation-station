@@ -203,7 +203,10 @@ fn it_is_nowhere_to_be_seen_and_comes_back_as_it_was() {
         let mut again = Session::new(sent.project, 1000);
         again
             .set_identity(
-                Identity::Existing { coder: ana.clone() },
+                Identity::Existing {
+                    coder: ana.clone(),
+                    copy: None,
+                },
                 1000,
                 entropy(1000),
             )

@@ -8,6 +8,8 @@
     clippy::indexing_slicing
 )]
 
+pub mod random;
+
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -17,7 +19,7 @@ use annotation_station_core::format::batch::{Batch, ImportRecipe, SourceInfo};
 use annotation_station_core::format::coder::{self, CoderDoc};
 use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{BatchId, CoderId, NodeId, ProjectId, UnitId};
-use annotation_station_core::model::{Dataset, Unit};
+use annotation_station_core::model::{CopyNumber, Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Executed, Identity, Session};
 use serde_json::{Value, json};
@@ -143,7 +145,9 @@ impl Pool {
         let me = s.identity().cloned();
         *s = Session::new(project, now);
         if let Some(coder) = me {
-            s.set_identity(Identity::Existing { coder }, now, entropy(now))
+            // Tests with a pool are about people with one copy each.
+            let copy = Some(CopyNumber::FIRST);
+            s.set_identity(Identity::Existing { coder, copy }, now, entropy(now))
                 .unwrap();
         }
     }
@@ -211,4 +215,26 @@ pub fn create(
 
 pub fn unit(id: &str) -> UnitId {
     UnitId::parse(id).unwrap()
+}
+
+/// Every register of a document by its path in the file, and which copies it has seen what of.
+pub fn registers(doc: &CoderDoc) -> BTreeMap<String, Reg<Value>> {
+    fn walk(path: &str, value: &Value, out: &mut BTreeMap<String, Reg<Value>>) {
+        let Some(members) = value.as_object() else {
+            return;
+        };
+        match serde_json::from_value(value.clone()) {
+            Ok(reg) => drop(out.insert(path.to_owned(), reg)),
+            Err(_) => members
+                .iter()
+                .for_each(|(k, v)| walk(&format!("{path}/{k}"), v, out)),
+        }
+    }
+    let mut out = BTreeMap::new();
+    let file = serde_json::from_slice(&coder::write(doc)).unwrap();
+    walk("", &file, &mut out);
+    for (copy, t) in &doc.copies {
+        out.insert(format!("/copies/{copy}"), Reg::new(*t, json!("seen")));
+    }
+    out
 }

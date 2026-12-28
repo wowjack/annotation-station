@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportJob, type ProjectFile, Session, unpackBundle } from "$lib/core";
 import { recordDownloaded, undownloadedCoders, wholeProject } from "$lib/session/downloads";
-import { rememberedIdentity, rememberIdentity } from "$lib/session/identity";
+import { rememberedCopy, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
 import {
 	addProject,
 	describeProject,
@@ -260,13 +260,42 @@ describe("removing a project from this browser", () => {
 			["Other", ["1.0"]],
 			["Study", ["1.0"]],
 		]);
-		rememberIdentity(projectId, id);
-		rememberIdentity("other", "bo");
+		rememberIdentity(projectId, id, 0);
+		rememberIdentity("other", "bo", 0);
 		await removeProject(projectId);
 		expect((await listWorkingCopies()).map((c) => c.name)).toEqual(["Other"]);
 		expect([...(await opfs.getDirectoryHandle("backups")).children.keys()]).toEqual(["other"]);
-		expect(Object.keys(localStorage)).toEqual(["annotation-station/identity/other"]);
+		expect(Object.keys(localStorage)).toEqual([
+			"annotation-station/identity/other",
+			"annotation-station/copy/other/bo",
+		]);
 		expect(rememberedIdentity("other")).toBe("bo");
+	});
+});
+
+describe("which of a coder's copies this is", () => {
+	it("is remembered, and gets a new number where it is not", () => {
+		const { id: coder, files } = withCoder(newProject(), "Alex", 20);
+		const projectId = "p_0000000000";
+		const open = (seed: number) => {
+			const session = Session.open(files, T);
+			const copy = rememberedCopy(projectId, coder);
+			session.setIdentity({ kind: "existing", coder, copy }, T, entropy(seed));
+			const number = session.copyNumber();
+			session.free();
+			return number;
+		};
+		const there = open(30);
+		expect(there).toBeGreaterThan(99_999_999);
+		expect(open(31)).not.toBe(there);
+		rememberIdentity(projectId, coder, there);
+		expect(open(32)).toBe(there);
+		rememberIdentity(projectId, coder, 0);
+		expect(open(33)).toBe(0);
+		for (const damaged of ["", "7", "-1", "1e8", "0123456789", "NaN"]) {
+			localStorage.setItem(`annotation-station/copy/${projectId}/${coder}`, damaged);
+			expect(open(34)).toBeGreaterThan(99_999_999);
+		}
 	});
 });
 

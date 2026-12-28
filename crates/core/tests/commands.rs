@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use annotation_station_core::command::Command;
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::{CodeId, NodeId};
-use annotation_station_core::model::Reg;
+use annotation_station_core::model::{CopyNumber, Reg};
 use annotation_station_core::session::{Identity, Session};
 use common::{Pool, coder, command, create, entropy, run, unit};
 
@@ -390,8 +390,15 @@ fn what_one_stamp_deleted_comes_back_node_by_node() {
         nodes.get_mut(from).unwrap().merged_into = Some(Reg::new(250, Some(into.clone())));
     }
     let mut s = Session::new(project, 400);
-    s.set_identity(Identity::Existing { coder: me }, 400, entropy(1))
-        .unwrap();
+    s.set_identity(
+        Identity::Existing {
+            coder: me,
+            copy: Some(CopyNumber::FIRST),
+        },
+        400,
+        entropy(1),
+    )
+    .unwrap();
 
     let trash = |s: &Session| -> BTreeMap<NodeId, BTreeSet<NodeId>> {
         let trash = s.effective().trash.iter();
@@ -733,7 +740,8 @@ fn identity_rules() {
     assert!(
         s.set_identity(
             Identity::Existing {
-                coder: "zed-0000".parse_coder()
+                coder: "zed-0000".parse_coder(),
+                copy: None,
             },
             120,
             entropy(1)
@@ -764,13 +772,27 @@ fn identity_rules() {
         .unwrap();
     assert_ne!(b, a);
     assert_eq!(
-        s.set_identity(Identity::Existing { coder: a.clone() }, 120, entropy(1))
-            .unwrap(),
+        s.set_identity(
+            Identity::Existing {
+                coder: a.clone(),
+                copy: Some(CopyNumber::FIRST)
+            },
+            120,
+            entropy(1)
+        )
+        .unwrap(),
         a
     );
     assert!(
-        s.set_identity(Identity::Existing { coder: a }, 120, entropy(1))
-            .is_err(),
+        s.set_identity(
+            Identity::Existing {
+                coder: a,
+                copy: Some(CopyNumber::FIRST)
+            },
+            120,
+            entropy(1)
+        )
+        .is_err(),
         "only once"
     );
 }
