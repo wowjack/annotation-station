@@ -205,7 +205,7 @@
 					>Add units from a file…</Button
 				>
 				{#each info.batches as batch (batch.id)}
-					<div class="flex flex-col gap-1" data-testid="batch">
+					<div class="flex flex-col gap-1 break-words" data-testid="batch">
 						{#each batch.import.sources as source (source.name)}
 							<h3 class="font-medium">{source.name}</h3>
 							<p>
@@ -219,13 +219,15 @@
 								Left out by {ws.nameOf(batch.left_out.by)}, {moment(batch.left_out.t)}
 							</p>
 						{:else if counting.length > 1}
-							<LeaveOut
-								{ws}
-								what={{ kind: "batch", batch: batch.id }}
-								title={`Leave out the ${count(batch.units, "unit")} from ${ws.sourceOf(batch.id)}?`}
-								text="They will not be shown, counted or exported, nor will anyone's codes, flags and comments on them."
-								label={`Leave out the units from ${ws.sourceOf(batch.id)}…`}
-							/>
+							<div>
+								<LeaveOut
+									{ws}
+									what={{ kind: "batch", batch: batch.id }}
+									title={`Leave out the ${count(batch.units, "unit")} from ${ws.sourceOf(batch.id)}?`}
+									text="They will not be shown, counted or exported, nor will anyone's codes, flags and comments on them."
+									label={`Leave out the units from ${ws.sourceOf(batch.id)}…`}
+								/>
+							</div>
 						{/if}
 						<p>Importer: {batch.import.importer}</p>
 						{#each Object.entries(batch.import.options) as [ key, value ] (key)}
