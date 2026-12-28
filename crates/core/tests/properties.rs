@@ -453,11 +453,19 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
         .iter()
         .filter_map(|id| id.as_code().cloned())
         .collect();
+    // Codes that nobody defined are in the codebook as long as they are used: these stay.
+    let undefined = |code: &&CodeId| {
+        let node = eff.node(&NodeId::Code((*code).clone()));
+        node.is_some_and(|node| node.placeholder)
+    };
     let mut by = by;
-    let mut other_codes = || {
+    let mut other_than = |said: Option<&CodeSet>| {
         by = by.rotate_left(7).wrapping_mul(0x9e37_79b9_7f4a_7c15);
         let codes = live.iter().enumerate().filter(|(i, _)| by >> i & 1 == 1);
-        CodeSet(codes.map(|(_, code)| code.clone()).collect())
+        let stay = said
+            .into_iter()
+            .flat_map(|CodeSet(codes)| codes.iter().filter(undefined));
+        CodeSet(codes.map(|(_, code)| code).chain(stay).cloned().collect())
     };
     let state = &eff.coders[&doc.coder];
     for (unit, regs) in &mut doc.units {
@@ -466,7 +474,8 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
         }
         let said = |codes: &Reg<Coding>| eff.coding(&codes.v).is_some();
         if regs.codes.as_ref().is_some_and(said) && coding_codebook(regs) == eff.codebook {
-            regs.codes.as_mut().unwrap().v = Some(other_codes());
+            let codes = &mut regs.codes.as_mut().unwrap().v;
+            *codes = Some(other_than(codes.as_ref()));
         }
         // That something is left out is told, and a flag alone can be that.
         if state.left_out == LeftOut::default() {
@@ -480,7 +489,7 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
     if let Some(book) = doc.codebooks.get_mut(&eff.codebook) {
         for (unit, reg) in &mut book.consensus {
             if eff.withholds(unit, me) && eff.consensus.contains_key(unit) {
-                reg.v = Some(other_codes());
+                reg.v = Some(other_than(reg.v.as_ref()));
             }
         }
     }
@@ -787,8 +796,6 @@ proptest! {
         let s = session_of(0, &docs);
         let changed: Vec<_> = docs.iter().map(|doc| said_otherwise(doc, &s, other)).collect();
         let t = session_of(0, &changed);
-        // Codes that nobody defined are there as long as they are used.
-        prop_assume!(s.effective().nodes == t.effective().nodes);
         for ((query, one), (_, other)) in told(&s).iter().zip(told(&t)) {
             assert_eq_told(one, &other, &format!("{query:?}"));
         }
