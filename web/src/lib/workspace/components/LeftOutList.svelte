@@ -105,9 +105,9 @@
 	{:else if what.kind === "comments"}
 		{#each what.comments.slice(0, LISTED) as comment (comment.id)}
 			<li class="flex items-center gap-2" data-testid="left-out-item">
-				{#if comment.on.kind === "unit"}
-					<span class="shrink-0 font-medium">{comment.on.unit}</span>
-				{/if}
+				<span class="shrink-0 font-medium"
+					>{comment.on.kind === "unit" ? comment.on.unit : (comment.node?.name ?? "A code of another codebook")}</span
+				>
 				<span class="truncate" title={comment.text}>{comment.text}</span>
 				{@render one(`"${comment.text}"`, { ...what, comments: [comment.id] })}
 			</li>

@@ -11,7 +11,7 @@ use crate::comments::{CommentInfo, Comments};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{CodeSet, CommentedOn};
 use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
-use crate::merge::{Book, Decision, Effective, StateFlag, Won, coding_codebook};
+use crate::merge::{Book, Decision, Effective, NodeRef, StateFlag, Won, coding_codebook};
 use crate::model::{Color, NodeKind};
 use crate::session::Session;
 
@@ -175,13 +175,6 @@ pub struct TreeNode {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub struct NodeRef {
-    pub id: NodeId,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct TrashEntry {
     pub stamp: u64,
     pub by: CoderId,
@@ -228,15 +221,12 @@ pub(super) fn codes_in(eff: &Effective) -> usize {
     displayed.iter().filter_map(NodeId::as_code).count()
 }
 
-fn node_ref(session: &Session, id: &NodeId) -> NodeRef {
-    NodeRef {
+fn node_ref(eff: &Effective, id: &NodeId) -> NodeRef {
+    let unnamed = || NodeRef {
         id: id.clone(),
-        name: session
-            .effective()
-            .node(id)
-            .map(|n| n.name.clone())
-            .unwrap_or_default(),
-    }
+        name: String::new(),
+    };
+    eff.node(id).map_or_else(unnamed, NodeRef::from)
 }
 
 fn comments_on<'a>(eff: &'a Effective, id: &NodeId) -> Comments<'a> {
@@ -250,7 +240,7 @@ pub(super) fn node_comments(session: &Session, id: &NodeId) -> Result<NodeCommen
         CoreError::invalid_request(format!("there is no {id} in this codebook")).with("node", id)
     })?;
     Ok(NodeCommentsInfo {
-        node: node_ref(session, id),
+        node: node.into(),
         color: node.color.clone().or_else(|| node.own_color.clone()),
         comments: comments_on(eff, id).list(),
     })
@@ -326,7 +316,7 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         .map(|e| TrashEntry {
             stamp: e.stamp,
             by: e.coder.clone(),
-            node: node_ref(session, &e.top),
+            node: node_ref(eff, &e.top),
             others: e.nodes.len().saturating_sub(1),
             comments: comments_on(eff, &e.top).count(),
         })
@@ -335,8 +325,8 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         .merged
         .iter()
         .map(|(from, into)| MergedEntry {
-            node: node_ref(session, from),
-            into: node_ref(session, into),
+            node: node_ref(eff, from),
+            into: node_ref(eff, into),
             comments: comments_on(eff, from).count(),
         })
         .collect();

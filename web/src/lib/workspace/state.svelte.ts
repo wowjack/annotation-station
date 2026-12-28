@@ -51,7 +51,9 @@ export class WorkspaceState {
 	private sideBySideChoice = $state<boolean | null>(null);
 	/** The unit whose comments and flag `n` opens in the table layout. */
 	commentUnit = $state<string | null>(null);
-	/** New comments being written, by unit, so turning the page does not lose them. */
+	/** The code or group whose comments are open in the codebook panel. */
+	commentNode = $state<string | null>(null);
+	/** New comments being written, by the box they are in, so turning the page does not lose them. */
 	readonly commentDrafts = new SvelteMap<string, string>();
 	error = $state<string | null>(null);
 

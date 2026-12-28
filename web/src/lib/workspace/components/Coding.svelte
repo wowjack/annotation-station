@@ -11,5 +11,5 @@
 
 <div class="flex flex-col gap-3" data-testid="coding">
 	<div class="flex"><Flag {ws} {unit} /></div>
-	<Comments {ws} {unit} />
+	<Comments {ws} on={{ kind: "unit", unit: unit.id }} comments={unit.comments} />
 </div>

@@ -13,8 +13,7 @@ use serde::{Deserialize, Serialize};
 
 pub use codebook::{
     BookInfo, BookRef, CodebookChanges, CodebookInfo, CodebooksInfo, ImpactInfo, MergePreview,
-    MergedEntry, NodeCommentsInfo, NodeRef, OutdatedCode, OutdatedInfo, SelectionInfo, TrashEntry,
-    TreeNode,
+    MergedEntry, NodeCommentsInfo, OutdatedCode, OutdatedInfo, SelectionInfo, TrashEntry, TreeNode,
 };
 pub(crate) use compare::agreement;
 pub use compare::{AgreementPairsInfo, CompareInfo, CompareUnit, Show};

@@ -233,7 +233,10 @@ fn about(c: &Copies, who: &str, node: &str) -> Vec<Value> {
         let answer = !comment["reply_to"].is_null();
         let mut out = json!([comment["coder"], comment["text"], answer]);
         if !comment["about"].is_null() {
-            out.as_array_mut().unwrap().push(comment["about"].clone());
+            assert!(comment["about"]["id"].is_string());
+            out.as_array_mut()
+                .unwrap()
+                .push(comment["about"]["name"].clone());
         }
         out
     })
@@ -329,7 +332,7 @@ fn what_was_said_about_a_code_stays_with_it() {
     // With the code that it is merged into, and by itself.
     c.act("ana", &merge("$fear", "$joy"));
     let both = [
-        json!(["$ana", "Or anxiety?", false, "$fear"]),
+        json!(["$ana", "Or anxiety?", false, "Fear"]),
         json!(["$ana", "Also relief?", false]),
     ];
     assert_eq!(about(&c, "ana", "$joy"), both);
@@ -422,6 +425,18 @@ fn a_comment_on_a_code_can_come_in_or_not() {
     assert_eq!(texts(&shown(&taken, gone)), ["I do not need this."]);
     let new = json!({"about": "new_node", "codebook": "b_0000000000", "node": "$calm"});
     assert_eq!(texts(&shown(&taken, new)), ["Which we lacked."]);
+    let mut merged = c.clone();
+    merged.act("bo", &merge("$other", "$joy"));
+    merged.act(
+        "bo",
+        &json!({"command": "edit_node", "id": "$joy", "name": "Delight"}),
+    );
+    let renamed =
+        json!({"about": "node", "codebook": "b_0000000000", "node": "$joy", "part": "name"});
+    let detail = shown(&merged.open("ana", "bo"), renamed);
+    assert_eq!(texts(&detail), ["Also relief?", "What is this for?"]);
+    assert_eq!(detail["comments"][0]["about"], json!(null));
+    assert_eq!(detail["comments"][1]["about"]["name"], "Other");
 
     assert_eq!(taken.overview(0).all.changes, 7);
     let all = Which::All {

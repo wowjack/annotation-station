@@ -200,6 +200,23 @@ pub struct Node {
     pub merged_value: Option<Option<NodeId>>,
 }
 
+/// A code or group by name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct NodeRef {
+    pub id: NodeId,
+    pub name: String,
+}
+
+impl From<&Node> for NodeRef {
+    fn from(node: &Node) -> Self {
+        Self {
+            id: node.id.clone(),
+            name: node.name.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupEntry {
     pub setup: Setup,

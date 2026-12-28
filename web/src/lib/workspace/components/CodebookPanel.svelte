@@ -1,17 +1,19 @@
 <script lang="ts">
 	// The codebook (SPEC §5): a tree of groups and codes, with what can be done with it. Side by
 	// side, every coder has a column.
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
 	import { messageOf } from "$lib/errors";
 	import { count } from "$lib/text";
+	import { commentBox } from "../comments";
 	import { Described } from "../described.svelte";
 	import type { NodeForm, NodeQuestion } from "../dialogs";
 	import { Moving } from "../moving.svelte";
 	import type { WorkspaceState } from "../state.svelte";
 	import CodebookNotices from "./CodebookNotices.svelte";
 	import CodebookRow from "./CodebookRow.svelte";
+	import CodeComments from "./CodeComments.svelte";
 	import ConfirmDialog from "./ConfirmDialog.svelte";
 	import Description from "./Description.svelte";
 	import NodeDialog from "./NodeDialog.svelte";
@@ -37,6 +39,22 @@
 	const describedNode = $derived(
 		described.at && !dialog ? ws.nodes.get(described.at.id) : undefined,
 	);
+
+	/** Opens the comments on a code or group, to add one. */
+	async function discuss(node: string) {
+		ws.commentNode = node;
+		await tick();
+		document.getElementById(commentBox({ kind: "node", node }))?.focus();
+	}
+
+	/** Closes them. The keyboard goes on from where they are opened. */
+	async function closeComments() {
+		const row = `[data-node="${ws.commentNode}"]`;
+		ws.commentNode = null;
+		await tick();
+		const opens = (button: string) => panel?.querySelector<HTMLElement>(`${row} [${button}]`);
+		(opens("data-comments") ?? opens("data-actions"))?.focus();
+	}
 
 	/** Codebook file size (FORMATS §1.6), checked here before reading the file. */
 	const MAX_FILE_BYTES = 5 * 1024 * 1024;
@@ -144,6 +162,7 @@
 					{described}
 					state={states.get(node.id)}
 					onDialog={(chosen) => (dialog = chosen)}
+					onDiscuss={() => discuss(node.id)}
 				/>
 			{/each}
 		</ul>
@@ -153,8 +172,9 @@
 			</p>
 		{/if}
 
-		<Trash {ws} />
+		<Trash {ws} onDiscuss={discuss} />
 	</div>
+	<CodeComments {ws} onClose={closeComments} />
 	{#if described.at && describedNode}
 		<Description
 			node={describedNode}

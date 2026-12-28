@@ -77,18 +77,21 @@ crates/core/src/
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ project.rs          Project: every file of a project, read and written as a whole
 ├─ session.rs          Session: a project opened by one coder: identity, clock, revision
-├─ comments.rs         the comments on a unit, as threads
+├─ comments.rs         the comments on a unit, code or group, as threads
 ├─ command/
 │  ├─ mod.rs           Command, Plan and Write; applying writes to my document
-│  ├─ coding.rs        codes, consensus, comments, flags
+│  ├─ coding.rs        codes, consensus, flags
+│  ├─ comments.rs      comments on units, codes and groups
 │  ├─ nodes.rs         codes and groups of the codebook
-│  └─ books.rs         codebooks as a whole
+│  ├─ books.rs         codebooks as a whole
+│  └─ left_out.rs      leaving work and data out, and bringing it back
 ├─ query/
 │  ├─ mod.rs           Query, QueryResult and which function answers each
 │  ├─ project.rs       the project, its coders and what needs attention
 │  ├─ codebook.rs      codebooks: the tree, the trash, all of them, what a node is used for
 │  ├─ page.rs          the units of a view
-│  └─ compare.rs       coders beside each other, agreement
+│  ├─ compare.rs       coders beside each other, agreement
+│  └─ left_out.rs      what is left out, by whom and when
 ├─ view/
 │  ├─ mod.rs           View, filters, orders, scopes and their rules
 │  ├─ engine.rs        filtering, grouping, sorting, paging, filters in words
@@ -308,9 +311,9 @@ returns an error and changes nothing.
 |---|---|---|---|
 | `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. Without its last code it becomes `null`; where nothing applied, it stays `[]`. |
 | `SetNothingApplies` | `units[]`, `on` | unknown unit | On: `codes := []` for each unit without codes of mine, in any codebook. Off: `codes := null` for each unit where nothing applies. The others are left alone. |
-| `AddComment` | `unit`, `text`, `reply_to?` | unknown unit; empty or too long; `reply_to` is no comment on the unit, or a deleted one | `comments[id]` on a fresh comment id, `posted` := the stamp; a reply to a reply answers its thread's first comment. Returns the id. |
-| `EditComment` | `unit`, `comment`, `text` | not one of my comments on the unit, or deleted; empty or too long | its `text` |
-| `DeleteComment` | `unit`, `comment` | not one of my comments on the unit, or deleted | its `text := ""`, `deleted := true` |
+| `AddComment` | `on`: a `unit`, or a `node` of the codebook, also one that is deleted, merged or in a locked codebook; `text`; `reply_to?` | unknown unit or node; empty or too long; `reply_to` is no comment there, or a deleted one | `comments[id]` of the unit, or `code_comments[node][id]`, on a fresh comment id, `posted` := the stamp; a reply to a reply answers its thread's first comment, and a reply to what was said about a code merged into this one is on that code. Returns the id. |
+| `EditComment` | `comment`, `text` | not one of my comments, or deleted; empty or too long | its `text` |
+| `DeleteComment` | `comment` | not one of my comments, or deleted | its `text := ""`, `deleted := true` |
 | `SetDiscuss` | `unit`, `on` | unknown unit | `discuss` |
 | `CreateNode` | `kind`, `name`, `parent?`, `color?`, `description?` | parent not a live group; invalid name | `name`, `parent` (and `color`, `description` if given) on a fresh id. Returns the id. Does **not** touch the parent's `children` list. |
 | `EditNode` | `id`, `name?`, `description?`, `color?` | node not live | the given registers. If a code gets a new name and the codes column lists the old one, also `setup`, with the old name in `codes.names` |
@@ -383,7 +386,7 @@ node's link where it is shown (top level, or not merged), found with
 | Query | Parameters | Result |
 |---|---|---|
 | `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
-| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once — and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes), merged codes with their targets |
+| `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once —, how many comments there are on it, and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes) and merged codes with their targets, each with its comments |
 | `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
@@ -399,6 +402,7 @@ node's link where it is shown (top level, or not merged), found with
 | `Codebooks` | — | every codebook, oldest first (id, name, where it came from, who made it and when, locked and who last locked or unlocked it and when, its codes, who codes with it, codings made with it, unknown); mine; the one viewed |
 | `CompareCodebooks` | `old`, `new` | the changes (`codebooks::compare`): added, deleted, merged, unmerged, renamed, described, recolored, moved |
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
+| `NodeComments` | `id` | the comments on a node of the codebook, wherever it is, and on what is merged into it: threads as in `Page`, each saying which node it was written about if that is merged into this one |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
 | `LeftOut` | — | everything that is left out, newest first: one entry per action and kind of work, with who left it out and when, and what `BringBack` needs. What only comes back with another entry is not listed |
 | `LeftOutIn` | `scope` | how many codings of each coder in scope, made with the codebook viewed, are left out |

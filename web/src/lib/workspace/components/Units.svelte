@@ -8,6 +8,7 @@
 	import * as Table from "$lib/components/ui/table";
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import { count } from "$lib/text";
+	import { commentBox } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
 	import Coding from "./Coding.svelte";
@@ -105,7 +106,7 @@
 						<div class="text-base"><Fields {ws} {unit} /></div>
 						<div class="border-t pt-4">
 							{#key unit.id}
-								<Comments {ws} {unit} />
+								<Comments {ws} on={{ kind: "unit", unit: unit.id }} comments={unit.comments} />
 							{/key}
 						</div>
 					</Card.Content>
@@ -263,7 +264,8 @@
 		onOpenAutoFocus={(e) => {
 			// `n` opens this to write a comment: start there, not on the first button.
 			e.preventDefault();
-			document.getElementById(`comment-${ws.commentUnit}`)?.focus();
+			if (ws.commentUnit !== null)
+				document.getElementById(commentBox({ kind: "unit", unit: ws.commentUnit }))?.focus();
 		}}
 	>
 		<Dialog.Header><Dialog.Title>Comments and flag</Dialog.Title></Dialog.Header>

@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::format::coder::{Comment, CommentedOn};
 use crate::ids::{CoderId, CommentId, NodeId, UnitId};
-use crate::merge::{CoderState, Effective};
+use crate::merge::{CoderState, Effective, Node, NodeRef};
 use crate::model::Reg;
 
 /// A comment as shown: threads in the order they were started, each one's replies after it in
@@ -29,7 +29,7 @@ pub struct CommentInfo {
     pub deleted: bool,
     pub left_out: bool,
     /// The code or group it was written about, if that is merged into the one asked about.
-    pub about: Option<NodeId>,
+    pub about: Option<NodeRef>,
 }
 
 /// Comments on one thing, deleted ones and those left out too.
@@ -39,7 +39,7 @@ pub struct Entry<'a> {
     pub coder: &'a CoderId,
     pub comment: &'a Reg<Comment>,
     /// The code or group it is on, if that is not what was asked about but merged into it.
-    pub node: Option<&'a NodeId>,
+    pub node: Option<&'a Node>,
     pub left_out: bool,
 }
 
@@ -47,7 +47,7 @@ impl<'a> Entry<'a> {
     fn of(
         coder: &'a CoderId,
         state: &CoderState,
-        node: Option<&'a NodeId>,
+        node: Option<&'a Node>,
         (id, comment): (&'a CommentId, &'a Reg<Comment>),
     ) -> (&'a CommentId, Self) {
         let left_out = state.left_out.comment(id, comment.t).is_some();
@@ -95,7 +95,7 @@ impl<'a> Comments<'a> {
         let comments = eff.coders.iter().flat_map(|(coder, state)| {
             let there = state.code_comments.iter().filter(|(id, _)| belongs(id));
             there.flat_map(move |(id, comments)| {
-                let other = Some(id).filter(|id| *id != node);
+                let other = (id != node).then(|| eff.node(id)).flatten();
                 let comments = comments.iter();
                 comments.map(move |comment| Entry::of(coder, state, other, comment))
             })
@@ -121,7 +121,8 @@ impl<'a> Comments<'a> {
     pub fn answered_by_reply_to(&self, id: &CommentId) -> Option<(Option<&'a NodeId>, CommentId)> {
         self.0.get(id).filter(|entry| entry.shown())?;
         let thread = self.thread(id);
-        Some((self.0.get(thread)?.node, thread.clone()))
+        let on = self.0.get(thread)?.node;
+        Some((on.map(|node| &node.id), thread.clone()))
     }
 
     /// How many of them there are to see.
@@ -148,7 +149,7 @@ impl<'a> Comments<'a> {
                 edited: (c.t != c.v.posted && shown).then_some(c.t),
                 deleted: c.v.deleted,
                 left_out: entry.left_out,
-                about: entry.node.cloned(),
+                about: entry.node.map(NodeRef::from),
             };
             if thread == id {
                 starts.push((id, shown, info));

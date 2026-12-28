@@ -4,9 +4,8 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::codebook::NodeRef;
 use crate::ids::{BatchId, CodeId, CoderId, NodeId, UnitId};
-use crate::merge::Effective;
+use crate::merge::{Effective, NodeRef};
 use crate::model::Color;
 use crate::recheck::{CodeChange, Learned, News};
 use crate::session::Session;
@@ -71,7 +70,8 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
     let eff = session.effective();
     let id = NodeId::Code(learned.code.clone());
     let node = eff.node(&id);
-    let into = (learned.change == CodeChange::Merged).then(|| eff.followed(&id));
+    let merged = learned.change == CodeChange::Merged;
+    let into = merged.then(|| eff.node(eff.followed(&id))).flatten();
     let regs = eff.regs.get(&id);
     let t = regs
         .and_then(|regs| learned.change.stamp(regs))
@@ -82,10 +82,7 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
         name: node.map_or_else(String::new, |n| n.name.clone()),
         description: node.map_or_else(String::new, |n| n.description.clone()),
         color: node.and_then(|n| n.color.clone().or_else(|| n.own_color.clone())),
-        into: into.map(|into| NodeRef {
-            id: into.clone(),
-            name: eff.node(into).map_or_else(String::new, |n| n.name.clone()),
-        }),
+        into: into.map(NodeRef::from),
         by: who_wrote(session, eff, &id, learned.change, t),
         t,
         learned: learned.t,

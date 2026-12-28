@@ -13,6 +13,7 @@
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import type { OpenedProject, ToMerge } from "$lib/session/projects";
 	import type { SaveStatus } from "$lib/session/saver";
+	import { commentBox } from "$lib/workspace/comments";
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
@@ -144,7 +145,7 @@
 		const unit = current();
 		if (!unit) return;
 		if (ws.walk.layout === "table") ws.commentUnit = unit;
-		else document.getElementById(`comment-${unit}`)?.focus();
+		else document.getElementById(commentBox({ kind: "unit", unit }))?.focus();
 	}
 
 	function toggleFlag() {

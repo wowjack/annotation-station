@@ -85,11 +85,13 @@ web/
    │  │  ├─ described.svelte.ts    Described: which node's description is shown, and when
    │  │  ├─ start.ts               where a workspace starts that goes on from another one (§7)
    │  │  ├─ dialogs.ts             what the codebook's two dialogs can be open for
+   │  │  ├─ comments.ts            the id of the box in which a comment is written
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
-   │  │                            Comments: threads, CommentBox to write), CodeChip,
-   │  │                            Chips, CodePicker, CodebookPanel (CodebookRow with
-   │  │                            NodeMenus, CodebookNotices, Trash, Description),
+   │  │                            Comments: threads, CommentHead, CommentBox to write),
+   │  │                            CodeChip, Chips, CodePicker, CodebookPanel (CodebookRow
+   │  │                            with NodeMenus and CommentCount, CodebookNotices, Trash,
+   │  │                            Description, CodeComments),
    │  │                            LeaveOut (a button that asks), LeftOutList, LeftOutNote,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
@@ -328,7 +330,7 @@ query, and as state the filters, page, active unit, search text, and the coder's
 of the groups if they chose any.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
-together. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
+together. Comments being written are kept in `commentDrafts` while something else is shown. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
 the units carry, for the panel and the picker, is one `Selection` query. `leaveOut` also takes
 units that are gone out of the selection, and shows those now in their place.
 
@@ -397,10 +399,10 @@ Summary have a `CodebookPicker` (shown once there are several codebooks) that ca
 `app.view`, and say how many codings it leaves out. Every other screen shows the codebook being
 edited: mine, or the one **Edit** on the Codebooks screen chose, until "Back to your codebook" in
 the panel or until Codebooks is opened again. `CodebookPanel` names the codebook, hides its
-editing controls when it is locked, and for codings made with another codebook shows
-(`CodebookNotices`) the current unit's `Outdated` answer with a button that moves it, and the count with a button that
-adds the "Another codebook" filter. Compare's own choices (scope, what to show, page) last until it is
-closed. Agreement and Summary send the same request to `query` and to `export`, so a
+editing controls when it is locked (one can still comment on its codes), and for codings made with
+another codebook shows (`CodebookNotices`) the current unit's `Outdated` answer with a button that
+moves it, and the count with a button that adds the "Another codebook" filter. Compare's own
+choices (scope, what to show, page) last until it is closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
 URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
 keyboard map is off while any of these screens is shown; Merge has one of its own. Compare,

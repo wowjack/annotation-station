@@ -218,9 +218,10 @@ stop matching (SPEC §4.9), until one moves on.
 `e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name,
 a draft kept while other units are shown, replies (a reply to a reply joins the thread),
 editing and deleting only one's own, a deleted comment kept for its replies, and the flag
-between Previous and Next. `crates/core/tests/comments.rs` covers the commands, the threads
-the page query lists, two copies of one coder's file, and notes of version 4 files read as
-comments.
+between Previous and Next. `e2e/test_code_comments.py` covers those on codes and groups (§5.8):
+beside the units, with a code that is merged, deleted, copied or locked, and with a merge.
+`crates/core/tests/comments.rs` covers the commands, the threads as they are listed, two copies of
+one coder's file, and what was said about a code wherever the code goes.
 
 Tests that look at several units start the project in the table layout
 (`create_project(..., layout="table")`, the helper's default), since new projects start one
@@ -324,6 +325,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | §5.4 | Filled rows, descriptions | `test_side_by_side.py` |
 | §5.6 | Everyone's codes side by side | `test_side_by_side.py` |
 | §5.7 | Switching moves codings; deleted codes wait for review; locks; deleting; what changed; merging | `codebooks.rs`, `test_codebooks.py` |
+| §5.8 | Comments reach the others, and stay with a code that is copied, deleted or merged | `comments.rs`, `test_code_comments.py` |
 | §6.7 | The walks; a shared setup, shuffled order, unknown renderers | `test_workspace.py` (the setup tests), `test_groups.py` |
 | | The project's own setup, and changing it | `views.rs::coders_can_change_the_projects_setup`, `test_projects.py` |
 | | Codes in the data | `views.rs::a_column_of_codes_is_shown_as_one_more_coder`, `test_filters.py::test_codes_in_the_data_…` |

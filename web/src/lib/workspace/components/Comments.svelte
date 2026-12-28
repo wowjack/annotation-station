@@ -1,25 +1,27 @@
 <script lang="ts">
-	// The comments on a unit (SPEC §4.2): threads one level deep under each reviewer's name, a
-	// reply box per thread, editing and deleting one's own, and a box for a new comment last.
+	// The comments on a unit (SPEC §4.2), or on a code or group (§5.8): threads one level deep
+	// under each reviewer's name, a reply box per thread, editing and deleting one's own, and a
+	// box for a new comment last. Made anew for something else.
 	import { untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import type { CommentedOn } from "$lib/core/types/CommentedOn";
 	import type { CommentInfo } from "$lib/core/types/CommentInfo";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import Rich from "$lib/renderers/Rich.svelte";
-	import { moment } from "$lib/text";
+	import { commentBox } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";
 	import CommentBox from "./CommentBox.svelte";
+	import CommentHead from "./CommentHead.svelte";
 
-	let { ws, unit }: { ws: WorkspaceState; unit: PageUnit } = $props();
+	let { ws, on, comments }: { ws: WorkspaceState; on: CommentedOn; comments: CommentInfo[] } =
+		$props();
 
 	const me = $derived(ws.app.coderId);
-	const on = $derived<CommentedOn>({ kind: "unit", unit: unit.id });
+	const box = $derived(commentBox(on));
 
 	/** Each thread with its replies, in the order the core lists them. */
 	const threads = $derived.by(() => {
 		const out: { root: CommentInfo; replies: CommentInfo[] }[] = [];
-		for (const c of unit.comments) {
+		for (const c of comments) {
 			if (c.reply_to === null) out.push({ root: c, replies: [] });
 			else out.find((t) => t.root.id === c.reply_to)?.replies.push(c);
 		}
@@ -32,12 +34,12 @@
 	let editing = $state<string | null>(null);
 	let editText = $state("");
 	let deleting = $state<string | null>(null);
-	/** The new comment being written, kept by the workspace while other units are shown. */
-	let draft = $state(untrack(() => ws.commentDrafts.get(unit.id) ?? ""));
+	/** The new comment being written, kept by the workspace while something else is shown. */
+	let draft = $state(untrack(() => ws.commentDrafts.get(box) ?? ""));
 
 	$effect(() => {
-		if (draft) ws.commentDrafts.set(unit.id, draft);
-		else ws.commentDrafts.delete(unit.id);
+		if (draft) ws.commentDrafts.set(box, draft);
+		else ws.commentDrafts.delete(box);
 	});
 
 	function execute(command: Parameters<typeof ws.app.execute>[0]): boolean {
@@ -59,21 +61,7 @@
 
 {#snippet comment(c: CommentInfo, thread: string)}
 	<div class="flex flex-col gap-0.5" data-testid="comment" data-comment={c.id}>
-		<div class="flex flex-wrap items-baseline gap-x-2 text-xs">
-			{#if c.deleted || c.left_out}
-				<span class="text-muted-foreground italic"
-					>{c.deleted ? "Deleted comment" : "Comment left out"}</span
-				>
-			{:else}
-				<span class="font-medium" data-testid="comment-author">{ws.nameOf(c.coder)}</span>
-				<time class="text-muted-foreground" datetime={new Date(c.posted).toISOString()}
-					>{moment(c.posted)}</time
-				>
-				{#if c.edited !== null}
-					<span class="text-muted-foreground" title={`Edited ${moment(c.edited)}`}>(edited)</span>
-				{/if}
-			{/if}
-		</div>
+		<CommentHead comment={c} author={ws.nameOf(c.coder)} />
 		{#if editing === c.id}
 			<CommentBox
 				{ws}
@@ -163,7 +151,7 @@
 	{/each}
 	<CommentBox
 		{ws}
-		id={`comment-${unit.id}`}
+		id={box}
 		label="Write a comment"
 		submit="Comment"
 		bind:value={draft}

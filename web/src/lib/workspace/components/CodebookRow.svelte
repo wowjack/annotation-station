@@ -7,6 +7,7 @@
 	import type { NodeForm, NodeQuestion } from "../dialogs";
 	import type { Moving } from "../moving.svelte";
 	import { CONSENSUS, type WorkspaceState } from "../state.svelte";
+	import CommentCount from "./CommentCount.svelte";
 	import NodeMenus from "./NodeMenus.svelte";
 	import SideBySideCells from "./SideBySideCells.svelte";
 
@@ -17,6 +18,7 @@
 		moving,
 		described,
 		onDialog,
+		onDiscuss,
 	}: {
 		ws: WorkspaceState;
 		node: TreeNode;
@@ -25,6 +27,7 @@
 		moving: Moving;
 		described: Described;
 		onDialog: (dialog: NodeForm | NodeQuestion) => void;
+		onDiscuss: () => void;
 	} = $props();
 
 	const me = $derived(ws.app.coderId);
@@ -138,15 +141,16 @@
 				>{problem.label}</span
 			>
 		{/each}
+		{#if node.comments > 0}
+			<CommentCount comments={node.comments} name={node.name} onclick={onDiscuss} />
+		{/if}
 		<span
 			class="text-xs tabular-nums {state || also.length > 0 ? '' : 'text-muted-foreground'}"
 			title={counts}
 			data-testid="count"
 			>{node.counts[me] ?? 0}</span
 		>
-		{#if !locked}
-			<NodeMenus {node} {moving} {onDialog} />
-		{/if}
+		<NodeMenus {node} {locked} {moving} {onDialog} {onDiscuss} />
 	</div>
 	{#if ws.sideBySide}
 		<SideBySideCells {ws} who={ws.appliedBy.get(node.id) ?? []} color={node.color} />

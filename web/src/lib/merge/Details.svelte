@@ -4,7 +4,9 @@
 	import { Label } from "$lib/components/ui/label";
 	import { Textarea } from "$lib/components/ui/textarea";
 	import type { MergeDetail } from "$lib/core/types/MergeDetail";
+	import Rich from "$lib/renderers/Rich.svelte";
 	import { count } from "$lib/text";
+	import CommentHead from "$lib/workspace/components/CommentHead.svelte";
 	import Fields from "$lib/workspace/components/Fields.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 	import NodeChip from "./NodeChip.svelte";
@@ -125,6 +127,21 @@
 	{/if}
 	{#if uses.length > 0}
 		<p class="text-sm text-muted-foreground" data-testid="merge-uses">On {listed(uses)}.</p>
+	{/if}
+	{#if detail.comments.length > 0}
+		<section class="flex flex-col gap-1.5 text-sm" aria-labelledby="merge-comments">
+			<h4 id="merge-comments" class="font-medium">Comments on it, as they come out</h4>
+			<ul class="flex flex-col gap-2" data-testid="merge-comments">
+				{#each detail.comments as comment (comment.id)}
+					<li class={comment.reply_to !== null ? "ml-3 border-l-2 pl-3" : ""}>
+						<CommentHead {comment} author={review.coders.name(comment.coder)} />
+						<p class="break-words whitespace-pre-wrap empty:hidden">
+							<Rich text={comment.text} codes={ws.codeLookup} search={null} />
+						</p>
+					</li>
+				{/each}
+			</ul>
+		</section>
 	{/if}
 	{#if detail.nodes.length > 0}
 		<section class="flex flex-col gap-1.5 text-sm" aria-labelledby="merge-nodes">

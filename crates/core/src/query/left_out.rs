@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::codebook::{BookRef, NodeRef, book_ref};
+use super::codebook::{BookRef, book_ref};
 use super::page::fields_of;
 use crate::error::Result;
 use crate::format::coder::{Coding, CommentedOn, UnitRegs};
 use crate::ids::{BatchId, CodeId, CoderId, CommentId, UnitId};
-use crate::merge::{Decision, Effective, LeftOut, Out, coding_codebook};
+use crate::merge::{Decision, Effective, LeftOut, NodeRef, Out, coding_codebook};
 use crate::session::Session;
 use crate::view::Scope;
 use crate::view::engine::scope_units;
@@ -221,10 +221,7 @@ pub(super) fn left_out(session: &Session) -> LeftOutInfo {
                     };
                     comments.entry(decided).or_default().push(LeftOutComment {
                         id: id.clone(),
-                        node: node.map(|node| NodeRef {
-                            id: node.id.clone(),
-                            name: node.name.clone(),
-                        }),
+                        node: node.map(NodeRef::from),
                         on,
                         text: told.then(|| comment.v.text.clone()),
                     });

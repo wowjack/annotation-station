@@ -1,9 +1,11 @@
 <script lang="ts">
-	// Deleted and merged nodes of the codebook, each with its way back (SPEC §5.2).
+	// Deleted and merged nodes of the codebook, each with its way back (SPEC §5.2) and what was
+	// said about it (§5.8).
 	import { Button } from "$lib/components/ui/button";
 	import type { WorkspaceState } from "../state.svelte";
+	import CommentCount from "./CommentCount.svelte";
 
-	let { ws }: { ws: WorkspaceState } = $props();
+	let { ws, onDiscuss }: { ws: WorkspaceState; onDiscuss: (node: string) => void } = $props();
 
 	const locked = $derived(ws.codebook.locked);
 </script>
@@ -15,7 +17,7 @@
 		</summary>
 		<ul class="mt-2 flex flex-col gap-1.5">
 			{#each ws.codebook.trash as entry (entry.node.id)}
-				<li class="flex items-center gap-2">
+				<li class="flex items-center gap-2" data-node={entry.node.id}>
 					<span class="flex-1 truncate">
 						{entry.node.name}
 						{entry.others > 0 ? ` and ${entry.others} more` : ""}
@@ -23,6 +25,11 @@
 							>deleted by {ws.nameOf(entry.by)}, {new Date(entry.stamp).toLocaleString()}</span
 						>
 					</span>
+					<CommentCount
+						comments={entry.comments}
+						name={entry.node.name}
+						onclick={() => onDiscuss(entry.node.id)}
+					/>
 					<Button
 						variant="outline"
 						size="xs"
@@ -33,8 +40,13 @@
 				</li>
 			{/each}
 			{#each ws.codebook.merged as entry (entry.node.id)}
-				<li class="flex items-center gap-2">
+				<li class="flex items-center gap-2" data-node={entry.node.id}>
 					<span class="flex-1 truncate">{entry.node.name} → {entry.into.name}</span>
+					<CommentCount
+						comments={entry.comments}
+						name={entry.node.name}
+						onclick={() => onDiscuss(entry.node.id)}
+					/>
 					<Button
 						variant="outline"
 						size="xs"

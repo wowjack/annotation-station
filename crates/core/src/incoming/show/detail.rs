@@ -236,15 +236,16 @@ impl Incoming {
                 let book = self.book_about(about, node);
                 let state = book.and_then(|book| self.outcome.state(&self.basis, book));
                 let into = |other| state.is_some_and(|s| s.merge_chain(other).any(|id| id == node));
+                let named = |id| state.and_then(|s| s.node(id));
                 let docs = self.basis.copies.joined.iter();
                 let there = docs.flat_map(|(coder, doc)| {
                     let there = doc.code_comments.iter();
+                    let there = there.filter(|(id, _)| *id == node || into(id));
                     there.map(move |(id, comments)| {
-                        let other = Some(id).filter(|id| *id != node);
+                        let other = (id != node).then(|| named(id)).flatten();
                         (coder, other, comments)
                     })
                 });
-                let there = there.filter(|(_, other, _)| other.is_none_or(into));
                 there
                     .flat_map(|there| self.as_they_come_out(there))
                     .collect()
@@ -257,7 +258,7 @@ impl Incoming {
         &'a self,
         (coder, node, comments): (
             &'a CoderId,
-            Option<&'a NodeId>,
+            Option<&'a Node>,
             &'a BTreeMap<CommentId, Reg<Comment>>,
         ),
     ) -> impl Iterator<Item = (&'a CommentId, Entry<'a>)> {
