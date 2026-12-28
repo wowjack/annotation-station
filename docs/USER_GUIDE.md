@@ -436,20 +436,14 @@ Text stays readable whatever you choose. The settings are yours, in this browser
 |---|---|
 | **Not saved** | The browser could not store your work, often because its storage is full. Keep the tab open and click **Download the project** in the message: the file has everything. The app keeps trying |
 | "This project is open in another tab" | Go to that tab, or close the project there |
-| "This project cannot be opened: …" on the home screen | A stored file is damaged or from another version. **Download** saves the files as they are |
-| A file cannot be merged | The message says why: it is of another project, damaged, or from another version of the app. Your project has not changed |
+| "This project cannot be opened: …" on the home screen | A stored file is damaged or from a newer version. **Download** saves the files as they are |
+| A file cannot be merged | The message says why: it is of another project, damaged, or from a newer version of the app. Your project has not changed |
 | A banner about a teammate's clock | Their computer's time is far ahead, so the times shown for their changes are wrong, and a change of theirs can win over a later one. Ask them to correct it |
 | "(unknown code)" | A coder's file is missing from the project, for example because somebody took it out of the `.zip` by hand |
 
 ### After the app is updated
 
 A project saved by a **newer** version than yours does not open: reload the page.
-
-Projects made **before version 3.0** do not open either. The home screen still lists the ones in
-this browser. **Download** saves their files as they are, and **Remove** deletes them. To finish such
-a project, or to get its results out, [run the version that made
-it](VERSIONING.md#running-an-older-version) and open the downloaded file there. You can take its
-codebook with you: export it there (`codebook.json`) and import it into a new project.
 
 ## What it does not do
 

@@ -1,10 +1,10 @@
 {
   "format": "annotation-station/project",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_a2s2fc9f9h",
   "name": "Every feature",
   "created": 1796400000000,
-  "app": "3.0.0",
+  "app": "1.0.0",
   "setup": {
     "group_by": ["task"],
     "order": {"kind": "sorted", "keys": [{"field": "student", "descending": false}]},

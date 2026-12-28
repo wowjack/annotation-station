@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize, Serializer};
 
 use super::json::{Layout, Strict, file as lines};
-use super::{OLDEST_PROJECT, ProjectFile, parse_versioned};
+use super::{ProjectFile, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{BatchId, CoderId, ProjectId, UnitId, truncate};
 use crate::model::{Dataset, MAX_TIME_MS, Unit, check_fields};
@@ -86,7 +86,7 @@ pub fn file(batch: &Batch) -> ProjectFile {
 /// Strict parse: unknown members, repeated keys, missing or extra field values, repeated
 /// unit ids and invalid ids are all errors.
 pub fn parse(bytes: &[u8]) -> Result<Batch> {
-    let raw: Raw = parse_versioned(bytes, "data", OLDEST_PROJECT)?;
+    let raw: Raw = parse_versioned(bytes, "data")?;
     if !(1..=MAX_TIME_MS).contains(&raw.added) {
         return Err(CoreError::invalid_file(format!(
             "\"added\" must be a time between 1 and {MAX_TIME_MS} ms"
@@ -187,7 +187,7 @@ mod tests {
     /// FORMATS §3, verbatim.
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/data",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "batch": "d_6p8r0s2t4v",
   "added": 1796401150000,
@@ -259,8 +259,8 @@ mod tests {
     fn every_validation_rule_rejects() {
         let cases = [
             (
-                r#""version": "3.0","#,
-                r#""version": "3.0", "extra": 0,"#,
+                r#""version": "1.0","#,
+                r#""version": "1.0", "extra": 0,"#,
                 "unknown field",
             ),
             (

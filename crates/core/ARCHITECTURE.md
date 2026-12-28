@@ -1,6 +1,6 @@
 # Core — architecture
 
-> **Status:** everything here is implemented (version 3.0.0).
+> **Status:** everything here is implemented (version 1.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -201,9 +201,8 @@ applies; a unit without an entry is not coded, or has no consensus.
 
 `FORMAT_VERSION` is what this build writes (FORMATS §1.2); a unit test holds it to the app's
 version (`docs/VERSIONING.md`). `format::parse_versioned` checks the header before anything else:
-a file from a newer version, or one older than its kind's oldest (`OLDEST_PROJECT`; any version for
-a codebook file), is refused with a code of its own. Everything between is parsed straight into the
-current shape, so a version that changes a shape must raise the oldest or add a conversion.
+a file from a newer version is refused with a code of its own. An older one is parsed straight into
+the current shape, so a version that changes a shape has to see to the files that have the old one.
 
 ## 5. Session
 

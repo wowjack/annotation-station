@@ -258,7 +258,7 @@ Vite's `base` is the repository path. Assets are content-hashed; `index.html` is
 a reload always fetches the current app. There is no service worker.
 
 Releases follow semantic versioning (`docs/VERSIONING.md`). Every file says which format version
-wrote it. The core refuses files from a newer version and projects from before 3.0.
+wrote it, and the core refuses files from a newer one.
 
 ## 11. Extension points
 

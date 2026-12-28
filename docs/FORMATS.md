@@ -39,22 +39,18 @@ JSON, UTF-8 without BOM, `\n` line endings, exactly one trailing newline.
 Every file begins with two members:
 
 ```json
-"format": "annotation-station/<kind>", "version": "3.0"
+"format": "annotation-station/<kind>", "version": "1.0"
 ```
 
 `version` is the **format version**, `"major.minor"`: the app release that last changed any of
-the formats (`VERSIONING.md`). All kinds of file share it; the current one is `"3.0"`. Files written
-before 2.0 have a whole number instead and count as version 1.0.
+the formats (`VERSIONING.md`). All kinds of file share it; the current one is `"1.0"`.
 
 A reader checks these **before anything else**:
 
 - unknown `format` → reject: "not an Annotation Station file";
 - `version` newer than the reader's format version → reject: "saved by Annotation Station
   *x.y*, which is newer than this one; reload the page";
-- `version` older than the oldest the reader knows for that kind of file → reject: "saved by
-  Annotation Station *x.y*, whose files this version cannot open". That is `"3.0"` for the files
-  of a project, and any version for a codebook file (§7), whose shape never changed;
-- a `version` that is neither `"major.minor"` (digits, no leading zeros) nor a whole number → reject;
+- a `version` that is not `"major.minor"` (digits, no leading zeros, 1.0 or later) → reject;
 - otherwise parse strictly. **Unknown members are errors**, never silently ignored.
 
 Every change to a format, including a purely additive one, gives a new format version.
@@ -177,11 +173,11 @@ Written once at project creation; the app never modifies it.
 ```json
 {
   "format": "annotation-station/project",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
-  "app": "3.0.0",
+  "app": "1.0.0",
   "setup": {
     "group_by": ["question"],
     "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
@@ -228,7 +224,7 @@ of a project never have different files for the same batch.
 ```json
 {
   "format": "annotation-station/data",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "batch": "d_6p8r0s2t4v",
   "added": 1796401150000,
@@ -288,7 +284,7 @@ accept them in any order but reject a missing, extra or repeated one.
 ```json
 {
 "format": "annotation-station/coder",
-"version": "3.0",
+"version": "1.0",
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -866,7 +862,7 @@ For carrying a codebook into another project. Produced by export, consumed by im
 ```json
 {
   "format": "annotation-station/codebook",
-  "version": "3.0",
+  "version": "1.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},
@@ -886,8 +882,6 @@ For carrying a codebook into another project. Produced by export, consumed by im
   Nothing is matched by name; importing twice creates duplicates. A node without a color
   stays without one (it does not get the next palette color).
 - An import that would take the importing coder's file over a limit of §1.6 is refused.
-- Files of every version so far have this shape, so a codebook can be carried over from a project
-  that is too old to be opened.
 
 ---
 
@@ -967,11 +961,11 @@ told whose it is and how old:
 ```json
 {
   "format": "annotation-station/export",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "by": "alex-7f3a",
   "exported": 1796401400000,
-  "app": "3.0.0"
+  "app": "1.0.0"
 }
 ```
 
@@ -985,7 +979,7 @@ hyphens, and the day where it was made, as `YYYY-MM-DD`. Without `by` it is `<pr
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
 limits of §1.6 to the uncompressed sizes, and validates every file. Links, encrypted entries and
 repeated names are errors too. One invalid file refuses the whole bundle. If `project.json` is from a
-version that this one cannot open, that is the reason given, also when there are other paths.
+newer version, that is the reason given, also when there are other paths.
 
 So that a project folder zipped by hand opens too, reading one
 
@@ -1003,7 +997,7 @@ Writing a bundle takes every file as it is now, including changes not yet saved.
 
 ## 10. Versioning and reserved extensions
 
-- The current version of every format (§1.2), `"3.0"`, is everything above. When versions
+- The current version of every format (§1.2), `"1.0"`, is everything above. When versions
   change, and what a new one may change, is in `VERSIONING.md`.
 - **Span coding** is reserved as a later version of the coder format: one additional top-level
   member

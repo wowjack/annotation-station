@@ -1,6 +1,6 @@
 {
   "format": "annotation-station/codebook",
-  "version": "3.0",
+  "version": "1.0",
   "nodes": [
     {"kind": "group", "name": "Strategies", "description": "", "color": "#1c71d8", "children": [
       {"kind": "code", "name": "Giving up", "description": "", "color": null},

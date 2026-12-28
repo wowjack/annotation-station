@@ -51,7 +51,7 @@ pub fn project_from(batches: Vec<Batch>) -> Project {
         project: project_id(),
         name: "Test".into(),
         created: 1,
-        app: "3.0.0".into(),
+        app: "1.0.0".into(),
         setup: None,
     };
     Project {

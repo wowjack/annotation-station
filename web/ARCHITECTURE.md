@@ -1,6 +1,6 @@
 # Web app — architecture
 
-> **Status:** everything here is implemented (version 3.0.0).
+> **Status:** everything here is implemented (version 1.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in

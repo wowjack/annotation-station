@@ -87,7 +87,7 @@ The session tests (`crates/core/tests/`):
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
 | `export.rs` | Every export against its golden file, the codebook round trip, what a bundle says about itself, crafted bundles |
-| `compat.rs` | A project of every version since 3.0 that changed the formats, as that version wrote it, still opens and says the same |
+| `compat.rs` | A project of every version that changed the formats, as that version wrote it, still opens and says the same |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
@@ -244,7 +244,7 @@ screen, and imports a codebook into a new project.
 
 `e2e/test_project_file.py` covers projects as `.zip` files, projects in the browser and the
 home screen: a project passed on to somebody else, saving from the home screen, a folder
-zipped by hand, a damaged project and one from an older version, what Export says about
+zipped by hand, a damaged project and one from a newer version, what Export says about
 downloads, the close-tab question, removing a project.
 
 `e2e/test_add_units.py` covers adding units from a file (SPEC §2.7): both questions, undoing it,
@@ -372,7 +372,7 @@ mouse, and once in each theme:
 Look for a focus that is lost, a key that does nothing, and words that would not tell somebody who was
 not there what happened.
 
-Done for 3.0.0 on 2026-12-28 in Chromium on Linux. The keys were sent by a script, and each screen was
+Done for 1.0.0 on 2026-12-28 in Chromium on Linux. The keys were sent by a script, and each screen was
 looked at in a picture. Nobody has worked with it for real yet.
 
 ### Accessibility by hand
@@ -381,7 +381,7 @@ The automated rules find only some problems. Before a release that changes the i
 
 - Code a few units and merge a file with a screen reader (NVDA with Firefox or Chrome, or VoiceOver
   with Safari). **Not done yet.**
-- Look at every screen at 200% zoom on a small screen. For 3.0.0 this was done on 2026-12-28 in
+- Look at every screen at 200% zoom on a small screen. For 1.0.0 this was done on 2026-12-28 in
   pictures from Chromium, of a window of 683 × 330 pixels: what a screen of 1366 × 768 has left then.
 
 ### Safari checklist (`web/ARCHITECTURE.md` §10)

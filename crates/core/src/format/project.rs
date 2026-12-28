@@ -3,7 +3,7 @@
 use serde::Deserialize;
 
 use super::json::{Layout, Strict, file};
-use super::{OLDEST_PROJECT, parse_versioned};
+use super::parse_versioned;
 use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
 use crate::setup::Setup;
@@ -72,7 +72,7 @@ pub fn check_name(name: &str) -> Result<()> {
 
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
-    let project: ProjectJson = parse_versioned(bytes, "project", OLDEST_PROJECT)?;
+    let project: ProjectJson = parse_versioned(bytes, "project")?;
     project.validate()?;
     Ok(project)
 }
@@ -110,11 +110,11 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/project",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "name": "Intro CS reflections, Fall 2026",
   "created": 1796400000000,
-  "app": "3.0.0",
+  "app": "1.0.0",
   "setup": {
     "group_by": ["question", "ResponseId"],
     "order": {"kind": "sorted", "keys": [{"field": "ResponseId", "descending": false}]},
@@ -159,7 +159,7 @@ mod tests {
         let mut p = parse(EXAMPLE.as_bytes()).unwrap();
         p.setup = None;
         let text = String::from_utf8(write(&p)).unwrap();
-        assert!(text.ends_with("  \"app\": \"3.0.0\"\n}\n"), "{text}");
+        assert!(text.ends_with("  \"app\": \"1.0.0\"\n}\n"), "{text}");
         assert_eq!(parse(text.as_bytes()).unwrap(), p);
     }
 
@@ -167,8 +167,8 @@ mod tests {
     fn every_validation_rule_rejects() {
         let cases = [
             (
-                r#""app": "3.0.0","#,
-                r#""app": "3.0.0", "extra": 1,"#,
+                r#""app": "1.0.0","#,
+                r#""app": "1.0.0", "extra": 1,"#,
                 "unknown field",
             ),
             (
@@ -191,7 +191,7 @@ mod tests {
                 r#""created": 0"#,
                 "\"created\"",
             ),
-            (r#""app": "3.0.0""#, r#""app": """#, "\"app\""),
+            (r#""app": "1.0.0""#, r#""app": """#, "\"app\""),
             (
                 r#""created": 1796400000000"#,
                 r#""created": -1"#,

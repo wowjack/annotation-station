@@ -18,7 +18,7 @@ use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, MapAccess, Visito
 
 use crate::error::{CoreError, ErrorCode, Result};
 
-pub use version::{FORMAT_VERSION, FormatVersion, OLDEST_PROJECT};
+pub use version::{FORMAT_VERSION, FormatVersion};
 
 /// A file of a project and where it goes: a path relative to the project folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,9 +27,8 @@ pub struct ProjectFile {
     pub bytes: Vec<u8>,
 }
 
-/// Checks `format` and `version` before anything else (FORMATS §1.2). `oldest` is the first
-/// version whose files of this kind have the shape they have now.
-pub(crate) fn check_header(bytes: &[u8], kind: &str, oldest: FormatVersion) -> Result<()> {
+/// Checks `format` and `version` before anything else (FORMATS §1.2).
+fn check_header(bytes: &[u8], kind: &str) -> Result<()> {
     #[derive(Deserialize)]
     struct Header {
         format: Option<serde_json::Value>,
@@ -54,32 +53,13 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str, oldest: FormatVersion) -> R
         }
         _ => return Err(CoreError::invalid_file("not an Annotation Station file")),
     }
-    let version = match header.version {
-        // Apps before 2.0 counted the versions of each kind of file.
-        Some(serde_json::Value::Number(n)) if n.as_u64().is_some_and(|n| n > 0) => {
-            Some(FormatVersion { major: 1, minor: 0 })
-        }
-        Some(serde_json::Value::String(s)) => FormatVersion::parse(&s),
-        _ => None,
-    };
-    match version {
+    let version = header.version.as_ref().and_then(|v| v.as_str());
+    match version.and_then(FormatVersion::parse) {
         Some(v) if v > FORMAT_VERSION => Err(CoreError::new(
             ErrorCode::NewerVersion,
             format!(
                 "saved by Annotation Station {v}, which is newer than this one ({}); reload \
                  the page to get the latest version",
-                crate::VERSION
-            ),
-        )),
-        Some(v) if v < oldest => Err(CoreError::new(
-            ErrorCode::OlderVersion,
-            format!(
-                "saved by Annotation Station {}, whose files this version ({}) cannot open",
-                if v.major == 1 {
-                    "1.x".to_owned()
-                } else {
-                    v.to_string()
-                },
                 crate::VERSION
             ),
         )),
@@ -91,12 +71,8 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str, oldest: FormatVersion) -> R
 }
 
 /// Parses `bytes` as `T`, which has the members of a kind of file but those of the header, after
-/// checking that. Errors are `invalid_file`, `newer_version` or `older_version`.
-pub(crate) fn parse_versioned<T: DeserializeOwned>(
-    bytes: &[u8],
-    kind: &str,
-    oldest: FormatVersion,
-) -> Result<T> {
+/// checking that. Errors are `invalid_file` or `newer_version`.
+pub(crate) fn parse_versioned<T: DeserializeOwned>(bytes: &[u8], kind: &str) -> Result<T> {
     struct Whole<T>(PhantomData<T>);
     impl<'de, T: Deserialize<'de>> Visitor<'de> for Whole<T> {
         type Value = T;
@@ -108,7 +84,7 @@ pub(crate) fn parse_versioned<T: DeserializeOwned>(
         }
     }
 
-    check_header(bytes, kind, oldest)?;
+    check_header(bytes, kind)?;
     let mut json = serde_json::Deserializer::from_slice(bytes);
     let value = serde::Deserializer::deserialize_map(&mut json, Whole(PhantomData));
     let read = value.and_then(|value| json.end().map(|()| value));
@@ -148,19 +124,19 @@ mod tests {
         let data = |version: &str| {
             format!(r#"{{"format":"annotation-station/data","version":{version},"x":0}}"#)
         };
-        let check = |text: &str, oldest| check_header(text.as_bytes(), "data", oldest);
-        check(&data(&format!("\"{FORMAT_VERSION}\"")), OLDEST_PROJECT).unwrap();
+        let check = |text: &str| check_header(text.as_bytes(), "data");
+        check(&data(&format!("\"{FORMAT_VERSION}\""))).unwrap();
 
-        let kind = |format: &str| format!(r#"{{"format":"{format}","version":"3.0"}}"#);
+        let kind = |format: &str| format!(r#"{{"format":"{format}","version":"1.0"}}"#);
         let cases = [
             ("{".to_owned(), ErrorCode::InvalidFile, "not valid JSON"),
             (
-                r#"["annotation-station/data", "3.0"]"#.to_owned(),
+                r#"["annotation-station/data", "1.0"]"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "expected a JSON object",
             ),
             (
-                r#"{"version":"3.0"}"#.to_owned(),
+                r#"{"version":"1.0"}"#.to_owned(),
                 ErrorCode::InvalidFile,
                 "not an Annotation Station file",
             ),
@@ -175,28 +151,16 @@ mod tests {
                 ErrorCode::NewerVersion,
                 "saved by Annotation Station 99.0, which is newer",
             ),
-            (data("1"), ErrorCode::OlderVersion, "Annotation Station 1.x"),
-            (data("5"), ErrorCode::OlderVersion, "Annotation Station 1.x"),
-            (
-                data("\"2.0\""),
-                ErrorCode::OlderVersion,
-                "Annotation Station 2.0",
-            ),
-            (data("0"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (data("-1"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (data("3.0"), ErrorCode::InvalidFile, "\"major.minor\""),
-            (data("\"3\""), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("\"0.9\""), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("\"1\""), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("1.0"), ErrorCode::InvalidFile, "\"major.minor\""),
+            (data("1"), ErrorCode::InvalidFile, "\"major.minor\""),
             (data("null"), ErrorCode::InvalidFile, "\"major.minor\""),
         ];
         for (text, code, expected) in cases {
-            let err = check(&text, OLDEST_PROJECT).unwrap_err();
+            let err = check(&text).unwrap_err();
             assert_eq!(err.code, code, "{text}");
             assert!(err.message.contains(expected), "{text} → {}", err.message);
-        }
-        // A kind of file that never changed is read from every version.
-        let first = FormatVersion { major: 1, minor: 0 };
-        for version in ["1", "\"2.0\"", "\"3.0\""] {
-            check(&data(version), first).unwrap();
         }
     }
 }

@@ -585,7 +585,7 @@ export type DiffWords = { old: Array<DiffPiece>, new: Array<DiffPiece>, };
 /**
  * A stable identifier the UI can switch on.
  */
-export type ErrorCode = "invalid_request" | "invalid_file" | "newer_version" | "older_version" | "wrong_project" | "limit_exceeded" | "import_failed" | "unknown_unit" | "not_live" | "would_cycle" | "locked";
+export type ErrorCode = "invalid_request" | "invalid_file" | "newer_version" | "wrong_project" | "limit_exceeded" | "import_failed" | "unknown_unit" | "not_live" | "would_cycle" | "locked";
 
 export type Executed = { revision: number, 
 /**

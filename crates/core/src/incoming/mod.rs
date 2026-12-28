@@ -538,7 +538,7 @@ mod tests {
 
     /// Bo has done everything that Alex left out.
     fn bo() -> CoderDoc {
-        let text = r#"{"format":"annotation-station/coder","version":"3.0","project":"p_4f8k2m9x1q",
+        let text = r#"{"format":"annotation-station/coder","version":"1.0","project":"p_4f8k2m9x1q",
             "coder":"bo-91be","name":{"t":1796400100000,"v":"Bo"},"units":{
             "R_1a2b|Q1":{"codes":{"t":1796400800000,"v":["c_5k2m9x1qab"]},"comments":{"m_2b7d9k3mzz":
             {"t":1796400940000,"v":{"posted":1796400940000,"text":"Joy?"}}}},
@@ -553,7 +553,7 @@ mod tests {
                 project: project(),
                 name: "Study".into(),
                 created: 1,
-                app: "3.0.0".into(),
+                app: "1.0.0".into(),
                 setup: None,
             },
             data: data(),
@@ -581,7 +581,7 @@ mod tests {
             project: project(),
             by: None,
             exported: 1,
-            app: "3.0.0".into(),
+            app: "1.0.0".into(),
         };
         let zip = bundle::pack(&theirs, &origin).unwrap();
         let file: Value = serde_json::from_slice(&coder::write(&alex())).unwrap();

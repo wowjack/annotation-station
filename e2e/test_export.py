@@ -207,7 +207,7 @@ def test_a_file_that_is_no_codebook_is_refused(page: Page, app_url: str) -> None
         ("photo.json", b"\xff\xd8\xff\xe0", "photo.json was not imported"),
         (
             "newer.json",
-            golden("codebook.json").replace(b'"3.0"', b'"99.0"'),
+            golden("codebook.json").replace(b'"1.0"', b'"99.0"'),
             "newer than this one",
         ),
         ("big.json", b" " * (5 * 1024 * 1024 + 1), "5 MB"),

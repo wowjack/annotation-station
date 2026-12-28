@@ -4,7 +4,7 @@
 use serde::Deserialize;
 
 use super::json::{Layout, Strict, file};
-use super::{OLDEST_PROJECT, parse_versioned};
+use super::parse_versioned;
 use crate::error::{CoreError, Result};
 use crate::ids::{CoderId, ProjectId};
 use crate::model::MAX_TIME_MS;
@@ -28,7 +28,7 @@ pub struct Origin {
 
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Origin> {
-    let origin: Origin = parse_versioned(bytes, "export", OLDEST_PROJECT)?;
+    let origin: Origin = parse_versioned(bytes, "export")?;
     if !(1..=MAX_TIME_MS).contains(&origin.exported) {
         return Err(CoreError::invalid_file(format!(
             "\"exported\" must be a time between 1 and {MAX_TIME_MS} ms"
@@ -57,11 +57,11 @@ mod tests {
 
     const EXAMPLE: &str = r#"{
   "format": "annotation-station/export",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_4f8k2m9x1q",
   "by": "alex-7f3a",
   "exported": 1796401400000,
-  "app": "3.0.0"
+  "app": "1.0.0"
 }
 "#;
 
@@ -80,10 +80,10 @@ mod tests {
     #[test]
     fn every_validation_rule_rejects() {
         for (from, to, expected) in [
-            (r#""app": "3.0.0""#, r#""app": """#, "\"app\""),
+            (r#""app": "1.0.0""#, r#""app": """#, "\"app\""),
             (
-                r#""app": "3.0.0""#,
-                r#""app": "3.0.0", "x": 1"#,
+                r#""app": "1.0.0""#,
+                r#""app": "1.0.0", "x": 1"#,
                 "unknown field",
             ),
             ("1796401400000", "0", "\"exported\""),

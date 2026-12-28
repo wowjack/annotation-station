@@ -11,9 +11,6 @@ BLESS=1 cargo test -p annotation-station-core --test suite compat::
 git diff crates/core/tests/fixtures/compat
 ```
 
-Projects from before 3.0 do not open, so `1.0/` and `2.0/` only have a codebook file each, as those
-versions exported it.
-
 A release that changes the formats adds a project of its own with `just freeze-fixture`
 (`docs/VERSIONING.md`). It is the end of a small study by three people, written in `compat.rs`, that
 uses every part of the formats.

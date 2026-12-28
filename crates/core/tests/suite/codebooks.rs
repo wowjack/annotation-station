@@ -158,7 +158,7 @@ fn a_locked_codebook_can_be_coded_with_but_not_changed() {
         json!({"command": "move_node", "id": joy}),
         json!({"command": "delete_node", "id": g}),
         json!({"command": "merge_node", "from": joy, "into": fear}),
-        json!({"command": "import_codebook", "file": "{\"format\":\"annotation-station/codebook\",\"version\":1,\"nodes\":[]}"}),
+        json!({"command": "import_codebook", "file": "{\"format\":\"annotation-station/codebook\",\"version\":\"1.0\",\"nodes\":[]}"}),
         json!({"command": "rename_codebook", "codebook": original, "name": "Other name"}),
     ] {
         assert_eq!(rejected(&mut s, edit), ErrorCode::Locked);

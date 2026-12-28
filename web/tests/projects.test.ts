@@ -72,7 +72,7 @@ describe("adding a project", () => {
 		expect(await stored(projectId)).toEqual(show(files));
 	});
 
-	it("refuses a project with a damaged file, of another version, or nothing", async () => {
+	it("refuses a project with a damaged file, of a newer version, or nothing", async () => {
 		const files = newProject();
 		const changed = (path: string, from: RegExp, to: string) =>
 			files.map((f) =>
@@ -82,7 +82,6 @@ describe("adding a project", () => {
 		const data = files[1]?.path ?? "";
 		for (const [given, why] of [
 			[changed(data, /\{/, "["), `${data}: `],
-			[changed("project.json", version, '"version": 4'), "saved by Annotation Station 1.x"],
 			[changed("project.json", version, '"version": "99.0"'), "newer than this one"],
 			[[], "no project.json"],
 		] as const) {

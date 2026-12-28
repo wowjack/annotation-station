@@ -252,11 +252,11 @@ be downloaded and removed.
 ### 3.6 Projects from another version
 
 - A project made by a **newer** version is refused with "reload the page".
-- A project made **before version 3.0** is refused, and the message says so (`VERSIONING.md`). One
-  that is kept in the browser is still listed. It can be downloaded as it is and removed.
+- A project in the browser that cannot be opened, for that reason or because it is damaged, is still
+  listed, and says why. It can be downloaded as it is and removed.
 
-AC: files from versions 99.0, 2.0 and 1.x are each refused with the reason, and nothing changes;
-the download of a project that cannot be opened holds its files byte for byte.
+AC: files from version 99.0 are refused with the reason, and nothing changes; the download of a
+project that cannot be opened holds its files byte for byte.
 
 ### 3.7 What is left out
 

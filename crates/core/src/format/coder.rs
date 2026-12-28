@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::json::{self, Layout, Lines, Strict, unique_map};
 use super::registers::Registers;
-use super::{OLDEST_PROJECT, ProjectFile, parse_versioned};
+use super::{ProjectFile, parse_versioned};
 use crate::data::Data;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::ids::{
@@ -273,7 +273,7 @@ pub fn check_limits(doc: &CoderDoc) -> Result<()> {
 }
 
 /// Strict parse: every rule of FORMATS §4.4. Errors are `limit_exceeded` (the file is too
-/// large), `newer_version`, `older_version`, `wrong_project` or `invalid_file`.
+/// large), `newer_version`, `wrong_project` or `invalid_file`.
 pub fn parse(bytes: &[u8], project: &ProjectId, data: &Data) -> Result<CoderDoc> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(CoreError::limit(format!(
@@ -281,7 +281,7 @@ pub fn parse(bytes: &[u8], project: &ProjectId, data: &Data) -> Result<CoderDoc>
             bytes.len()
         )));
     }
-    let doc: CoderDoc = parse_versioned(bytes, "coder", OLDEST_PROJECT)?;
+    let doc: CoderDoc = parse_versioned(bytes, "coder")?;
     if &doc.project != project {
         return Err(CoreError::new(
             ErrorCode::WrongProject,
@@ -566,7 +566,7 @@ pub(crate) mod tests {
     pub(crate) fn data() -> Data {
         let batch = |id: &str, added: u64| {
             let text = format!(
-                r#"{{"format":"annotation-station/data","version":"3.0","project":"{PROJECT}",
+                r#"{{"format":"annotation-station/data","version":"1.0","project":"{PROJECT}",
                 "batch":"{id}","added":{added},"import":{{"importer":"json","options":{{}},
                 "sources":[{{"name":"a.json","size":1,"modified":1}}]}},
                 "fields":["ResponseId","condition","question","response"],"units":[
@@ -583,7 +583,7 @@ pub(crate) mod tests {
     /// FORMATS §4.1, verbatim.
     pub(crate) const EXAMPLE: &str = r##"{
 "format": "annotation-station/coder",
-"version": "3.0",
+"version": "1.0",
 "project": "p_4f8k2m9x1q",
 "coder": "alex-7f3a",
 "name": {"t":1796400000000,"v":"Alex"},
@@ -709,10 +709,10 @@ pub(crate) mod tests {
         let text = String::from_utf8(write(&doc)).unwrap();
         assert_eq!(
             text,
-            "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"3.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
+            "{\n\"format\": \"annotation-station/coder\",\n\"version\": \"1.0\",\n\"project\": \"p_4f8k2m9x1q\",\n\"coder\": \"bo-91be\",\n\"name\": {\"t\":5,\"v\":\"Bo\"},\n\"units\": {},\n\"codebooks\": {}\n}\n"
         );
         assert_eq!(parse(text.as_bytes(), &project(), &data()).unwrap(), doc);
-        let bare = r#"{"format":"annotation-station/coder","version":"3.0","project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
+        let bare = r#"{"format":"annotation-station/coder","version":"1.0","project":"p_4f8k2m9x1q","coder":"bo-91be","name":{"t":5,"v":"Bo"}}"#;
         assert_eq!(parse(bare.as_bytes(), &project(), &data()).unwrap(), doc);
     }
 
@@ -721,8 +721,8 @@ pub(crate) mod tests {
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
             (
-                r#""version": "3.0","#,
-                r#""version": "3.0", "extra": 0,"#,
+                r#""version": "1.0","#,
+                r#""version": "1.0", "extra": 0,"#,
                 "unknown field",
             ),
             (
@@ -1044,11 +1044,9 @@ pub(crate) mod tests {
 
     #[test]
     fn problems_are_classified() {
-        let newer = EXAMPLE.replace(r#""version": "3.0""#, r#""version": "99.0""#);
+        let newer = EXAMPLE.replace(r#""version": "1.0""#, r#""version": "99.0""#);
         let code = |bytes: &[u8]| parse(bytes, &project(), &data()).unwrap_err().code;
         assert_eq!(code(newer.as_bytes()), ErrorCode::NewerVersion);
-        let older = EXAMPLE.replace(r#""version": "3.0""#, r#""version": "2.0""#);
-        assert_eq!(code(older.as_bytes()), ErrorCode::OlderVersion);
         let other = EXAMPLE.replace(PROJECT, "p_0000000000");
         assert_eq!(code(other.as_bytes()), ErrorCode::WrongProject);
         let big = vec![b' '; MAX_FILE_BYTES + 1];

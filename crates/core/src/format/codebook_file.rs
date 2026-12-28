@@ -8,13 +8,9 @@ use serde::{Deserialize, Serialize};
 
 use super::coder::MAX_NODES;
 use super::json::{Layout, Lines, Strict, exactly, file};
-use super::{FormatVersion, parse_versioned};
+use super::parse_versioned;
 use crate::error::{CoreError, Result};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, check_text};
-
-/// These files have had the same shape since the first version: a codebook can be carried over
-/// from a project that is too old to be opened.
-const OLDEST: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 /// Codebook file size (FORMATS §1.6): 5 MB, counted as 5 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
@@ -111,7 +107,7 @@ fn read_nodes(nodes: Vec<RawNode>, depth: usize, out: &mut Vec<FileNode>) -> Res
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
     check_size(bytes.len())?;
-    let raw: Raw = parse_versioned(bytes, "codebook", OLDEST)?;
+    let raw: Raw = parse_versioned(bytes, "codebook")?;
     let mut out = Vec::new();
     read_nodes(raw.nodes, 0, &mut out)?;
     check_shape(&out)?;
@@ -146,6 +142,7 @@ fn write_nodes(lines: &mut Lines, depth: usize, nodes: &mut Peekable<Iter<FileNo
 mod tests {
     use super::*;
     use crate::error::ErrorCode;
+    use crate::format::FORMAT_VERSION;
     use proptest::prelude::*;
 
     fn node(depth: usize, kind: NodeKind, name: &str) -> FileNode {
@@ -162,7 +159,7 @@ mod tests {
     fn the_documented_example_is_written_as_documented() {
         let example = r##"{
   "format": "annotation-station/codebook",
-  "version": "3.0",
+  "version": "1.0",
   "nodes": [
     {"kind": "group", "name": "Affect", "description": "", "color": "#e5a50a", "children": [
       {"kind": "code", "name": "Frustration", "description": "Expresses annoyance at the task.", "color": null},
@@ -183,7 +180,9 @@ mod tests {
     #[test]
     fn bad_files_are_refused() {
         let file = |nodes: &str| {
-            format!(r#"{{"format":"annotation-station/codebook","version":1,"nodes":{nodes}}}"#)
+            format!(
+                r#"{{"format":"annotation-station/codebook","version":"{FORMAT_VERSION}","nodes":{nodes}}}"#
+            )
         };
         let code = |rest: &str| file(&format!(r#"[{{"kind":"code","name":"A"{rest}}}]"#));
         for (text, message) in [
@@ -211,7 +210,7 @@ mod tests {
                 "unknown variant",
             ),
             (
-                r#"{"format":"annotation-station/units","version":1}"#.into(),
+                r#"{"format":"annotation-station/units","version":"1.0"}"#.into(),
                 "of kind \"units\"",
             ),
         ] {
@@ -250,10 +249,12 @@ mod tests {
     fn hostile_nesting_is_an_error_not_a_crash() {
         let open = r#"{"kind":"group","name":"G","description":"","color":null,"children":["#;
         let text = format!(
-            r#"{{"format":"annotation-station/codebook","version":1,"nodes":[{}"#,
-            open.repeat(60_000)
+            r#"{{"format":"annotation-station/codebook","version":"{FORMAT_VERSION}","nodes":[{}{}]}}"#,
+            open.repeat(60_000),
+            "]}".repeat(60_000)
         );
-        assert!(parse(text.as_bytes()).is_err());
+        let e = parse(text.as_bytes()).unwrap_err();
+        assert!(e.message.contains("recursion limit"), "{}", e.message);
     }
 
     prop_compose! {
@@ -287,7 +288,7 @@ mod tests {
         #[test]
         fn arbitrary_nodes_members_never_panic(s in "[\\[\\]{}\",:a-z0-9 ]{0,200}") {
             let text = format!(
-                r#"{{"format":"annotation-station/codebook","version":1,"nodes":{s}}}"#
+                r#"{{"format":"annotation-station/codebook","version":"{FORMAT_VERSION}","nodes":{s}}}"#
             );
             let _ = parse(text.as_bytes());
         }

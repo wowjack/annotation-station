@@ -23,7 +23,7 @@ fn a_setup_can_say_which_filters_everybody_starts_with() {
     p.info.setup = Some(setup.clone());
     let files = p.files();
     let text = String::from_utf8(files[0].bytes.clone()).unwrap();
-    assert!(text.contains("\"version\": \"3.0\","), "{text}");
+    assert!(text.contains("\"version\": \"1.0\","), "{text}");
     assert!(
         text.contains("\"filters\": [{\"kind\": \"disagreement\"}]"),
         "{text}"

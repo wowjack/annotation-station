@@ -11,13 +11,11 @@ pub struct FormatVersion {
 
 /// The version this build writes. It is never above the app's own version, and its major
 /// is always the app's major.
-pub const FORMAT_VERSION: FormatVersion = FormatVersion { major: 3, minor: 0 };
-
-/// The oldest version of a project this build opens.
-pub const OLDEST_PROJECT: FormatVersion = FormatVersion { major: 3, minor: 0 };
+pub const FORMAT_VERSION: FormatVersion = FormatVersion { major: 1, minor: 0 };
 
 impl FormatVersion {
-    /// Reads `"major.minor"`: digits only, no leading zeros. `None` if it is anything else.
+    /// Reads `"major.minor"`: digits only, no leading zeros, and 1.0 or later. `None` if it is
+    /// anything else.
     pub fn parse(text: &str) -> Option<Self> {
         let number = |s: &str| -> Option<u64> {
             let plain = !s.is_empty()
@@ -26,10 +24,8 @@ impl FormatVersion {
             if plain { s.parse().ok() } else { None }
         };
         let (major, minor) = text.split_once('.')?;
-        Some(Self {
-            major: number(major)?,
-            minor: number(minor)?,
-        })
+        let (major, minor) = (number(major)?, number(minor)?);
+        (major > 0).then_some(Self { major, minor })
     }
 }
 
@@ -59,7 +55,7 @@ mod tests {
         };
         assert_eq!(FormatVersion::parse("2.10"), Some(expected));
         for bad in [
-            "2", "2.", ".1", "02.0", "2.01", "2.0.0", "2.x", " 2.0", "2.-1", "",
+            "2", "2.", ".1", "0.9", "02.0", "2.01", "2.0.0", "2.x", " 2.0", "2.-1", "",
         ] {
             assert_eq!(FormatVersion::parse(bad), None, "{bad}");
         }

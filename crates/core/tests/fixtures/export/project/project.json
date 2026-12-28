@@ -1,8 +1,8 @@
 {
   "format": "annotation-station/project",
-  "version": "3.0",
+  "version": "1.0",
   "project": "p_0000000001",
   "name": "Café notes, \"pilot\"",
   "created": 1796400000000,
-  "app": "3.0.0"
+  "app": "1.0.0"
 }

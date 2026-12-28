@@ -281,19 +281,26 @@ fn a_bad_codebook_file_changes_nothing() {
     let (mut s, _) = common::coder("Zoe", &Pool::default(), NOW);
     create(&mut s, NOW, "code", "Mine", None);
     let (revision, bytes) = (s.revision(), common::own_bytes(&s));
-    let bad = r#"{"format":"annotation-station/codebook","version":1,"nodes":[
-        {"kind":"code","name":"Fine","description":"","color":null},
-        {"kind":"code","name":"","description":"","color":null}]}"#;
-    for (file, code) in [
-        (bad.to_owned(), ErrorCode::InvalidFile),
+    let bad = |version: &str| {
+        format!(
+            r#"{{"format":"annotation-station/codebook","version":"{version}","nodes":[
+            {{"kind":"code","name":"Fine","description":"","color":null}},
+            {{"kind":"code","name":"","description":"","color":null}}]}}"#
+        )
+    };
+    let now = FORMAT_VERSION.to_string();
+    for (file, code, message) in [
+        (bad(&now), ErrorCode::InvalidFile, "1–200 characters"),
         (
-            bad.replace("\"version\":1", "\"version\":\"99.0\""),
+            bad("99.0"),
             ErrorCode::NewerVersion,
+            "Annotation Station 99.0",
         ),
     ] {
         let command = common::command(json!({"command": "import_codebook", "file": file}));
         let e = s.execute(command, NOW, entropy(5)).unwrap_err();
         assert_eq!(e.code, code);
+        assert!(e.message.contains(message), "{}", e.message);
     }
     assert_eq!((s.revision(), common::own_bytes(&s)), (revision, bytes));
 }
@@ -305,7 +312,7 @@ fn an_import_that_would_make_my_file_unreadable_is_refused() {
         let node =
             format!(r#"{{"kind":"code","name":"A","description":"{description}","color":null}}"#);
         format!(
-            r#"{{"format":"annotation-station/codebook","version":1,"nodes":[{}]}}"#,
+            r#"{{"format":"annotation-station/codebook","version":"{FORMAT_VERSION}","nodes":[{}]}}"#,
             vec![node; n].join(",")
         )
     };
@@ -492,7 +499,7 @@ fn only_the_paths_of_a_project_are_accepted() {
 
 /// It can have other paths, which is not what is wrong with it.
 #[test]
-fn a_bundle_of_another_version_is_refused_for_that() {
+fn a_bundle_of_a_newer_version_is_refused_for_that() {
     let project = String::from_utf8(folder()[0].bytes.clone()).unwrap();
     let ours = format!("\"version\": \"{FORMAT_VERSION}\"");
     assert!(project.contains(&ours));
@@ -506,16 +513,10 @@ fn a_bundle_of_another_version_is_refused_for_that() {
         bundle::unpack(&zip(&entries)).unwrap_err()
     };
     for around in ["", "study/"] {
-        for (version, path, code, message) in [
-            ("4", "data/units.json", ErrorCode::OlderVersion, "1.x"),
-            ("\"2.0\"", "data/units.json", ErrorCode::OlderVersion, "2.0"),
-            ("\"99.0\"", "media/1.png", ErrorCode::NewerVersion, "99.0"),
-        ] {
-            let e = refused(version, around, path);
-            assert_eq!(e.code, code, "{}", e.message);
-            let message = format!("project.json: saved by Annotation Station {message}");
-            assert!(e.message.starts_with(&message), "{}", e.message);
-        }
+        let e = refused("\"99.0\"", around, "media/1.png");
+        assert_eq!(e.code, ErrorCode::NewerVersion, "{}", e.message);
+        let message = "project.json: saved by Annotation Station 99.0";
+        assert!(e.message.starts_with(message), "{}", e.message);
         // Otherwise the path is what is wrong.
         for version in [format!("\"{FORMAT_VERSION}\""), "true".to_owned()] {
             let e = refused(&version, around, "data/units.json");
@@ -658,7 +659,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         ),
         (
             "coders/bo-0002.json",
-            text(3).replace("\"version\": \"3.0\"", "\"version\": \"99.0\""),
+            text(3).replace("\"version\": \"1.0\"", "\"version\": \"99.0\""),
             ErrorCode::NewerVersion,
             "newer than this one",
         ),

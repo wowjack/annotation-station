@@ -196,7 +196,7 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
     }
     let sizes = declared.iter().map(|(_, p, size)| (p.as_str(), *size));
     if let Err(e) = check(sizes, limits) {
-        return Err(of_another_version(&mut zip, &declared, limits).unwrap_or(e));
+        return Err(of_newer_version(&mut zip, &declared, limits).unwrap_or(e));
     }
 
     let mut left = limits.total;
@@ -238,9 +238,9 @@ fn inflate(zip: &mut ZipArchive<Cursor<&[u8]>>, i: usize, limit: u64) -> Result<
     Ok((read <= limit).then_some(bytes))
 }
 
-/// That a version made the bundle which this one cannot open, if its `project.json` says so. Such a
-/// bundle can have other paths and sizes, and this is why.
-fn of_another_version(
+/// That a newer version made the bundle, if its `project.json` says so. Such a bundle can have other
+/// paths and sizes, and this is why.
+fn of_newer_version(
     zip: &mut ZipArchive<Cursor<&[u8]>>,
     declared: &[(usize, String, u64)],
     limits: Limits,
@@ -248,7 +248,7 @@ fn of_another_version(
     let (i, path, _) = declared.iter().find(|(_, path, _)| path == project::PATH)?;
     let bytes = inflate(zip, *i, limits.total).ok()??;
     let e = project::parse(&bytes).err()?;
-    matches!(e.code, ErrorCode::OlderVersion | ErrorCode::NewerVersion).then(|| e.in_file(path))
+    (e.code == ErrorCode::NewerVersion).then(|| e.in_file(path))
 }
 
 #[cfg(test)]
