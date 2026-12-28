@@ -353,11 +353,36 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 
 ## Manual checks
 
+### The whole workflow, by keyboard
+
+Before a release that changes the interface, be three people in three browser profiles, without the
+mouse, and once in each theme:
+
+1. Ana creates a project from a table, makes some groups and codes, and exports it. Bo and Cy open the
+   file and say who they are.
+2. All three code on their own: some units differently, some with **Nothing applies**, with comments on
+   units and codes. Two make a code with the same name and describe it differently.
+3. Ana merges both files, settles what has to be decided, goes through the units coded differently, sets
+   a consensus and re-checks.
+4. Ana adds units, has units coded independently from now on, and exports. Bo merges that, codes the new
+   units, leaves out one of Ana's codings and sends their file back. Ana does not agree, and says why.
+5. When everybody has merged the last file, `codes.csv`, `codebook.json` and the agreement CSV are the
+   same in all three copies.
+
+Look for a focus that is lost, a key that does nothing, and words that would not tell somebody who was
+not there what happened.
+
+Done for 3.0.0 on 2026-12-28 in Chromium on Linux. The keys were sent by a script, and each screen was
+looked at in a picture. Nobody has worked with it for real yet.
+
 ### Accessibility by hand
 
-The automated rules find only some problems. Before a release that changes the interface,
-code a few units with a screen reader (NVDA with Firefox or Chrome, or VoiceOver with Safari)
-and at 200% zoom. **Not done yet.**
+The automated rules find only some problems. Before a release that changes the interface:
+
+- Code a few units and merge a file with a screen reader (NVDA with Firefox or Chrome, or VoiceOver
+  with Safari). **Not done yet.**
+- Look at every screen at 200% zoom on a small screen. For 3.0.0 this was done on 2026-12-28 in
+  pictures from Chromium, of a window of 683 × 330 pixels: what a screen of 1366 × 768 has left then.
 
 ### Safari checklist (`web/ARCHITECTURE.md` §10)
 
