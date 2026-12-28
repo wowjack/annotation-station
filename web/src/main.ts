@@ -1,6 +1,5 @@
 import { mount } from "svelte";
 import { loadCore } from "$lib/core";
-import { forgetFolders } from "$lib/storage/working-copies";
 import { followTheme } from "$lib/theme";
 import { installDefaultPolicy } from "$lib/trusted-types";
 import App from "./App.svelte";
@@ -12,6 +11,5 @@ if (target === null) {
 }
 installDefaultPolicy();
 followTheme();
-forgetFolders();
 await loadCore();
 mount(App, { target });

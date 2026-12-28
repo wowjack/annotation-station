@@ -118,9 +118,8 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    file the app writes or deletes over a session, and while somebody goes through a merge: only
    these, and the file to merge itself.
 6. The only code that deletes, `web/src/lib/storage/`, reaches nothing but the directories of projects
-   in OPFS (`web/ARCHITECTURE.md` §4) and the folder handles that versions before 3.0 kept. The files
-   of a project are deleted only with the project, or when all of them are replaced, and then the
-   state before is kept.
+   in OPFS (`web/ARCHITECTURE.md` §4). The files of a project are deleted only with the project, or when
+   all of them are replaced, and then the state before is kept.
 7. No study data in `localStorage` or IndexedDB. OPFS is used only for the projects and what belongs
    to them: their earlier states and the files being merged. Removing a project removes these too
    (`docs/SPEC.md` §11).

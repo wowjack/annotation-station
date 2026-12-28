@@ -12,11 +12,9 @@ export const PENDING = "pending";
 export const MERGES = "merges";
 /** Projects as they were before a merge. */
 export const EARLIER = "earlier";
-/** Where version 2.0 kept the files of 1.x projects as they were, one directory per version. */
-export const ORIGINALS = "backups";
 
 /** All of them. The project itself goes last: until it is gone, removing it can be tried again. */
-export const PLACES = [PENDING, MERGES, EARLIER, ORIGINALS, PROJECTS] as const;
+export const PLACES = [PENDING, MERGES, EARLIER, PROJECTS] as const;
 export type Place = (typeof PLACES)[number];
 
 export async function rootOf(place: Place): Promise<FileSystemDirectoryHandle> {

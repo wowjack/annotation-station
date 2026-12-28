@@ -4,7 +4,7 @@
  */
 import type { ProjectFile } from "$lib/core";
 import { isNotFound } from "$lib/errors";
-import { directoriesIn, ORIGINALS, PLACES, PROJECTS, removeFrom, rootOf } from "./places";
+import { directoriesIn, PLACES, PROJECTS, removeFrom, rootOf } from "./places";
 import { PROJECT_FILE, ProjectStore, segments } from "./project-store";
 
 /** The place of a project that is kept in this browser. */
@@ -55,8 +55,6 @@ export interface WorkingCopy {
 	/** `null` if bringing it in was interrupted: it can only be removed. */
 	name: string | null;
 	store: ProjectStore;
-	/** The files version 2.0 kept when it converted the project, by the version they are of. */
-	originals: { version: string; store: ProjectStore }[];
 }
 
 /** The name in `project.json`, only to label the list; the core checks the file on opening. */
@@ -78,18 +76,10 @@ async function nameOf(store: ProjectStore): Promise<string | null> {
 }
 
 export async function listWorkingCopies(): Promise<WorkingCopy[]> {
-	const kept = new Map(await directoriesIn(await rootOf(ORIGINALS)));
 	const out: WorkingCopy[] = [];
 	for (const [projectId, handle] of await directoriesIn(await rootOf(PROJECTS))) {
 		const store = new ProjectStore(handle);
-		const versions = kept.get(projectId);
-		const originals = versions ? await directoriesIn(versions) : [];
-		out.push({
-			projectId,
-			name: await nameOf(store),
-			store,
-			originals: originals.map(([version, dir]) => ({ version, store: new ProjectStore(dir) })),
-		});
+		out.push({ projectId, name: await nameOf(store), store });
 	}
 	return out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }
@@ -97,18 +87,6 @@ export async function listWorkingCopies(): Promise<WorkingCopy[]> {
 /** Deletes a project and everything kept beside it. */
 export async function deleteWorkingCopy(projectId: string): Promise<void> {
 	for (const place of PLACES) await removeFrom(await rootOf(place), projectId);
-}
-
-/**
- * Forgets the folders that versions before 3.0 worked in: with their handles, those could be
- * opened again.
- */
-export function forgetFolders(): void {
-	try {
-		indexedDB.deleteDatabase("annotation-station");
-	} catch {
-		// The browser gives this page no database: there is nothing to forget.
-	}
 }
 
 /** Asks the browser not to evict stored data under pressure. It may refuse, or ask the user. */

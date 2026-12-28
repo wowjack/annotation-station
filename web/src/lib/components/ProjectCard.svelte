@@ -16,7 +16,6 @@
 		busy,
 		onOpen,
 		onDownload,
-		onDownloadOriginal,
 		onRemove,
 	}: {
 		name: string;
@@ -26,7 +25,6 @@
 		busy: boolean;
 		onOpen: () => void;
 		onDownload: () => void;
-		onDownloadOriginal: (original: WorkingCopy["originals"][number]) => void;
 		onRemove: () => void;
 	} = $props();
 
@@ -86,17 +84,6 @@
 					>Download</Button
 				>
 			{/if}
-			{#each copy.originals as original (original.version)}
-				<Button
-					variant="outline"
-					size="sm"
-					onclick={() => onDownloadOriginal(original)}
-					disabled={busy}
-					aria-label={`Download ${name} as it was in version ${original.version}`}
-					title="The project as it was before version 2.0 changed its files"
-					>Download version {original.version}</Button
-				>
-			{/each}
 			<Button
 				variant="ghost"
 				size="sm"

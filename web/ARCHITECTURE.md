@@ -142,7 +142,6 @@ pending/<project id>/project.zip       what is to take their place (§5.5)
 earlier/<project id>/<time>.zip        what they were before that, and
 earlier/<project id>/<time>.json       what followed (§5.5)
 merges/<project id>/<coder id>/        the file somebody is merging (§5.6)
-backups/<project id>/<version>/        only from version 2.0 (§10.1)
 ```
 
 `places.ts` names these directories. Every write goes through its `writeWhole`, which uses
@@ -170,8 +169,7 @@ its files are replaced (`replaceFiles`, §5.5), and for the current coder's own 
 
 Lists, finds, makes and deletes the directories of projects, and replaces all files of one. Deleting
 a project deletes what is kept beside it too, and the project itself last: until that is gone,
-removing it can be tried again. It also forgets the folders that versions before 3.0 worked in (their
-handles were in IndexedDB).
+removing it can be tried again.
 
 ### 4.3 Beside a project: `Shelf`
 
@@ -612,11 +610,8 @@ are the manual Safari checklist in `TESTING.md`.
 
 ### 10.1 Projects this version cannot open
 
-A project made before version 3.0, or a damaged one, stays in the list. Its card says why it
-cannot be opened. **Download** then packs the files as they are (`packFiles`), without reading
-them. Version 2.0 kept the files of the 1.x projects it converted in OPFS
-`backups/<project id>/<version>/`. Nothing is written there any more; the card offers them for
-download, and removing the project deletes them too.
+A project from a newer version, or a damaged one, stays in the list. Its card says why it cannot be
+opened. **Download** then packs the files as they are (`packFiles`), without reading them.
 
 ## 11. Styling and UI kit
 

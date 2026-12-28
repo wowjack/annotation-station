@@ -205,24 +205,17 @@ describe("removing a project from this browser", () => {
 	it("deletes all that is kept and remembered of it, and nothing else", async () => {
 		const { id, files } = withCoder(newProject(), "Alex", 20);
 		const projectId = await add(files);
-		opfs.put(`backups/${projectId}/1.0/project.json`, "{}");
 		for (const place of ["merges", "earlier", "pending"]) {
 			opfs.put(`${place}/${projectId}/x.json`, "{}");
 			opfs.put(`${place}/other/x.json`, "{}");
 		}
 		opfs.put("projects/other/project.json", '{"name":"Other"}');
-		opfs.put("backups/other/1.0/project.json", "{}");
-		expect(
-			(await listWorkingCopies()).map((c) => [c.name, c.originals.map((o) => o.version)]),
-		).toEqual([
-			["Other", ["1.0"]],
-			["Study", ["1.0"]],
-		]);
+		expect((await listWorkingCopies()).map((c) => c.name)).toEqual(["Other", "Study"]);
 		rememberIdentity(projectId, id, 0);
 		rememberIdentity("other", "bo", 0);
 		await removeProject(projectId);
 		expect((await listWorkingCopies()).map((c) => c.name)).toEqual(["Other"]);
-		for (const place of ["projects", "backups", "merges", "earlier", "pending"])
+		for (const place of ["projects", "merges", "earlier", "pending"])
 			expect([...(await opfs.getDirectoryHandle(place)).children.keys()]).toEqual(["other"]);
 		expect(Object.keys(localStorage)).toEqual([
 			"annotation-station/identity/other",

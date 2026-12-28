@@ -232,15 +232,6 @@ export async function downloadProject(copy: WorkingCopy): Promise<void> {
 	}
 }
 
-/** Gives the files that version 2.0 kept when it converted the project to the browser to save. */
-export async function downloadOriginal(
-	{ projectId }: WorkingCopy,
-	{ version, store }: WorkingCopy["originals"][number],
-): Promise<void> {
-	const bytes = packFiles(await store.files());
-	download({ name: `${projectId}-version-${version}.zip`, mime: ZIP, bytes });
-}
-
 /** Deletes a project and everything else this browser remembers of it. */
 export function removeProject(projectId: string): Promise<void> {
 	return whileLocked(projectId, async (release) => {

@@ -4,7 +4,6 @@
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import {
-		downloadOriginal,
 		downloadProject,
 		type OpenedProject,
 		openProject,
@@ -86,7 +85,6 @@
 					{busy}
 					onOpen={() => attempt(async () => onOpened(await openProject(copy.projectId)))}
 					onDownload={() => save(copy)}
-					onDownloadOriginal={(original) => attempt(() => downloadOriginal(copy, original))}
 					onRemove={() => (removing = copy)}
 				/>
 			{/each}
