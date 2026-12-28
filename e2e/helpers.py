@@ -72,7 +72,7 @@ def data_file(page: Page) -> str:
 
 
 def saved(page: Page) -> None:
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
 
 
 def create_project(

@@ -189,7 +189,7 @@ def test_a_codebook_file_reproduces_the_codebook_in_a_new_project(page: Page, ap
     assert download(page, "Download Codebook")[1] == golden("codebook.json")
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
     assert len(coder_file(page, me)["codebooks"]["b_0000000000"]["nodes"]) == 8
 
     # Importing again adds everything again, and the names are marked as duplicates.

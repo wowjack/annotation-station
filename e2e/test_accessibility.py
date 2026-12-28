@@ -62,6 +62,8 @@ class Audit:
         self.found: list[str] = []
 
     def check(self, screen: str, *ignored: str) -> None:
+        # A menu that something was chosen from can still be about to go.
+        expect(self.page.locator("[role=menu][data-state=closed]")).to_have_count(0)
         self.page.evaluate(SETTLE)
         self.page.evaluate(AXE)
         self.found += [

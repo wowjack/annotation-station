@@ -18,13 +18,16 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page
+from playwright.sync_api import Browser, BrowserContext, Page, expect
 from playwright.sync_api import Error as PlaywrightError
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
 FAKE_OPFS = Path(__file__).parent / "fake_opfs.js"
 BASE_PATH = "/annotation-station/"  # Vite's `base` (web/vite.config.ts)
+
+# Many browsers share the machine, which can be a slow one. What does not happen fails all the same.
+expect.set_options(timeout=15_000)
 
 # Playwright injects init scripts itself, so the page's policy does not block this one.
 CSP_RECORDER = """

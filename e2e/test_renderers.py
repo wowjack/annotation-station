@@ -139,7 +139,7 @@ def test_a_text_only_project_never_requests_shiki(page: Page, app_url: str) -> N
     page.keyboard.press("/")
     page.keyboard.type("week")
     expect(page.get_by_test_id("match-count")).to_be_visible()
-    expect(page.get_by_test_id("save-status")).to_have_text("Saved", timeout=10_000)
+    expect(page.get_by_test_id("save-status")).to_have_text("Saved")
     assert any(u.endswith(".wasm") for u in requests), "the log sees the app's own files"
     assert shiki(requests) == []
     # Nor is Shiki bundled into a script that did load: none contains its error class.
