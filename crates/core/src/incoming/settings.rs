@@ -24,7 +24,8 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
     let two = Two::of(&basis.copies, |d| d.independent.as_ref());
     let on = |win: &Option<Win<bool>>| win.as_ref().is_some_and(|w| *w.v);
     let compared = Compared::new(&two, |v| v.is_some_and(|v| *v));
-    let mut wanted = on(&two.mine);
+    let now = on(&two.mine);
+    let mut wanted = now;
     if compared.relation.is_news() {
         let new = New::of(About::Independent {}, compared.by, compared.since);
         if out.settle(choices, new).taken() {
@@ -34,6 +35,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
     if on(&two.joined) != wanted {
         out.writes.push(Write::Independent(wanted));
     }
+    out.independent = now || wanted;
 }
 
 fn setup(basis: &Basis, choices: &Choices, out: &mut Outcome) {

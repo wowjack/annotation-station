@@ -651,7 +651,8 @@ While it is on:
 - A filter about what others said (nothing applies, a code, flagged, disagreement) finds only units
   that I have coded.
 - The merge viewer and the list of what is left out say that there is something, but not what. Only
-  what I have to decide is shown: a consensus that both copies set differently.
+  what I have to decide is shown: a consensus that both copies set differently. The viewer does so
+  already for the file that turns the setting on, unless I leave that out.
 - Figures are not withheld. Agreement, Summary, how often a code is used and how much everybody has
   coded are the same for everybody, also for the few units that somebody selects. So are exports, and
   the Export dialog says that they have everybody's codes.

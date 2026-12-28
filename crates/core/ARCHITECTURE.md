@@ -436,7 +436,7 @@ coding one does not take it away (SPEC §4.9). They keep their place in the orde
 ### 7.1 What is withheld
 
 While units are coded independently (SPEC §4.11), what others said about a unit is withheld from me
-until I have coded it: `Effective::withholds` is the one place that says so. The answers are made
+until I have coded it, which `Effective::withholds` says for all answers. They are made
 without it, so whoever shows them cannot tell it by mistake:
 
 - `Page` never has others' work then, only `Withheld`: how many coded the unit, how many comments
@@ -445,6 +445,7 @@ without it, so whoever shows them cannot tell it by mistake:
   (`view/engine.rs`).
 - `LeftOut` gives `withheld` instead of codes, and no text. In a merge, `Value::Withheld` stands for
   what another coder's coding or comment says, and for a consensus that does not have to be decided.
+  There, `Incoming::withholds` says so, since the setting can also come in with the file.
 - Commands that set a consensus are refused for such units, or pass over them.
 
 Figures and exports are not withheld. A property test (`what_is_withheld_is_told_nowhere`) changes

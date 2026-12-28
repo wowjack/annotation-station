@@ -443,8 +443,7 @@ impl Incoming {
 
     /// Whether what others said about a unit is withheld from me (SPEC §4.11).
     fn withholds(&self, unit: &UnitId) -> bool {
-        let shown = self.not_withheld.as_ref();
-        shown.is_some_and(|units| !units.contains(unit))
+        self.outcome.independent && !self.coded.contains(unit)
     }
 
     /// Whether what a change is about is withheld: what others said, unless I have to decide

@@ -64,9 +64,8 @@ pub struct Incoming {
     /// How my copy is set up, and the codebook I code with.
     setup: Setup,
     my_codebook: CodebookId,
-    /// The units that I have coded, if units are coded independently: what others said about the
-    /// rest is withheld.
-    not_withheld: Option<BTreeSet<UnitId>>,
+    /// The units that I have coded: about the rest, what others said can be withheld.
+    coded: BTreeSet<UnitId>,
     /// The codes and groups of each codebook, for showing them in place.
     trees: BTreeMap<CodebookId, Tree>,
     /// What new codes and groups may be the same as, once anybody asks.
@@ -112,6 +111,9 @@ struct Basis {
 struct Outcome {
     changes: Vec<Change>,
     writes: Vec<Write>,
+    /// Units are coded independently in my copy, or will be: the file that turns this on is not to
+    /// tell either what others said.
+    independent: bool,
     /// The codebooks that change, as they come out, without any codings.
     states: BTreeMap<CodebookId, Effective>,
     /// Those that differ and are locked in the end, and what those are called.
@@ -225,12 +227,6 @@ impl Basis {
     }
 }
 
-fn not_withheld(state: &Effective, me: &CoderId) -> Option<BTreeSet<UnitId>> {
-    let mine = state.coders.get(me).into_iter();
-    let coded = || mine.flat_map(|mine| mine.codes.keys().cloned()).collect();
-    state.is_independent().then(coded)
-}
-
 /// A document with nothing but the codebooks, and without what was agreed on.
 fn without_work(doc: &CoderDoc) -> CoderDoc {
     let mut bare = CoderDoc::new(doc.project.clone(), doc.coder.clone(), doc.name.clone());
@@ -291,12 +287,15 @@ impl Incoming {
         let basis = Basis::of(Some(me.clone()), me.clone(), copies, data, batches, setup)?;
         let unseen = basis.count_unseen(writer.unwrap_or_else(|| me.clone()))?;
         let tree = |id: &CodebookId| Tree::of(basis.here.get(id), basis.there.get(id));
+        let state = session.effective().coders.get(me).into_iter();
         Ok(Self {
             trees: basis.books().map(|id| (id.clone(), tree(id))).collect(),
             likely: OnceCell::new(),
             setup: session.setup().0.clone(),
             my_codebook: session.my_codebook(),
-            not_withheld: not_withheld(session.effective(), me),
+            coded: state
+                .flat_map(|state| state.codes.keys().cloned())
+                .collect(),
             outcome: Outcome::of(&basis, &decisions),
             me: me.clone(),
             copy: session.copy(),

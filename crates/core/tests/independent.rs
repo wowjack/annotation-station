@@ -373,6 +373,30 @@ fn a_merge_shows_only_what_has_to_be_decided() {
 }
 
 #[test]
+fn a_file_that_turns_it_on_does_not_tell_either() {
+    let said = |taken: &Incoming, c: &Copies| {
+        let bo = json!({"about": "coding", "coder": "$bo", "unit": "u2"});
+        change(taken, c, &bo)["item"]["changes"][0]["theirs"]["value"].clone()
+    };
+    let mut c = Copies::new();
+    c.all_act("bo", &[codes("u2", &["$joy"]), set(true)]);
+    let mut taken = c.open("ana", "bo");
+    assert_eq!(said(&taken, &c), "withheld");
+    let mut decide = |choice: Option<Choice>| {
+        let change = About::Independent {};
+        taken.decide([Which::One { change }], choice);
+        said(&taken, &c)
+    };
+    assert_eq!(decide(Some(Choice::Leave {})), "codes");
+    assert_eq!(decide(None), "withheld");
+
+    // Once it is on in my copy, a file that turns it off tells after it is merged.
+    c.in_step("ana", "bo");
+    c.all_act("bo", &[codes("u2", &["$fear"]), set(false)]);
+    assert_eq!(said(&c.open("ana", "bo"), &c), "withheld");
+}
+
+#[test]
 fn figures_and_exports_are_the_same() {
     let mut c = team();
     c.act("ana", &codes("u2", &["$fear"]));

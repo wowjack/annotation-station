@@ -435,7 +435,12 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
             continue;
         };
         let me = before.identity();
-        let withheld = before.effective().withholds(unit, me);
+        let mine = before.effective().coders.get(me.unwrap());
+        let coded = mine.is_some_and(|mine| mine.codes.contains_key(unit));
+        let withheld = !coded
+            && [before, after]
+                .iter()
+                .any(|s| s.effective().is_independent());
         assert_eq!(detail.withheld, withheld, "{}", told("what is withheld"));
         let shows = |coder: &CoderId| !withheld || Some(coder) == me;
         let counts = after.dataset().unit(unit);
