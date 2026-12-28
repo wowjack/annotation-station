@@ -432,7 +432,7 @@ impl Fate {
         matches!(self, Self::Take {} | Self::Shown {})
     }
 
-    /// Whether what is put into a new node with this fate has nowhere to go.
+    /// Whether nothing comes in: it is left out, or not decided yet.
     pub(super) fn keeps_out(&self) -> bool {
         matches!(self, Self::Leave {} | Self::Open {})
     }

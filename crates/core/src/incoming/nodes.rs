@@ -209,7 +209,7 @@ struct Round<'a> {
     fit: &'a Fit,
     changes: Vec<Change>,
     writes: Vec<BookWrite>,
-    /// What becomes of each new node.
+    /// What becomes of each new node. While that is not decided, it shows as if it came in.
     fates: BTreeMap<NodeId, Fate>,
     /// Whether nodes are to be deleted, where a copy changed that.
     deleted: BTreeMap<NodeId, bool>,
@@ -447,7 +447,7 @@ impl<'a> Round<'a> {
             };
             let around = node.displayed_parent.clone().map(NodeId::Group);
             let fate_around = around.as_ref().and_then(|group| self.fates.get(group));
-            let stays_out = fate_around.is_some_and(Fate::keeps_out);
+            let stays_out = fate_around == Some(&Fate::Leave {});
             // A group that is the same as one of mine is the same place.
             let place = match fate_around {
                 Some(Fate::Same { node, .. }) => Some(node.clone()),
@@ -543,7 +543,7 @@ impl<'a> Round<'a> {
         }
         has(there, id).then(|| {
             let values = Values::of(there, id);
-            let stays_out = self.fates.get(id).is_some_and(Fate::keeps_out);
+            let stays_out = self.fates.get(id) == Some(&Fate::Leave {});
             Values {
                 deleted: values.deleted || stays_out || self.fit.buried.contains(id),
                 ..values
@@ -604,7 +604,7 @@ impl<'a> Round<'a> {
         }
         let is_link = matches!(part, Part::Parent | Part::MergedInto);
         let into = is_link.then(|| link(&r.there, id, part)).flatten();
-        let stays_out = into.is_some_and(|into| self.fates.get(&into).is_some_and(Fate::keeps_out));
+        let stays_out = into.is_some_and(|into| self.fates.get(&into) == Some(&Fate::Leave {}));
         let why = match (self.fit.clashing.get(&key), compared.relation) {
             (Some(nodes), _) => Some(Why::CannotBothHold {
                 nodes: nodes.clone(),

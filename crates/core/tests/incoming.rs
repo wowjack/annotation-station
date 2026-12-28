@@ -875,6 +875,10 @@ fn a_code_with_the_name_of_one_elsewhere_has_to_be_settled() {
     let why = json!({"why": "same_name", "nodes": ["$calm"]});
     assert!(open.is_open());
     assert_eq!(serde_json::to_value(&open.why).unwrap(), c.fill(&why));
+    // Until then, what was coded with it is there to be seen.
+    let coded = taken.detail(&serde_json::from_value(c.fill(&coding("$bo", "u2"))).unwrap());
+    let coded = c.read(&serde_json::to_value(&coded.unwrap().item.changes[0].theirs).unwrap());
+    assert_eq!(coded["codes"], json!(["Calm"]));
     // It cannot be the same as a group, or as something that is not there.
     let new = new_node("$quiet");
     for node in ["$affect", "$quiet"] {
@@ -929,6 +933,39 @@ fn a_group_made_twice_becomes_one_with_what_is_in_both() {
             .collect();
         assert_eq!(names, ["Home", "Work", "School"]);
     }
+}
+
+#[test]
+fn what_is_in_a_new_group_is_left_out_with_it_but_not_before() {
+    let c = apart(
+        &[],
+        &[create("group", "Place", Some("$rest"), "place")],
+        &[
+            create("group", "Place", None, "site"),
+            create("code", "School", Some("$site"), "school"),
+            put("$joy", Some("$site")),
+            codes("u2", &["$school"]),
+        ],
+    );
+    let mut taken = c.open("ana", "bo");
+    assert_eq!(fates(&taken).len(), 4);
+    let (site, school) = (new_node("$site"), new_node("$school"));
+    let fate = |taken: &Incoming, about: &Value| {
+        let about = serde_json::from_value(c.fill(about)).unwrap();
+        let detail = taken.detail(&about).unwrap();
+        let gone = detail.item.node.unwrap().gone;
+        let fates = detail.item.changes.into_iter().map(|c| c.change.fate);
+        (fates.collect::<Vec<_>>(), gone)
+    };
+    assert_eq!(fate(&taken, &site), (vec![Fate::Open {}], false));
+    assert_eq!(fate(&taken, &school), (vec![Fate::Take {}], false));
+    let moved = new_node("$joy");
+    assert_eq!(fate(&taken, &moved), (vec![Fate::Take {}], false));
+
+    decide(&mut taken, &c, &site, json!({"choice": "leave"}));
+    assert_eq!(fate(&taken, &site), (vec![Fate::Leave {}], true));
+    assert_eq!(fate(&taken, &school), (vec![Fate::Leave {}], true));
+    assert_eq!(fate(&taken, &moved), (vec![Fate::Leave {}], false));
 }
 
 #[test]

@@ -513,7 +513,9 @@ impl Incoming {
 - **What is shown** (`show/`) is asked for after each decision and holds nothing of its own. A
   thing with several changes, like a code with a new name and a new place, is one item. Codes and
   codings appear as they come out by what is decided so far, but stay where they are in the list
-  whatever is decided. A property test checks that this is what a merge then does.
+  whatever is decided. A property test checks that this is what a merge then does. A new code that
+  is still to be decided appears as if it came in, and what is in a new group is only left out with
+  it once the group is.
 - `same.rs` compares the names of new codes with mine by the pairs of letters they have in common,
   and the units they are used on. It gives up beyond a million pairs of names. What it finds is only
   suggested.
