@@ -14,8 +14,7 @@ const IMPORTERS: [&str; 3] = ["long-table", "wide-table", "sheet-per-group"];
 
 /// Every way the job can be asked about one file.
 fn exercise(name: &str, bytes: Vec<u8>, options: &Options) {
-    let mut job = ImportJob::new();
-    job.add_file(name, bytes, 1).unwrap();
+    let job = ImportJob::new(name, bytes, 1).unwrap();
     let (session, _) = common::coder("Ana", &common::Pool::default(), 1);
     for importer in IMPORTERS {
         let form = job.options(importer, options);
@@ -145,8 +144,7 @@ proptest! {
 
 #[test]
 fn the_unmutated_workbook_imports() {
-    let mut job = ImportJob::new();
-    job.add_file("x.xlsx", workbook(), 1).unwrap();
+    let job = ImportJob::new("x.xlsx", workbook(), 1).unwrap();
     assert_eq!(
         job.preview("sheet-per-group", &Options::new())
             .unwrap()

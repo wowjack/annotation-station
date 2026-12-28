@@ -1,47 +1,25 @@
 //! `wide-table`: one row per participant, one column per question (SPEC §2.4).
 
 use super::table::{self, UnitsBuilder};
-use super::tabular::{self, Tables, column_letters};
-use super::{Imported, Importer, SourceFile};
+use super::tabular::{Tables, column_letters};
+use super::{Imported, Importer};
 use crate::error::{CoreError, Result};
-use crate::options::{OptionKind, OptionSpec, Options, Resolved, resolve};
+use crate::options::{OptionKind, OptionSpec, Options, Resolved};
 
-pub(crate) struct WideTable;
+pub(super) const IMPORTER: Importer = Importer {
+    id: "wide-table",
+    label: "Wide table",
+    description: "One row per participant and one column per question, as survey platforms export: \
+                  every answer becomes a unit.",
+    accepts: &["csv", "tsv", "xlsx"],
+    specs,
+    run,
+};
 
 /// Field names the importer creates; a source column may not already use them.
 const QUESTION: &str = "question";
 const QUESTION_LABEL: &str = "question_label";
 const RESPONSE: &str = "response";
-
-impl Importer for WideTable {
-    fn id(&self) -> &'static str {
-        "wide-table"
-    }
-
-    fn label(&self) -> &'static str {
-        "Wide table"
-    }
-
-    fn description(&self) -> &'static str {
-        "One row per participant and one column per question, as survey platforms export: \
-         every answer becomes a unit."
-    }
-
-    fn accepts(&self) -> &'static [&'static str] {
-        &["csv", "tsv", "xlsx"]
-    }
-
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        Ok(specs(&tables, chosen))
-    }
-
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        let resolved = resolve(&specs(&tables, chosen), chosen)?;
-        run(&tables, resolved)
-    }
-}
 
 fn specs(tables: &Tables, chosen: &Options) -> Vec<OptionSpec> {
     let mut specs: Vec<OptionSpec> = table::sheet_spec(tables).into_iter().collect();

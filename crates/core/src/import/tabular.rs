@@ -65,7 +65,7 @@ pub fn extension(name: &str) -> String {
 }
 
 pub fn read(file: &SourceFile) -> Result<Tables> {
-    match extension(file.name).as_str() {
+    match extension(&file.name).as_str() {
         "csv" => read_delimited(file, b','),
         "tsv" => read_delimited(file, b'\t'),
         "xlsx" => read_xlsx(file),
@@ -73,7 +73,7 @@ pub fn read(file: &SourceFile) -> Result<Tables> {
             "{} cannot be read: only .csv, .tsv and .xlsx files can be imported",
             file.name
         ))
-        .with("file", file.name)),
+        .with("file", &file.name)),
     }
 }
 
@@ -115,7 +115,7 @@ fn read_delimited(file: &SourceFile, delimiter: u8) -> Result<Tables> {
     let bytes = file
         .bytes
         .strip_prefix(b"\xEF\xBB\xBF")
-        .unwrap_or(file.bytes);
+        .unwrap_or(&file.bytes);
     if let Err(e) = std::str::from_utf8(bytes) {
         let line = bytes
             .get(..e.valid_up_to())
@@ -125,7 +125,7 @@ fn read_delimited(file: &SourceFile, delimiter: u8) -> Result<Tables> {
             "{} is not UTF-8 text (line {line}). Save it again as \"CSV UTF-8\" and choose it again.",
             file.name
         ))
-        .with("file", file.name)
+        .with("file", &file.name)
         .with("line", line));
     }
     let mut reader = csv::ReaderBuilder::new()
@@ -136,14 +136,14 @@ fn read_delimited(file: &SourceFile, delimiter: u8) -> Result<Tables> {
     let mut record = csv::ByteRecord::new();
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut budget = Budget {
-        label: file.name,
+        label: &file.name,
         cells: 0,
     };
     loop {
         let before = usize::try_from(reader.position().byte()).unwrap_or(usize::MAX);
         let more = reader.read_byte_record(&mut record).map_err(|e| {
             CoreError::import(format!("{} could not be read: {e}", file.name))
-                .with("file", file.name)
+                .with("file", &file.name)
         })?;
         if !more {
             break;
@@ -200,9 +200,9 @@ fn read_xlsx(file: &SourceFile) -> Result<Tables> {
             "{} is not a readable .xlsx workbook ({e})",
             file.name
         ))
-        .with("file", file.name)
+        .with("file", &file.name)
     };
-    let mut workbook: Xlsx<_> = Xlsx::new(Cursor::new(file.bytes)).map_err(|e| unreadable(&e))?;
+    let mut workbook: Xlsx<_> = Xlsx::new(Cursor::new(&file.bytes)).map_err(|e| unreadable(&e))?;
     let mut tables = Vec::new();
     let mut budget_cells = 0;
     for name in workbook.sheet_names() {
@@ -329,13 +329,16 @@ mod tests {
     use super::*;
     use calamine::{CellErrorType, ExcelDateTimeType};
 
-    fn csv(bytes: &[u8]) -> Result<RawTable> {
-        let file = SourceFile {
-            name: "t.csv",
-            bytes,
+    fn file(name: &str, bytes: &[u8]) -> SourceFile {
+        SourceFile {
+            name: name.to_owned(),
+            bytes: bytes.to_owned(),
             modified: 0,
-        };
-        read(&file).map(|t| t.tables.into_iter().next().unwrap())
+        }
+    }
+
+    fn csv(bytes: &[u8]) -> Result<RawTable> {
+        read(&file("t.csv", bytes)).map(|t| t.tables.into_iter().next().unwrap())
     }
 
     fn rows(t: &RawTable) -> Vec<Vec<&str>> {
@@ -380,11 +383,7 @@ mod tests {
             rows(&csv(b"\xEF\xBB\xBFa,b").unwrap()),
             vec![vec!["a", "b"]]
         );
-        let file = SourceFile {
-            name: "T.TSV",
-            bytes: b"a\tb,c",
-            modified: 0,
-        };
+        let file = file("T.TSV", b"a\tb,c");
         assert_eq!(read(&file).unwrap().tables[0].rows, vec![vec!["a", "b,c"]]);
     }
 
@@ -401,11 +400,7 @@ mod tests {
 
     #[test]
     fn unknown_extensions_are_refused() {
-        let file = SourceFile {
-            name: "data.ods",
-            bytes: b"",
-            modified: 0,
-        };
+        let file = file("data.ods", b"");
         assert!(
             read(&file)
                 .unwrap_err()

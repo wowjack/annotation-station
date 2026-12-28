@@ -36,9 +36,7 @@ struct Table<'a>(&'a str, &'a [&'a str]);
 
 impl Table<'_> {
     fn job(&self) -> (ImportJob, Options) {
-        let mut job = ImportJob::new();
-        job.add_file("table.csv", self.0.as_bytes().to_vec(), 1)
-            .unwrap();
+        let job = ImportJob::new("table.csv", self.0.as_bytes().to_vec(), 1).unwrap();
         let options = json!({"id_columns": self.1});
         (job, serde_json::from_value(options).unwrap())
     }

@@ -63,8 +63,7 @@ export function newBrowser(): FakeDir {
 
 /** A new project's files. */
 export function newProject(csv = "text\none\ntwo\n"): ProjectFile[] {
-	const job = new ImportJob();
-	job.addFile("a.csv", bytes(csv), 1);
+	const job = new ImportJob("a.csv", bytes(csv), 1);
 	const setup = job.preview("long-table", {}).default_setup;
 	const files = job.createProject("long-table", {}, "Study", setup, T, entropy(9));
 	job.free();

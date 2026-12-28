@@ -660,9 +660,21 @@ export type ImportRecipe = { importer: string,
 options: { [key in string]: OptionValue }, sources: Array<SourceInfo>, };
 
 /**
- * An importer as listed for the picker.
+ * A way to read units from a table (`crates/core/ARCHITECTURE.md` §11.4 says how to add one).
  */
-export type ImporterInfo = { id: string, label: string, description: string, accepts: Array<string>, };
+export type ImporterInfo = { 
+/**
+ * Stored in data files; never change once released.
+ */
+id: string, label: string, 
+/**
+ * One sentence shown in the importer picker.
+ */
+description: string, 
+/**
+ * Lowercase file extensions this importer reads.
+ */
+accepts: Array<string>, };
 
 /**
  * A change that is new in the other copy, and what becomes of it.

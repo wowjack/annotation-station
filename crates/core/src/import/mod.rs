@@ -18,9 +18,10 @@ use crate::format::batch::{self, Batch, ImportRecipe, SourceInfo};
 use crate::format::project::{self, MAX_TIME_MS, ProjectJson};
 use crate::ids::{BatchId, ProjectId, other_half};
 use crate::model::{Dataset, Unit};
-use crate::options::{OptionSpec, Options, fitting};
+use crate::options::{OptionSpec, Options, Resolved, fitting, resolve};
 use crate::session::Session;
 use crate::setup::Setup;
+use tabular::Tables;
 
 pub use adding::{Adding, Addition, ChangedField, ChangedUnit};
 
@@ -29,11 +30,11 @@ pub const MAX_SOURCE_BYTES: usize = 50 * 1024 * 1024;
 /// Units shown in a preview (SPEC §2.1).
 pub const PREVIEW_UNITS: usize = 20;
 
-/// A source file as handed over by the embedder.
-#[derive(Debug, Clone, Copy)]
-pub struct SourceFile<'a> {
-    pub name: &'a str,
-    pub bytes: &'a [u8],
+/// The file that units are read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceFile {
+    pub name: String,
+    pub bytes: Vec<u8>,
     /// Last modification time, ms since the Unix epoch.
     pub modified: u64,
 }
@@ -58,67 +59,37 @@ pub struct Skipped {
     pub count: u64,
 }
 
-/// The plugin interface (`crates/core/ARCHITECTURE.md` §11.4 says how to add one).
-pub trait Importer: Sync {
+/// A way to read units from a table (`crates/core/ARCHITECTURE.md` §11.4 says how to add one).
+#[derive(Serialize)]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", rename = "ImporterInfo")
+)]
+pub struct Importer {
     /// Stored in data files; never change once released.
-    fn id(&self) -> &'static str;
-    fn label(&self) -> &'static str;
+    pub id: &'static str,
+    pub label: &'static str,
     /// One sentence shown in the importer picker.
-    fn description(&self) -> &'static str;
+    pub description: &'static str,
     /// Lowercase file extensions this importer reads.
-    fn accepts(&self) -> &'static [&'static str];
-
-    /// The options form for these files, given what has been chosen so far. Called again
-    /// after every change, so earlier answers can shape later questions. Must answer
-    /// even when the answers so far are incomplete or do not fit together.
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>>;
-
-    /// Produce the units. Checks `chosen` itself.
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported>;
+    pub accepts: &'static [&'static str],
+    /// The options form for these tables, given what has been chosen so far. Called again after
+    /// every change, so earlier answers can shape later questions. Must answer even when the answers
+    /// so far are incomplete or do not fit together.
+    #[serde(skip)]
+    specs: fn(&Tables, &Options) -> Vec<OptionSpec>,
+    /// Produces the units.
+    #[serde(skip)]
+    run: fn(&Tables, Resolved) -> Result<Imported>,
 }
-
-static IMPORTERS: [&dyn Importer; 3] = [
-    &long_table::LongTable,
-    &wide_table::WideTable,
-    &sheet_per_group::SheetPerGroup,
-];
 
 /// Every importer of this build.
-pub fn importers() -> &'static [&'static dyn Importer] {
-    &IMPORTERS
-}
-
-pub fn importer(id: &str) -> Result<&'static dyn Importer> {
-    IMPORTERS
-        .iter()
-        .copied()
-        .find(|i| i.id() == id)
-        .ok_or_else(|| {
-            CoreError::invalid_request(format!("there is no importer {id:?}")).with("importer", id)
-        })
-}
-
-/// An importer as listed for the picker.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
-pub struct ImporterInfo {
-    pub id: String,
-    pub label: String,
-    pub description: String,
-    pub accepts: Vec<String>,
-}
-
-pub fn importer_infos() -> Vec<ImporterInfo> {
-    IMPORTERS
-        .iter()
-        .map(|i| ImporterInfo {
-            id: i.id().to_owned(),
-            label: i.label().to_owned(),
-            description: i.description().to_owned(),
-            accepts: i.accepts().iter().map(|e| (*e).to_owned()).collect(),
-        })
-        .collect()
-}
+pub static IMPORTERS: [Importer; 3] = [
+    long_table::IMPORTER,
+    wide_table::IMPORTER,
+    sheet_per_group::IMPORTER,
+];
 
 /// The first units of an import, with counts and warnings (SPEC §2.1 step 5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -151,26 +122,13 @@ impl PreviewUnit {
     }
 }
 
-/// Source files and what the user chose to do with them.
-#[derive(Debug, Default)]
-pub struct ImportJob {
-    files: Vec<OwnedFile>,
-}
-
+/// A source file, and what the user can choose to do with it.
 #[derive(Debug)]
-struct OwnedFile {
-    name: String,
-    bytes: Vec<u8>,
-    modified: u64,
-}
+pub struct ImportJob(SourceFile);
 
 impl ImportJob {
-    pub fn new() -> Self {
-        Self::default()
-    }
-
-    /// Adds a source file. Files over [`MAX_SOURCE_BYTES`] are refused here, unread.
-    pub fn add_file(&mut self, name: &str, bytes: Vec<u8>, modified: u64) -> Result<()> {
+    /// Files over [`MAX_SOURCE_BYTES`] are refused here, unread.
+    pub fn new(name: &str, bytes: Vec<u8>, modified: u64) -> Result<Self> {
         if bytes.len() > MAX_SOURCE_BYTES {
             return Err(CoreError::limit(format!(
                 "{name} is {:.1} MB; source files can be at most 50 MB",
@@ -186,65 +144,62 @@ impl ImportJob {
                 "the modification time of {name} is out of range"
             )));
         }
-        self.files.push(OwnedFile {
-            name: name.to_owned(),
+        let name = name.to_owned();
+        Ok(Self(SourceFile {
+            name,
             bytes,
             modified,
-        });
-        Ok(())
+        }))
     }
 
-    /// The files, checked against what the importer accepts.
-    fn sources(&self, importer: &dyn Importer) -> Result<Vec<SourceFile<'_>>> {
-        self.files
-            .iter()
-            .map(|f| {
-                let ext = tabular::extension(&f.name);
-                if importer.accepts().contains(&ext.as_str()) {
-                    Ok(SourceFile {
-                        name: &f.name,
-                        bytes: &f.bytes,
-                        modified: f.modified,
-                    })
-                } else {
-                    Err(CoreError::import(format!(
-                        "{} cannot read {}: it reads .{} files",
-                        importer.label(),
-                        f.name,
-                        importer.accepts().join(", .")
-                    ))
-                    .with("file", &f.name))
-                }
-            })
-            .collect()
+    /// The importer called `id`, and the file's tables, if it accepts the file.
+    fn read(&self, id: &str) -> Result<(&'static Importer, Tables)> {
+        let importer = IMPORTERS.iter().find(|i| i.id == id).ok_or_else(|| {
+            CoreError::invalid_request(format!("there is no importer {id:?}")).with("importer", id)
+        })?;
+        let name = &self.0.name;
+        if !(importer.accepts).contains(&tabular::extension(name).as_str()) {
+            return Err(CoreError::import(format!(
+                "{} cannot read {name}: it reads .{} files",
+                importer.label,
+                importer.accepts.join(", .")
+            ))
+            .with("file", name));
+        }
+        Ok((importer, tabular::read(&self.0)?))
     }
 
     pub fn options(&self, importer: &str, chosen: &Options) -> Result<Vec<OptionSpec>> {
-        let importer = self::importer(importer)?;
-        importer.options(&self.sources(importer)?, chosen)
+        let (importer, tables) = self.read(importer)?;
+        Ok((importer.specs)(&tables, chosen))
     }
 
-    /// Those of the answers given for another file that can be given for these, too.
+    /// Those of the answers given for another file that can be given for this one, too.
     pub fn options_like(&self, importer: &str, answers: &Options) -> Result<Options> {
         Ok(fitting(&self.options(importer, answers)?, answers))
     }
 
     fn import(&self, importer: &str, chosen: &Options) -> Result<Imported> {
-        let importer = self::importer(importer)?;
-        importer.import(&self.sources(importer)?, chosen)
+        let (importer, tables) = self.read(importer)?;
+        let resolved = resolve(&(importer.specs)(&tables, chosen), chosen)?;
+        (importer.run)(&tables, resolved)
     }
 
     /// Where units come from that were read with these options.
     fn recipe(&self, importer: &str, options: &Options) -> ImportRecipe {
-        let source = |file: &OwnedFile| SourceInfo {
-            name: file.name.clone(),
-            size: file.bytes.len() as u64,
-            modified: file.modified,
-        };
+        let SourceFile {
+            name,
+            bytes,
+            modified,
+        } = &self.0;
         ImportRecipe {
             importer: importer.to_owned(),
             options: options.clone(),
-            sources: self.files.iter().map(source).collect(),
+            sources: vec![SourceInfo {
+                name: name.clone(),
+                size: bytes.len() as u64,
+                modified: *modified,
+            }],
         }
     }
 
@@ -317,7 +272,7 @@ impl ImportJob {
         Ok(imported)
     }
 
-    /// What of the files is new to the session's project (SPEC §2.7).
+    /// What of the file is new to the session's project (SPEC §2.7).
     pub fn compare(&self, session: &Session, importer: &str, chosen: &Options) -> Result<Addition> {
         Ok(adding::preview(
             session,

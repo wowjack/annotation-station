@@ -3,43 +3,21 @@
 use std::collections::BTreeSet;
 
 use super::table::{self, UnitsBuilder};
-use super::tabular::{self, RawTable, Tables};
-use super::{Imported, Importer, SourceFile};
+use super::tabular::{RawTable, Tables};
+use super::{Imported, Importer};
 use crate::error::{CoreError, Result};
 use crate::ids::truncate;
-use crate::options::{Choice, OptionKind, OptionSpec, OptionValue, Options, Resolved, resolve};
+use crate::options::{Choice, OptionKind, OptionSpec, OptionValue, Options, Resolved};
 
-pub(crate) struct SheetPerGroup;
-
-impl Importer for SheetPerGroup {
-    fn id(&self) -> &'static str {
-        "sheet-per-group"
-    }
-
-    fn label(&self) -> &'static str {
-        "Sheet per group"
-    }
-
-    fn description(&self) -> &'static str {
-        "A workbook with one sheet per participant (or other group), all with the same columns: \
-         every data row of every sheet becomes a unit."
-    }
-
-    fn accepts(&self) -> &'static [&'static str] {
-        &["xlsx"]
-    }
-
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        Ok(specs(&tables, chosen))
-    }
-
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        let resolved = resolve(&specs(&tables, chosen), chosen)?;
-        run(&tables, resolved)
-    }
-}
+pub(super) const IMPORTER: Importer = Importer {
+    id: "sheet-per-group",
+    label: "Sheet per group",
+    description: "A workbook with one sheet per participant (or other group), all with the same columns: \
+                  every data row of every sheet becomes a unit.",
+    accepts: &["xlsx"],
+    specs,
+    run,
+};
 
 /// The chosen sheets in workbook order; all of them when none of the chosen exist.
 fn chosen_sheets<'t>(tables: &'t Tables, names: &[String]) -> Vec<&'t RawTable> {

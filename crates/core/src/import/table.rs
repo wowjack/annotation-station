@@ -2,23 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::Skipped;
 use super::tabular::{Kind, RawTable, Tables, column_letters};
-use super::{Skipped, SourceFile};
 use crate::error::{CoreError, Result};
 use crate::ids::{UnitId, truncate};
 use crate::model::{Dataset, MAX_UNITS, MAX_VALUES, Unit};
 use crate::options::{Choice, OptionKind, OptionSpec, OptionValue, Options, Resolved};
-
-/// The one file an importer reads.
-pub(crate) fn single_file<'a, 'b>(files: &'a [SourceFile<'b>]) -> Result<&'a SourceFile<'b>> {
-    match files {
-        [file] => Ok(file),
-        _ => Err(CoreError::import(format!(
-            "importers read exactly one file; {} were chosen",
-            files.len()
-        ))),
-    }
-}
 
 /// A cell is empty when it holds nothing but whitespace.
 pub(crate) fn is_empty(cell: &str) -> bool {

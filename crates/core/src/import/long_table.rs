@@ -1,41 +1,19 @@
 //! `long-table`: one row per unit (SPEC §2.3).
 
 use super::table::{self, UnitsBuilder};
-use super::tabular::{self, Tables};
-use super::{Imported, Importer, SourceFile};
+use super::tabular::Tables;
+use super::{Imported, Importer};
 use crate::error::{CoreError, Result};
-use crate::options::{OptionSpec, Options, Resolved, resolve};
+use crate::options::{OptionSpec, Options, Resolved};
 
-pub(crate) struct LongTable;
-
-impl Importer for LongTable {
-    fn id(&self) -> &'static str {
-        "long-table"
-    }
-
-    fn label(&self) -> &'static str {
-        "Long table"
-    }
-
-    fn description(&self) -> &'static str {
-        "One row per unit: every data row becomes a unit and every column a field."
-    }
-
-    fn accepts(&self) -> &'static [&'static str] {
-        &["csv", "tsv", "xlsx"]
-    }
-
-    fn options(&self, files: &[SourceFile], chosen: &Options) -> Result<Vec<OptionSpec>> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        Ok(specs(&tables, chosen))
-    }
-
-    fn import(&self, files: &[SourceFile], chosen: &Options) -> Result<Imported> {
-        let tables = tabular::read(table::single_file(files)?)?;
-        let resolved = resolve(&specs(&tables, chosen), chosen)?;
-        run(&tables, resolved)
-    }
-}
+pub(super) const IMPORTER: Importer = Importer {
+    id: "long-table",
+    label: "Long table",
+    description: "One row per unit: every data row becomes a unit and every column a field.",
+    accepts: &["csv", "tsv", "xlsx"],
+    specs,
+    run,
+};
 
 fn specs(tables: &Tables, chosen: &Options) -> Vec<OptionSpec> {
     let mut specs: Vec<OptionSpec> = table::sheet_spec(tables).into_iter().collect();

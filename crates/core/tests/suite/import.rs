@@ -115,9 +115,7 @@ fn pretty(value: &Value) -> Vec<u8> {
 /// What a case produces, by expected file name.
 fn run_case(dir: &Path) -> Vec<(&'static str, Vec<u8>)> {
     let case: Case = serde_json::from_slice(&fs::read(dir.join("case.json")).unwrap()).unwrap();
-    let mut job = ImportJob::new();
-    job.add_file(&case.source, source_bytes(dir, &case.source), MODIFIED)
-        .unwrap();
+    let job = ImportJob::new(&case.source, source_bytes(dir, &case.source), MODIFIED).unwrap();
 
     let options = match job.options(&case.importer, &case.options) {
         Ok(specs) => serde_json::to_value(specs).unwrap(),
@@ -215,16 +213,10 @@ fn fixtures_import_to_their_golden_files() {
 
 #[test]
 fn oversized_source_files_are_refused_unread() {
-    let mut job = ImportJob::new();
-    let err = job
-        .add_file("big.csv", vec![b'x'; MAX_SOURCE_BYTES + 1], MODIFIED)
-        .unwrap_err();
+    let err = ImportJob::new("big.csv", vec![b'x'; MAX_SOURCE_BYTES + 1], MODIFIED).unwrap_err();
     assert_eq!(err.code, ErrorCode::LimitExceeded);
     assert!(err.message.contains("at most 50 MB"), "{}", err.message);
-    assert!(
-        job.add_file("ok.csv", vec![b'x'; MAX_SOURCE_BYTES], MODIFIED)
-            .is_ok()
-    );
+    assert!(ImportJob::new("ok.csv", vec![b'x'; MAX_SOURCE_BYTES], MODIFIED).is_ok());
 }
 
 #[test]
@@ -236,10 +228,7 @@ fn the_unit_limit_is_enforced() {
         }
         s.into_bytes()
     };
-    let mut at_limit = ImportJob::new();
-    at_limit
-        .add_file("ok.csv", csv(MAX_UNITS), MODIFIED)
-        .unwrap();
+    let at_limit = ImportJob::new("ok.csv", csv(MAX_UNITS), MODIFIED).unwrap();
     assert_eq!(
         at_limit
             .preview("long-table", &Options::new())
@@ -248,9 +237,7 @@ fn the_unit_limit_is_enforced() {
         MAX_UNITS
     );
 
-    let mut over = ImportJob::new();
-    over.add_file("big.csv", csv(MAX_UNITS + 1), MODIFIED)
-        .unwrap();
+    let over = ImportJob::new("big.csv", csv(MAX_UNITS + 1), MODIFIED).unwrap();
     let err = over.preview("long-table", &Options::new()).unwrap_err();
     assert_eq!(err.code, ErrorCode::LimitExceeded);
     assert!(
@@ -261,24 +248,8 @@ fn the_unit_limit_is_enforced() {
 }
 
 #[test]
-fn version_1_importers_read_exactly_one_file() {
-    let mut job = ImportJob::new();
-    job.add_file("a.csv", b"x\n1\n".to_vec(), MODIFIED).unwrap();
-    job.add_file("b.csv", b"x\n2\n".to_vec(), MODIFIED).unwrap();
-    for importer in ["long-table", "wide-table"] {
-        let err = job.options(importer, &Options::new()).unwrap_err();
-        assert!(
-            err.message.contains("exactly one file; 2 were chosen"),
-            "{}",
-            err.message
-        );
-    }
-}
-
-#[test]
 fn project_names_and_times_are_checked() {
-    let mut job = ImportJob::new();
-    job.add_file("a.csv", b"x\n1\n".to_vec(), MODIFIED).unwrap();
+    let job = ImportJob::new("a.csv", b"x\n1\n".to_vec(), MODIFIED).unwrap();
     let setup = Setup::default_for(&["x".into()]);
     let create = |name: &str, now| {
         job.create_project("long-table", &Options::new(), name, &setup, now, [0; 16])
@@ -294,9 +265,7 @@ fn project_names_and_times_are_checked() {
 
 #[test]
 fn a_project_is_created_with_the_setup_it_is_given() {
-    let mut job = ImportJob::new();
-    job.add_file("a.csv", b"who,text\nP1,hi\nP2,ho\n".to_vec(), MODIFIED)
-        .unwrap();
+    let job = ImportJob::new("a.csv", b"who,text\nP1,hi\nP2,ho\n".to_vec(), MODIFIED).unwrap();
     let none = Options::new();
     let mut setup = job.preview("long-table", &none).unwrap().default_setup;
     setup.group_by = vec!["who".into()];

@@ -124,23 +124,26 @@ export function call<T>(fn: () => T): T {
 	}
 }
 
+/** The same for a call that answers in JSON, as most do. */
+const ask = <T>(fn: () => string): T => JSON.parse(call(fn));
+
 /** The core's version string. */
 export function coreVersion(): string {
 	return call(() => wasm.version());
 }
 
 export function importers(): ImporterInfo[] {
-	return JSON.parse(call(() => wasm.importers()));
+	return ask(() => wasm.importers());
 }
 
 /** What changed from `oldText` to `newText`, line by line (crates/core/ARCHITECTURE.md §14). */
 export function diffLines(oldText: string, newText: string): DiffLine[] {
-	return JSON.parse(call(() => wasm.diffLines(oldText, newText)));
+	return ask(() => wasm.diffLines(oldText, newText));
 }
 
 /** Where two texts differ, word by word (crates/core/ARCHITECTURE.md §14). */
 export function diffWords(oldText: string, newText: string): DiffWords {
-	return JSON.parse(call(() => wasm.diffWords(oldText, newText)));
+	return ask(() => wasm.diffWords(oldText, newText));
 }
 
 /** A file of a project, by its path (`docs/FORMATS.md`). */
@@ -187,19 +190,20 @@ export interface ExportedFile {
 	bytes: Uint8Array;
 }
 
+/** A source file, and what can be made of it. */
 export class ImportJob {
-	private readonly inner = call(() => new wasm.ImportJob());
+	private readonly inner: wasm.ImportJob;
 
-	addFile(name: string, bytes: Uint8Array, modifiedMs: number): void {
-		call(() => this.inner.addFile(name, bytes, modifiedMs));
+	constructor(name: string, bytes: Uint8Array, modifiedMs: number) {
+		this.inner = call(() => new wasm.ImportJob(name, bytes, modifiedMs));
 	}
 
 	options(importer: string, chosen: Options): OptionSpec[] {
-		return JSON.parse(call(() => this.inner.options(importer, JSON.stringify(chosen))));
+		return ask(() => this.inner.options(importer, JSON.stringify(chosen)));
 	}
 
 	preview(importer: string, chosen: Options): Preview {
-		return JSON.parse(call(() => this.inner.preview(importer, JSON.stringify(chosen))));
+		return ask(() => this.inner.preview(importer, JSON.stringify(chosen)));
 	}
 
 	createProject(
@@ -226,13 +230,12 @@ export class ImportJob {
 
 	/** Those of the answers given for another file that can be given for this one, too. */
 	optionsLike(importer: string, answers: Options): Options {
-		return JSON.parse(call(() => this.inner.optionsLike(importer, JSON.stringify(answers))));
+		return ask(() => this.inner.optionsLike(importer, JSON.stringify(answers)));
 	}
 
 	/** What of the file is new to a project. */
 	compare(session: Session, importer: string, chosen: Options): Addition {
-		const options = JSON.stringify(chosen);
-		return JSON.parse(call(() => this.inner.compare(session.inner, importer, options)));
+		return ask(() => this.inner.compare(session.inner, importer, JSON.stringify(chosen)));
 	}
 
 	/** Every file of a project with the units added to it. The session stays as it is. */
@@ -252,9 +255,7 @@ export class ImportJob {
 		);
 	}
 
-	free(): void {
-		this.inner.free();
-	}
+	free = () => this.inner.free();
 }
 
 type ResultOf<Q extends Query> = Extract<QueryResult, { query: Q["query"] }>;
@@ -279,7 +280,7 @@ export class Session {
 	}
 
 	execute(command: Command, nowMs: number, entropy: Uint8Array): Executed {
-		return JSON.parse(call(() => this.inner.execute(JSON.stringify(command), nowMs, entropy)));
+		return ask(() => this.inner.execute(JSON.stringify(command), nowMs, entropy));
 	}
 
 	/** Sees the state through another codebook; `null`: the one I code with. */
@@ -288,7 +289,7 @@ export class Session {
 	}
 
 	query<Q extends Query>(query: Q): ResultOf<Q> {
-		return JSON.parse(call(() => this.inner.query(JSON.stringify(query))));
+		return ask(() => this.inner.query(JSON.stringify(query)));
 	}
 
 	/** Every file of the project, with what was done since it was opened. */
@@ -325,9 +326,7 @@ export class Session {
 		return call(() => this.inner.projectId());
 	}
 
-	free(): void {
-		this.inner.free();
-	}
+	free = () => this.inner.free();
 }
 
 /** The project that comes out of a merge, and the units that somebody's codes came in on. */
@@ -342,16 +341,16 @@ export class Incoming {
 	constructor(private readonly inner: wasm.Incoming) {}
 
 	overview(nowMs: number): MergeOverview {
-		return JSON.parse(call(() => this.inner.overview(nowMs)));
+		return ask(() => this.inner.overview(nowMs));
 	}
 
 	list(filter: MergeFilter, page: number): MergeList {
-		return JSON.parse(call(() => this.inner.list(JSON.stringify(filter), page)));
+		return ask(() => this.inner.list(JSON.stringify(filter), page));
 	}
 
 	/** Everything about one change; `null` if there is no such change. */
 	detail(about: About): MergeDetail | null {
-		return JSON.parse(call(() => this.inner.detail(JSON.stringify(about))));
+		return ask(() => this.inner.detail(JSON.stringify(about)));
 	}
 
 	/** Decides the same about each of these; `null` takes decisions back. */
@@ -366,7 +365,7 @@ export class Incoming {
 
 	/** What was decided so far, to open the same file again with. */
 	decisions(): Decisions {
-		return JSON.parse(call(() => this.inner.decisions()));
+		return ask(() => this.inner.decisions());
 	}
 
 	/** Refused while something still has to be decided. */
@@ -381,7 +380,5 @@ export class Incoming {
 		});
 	}
 
-	free(): void {
-		this.inner.free();
-	}
+	free = () => this.inner.free();
 }

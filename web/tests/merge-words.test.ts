@@ -58,8 +58,7 @@ class Pair {
 	/** Adds the units of a table to somebody's copy. */
 	adds(who: "ana" | "bo", table: string): this {
 		const before = this[who];
-		const job = new ImportJob();
-		job.addFile("more.csv", bytes(table), 1);
+		const job = new ImportJob("more.csv", bytes(table), 1);
 		const how = { update: true, repeat: true };
 		const files = job.addTo(before, "long-table", {}, how, ++now, entropy(++seed));
 		job.free();

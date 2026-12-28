@@ -11,7 +11,7 @@ use annotation_station_core::incoming;
 use annotation_station_core::session;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use wasm_bindgen::prelude::{JsError, wasm_bindgen};
+use wasm_bindgen::prelude::{JsError, JsValue, wasm_bindgen};
 
 #[wasm_bindgen]
 extern "C" {
@@ -27,36 +27,46 @@ fn start() {
     }));
 }
 
-fn error(e: CoreError) -> JsError {
-    JsError::new(&serde_json::to_string(&e).unwrap_or_else(|_| e.message.clone()))
-}
+/// An error of the core: its JSON is the message that JavaScript gets.
+pub struct Error(CoreError);
 
-fn request<T: DeserializeOwned>(json: &str) -> Result<T, JsError> {
-    serde_json::from_str(json).map_err(|e| {
-        error(CoreError::invalid_request(format!(
-            "malformed request: {e}"
-        )))
-    })
-}
-
-fn json<T: Serialize>(value: &T) -> Result<String, JsError> {
-    serde_json::to_string(value).map_err(|e| error(CoreError::invalid_request(e.to_string())))
-}
-
-/// A time in milliseconds from JavaScript: a whole, non-negative number below 2^53.
-fn time(ms: f64) -> Result<u64, JsError> {
-    if ms.is_finite() && ms >= 0.0 && ms.fract() == 0.0 && ms <= 9_007_199_254_740_991.0 {
-        Ok(ms as u64)
-    } else {
-        Err(error(CoreError::invalid_request(format!(
-            "{ms} is not a time in milliseconds"
-        ))))
+impl From<CoreError> for Error {
+    fn from(e: CoreError) -> Self {
+        Self(e)
     }
 }
 
-fn entropy(bytes: &[u8]) -> Result<[u8; 16], JsError> {
-    <[u8; 16]>::try_from(bytes)
-        .map_err(|_| error(CoreError::invalid_request("entropy must be 16 bytes")))
+impl From<Error> for JsValue {
+    fn from(Error(e): Error) -> Self {
+        JsError::new(&serde_json::to_string(&e).unwrap_or(e.message)).into()
+    }
+}
+
+type Result<T> = std::result::Result<T, Error>;
+
+fn invalid<T>(message: String) -> Result<T> {
+    Err(CoreError::invalid_request(message).into())
+}
+
+fn request<T: DeserializeOwned>(json: &str) -> Result<T> {
+    serde_json::from_str(json).or_else(|e| invalid(format!("malformed request: {e}")))
+}
+
+fn json<T: Serialize + ?Sized>(value: &T) -> Result<String> {
+    serde_json::to_string(value).or_else(|e| invalid(e.to_string()))
+}
+
+/// A time in milliseconds from JavaScript: a whole, non-negative number below 2^53.
+fn time(ms: f64) -> Result<u64> {
+    if ms.is_finite() && ms >= 0.0 && ms.fract() == 0.0 && ms <= 9_007_199_254_740_991.0 {
+        Ok(ms as u64)
+    } else {
+        invalid(format!("{ms} is not a time in milliseconds"))
+    }
+}
+
+fn entropy(bytes: &[u8]) -> Result<[u8; 16]> {
+    <[u8; 16]>::try_from(bytes).or_else(|_| invalid("entropy must be 16 bytes".into()))
 }
 
 /// The core's version string.
@@ -67,20 +77,20 @@ pub fn version() -> String {
 
 /// Every importer, as JSON `ImporterInfo[]`.
 #[wasm_bindgen]
-pub fn importers() -> Result<String, JsError> {
-    json(&import::importer_infos())
+pub fn importers() -> Result<String> {
+    json(&import::IMPORTERS)
 }
 
 /// What changed from `old` to `new`, line by line, as JSON `DiffLine[]`.
 #[wasm_bindgen(js_name = diffLines)]
-pub fn diff_lines(old: &str, new: &str) -> Result<String, JsError> {
-    json(&annotation_station_core::diff::lines(old, new).map_err(error)?)
+pub fn diff_lines(old: &str, new: &str) -> Result<String> {
+    json(&annotation_station_core::diff::lines(old, new)?)
 }
 
 /// Where two texts differ, word by word, as JSON `DiffWords`.
 #[wasm_bindgen(js_name = diffWords)]
-pub fn diff_words(old: &str, new: &str) -> Result<String, JsError> {
-    json(&annotation_station_core::diff::words(old, new).map_err(error)?)
+pub fn diff_words(old: &str, new: &str) -> Result<String> {
+    json(&annotation_station_core::diff::words(old, new)?)
 }
 
 /// Panics, so tests can check how a core panic is handled.
@@ -98,41 +108,19 @@ pub struct ImportJob(import::ImportJob);
 #[wasm_bindgen]
 impl ImportJob {
     #[wasm_bindgen(constructor)]
-    #[allow(clippy::new_without_default)]
-    pub fn new() -> ImportJob {
-        ImportJob(import::ImportJob::new())
-    }
-
-    #[wasm_bindgen(js_name = addFile)]
-    pub fn add_file(
-        &mut self,
-        name: &str,
-        bytes: Vec<u8>,
-        modified_ms: f64,
-    ) -> Result<(), JsError> {
-        self.0
-            .add_file(name, bytes, time(modified_ms)?)
-            .map_err(error)
+    pub fn new(name: &str, bytes: Vec<u8>, modified_ms: f64) -> Result<ImportJob> {
+        let job = import::ImportJob::new(name, bytes, time(modified_ms)?);
+        Ok(ImportJob(job?))
     }
 
     /// The options form: JSON `OptionSpec[]`.
-    pub fn options(&self, importer: &str, chosen_json: &str) -> Result<String, JsError> {
-        json(
-            &self
-                .0
-                .options(importer, &request(chosen_json)?)
-                .map_err(error)?,
-        )
+    pub fn options(&self, importer: &str, chosen_json: &str) -> Result<String> {
+        json(&self.0.options(importer, &request(chosen_json)?)?)
     }
 
     /// JSON `Preview`.
-    pub fn preview(&self, importer: &str, chosen_json: &str) -> Result<String, JsError> {
-        json(
-            &self
-                .0
-                .preview(importer, &request(chosen_json)?)
-                .map_err(error)?,
-        )
+    pub fn preview(&self, importer: &str, chosen_json: &str) -> Result<String> {
+        json(&self.0.preview(importer, &request(chosen_json)?)?)
     }
 
     /// `setup_json` is a `Setup`: what the columns of the data are for.
@@ -145,42 +133,29 @@ impl ImportJob {
         setup_json: &str,
         now_ms: f64,
         entropy_bytes: &[u8],
-    ) -> Result<ProjectFiles, JsError> {
-        let files = self
-            .0
-            .create_project(
-                importer,
-                &request(chosen_json)?,
-                name,
-                &request(setup_json)?,
-                time(now_ms)?,
-                entropy(entropy_bytes)?,
-            )
-            .map_err(error)?;
+    ) -> Result<ProjectFiles> {
+        let files = self.0.create_project(
+            importer,
+            &request(chosen_json)?,
+            name,
+            &request(setup_json)?,
+            time(now_ms)?,
+            entropy(entropy_bytes)?,
+        )?;
         Ok(ProjectFiles(files))
     }
 
     /// Those of the answers given for another file that fit this one: JSON `Options`.
     #[wasm_bindgen(js_name = optionsLike)]
-    pub fn options_like(&self, importer: &str, answers_json: &str) -> Result<String, JsError> {
+    pub fn options_like(&self, importer: &str, answers_json: &str) -> Result<String> {
         let answers = request(answers_json)?;
-        json(&self.0.options_like(importer, &answers).map_err(error)?)
+        json(&self.0.options_like(importer, &answers)?)
     }
 
     /// What of the file is new to the session's project: JSON `Addition`.
-    pub fn compare(
-        &self,
-        session: &Session,
-        importer: &str,
-        chosen_json: &str,
-    ) -> Result<String, JsError> {
+    pub fn compare(&self, session: &Session, importer: &str, chosen_json: &str) -> Result<String> {
         let chosen = request(chosen_json)?;
-        json(
-            &self
-                .0
-                .compare(&session.0, importer, &chosen)
-                .map_err(error)?,
-        )
+        json(&self.0.compare(&session.0, importer, &chosen)?)
     }
 
     /// Every file of the session's project with these units added. `how_json` is an `Adding`. The
@@ -194,18 +169,15 @@ impl ImportJob {
         how_json: &str,
         now_ms: f64,
         entropy_bytes: &[u8],
-    ) -> Result<ProjectFiles, JsError> {
-        let files = self
-            .0
-            .add_to(
-                &session.0,
-                importer,
-                &request(chosen_json)?,
-                request(how_json)?,
-                time(now_ms)?,
-                entropy(entropy_bytes)?,
-            )
-            .map_err(error)?;
+    ) -> Result<ProjectFiles> {
+        let files = self.0.add_to(
+            &session.0,
+            importer,
+            &request(chosen_json)?,
+            request(how_json)?,
+            time(now_ms)?,
+            entropy(entropy_bytes)?,
+        )?;
         Ok(ProjectFiles(files))
     }
 }
@@ -238,31 +210,31 @@ impl ProjectFiles {
         self.0.is_empty()
     }
 
-    fn get(&self, i: usize) -> Result<&ProjectFile, JsError> {
+    fn get(&self, i: usize) -> Result<&ProjectFile> {
         self.0
             .get(i)
-            .ok_or_else(|| error(CoreError::invalid_request("no such file")))
+            .ok_or_else(|| CoreError::invalid_request("no such file").into())
     }
 
-    pub fn path(&self, i: usize) -> Result<String, JsError> {
+    pub fn path(&self, i: usize) -> Result<String> {
         Ok(self.get(i)?.path.clone())
     }
 
-    pub fn bytes(&self, i: usize) -> Result<Vec<u8>, JsError> {
+    pub fn bytes(&self, i: usize) -> Result<Vec<u8>> {
         Ok(self.get(i)?.bytes.clone())
     }
 
     /// A `.zip` of the files exactly as they are, without reading them: for a project that
     /// this version cannot open.
-    pub fn zip(&self) -> Result<Vec<u8>, JsError> {
-        export::bundle::pack_as_is(&self.0).map_err(error)
+    pub fn zip(&self) -> Result<Vec<u8>> {
+        Ok(export::bundle::pack_as_is(&self.0)?)
     }
 }
 
 /// The files in a project bundle, after checking all of them. `project.json` comes first.
 #[wasm_bindgen(js_name = unpackBundle)]
-pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles, JsError> {
-    let bundle = export::bundle::unpack(bytes).map_err(error)?;
+pub fn unpack_bundle(bytes: &[u8]) -> Result<ProjectFiles> {
+    let bundle = export::bundle::unpack(bytes)?;
     Ok(ProjectFiles(bundle.project.files()))
 }
 
@@ -292,10 +264,8 @@ pub struct Session(session::Session);
 #[wasm_bindgen]
 impl Session {
     /// Opens a project from all of its files; none of them may be damaged.
-    pub fn open(files: &ProjectFiles, now_ms: f64) -> Result<Session, JsError> {
-        session::Session::open(&files.0, time(now_ms)?)
-            .map(Session)
-            .map_err(error)
+    pub fn open(files: &ProjectFiles, now_ms: f64) -> Result<Session> {
+        Ok(Session(session::Session::open(&files.0, time(now_ms)?)?))
     }
 
     /// `identity_json` is an `Identity`; returns the coder id.
@@ -305,15 +275,12 @@ impl Session {
         identity_json: &str,
         now_ms: f64,
         entropy_bytes: &[u8],
-    ) -> Result<String, JsError> {
-        let id = self
-            .0
-            .set_identity(
-                request(identity_json)?,
-                time(now_ms)?,
-                entropy(entropy_bytes)?,
-            )
-            .map_err(error)?;
+    ) -> Result<String> {
+        let id = self.0.set_identity(
+            request(identity_json)?,
+            time(now_ms)?,
+            entropy(entropy_bytes)?,
+        )?;
         Ok(id.to_string())
     }
 
@@ -329,33 +296,28 @@ impl Session {
         command_json: &str,
         now_ms: f64,
         entropy_bytes: &[u8],
-    ) -> Result<String, JsError> {
-        json(
-            &self
-                .0
-                .execute(
-                    request(command_json)?,
-                    time(now_ms)?,
-                    entropy(entropy_bytes)?,
-                )
-                .map_err(error)?,
-        )
+    ) -> Result<String> {
+        json(&self.0.execute(
+            request(command_json)?,
+            time(now_ms)?,
+            entropy(entropy_bytes)?,
+        )?)
     }
 
     /// Sees the state through codebook `id`, or through the one the coder codes with when
     /// `id` is empty.
     #[wasm_bindgen(js_name = setViewing)]
-    pub fn set_viewing(&mut self, id: &str) -> Result<(), JsError> {
+    pub fn set_viewing(&mut self, id: &str) -> Result<()> {
         let codebook = match id {
             "" => None,
-            id => Some(CodebookId::parse(id).map_err(error)?),
+            id => Some(CodebookId::parse(id)?),
         };
-        self.0.set_viewing(codebook).map_err(error)
+        Ok(self.0.set_viewing(codebook)?)
     }
 
     /// `query_json` is a `Query`; returns JSON `QueryResult`.
-    pub fn query(&self, query_json: &str) -> Result<String, JsError> {
-        json(&self.0.query(&request(query_json)?).map_err(error)?)
+    pub fn query(&self, query_json: &str) -> Result<String> {
+        json(&self.0.query(&request(query_json)?)?)
     }
 
     /// Every file of the project, with what was done since it was opened.
@@ -364,11 +326,8 @@ impl Session {
     }
 
     /// `request_json` is an `ExportRequest`.
-    pub fn export(&self, request_json: &str) -> Result<ExportedFile, JsError> {
-        self.0
-            .export(&request(request_json)?)
-            .map(ExportedFile)
-            .map_err(error)
+    pub fn export(&self, request_json: &str) -> Result<ExportedFile> {
+        Ok(ExportedFile(self.0.export(&request(request_json)?)?))
     }
 
     /// The current coder's file, as it is to be saved; nothing before an identity is chosen.
@@ -396,51 +355,48 @@ pub struct Incoming(incoming::Incoming);
 impl Incoming {
     /// Compares a project `.zip` with the session's project, which stays as it is.
     /// `decisions_json` is a `Decisions`: those made earlier about the same file.
-    pub fn open(session: &Session, zip: &[u8], decisions_json: &str) -> Result<Incoming, JsError> {
-        let decisions = request(decisions_json)?;
-        incoming::Incoming::open(&session.0, zip, decisions)
-            .map(Incoming)
-            .map_err(error)
+    pub fn open(session: &Session, zip: &[u8], decisions_json: &str) -> Result<Incoming> {
+        let incoming = incoming::Incoming::open(&session.0, zip, request(decisions_json)?);
+        Ok(Incoming(incoming?))
     }
 
     /// JSON `MergeOverview`.
-    pub fn overview(&self, now_ms: f64) -> Result<String, JsError> {
+    pub fn overview(&self, now_ms: f64) -> Result<String> {
         json(&self.0.overview(time(now_ms)?))
     }
 
     /// `filter_json` is a `MergeFilter`; returns JSON `MergeList`.
-    pub fn list(&self, filter_json: &str, page: usize) -> Result<String, JsError> {
+    pub fn list(&self, filter_json: &str, page: usize) -> Result<String> {
         json(&self.0.list(&request(filter_json)?, page))
     }
 
     /// `about_json` is an `About`; returns JSON `MergeDetail | null`.
-    pub fn detail(&self, about_json: &str) -> Result<String, JsError> {
+    pub fn detail(&self, about_json: &str) -> Result<String> {
         json(&self.0.detail(&request(about_json)?))
     }
 
     /// `which_json` is a `Which[]`, `choice_json` an `IncomingChoice | null`.
-    pub fn decide(&mut self, which_json: &str, choice_json: &str) -> Result<(), JsError> {
+    pub fn decide(&mut self, which_json: &str, choice_json: &str) -> Result<()> {
         let which: Vec<incoming::Which> = request(which_json)?;
         self.0.decide(which, request(choice_json)?);
         Ok(())
     }
 
     /// `on_json` is a `CommentedOn`. An empty text takes the note back.
-    pub fn note(&mut self, on_json: &str, text: String) -> Result<(), JsError> {
-        self.0.note(request(on_json)?, text).map_err(error)
+    pub fn note(&mut self, on_json: &str, text: String) -> Result<()> {
+        Ok(self.0.note(request(on_json)?, text)?)
     }
 
     /// JSON `Decisions`, to open the same file again with.
-    pub fn decisions(&self) -> Result<String, JsError> {
+    pub fn decisions(&self) -> Result<String> {
         json(self.0.decisions())
     }
 
     /// The project that comes out. The session does not change.
-    pub fn accept(&self, now_ms: f64, entropy_bytes: &[u8]) -> Result<Merged, JsError> {
-        self.0
-            .accept(time(now_ms)?, entropy(entropy_bytes)?)
-            .map(Merged)
-            .map_err(error)
+    pub fn accept(&self, now_ms: f64, entropy_bytes: &[u8]) -> Result<Merged> {
+        Ok(Merged(
+            self.0.accept(time(now_ms)?, entropy(entropy_bytes)?)?,
+        ))
     }
 }
 
@@ -456,7 +412,7 @@ impl Merged {
     }
 
     /// The units that somebody's codes or flag came in on, as JSON `string[]`.
-    pub fn coded(&self) -> Result<String, JsError> {
+    pub fn coded(&self) -> Result<String> {
         json(&self.0.coded)
     }
 }

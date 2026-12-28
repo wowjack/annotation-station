@@ -52,10 +52,9 @@ export class Source<T> {
 		this.chooseImporter("");
 		if (!file) return;
 		try {
-			const next = new ImportJob();
-			next.addFile(file.name, new Uint8Array(await file.arrayBuffer()), file.lastModified);
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			this.job = new ImportJob(file.name, bytes, file.lastModified);
 			this.fileName = file.name;
-			this.job = next;
 			const before = this.candidates.find((i) => i.id === this.like?.importer);
 			this.chooseImporter((before ?? this.candidates[0])?.id ?? "");
 		} catch (e) {

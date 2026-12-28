@@ -414,9 +414,7 @@ P2,loops,asdf
 
 /// What a file is imported with.
 fn table(name: &str, text: &str) -> (ImportJob, Options) {
-    let mut job = ImportJob::new();
-    job.add_file(name, text.as_bytes().to_vec(), 1_796_300_000_000)
-        .unwrap();
+    let job = ImportJob::new(name, text.as_bytes().to_vec(), 1_796_300_000_000).unwrap();
     let options = json!({"id_columns": ["student", "task"]});
     (job, serde_json::from_value(options).unwrap())
 }

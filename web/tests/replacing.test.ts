@@ -192,8 +192,7 @@ describe("adding units", () => {
 	/** Ana's project with units of another file, in the place of the one that is open. */
 	async function addTo(app: AppSession): Promise<AppSession> {
 		const { session } = app.project;
-		const job = new ImportJob();
-		job.addFile("more.csv", bytes("text\nthree\n"), 1);
+		const job = new ImportJob("more.csv", bytes("text\nthree\n"), 1);
 		const how = { update: false, repeat: false };
 		const files = job.addTo(session, "long-table", {}, how, T + 9, entropy(60));
 		job.free();

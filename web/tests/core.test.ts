@@ -24,8 +24,7 @@ const CSV = bytes("id,text\na,first answer\nb,second answer\n");
 const T = 1_800_000_000_000;
 
 function newProject(): ProjectFile[] {
-	const job = new ImportJob();
-	job.addFile("answers.csv", CSV, 1_700_000_000_000);
+	const job = new ImportJob("answers.csv", CSV, 1_700_000_000_000);
 	const options = { id_columns: ["id"] };
 	const { default_setup } = job.preview("long-table", options);
 	const files = job.createProject("long-table", options, "Study", default_setup, T, entropy());
@@ -47,8 +46,7 @@ describe("the core through WASM", () => {
 
 	it("lists importers and previews an import", () => {
 		expect(importers().map((i) => i.id)).toEqual(["long-table", "wide-table", "sheet-per-group"]);
-		const job = new ImportJob();
-		job.addFile("answers.csv", CSV, 1);
+		const job = new ImportJob("answers.csv", CSV, 1);
 		expect(job.options("long-table", {}).map((o) => o.key)).toEqual(["header_row", "id_columns"]);
 		const preview = job.preview("long-table", {});
 		expect(preview.total).toBe(2);
