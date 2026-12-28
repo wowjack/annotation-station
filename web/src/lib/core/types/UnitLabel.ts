@@ -10,6 +10,6 @@ export type UnitLabel = { id: UnitId,
  */
 groups: Array<string>, 
 /**
- * How the first field shown begins.
+ * How the other fields shown begin, one after the other.
  */
 text: string, };

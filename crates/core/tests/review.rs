@@ -8,6 +8,7 @@ mod common;
 use annotation_station_core::incoming::{
     About, Choice, Incoming, Listing, MergeFilter, MergeList, PER_PAGE, Section, Which,
 };
+use annotation_station_core::setup::Setup;
 use common::merging::leave_everything;
 use common::pair::{Copies, codes, edit};
 use serde_json::{Value, json};
@@ -213,7 +214,7 @@ fn units_are_listed_as_in_the_data() {
     assert_eq!(units(&codings), ["u2", "u3", "u4"]);
     assert_eq!(
         codings[0]["unit"],
-        json!({"id": "u2", "groups": [], "text": "u2 in 1"})
+        json!({"id": "u2", "groups": [], "text": "u2 in 1 · x"})
     );
     let unlike: Vec<_> = codings
         .iter()
@@ -224,6 +225,20 @@ fn units_are_listed_as_in_the_data() {
     assert_eq!(unlike.total, 1);
     let agreed = all_in(&c, &taken, Section::Consensus);
     assert_eq!(units(&agreed), ["u1", "u3"]);
+}
+
+#[test]
+fn a_unit_is_told_by_its_groups_and_the_other_fields_shown() {
+    let fields = ["text".to_owned(), "topic".to_owned()];
+    let mut setup = serde_json::to_value(Setup::default_for(&fields)).unwrap();
+    setup["group_by"] = json!(["topic"]);
+    let grouped = json!({"command": "put_setup", "setup": setup});
+    let c = apart(&[grouped], &[], &[codes("u2", &["$joy"])]);
+    let codings = all_in(&c, &c.open("ana", "bo"), Section::Codings);
+    assert_eq!(
+        codings[0]["unit"],
+        json!({"id": "u2", "groups": ["x"], "text": "u2 in 1"})
+    );
 }
 
 /// What the copies say of a change: what both did last if mine changed it, mine and Bo's.

@@ -149,7 +149,7 @@ pub struct UnitLabel {
     pub id: UnitId,
     /// Its values of the fields that units are grouped by.
     pub groups: Vec<String>,
-    /// How the first field shown begins.
+    /// How the other fields shown begin, one after the other.
     pub text: String,
 }
 
@@ -554,12 +554,14 @@ impl Incoming {
             let place = self.basis.data.all().field_index(field);
             place.and_then(|at| values.get(at)).copied().unwrap_or("")
         };
-        let text = self.setup.show.first().map_or("", |s| value(&s.field));
-        let grouped = self.setup.group_by.iter();
+        let grouped = &self.setup.group_by;
+        let shown = self.setup.show.iter().map(|s| &s.field);
+        let texts = shown.filter(|field| !grouped.contains(field)).map(value);
+        let texts: Vec<_> = texts.filter(|text| !text.trim().is_empty()).collect();
         UnitLabel {
             id: unit.clone(),
-            groups: grouped.map(|field| value(field).to_owned()).collect(),
-            text: beginning(text),
+            groups: grouped.iter().map(|f| value(f).to_owned()).collect(),
+            text: beginning(&texts.join(" · ")),
         }
     }
 }
