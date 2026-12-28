@@ -17,18 +17,19 @@ use annotation_station_core::format::coder::{
     self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, LeftOutRegs, NodeRegs,
     NoticedRegs, RowVersion, UnitRegs,
 };
-use annotation_station_core::ids::{BatchId, CoderId, CommentId, NodeId, UnitId};
+use annotation_station_core::ids::{BatchId, CodeId, CoderId, CommentId, NodeId, UnitId};
 use annotation_station_core::incoming::{
     About, Act, BookPart, Choice, Decisions, Incoming, Note, SetupPart, Which,
 };
-use annotation_station_core::merge::{Effective, Out, StateFlag};
+use annotation_station_core::merge::{Effective, LeftOut, Out, StateFlag, coding_codebook};
 use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
-use annotation_station_core::query::{Query, QueryResult};
+use annotation_station_core::query::{Query, QueryResult, Show};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
+use annotation_station_core::view::{Filter, Order, Scope, View, Who};
 use common::merging::{
-    assert_nothing, assert_same, assert_shown, decide, decided, file, finish, incoming, listed,
-    nodes, once_upon_a_time, take_in,
+    assert_eq_told, assert_nothing, assert_same, assert_shown, decide, decided, file, finish,
+    incoming, listed, nodes, once_upon_a_time, take_in,
 };
 use common::random::{
     BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
@@ -387,6 +388,114 @@ fn session_with(docs: &[CoderDoc]) -> Session {
     s
 }
 
+fn view_of(filters: Vec<Filter>) -> View {
+    View {
+        filters,
+        group_by: Vec::new(),
+        order: Order::Source {},
+        page_size: 50,
+    }
+}
+
+fn first_page(filters: Vec<Filter>) -> Query {
+    Query::Page {
+        view: view_of(filters),
+        page: 0,
+        keep: Vec::new(),
+    }
+}
+
+/// The same document, but where the coder said something about a unit that is withheld from
+/// whoever is at `s`, it says something else. Which of the possible things depends on `by`.
+fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
+    let mut doc = doc.clone();
+    let (eff, me) = (s.effective(), s.identity());
+    if Some(&doc.coder) == me {
+        return doc;
+    }
+    let live: Vec<CodeId> = eff
+        .displayed()
+        .iter()
+        .filter_map(|id| id.as_code().cloned())
+        .collect();
+    let mut by = by;
+    let mut other_codes = || {
+        by = by.rotate_left(7).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let codes = live.iter().enumerate().filter(|(i, _)| by >> i & 1 == 1);
+        CodeSet(codes.map(|(_, code)| code.clone()).collect())
+    };
+    let state = &eff.coders[&doc.coder];
+    for (unit, regs) in &mut doc.units {
+        if !eff.withholds(unit, me) {
+            continue;
+        }
+        let said = |codes: &Reg<Coding>| eff.coding(&codes.v).is_some();
+        if regs.codes.as_ref().is_some_and(said) && coding_codebook(regs) == eff.codebook {
+            regs.codes.as_mut().unwrap().v = Some(other_codes());
+        }
+        // That something is left out is told, and a flag alone can be that.
+        if state.left_out == LeftOut::default() {
+            let flag = regs.discuss.get_or_insert(Reg::new(1, false));
+            flag.v = !flag.v;
+        }
+        for comment in regs.comments.values_mut().filter(|c| !c.v.deleted) {
+            comment.v.text = "Something else".into();
+        }
+    }
+    if let Some(book) = doc.codebooks.get_mut(&eff.codebook) {
+        for (unit, reg) in &mut book.consensus {
+            if eff.withholds(unit, me) && eff.consensus.contains_key(unit) {
+                reg.v = Some(other_codes());
+            }
+        }
+    }
+    doc
+}
+
+/// Whatever a session tells of units one by one.
+fn told(s: &Session) -> Vec<(Query, serde_json::Value)> {
+    let whose = [Who::Me, Who::Anyone, Who::Consensus]
+        .into_iter()
+        .chain((0..3).map(|i| Who::Coder(coder_id(i))));
+    let mut filters = vec![Filter::Disagreement {}];
+    for by in whose {
+        for yes in [true, false] {
+            let codes = all_nodes().into_iter().map(|code| Filter::HasCode {
+                by: by.clone(),
+                code,
+                has: yes,
+            });
+            filters.extend(codes);
+            filters.push(Filter::Coded {
+                by: by.clone(),
+                coded: yes,
+            });
+        }
+        filters.push(Filter::NothingApplies { by: by.clone() });
+        if by != Who::Consensus {
+            filters.push(Filter::Discuss { by: by.clone() });
+            filters.push(Filter::OtherCodebook { by });
+        }
+    }
+    let mut queries: Vec<Query> = Vec::new();
+    for filters in std::iter::once(Vec::new()).chain(filters.into_iter().map(|f| vec![f])) {
+        queries.push(first_page(filters));
+    }
+    let compare = |show| Query::Compare {
+        view: view_of(Vec::new()),
+        scope: Scope::All {},
+        show,
+        page: 0,
+    };
+    queries.extend([Show::All, Show::Disagreements, Show::Unresolved].map(compare));
+    queries.push(Query::LeftOut {});
+    let answers = queries.into_iter().map(|query| {
+        let answer = serde_json::to_value(s.query(&query).unwrap()).unwrap();
+        (query, answer)
+    });
+    answers.collect()
+}
+
 /// How each piece of `what` is left out now, `None` for one that counts.
 fn outs(s: &Session, what: &Work) -> Vec<Option<Out>> {
     let doc = |coder: &CoderId| s.project().coders[coder].clone();
@@ -605,6 +714,22 @@ proptest! {
         assert_same(&merged.project, s.project(), "taking it in again wrote something");
     }
 
+    /// SPEC §4.11: whatever others said about units that I have not coded, I am told the same.
+    #[test]
+    fn what_is_withheld_is_told_nowhere(docs in (doc(0), doc(1), doc(2)), other in any::<u64>()) {
+        let mut mine = docs.0.clone();
+        mine.independent = Some(Reg::new(100, true));
+        let docs = copy(&[&mine, &docs.1, &docs.2]);
+        let s = session_of(0, &docs);
+        let changed: Vec<_> = docs.iter().map(|doc| said_otherwise(doc, &s, other)).collect();
+        let t = session_of(0, &changed);
+        // Codes that nobody defined are there as long as they are used.
+        prop_assume!(s.effective().nodes == t.effective().nodes);
+        for ((query, one), (_, other)) in told(&s).iter().zip(told(&t)) {
+            assert_eq_told(one, &other, &format!("{query:?}"));
+        }
+    }
+
     #[test]
     fn what_was_decided_about_a_copy_comes_out_the_same_there(
         mine in (doc(0), doc(2)),
@@ -798,6 +923,7 @@ proptest! {
                         for u in s.dataset().units().iter().map(|u| u.id.clone()) {
                             let sets: Vec<_> = old.coders.values().filter_map(|c| c.codes.get(&u)).collect();
                             let agreed = sets.len() >= 2 && sets.iter().all(|x| *x == sets[0]);
+                            let agreed = agreed && !old.withholds(&u, s.identity());
                             let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.codes) };
                             prop_assert_eq!(eff.consensus.get(&u).map(|c| &c.codes), expected, "{}", u);
                         }

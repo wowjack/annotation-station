@@ -131,6 +131,10 @@ pub enum Command {
     PutSetup {
         setup: Setup,
     },
+    /// Whether units are coded independently, for everybody.
+    SetIndependent {
+        on: bool,
+    },
     /// The consensus of each unit becomes `codes`, none of them where nothing applies; `null`
     /// clears it.
     SetConsensus {
@@ -489,6 +493,10 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
         } => books::merge(a, b, name, choices, ctx, p),
 
         Command::PutSetup { setup } => put_setup(setup, ctx, p),
+        Command::SetIndependent { on } => {
+            set_independent(*on, ctx, p);
+            Ok(())
+        }
         Command::SetName { name } => set_name(name, ctx, p),
     }?;
     Ok(plan)
@@ -501,6 +509,13 @@ fn put_setup(setup: &Setup, ctx: &Context, p: &mut Plan) -> Result<()> {
         p.affected = 1;
     }
     Ok(())
+}
+
+fn set_independent(on: bool, ctx: &Context, p: &mut Plan) {
+    if on != ctx.effective.is_independent() {
+        p.writes.push(Write::Independent(on));
+        p.affected = 1;
+    }
 }
 
 fn set_name(name: &str, ctx: &Context, p: &mut Plan) -> Result<()> {

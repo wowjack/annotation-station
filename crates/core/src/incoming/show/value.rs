@@ -99,12 +99,29 @@ pub enum Value {
         new: usize,
         counts: bool,
     },
+    /// There is something, but it is withheld from me until I have coded the unit.
+    Withheld {},
 }
 
 /// What both copies said last, if it is known; what mine says, and what the other one does.
 pub(super) type Said = [Option<Value>; 3];
 
 const NOTHING: Said = [None, None, None];
+
+impl Value {
+    /// That there is something, but not what.
+    pub(super) fn withheld(self) -> Self {
+        match self {
+            Self::Comment { text: None }
+            | Self::Codes {
+                codes: None,
+                flag: false,
+                ..
+            } => self,
+            _ => Self::Withheld {},
+        }
+    }
+}
 
 fn text(text: &str) -> Value {
     Value::Text { text: text.into() }

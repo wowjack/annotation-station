@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use annotation_station_core::data::Data;
 use annotation_station_core::ids::NodeId;
 use annotation_station_core::incoming::{Change, Incoming};
-use annotation_station_core::model::Reg;
 use annotation_station_core::session::{Identity, Session};
 use serde_json::{Value, json};
 
@@ -142,7 +141,7 @@ impl Copies {
         NodeId::parse(self.id(name)).unwrap()
     }
 
-    /// Runs a command, or something for which there is none. `as` names what it creates.
+    /// Runs a command, or adds units. `as` names what it creates.
     pub fn act(&mut self, who: &str, json: &Value) {
         let now = self.later();
         let mut json = self.fill(json);
@@ -154,13 +153,6 @@ impl Copies {
                 let done = add_units(s, now, &json);
                 *s = done.0;
                 done.1
-            }
-            Some("independent") => {
-                let mut project = s.project().clone();
-                let doc = project.coders.get_mut(s.identity().unwrap()).unwrap();
-                doc.independent = Some(Reg::new(now, json["on"].as_bool().unwrap()));
-                *s = opened(project, s, now);
-                None
             }
             Some(other) => panic!("{other}"),
             None => {

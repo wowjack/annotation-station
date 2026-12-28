@@ -8,7 +8,7 @@ use super::value::groups;
 use super::{Chip, MergeItem, Row, UnitLabel};
 use crate::codebooks::Part;
 use crate::comments::{CommentInfo, Comments, Entry};
-use crate::format::coder::{Comment, CommentedOn};
+use crate::format::coder::{CoderDoc, Comment, CommentedOn};
 use crate::ids::{CodebookId, CoderId, CommentId, NodeId, UnitId};
 use crate::incoming::Incoming;
 use crate::incoming::decisions::{About, Change, Fate};
@@ -35,6 +35,8 @@ pub struct MergeDetail {
     pub consensus: Option<Vec<Chip>>,
     /// The comments on the unit, code or group as they come out.
     pub comments: Vec<CommentInfo>,
+    /// What others said about the unit is withheld from me, so it is not among these.
+    pub withheld: bool,
     /// The comment that a comment replies to.
     pub reply_to: Option<Quote>,
     /// Who has the code on how many units.
@@ -116,6 +118,7 @@ impl Incoming {
             codings: Vec::new(),
             consensus: None,
             comments: Vec::new(),
+            withheld: false,
             reply_to: None,
             uses: Vec::new(),
             nodes: Vec::new(),
@@ -126,6 +129,7 @@ impl Incoming {
         };
         if let Some(on) = &out.on {
             if let CommentedOn::Unit { unit } = on {
+                out.withheld = self.withholds(unit);
                 out.fields = self.fields(unit);
                 out.codings = self.codings(unit);
                 out.consensus = self.agreed(unit);
@@ -162,9 +166,16 @@ impl Incoming {
         Some(fields.zip(values).collect())
     }
 
+    /// Whose work on a unit is shown.
+    fn shown(&self, unit: &UnitId) -> impl Iterator<Item = (&CoderId, &CoderDoc)> {
+        let withheld = self.withholds(unit);
+        let docs = self.basis.copies.joined.iter();
+        docs.filter(move |(coder, _)| !withheld || *coder == &self.me)
+    }
+
     fn codings(&self, unit: &UnitId) -> Vec<UnitCodes> {
         let mut out = Vec::new();
-        for coder in self.basis.copies.joined.keys() {
+        for (coder, _) in self.shown(unit) {
             let about = About::Coding {
                 coder: coder.clone(),
                 unit: unit.clone(),
@@ -193,6 +204,9 @@ impl Incoming {
     /// What is agreed on for a unit, with the codebook I code with.
     fn agreed(&self, unit: &UnitId) -> Option<Vec<Chip>> {
         let book = &self.my_codebook;
+        if self.withholds(unit) {
+            return None;
+        }
         let about = About::Consensus {
             codebook: book.clone(),
             unit: unit.clone(),
@@ -210,8 +224,7 @@ impl Incoming {
     fn comments(&self, about: &About, on: &CommentedOn) -> Vec<CommentInfo> {
         let comments: Comments = match on {
             CommentedOn::Unit { unit } => {
-                let docs = self.basis.copies.joined.iter();
-                let there = docs.filter_map(|(coder, doc)| {
+                let there = self.shown(unit).filter_map(|(coder, doc)| {
                     let comments = &doc.units.get(unit)?.comments;
                     Some((coder, None, comments))
                 });
@@ -270,12 +283,14 @@ impl Incoming {
         let (_, reply) = docs.get(coder)?.comment(comment)?;
         let to = reply.v.reply_to.as_ref()?;
         let mut all = docs.iter();
-        all.find_map(|(by, doc)| {
-            let (_, comment) = doc.comment(to)?;
-            Some(Quote {
-                by: by.clone(),
-                text: comment.v.text.clone(),
-            })
+        let (by, on, text) = all.find_map(|(by, doc)| {
+            let (on, comment) = doc.comment(to)?;
+            Some((by, on, &comment.v.text))
+        })?;
+        let withheld = matches!(&on, CommentedOn::Unit { unit } if self.withholds(unit));
+        (by == &self.me || !withheld).then(|| Quote {
+            by: by.clone(),
+            text: text.clone(),
         })
     }
 

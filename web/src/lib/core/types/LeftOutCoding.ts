@@ -15,4 +15,8 @@ codes: Array<CodeId> | null,
 /**
  * That other codebook.
  */
-codebook: BookRef | null, flagged: boolean, };
+codebook: BookRef | null, flagged: boolean, 
+/**
+ * None of this is told while units are coded independently and I have not coded this one.
+ */
+withheld: boolean, };

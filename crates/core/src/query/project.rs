@@ -8,7 +8,7 @@ use super::codebook::{BookRef, book_ref, codes_in};
 use super::left_out;
 use crate::format::batch::ImportRecipe;
 use crate::ids::{BatchId, CodebookId, CoderId, ProjectId};
-use crate::merge::{Decision, StateFlag};
+use crate::merge::{Decision, StateFlag, Won};
 use crate::session::Session;
 use crate::setup::Setup;
 
@@ -42,6 +42,9 @@ pub struct ProjectInfo {
     /// Who saved that, and when; `null` if it is what `project.json` says.
     pub setup_by: Option<CoderId>,
     pub setup_t: Option<u64>,
+    /// Whether units are coded independently (SPEC §4.11), and who said so last and when.
+    pub independent: bool,
+    pub independent_decided: Option<Decision>,
     /// Names in the codes column that no code has.
     pub unmatched_codes: Vec<String>,
     pub flags: Vec<StateFlag>,
@@ -147,6 +150,8 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
         setup: setup.clone(),
         setup_by: saved.map(|s| s.by.clone()),
         setup_t: saved.map(|s| s.t),
+        independent: eff.is_independent(),
+        independent_decided: eff.independent.as_ref().map(Won::decided),
         unmatched_codes: eff
             .column
             .as_ref()

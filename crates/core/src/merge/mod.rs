@@ -290,6 +290,18 @@ impl Effective {
         self.nodes.get(id)
     }
 
+    /// Whether the units of the project are coded independently (SPEC §4.11).
+    pub fn is_independent(&self) -> bool {
+        self.independent.as_ref().is_some_and(|on| on.v)
+    }
+
+    /// Whether what others said about a unit is withheld from a coder, or from somebody who is
+    /// none: units are coded independently, and they have not coded this one.
+    pub fn withholds(&self, unit: &UnitId, from: Option<&CoderId>) -> bool {
+        let state = from.and_then(|coder| self.coders.get(coder));
+        self.is_independent() && !state.is_some_and(|state| state.codes.contains_key(unit))
+    }
+
     pub fn is_live(&self, id: &NodeId) -> bool {
         self.nodes.get(id).is_some_and(|n| n.live)
     }

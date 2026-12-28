@@ -27,7 +27,8 @@ pub struct PageInfo {
     pub units: Vec<PageUnit>,
 }
 
-/// One unit as the workspace shows it.
+/// One unit as the workspace shows it: while units are coded independently, with nothing from
+/// others but how much there is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct PageUnit {
@@ -47,9 +48,22 @@ pub struct PageUnit {
     pub comments: Vec<CommentInfo>,
     /// Coders who flagged it for discussion.
     pub discuss: Vec<CoderId>,
+    /// What others did, if that is not shown here.
+    pub withheld: Option<Withheld>,
     /// The adjacent units in its group, in view order (for renderers such as `diff-prev`).
     pub prev: Option<Neighbor>,
     pub next: Option<Neighbor>,
+}
+
+/// What others did on a unit, without what they said (SPEC §4.11).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+pub struct Withheld {
+    /// How many of them coded it, and how many comments of theirs there are.
+    pub coders: usize,
+    pub comments: usize,
+    /// I have coded it, so a comparison shows all of it.
+    pub comparable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -112,11 +126,39 @@ pub(super) fn fields_of(dataset: &Dataset, unit: &Unit) -> BTreeMap<String, Stri
     fields.zip(unit.values.iter().cloned()).collect()
 }
 
-/// The unit at `position` of a walk, with everyone's work on it.
-pub(super) fn page_unit(session: &Session, all: &[Placed], position: usize) -> Option<PageUnit> {
+/// Whose work on units is shown.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Whose {
+    Everyones,
+    /// Mine, and how much there is of others.
+    Mine,
+}
+
+/// The unit at `position` of a walk, with the work on it.
+pub(super) fn page_unit(
+    session: &Session,
+    all: &[Placed],
+    position: usize,
+    whose: Whose,
+) -> Option<PageUnit> {
     let eff = session.effective();
+    let me = session.identity();
+    let shows = |coder: &CoderId| whose == Whose::Everyones || Some(coder) == me;
+    let coders = || eff.coders.iter().filter(|(coder, _)| shows(coder));
     let p = all.get(position)?;
     let id = &p.unit.id;
+    let withheld = || {
+        let others = |coder: &CoderId| !shows(coder);
+        let others_coded = eff
+            .coders
+            .iter()
+            .filter(|(c, s)| others(c) && s.codes.contains_key(id));
+        Withheld {
+            coders: others_coded.count(),
+            comments: Comments::on_unit(eff, id, others).count(),
+            comparable: !eff.withholds(id, me),
+        }
+    };
     let neighbor = |at: Option<usize>| {
         at.and_then(|i| all.get(i))
             .filter(|other| other.group == p.group)
@@ -131,27 +173,26 @@ pub(super) fn page_unit(session: &Session, all: &[Placed], position: usize) -> O
         group: p.group.iter().map(|g| (*g).to_owned()).collect(),
         fields: fields_of(session.dataset(), p.unit),
         left_out: left_out::mine(session, id),
-        codes: eff
-            .coders
-            .iter()
+        codes: coders()
             .filter_map(|(c, s)| {
                 s.codes
                     .get(id)
                     .map(|set| (c.clone(), set.iter().cloned().collect()))
             })
             .collect(),
-        consensus: eff.consensus.get(id).map(|c| ConsensusInfo {
-            codes: c.codes.iter().cloned().collect(),
-            by: c.by.clone(),
-            t: c.t,
-        }),
-        comments: Comments::on_unit(eff, id).list(),
-        discuss: eff
-            .coders
-            .iter()
+        consensus: (eff.consensus.get(id))
+            .filter(|_| whose == Whose::Everyones)
+            .map(|c| ConsensusInfo {
+                codes: c.codes.iter().cloned().collect(),
+                by: c.by.clone(),
+                t: c.t,
+            }),
+        comments: Comments::on_unit(eff, id, shows).list(),
+        discuss: coders()
             .filter(|(_, s)| s.discuss.contains(id))
             .map(|(c, _)| c.clone())
             .collect(),
+        withheld: (whose == Whose::Mine).then(withheld),
         prev: neighbor(position.checked_sub(1)),
         next: neighbor(position.checked_add(1)),
     })
@@ -167,9 +208,14 @@ pub(super) fn page_of(
     let size = view.page_size as usize;
     let (state, me) = (session.effective(), session.identity());
     let filters = view.filters.iter().map(|f| describe(f, state, me));
+    let whose = if state.is_independent() {
+        Whose::Mine
+    } else {
+        Whose::Everyones
+    };
     let units = (page.saturating_mul(size)..all.len())
         .take(size)
-        .filter_map(|position| page_unit(session, &all, position))
+        .filter_map(|position| page_unit(session, &all, position, whose))
         .collect();
     Ok(PageInfo {
         filters: filters.collect(),

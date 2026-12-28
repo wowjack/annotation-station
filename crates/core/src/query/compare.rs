@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use super::page::{PageUnit, page_unit, placed};
+use super::page::{PageUnit, Whose, page_unit, placed};
 use crate::agreement::{AgreementInfo, PairAgreement, Tally};
 use crate::error::{CoreError, Result};
 use crate::ids::{CoderId, NodeId};
@@ -29,6 +29,9 @@ pub enum Show {
 pub struct CompareInfo {
     /// Units in scope.
     pub in_scope: usize,
+    /// Those of them that are not listed because I have not coded them, while units are coded
+    /// independently.
+    pub withheld: usize,
     /// Units listed, over all pages.
     pub total: usize,
     pub pages: usize,
@@ -77,12 +80,16 @@ pub(super) fn compare(
     let size = (view.page_size as usize).max(1);
 
     let mut listed = Vec::new();
-    let (mut unanimous, mut unanimous_replacing) = (0, 0);
+    let (mut withheld, mut unanimous, mut unanimous_replacing) = (0, 0, 0);
     for (position, p) in all.iter().enumerate() {
         if !in_scope.contains_key(&p.index) {
             continue;
         }
         let unit = p.unit;
+        if eff.withholds(&unit.id, session.identity()) {
+            withheld += 1;
+            continue;
+        }
         let current = eff.consensus.get(&unit.id);
         if let Some(set) = eff.unanimous(&unit.id)
             && current.is_none_or(|c| &c.codes != set)
@@ -103,6 +110,7 @@ pub(super) fn compare(
     let page = page.min(pages.saturating_sub(1));
     Ok(CompareInfo {
         in_scope: in_scope.len(),
+        withheld,
         total: listed.len(),
         pages,
         page,
@@ -112,7 +120,7 @@ pub(super) fn compare(
             .take(size)
             .filter_map(|(position, disagreement)| {
                 Some(CompareUnit {
-                    unit: page_unit(session, &all, *position)?,
+                    unit: page_unit(session, &all, *position, Whose::Everyones)?,
                     disagreement: *disagreement,
                 })
             })

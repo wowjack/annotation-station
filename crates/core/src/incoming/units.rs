@@ -58,10 +58,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
     let mine = rulings(&basis.copies.mine, &|id| here.contains(id));
     let theirs = rulings(&basis.copies.theirs, &|id| there.contains(id));
     let mut before = rulings(&Docs::new(), &|id| here.contains(id) && there.contains(id));
-    let mut now = Rulings::of(&basis.copies.mine.values().collect::<Vec<_>>());
-    for id in there.difference(here) {
-        now.batches.insert(id.clone(), ruling(basis, false));
-    }
+    let now = as_it_is(basis);
     let mut all = rulings(&basis.copies.joined, &|_| true);
 
     for unit in &basis.units {
@@ -150,6 +147,15 @@ fn batches(basis: &Basis, choices: &Choices, out: &mut Outcome) -> BTreeMap<Batc
         all.insert(id.clone(), wanted);
     }
     all
+}
+
+/// What counts in my copy, where the batches that only the other one has do not.
+pub(super) fn as_it_is(basis: &Basis) -> Rulings {
+    let mut rulings = Rulings::of(&basis.copies.mine.values().collect::<Vec<_>>());
+    for id in basis.batches_there.difference(&basis.batches_here) {
+        rulings.batches.insert(id.clone(), ruling(basis, false));
+    }
+    rulings
 }
 
 fn ruling<T>(basis: &Basis, v: T) -> Won<T> {

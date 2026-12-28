@@ -407,7 +407,11 @@ impl Incoming {
     }
 
     fn view(&self, change: &Change) -> ChangeView {
-        let [before, mine, theirs] = self.said(&change.change);
+        let mut said = self.said(&change.change);
+        if self.is_withheld(change) {
+            said = said.map(|value| value.map(Value::withheld));
+        }
+        let [before, mine, theirs] = said;
         let mut named: Vec<&NodeId> = match &change.why {
             Some(
                 Why::ChangedSince { nodes, .. }
@@ -437,6 +441,24 @@ impl Incoming {
         }
     }
 
+    /// Whether what others said about a unit is withheld from me (SPEC §4.11).
+    fn withholds(&self, unit: &UnitId) -> bool {
+        let shown = self.not_withheld.as_ref();
+        shown.is_some_and(|units| !units.contains(unit))
+    }
+
+    /// Whether what a change is about is withheld: what others said, unless I have to decide
+    /// about it.
+    fn is_withheld(&self, change: &Change) -> bool {
+        let theirs = match &change.change {
+            About::Coding { coder, .. } | About::Comment { coder, .. } => coder != &self.me,
+            About::Consensus { .. } => !change.ask,
+            _ => false,
+        };
+        let on = || self.commented_on(&change.change);
+        theirs && matches!(on(), Some(CommentedOn::Unit { unit }) if self.withholds(&unit))
+    }
+
     /// What a note about something is on.
     fn commented_on(&self, about: &About) -> Option<CommentedOn> {
         match about {
@@ -462,7 +484,7 @@ impl Incoming {
         let About::Coding { coder, unit } = about else {
             return false;
         };
-        if coder == &self.me {
+        if coder == &self.me || self.withholds(unit) {
             return false;
         }
         let of = |coder| Sides::of(coder, unit, self.outcome.left_out_until(coder), &self.basis);

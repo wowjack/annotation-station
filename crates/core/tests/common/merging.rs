@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use annotation_station_core::comments::Comments;
 use annotation_station_core::format::coder::CommentedOn;
-use annotation_station_core::ids::NodeId;
+use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::incoming::{
     About, Change, Chip, Choice, Decisions, Incoming, Listing, MergeFilter, MergeItem, Section,
     Which,
@@ -419,6 +419,10 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         let Some(CommentedOn::Unit { unit }) = &detail.on else {
             continue;
         };
+        let me = before.identity();
+        let withheld = before.effective().withholds(unit, me);
+        assert_eq!(detail.withheld, withheld, "{}", told("what is withheld"));
+        let shows = |coder: &CoderId| !withheld || Some(coder) == me;
         let counts = after.dataset().unit(unit);
         let fields = after.dataset().fields().iter().cloned();
         if let Some(unit) = counts {
@@ -427,7 +431,7 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         } else {
             continue; // nothing on it counts
         }
-        let comments = Comments::on_unit(after.effective(), unit).list();
+        let comments = Comments::on_unit(after.effective(), unit, shows).list();
         assert_eq!(detail.comments, comments, "{}", told("comments on a unit"));
         let codes_of = |chips: &Vec<Chip>, state: &Effective| {
             let there = chips.iter().filter(|chip| !chip.gone);
@@ -446,6 +450,10 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
             let codes = of.and_then(|of| of.codes.get(unit)).cloned();
             let flag = of.is_some_and(|of| of.discuss.contains(unit));
             let shown = detail.codings.iter().find(|of| &of.coder == coder);
+            if !shows(coder) {
+                assert_eq!(shown, None, "{}", told("something withheld"));
+                continue;
+            }
             let shown_codes = shown.and_then(|of| codes_of(of.codes.as_ref()?, &eff));
             assert_eq!(
                 shown_codes,
@@ -460,7 +468,8 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         if not_shown(eff) || before.effective().known_book(&my_codebook).is_err() {
             continue;
         }
-        let agreed = eff.consensus.get(unit).map(|c| c.codes.clone());
+        let agreed = eff.consensus.get(unit).filter(|_| !withheld);
+        let agreed = agreed.map(|c| c.codes.clone());
         let shown = detail.consensus.as_ref();
         let shown = shown.and_then(|chips| codes_of(chips, eff));
         assert_eq!(shown, agreed, "{}", told(&format!("agreed on {unit}")));

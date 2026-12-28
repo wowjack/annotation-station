@@ -27,6 +27,10 @@ codings: Array<UnitCodes>, consensus: Array<Chip> | null,
  */
 comments: Array<CommentInfo>, 
 /**
+ * What others said about the unit is withheld from me, so it is not among these.
+ */
+withheld: boolean, 
+/**
  * The comment that a comment replies to.
  */
 reply_to: Quote | null, 

@@ -225,7 +225,8 @@ fn a_coding_counts_again_when_its_coder_changes_it() {
     assert_eq!(shown[1]["codes"][bo.as_str()], Value::Null);
     assert_eq!(counts(&t.ana), json!({bo.as_str(): 1}));
     let units = &list(&t.ana)[0]["what"]["units"];
-    let flag = json!({"unit": "u1", "codes": null, "codebook": null, "flagged": true});
+    let flag =
+        json!({"unit": "u1", "codes": null, "codebook": null, "flagged": true, "withheld": false});
     assert_eq!(units[0], flag);
     assert_eq!(units[1]["codes"], json!([t.fear]));
 
@@ -236,7 +237,7 @@ fn a_coding_counts_again_when_its_coder_changes_it() {
     let own = json!({
         "decided": {"t": 200, "by": t.ids[0]},
         "with_all": false,
-        "coding": {"unit": "u2", "codes": [t.fear], "codebook": null, "flagged": false},
+        "coding": {"unit": "u2", "codes": [t.fear], "codebook": null, "flagged": false, "withheld": false},
     });
     assert_eq!(shown[1]["left_out"], own);
     assert_eq!(page(&t.ana)[1]["left_out"], Value::Null);
@@ -390,7 +391,7 @@ fn switching_codebooks_does_not_bring_anything_back() {
     assert_eq!(shown[0]["codes"][bo.as_str()], Value::Null);
     assert_eq!(shown[1]["codes"][bo.as_str()], json!([t.fear]));
     let original = json!({"id": "b_0000000000", "name": "Codebook"});
-    let coding = json!({"unit": "u1", "codes": null, "codebook": original, "flagged": true});
+    let coding = json!({"unit": "u1", "codes": null, "codebook": original, "flagged": true, "withheld": false});
     assert_eq!(shown[0]["left_out"]["coding"], coding);
     // It is not one of those to look at again.
     let outdated = ask(&t.bo, json!({"query": "outdated", "unit": "u1"}));

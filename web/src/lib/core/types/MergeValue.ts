@@ -30,4 +30,4 @@ counts: boolean, codings: number, comments: number, } | { "value": "import", uni
 /**
  * How many of them my copy does not have.
  */
-new: number, counts: boolean, };
+new: number, counts: boolean, } | { "value": "withheld", };

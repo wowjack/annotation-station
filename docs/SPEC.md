@@ -29,6 +29,7 @@ results.
 | **Comment**, **flag** | A remark under a coder's name on a unit, a code or a group, which others can reply to, and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
 | **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
+| **Withheld** | Said by others about a unit that I have not coded yet, and not shown to me before I have, while units are coded independently (§4.11). |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
@@ -228,7 +229,8 @@ be downloaded and removed.
 
 - Everyone works in their own copy of the project. A copy holds everybody's work as it was when
   the copy was passed on. What they did since comes in by merging their file (§3.8).
-- Other coders' codings, comments and flags are always visible.
+- Other coders' codings, comments and flags are visible, unless units are coded independently
+  (§4.11).
 - **Project info** lists the coders. One whose computer's clock is far ahead is named in a
   banner, because times shown may then be off.
 
@@ -531,7 +533,7 @@ Keys act only when focus is not in a text field. There are no per-code hotkeys.
 - Applying a code to 200 selected units results in one save and all 200 codings.
 - A unit on which nothing applies counts as coded in every filter, count, agreement figure and
   export; one without any mark or code counts in none.
-- Other coders' codings are shown beside mine.
+- Other coders' codings are shown beside mine, unless units are coded independently.
 - The last place, layout and order of the groups are restored when the project is reopened in the same
   browser.
 
@@ -592,6 +594,8 @@ of them. Each takes effect at once, and the menu says how many units are left.
   skips none. Nothing but the coder's own moving changes which units are on the screen: their
   own changes do not, whatever filters they started with.
 - Everybody starts with the filters of the setup (§6.1), if it has any.
+- While units are coded independently, some filters find only units that I have coded (§4.11). The
+  menu says so.
 - Filters are the coder's own. They are saved nowhere, not even in the browser, because they
   can hold study data; they are gone when the project is closed. Only the setup's, which are
   part of the project, are saved: in the project.
@@ -614,6 +618,40 @@ coder's own, remembered in this browser, and never part of a project.
 AC: a choice shows at once, after a reload and in other tabs; every theme meets WCAG AA in the light
 and the dark.
 
+### 4.11 Coding independently
+
+Agreement (§8) says most if nobody knew what the others had said. **Units are coded independently**
+is a setting of the project, in Project info, the same for everybody. Anyone can turn it on and off,
+and it reaches the others like every change of the project (§3.8). It is off at first.
+
+While it is on:
+
+- What others said about a unit is **withheld** from me until I have coded the unit: their codes,
+  flags and comments, and the consensus. That they have coded it, and that there is a consensus, is
+  not. The codes that came with the data (§6.5) are others', too.
+- The workspace shows only my own work, also on units that I have coded. Otherwise the codes of
+  others would appear with the first of several that I apply. It says how many others have coded
+  the unit, and how many comments of theirs there are. On a unit that I have coded, **Compare**
+  beside that opens Compare with this unit.
+- Compare lists only units that I have coded, and says how many it does not list. **Accept
+  unanimous** is about these, too, and no consensus can be set for others.
+- A filter about what others said (nothing applies, a code, flagged, disagreement) finds only units
+  that I have coded.
+- The merge viewer and the list of what is left out say that there is something, but not what. Only
+  what I have to decide is shown: a consensus that both copies set differently.
+- Figures are not withheld. Agreement, Summary, how often a code is used and how much everybody has
+  coded are the same for everybody, also for the few units that somebody selects. So are exports, and
+  the Export dialog says that they have everybody's codes.
+
+I have coded a unit if I coded it with the codebook that I look through. After I change to another
+codebook, a unit that waits for review (§5.7) is one that I have not coded.
+
+This is no access control: the project's file holds everything, and anyone can turn the setting off.
+
+AC: with the setting on, nothing but figures, exports and a consensus that I have to decide about
+tells what others said about a unit that I have not coded; once I have coded it, Compare shows all of
+it; figures and exports are the same with the setting on and off (`e2e/test_independent.py`,
+`crates/core/tests/independent.rs`).
 
 ## 5. Codebook
 
@@ -687,6 +725,7 @@ coder's own and remembered in this browser.
 
 - In a coder's column is a circle in the code's color if they applied the code, and nothing
   otherwise. Their names stand upright above the columns.
+- While units are coded independently, there are no such columns (§4.11).
 - Agreement is in §8, and the consensus is made in Compare (§7).
 
 AC: the circles match the coder files, and each is in its coder's column.
@@ -893,7 +932,7 @@ or the units that codes came in on in my last merge, as far as they count): the 
 shows in tables, one column per coder with their coding, the consensus column, and one that counts
 comments and flags and opens them. Rows where coders differ are marked.
 Show: **all**, **disagreements** (as defined by the `disagreement` filter), or **unresolved** (no
-consensus).
+consensus). While units are coded independently, only those that I have coded are listed (§4.11).
 
 ### 7.2 Consensus
 
@@ -954,8 +993,9 @@ A unit that only one of the compared coders has coded cannot be compared and is 
 Definitions and formulas: `crates/core/ARCHITECTURE.md` §9. Agreement is computed for
 codes only, not for groups.
 
-Because coders can always see each other's codes, these figures describe agreement
-between codings that were not necessarily made independently.
+Unless units are coded independently (§4.11), coders can see each other's codes. The figures then
+describe agreement between codings that were not necessarily made independently, and the screen says
+so.
 
 ### 8.4 AC
 
@@ -1029,7 +1069,7 @@ Stated so that their absence is a decision, not an oversight.
 - Undo/redo; per-code keyboard shortcuts.
 - Editing units in the app. New values come with a file (§2.7).
 - Codes limited to certain questions.
-- Blind coding; assignments; coding rounds; a done-marker.
+- Assignments; coding rounds; a done-marker.
 - Agreement at group level; pooled κ; set-based α.
 - Encryption or any app-level access control; authenticated identity.
 - A desktop app; offline installation; mobile browsers.

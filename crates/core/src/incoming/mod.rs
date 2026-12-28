@@ -63,6 +63,9 @@ pub struct Incoming {
     /// How my copy is set up, and the codebook I code with.
     setup: Setup,
     my_codebook: CodebookId,
+    /// The units that I have coded, if units are coded independently: what others said about the
+    /// rest is withheld.
+    not_withheld: Option<BTreeSet<UnitId>>,
     /// The codes and groups of each codebook, for showing them in place.
     trees: BTreeMap<CodebookId, Tree>,
     /// What new codes and groups may be the same as, once anybody asks.
@@ -221,6 +224,12 @@ impl Basis {
     }
 }
 
+fn not_withheld(state: &Effective, me: &CoderId) -> Option<BTreeSet<UnitId>> {
+    let mine = state.coders.get(me).into_iter();
+    let coded = || mine.flat_map(|mine| mine.codes.keys().cloned()).collect();
+    state.is_independent().then(coded)
+}
+
 /// A document with nothing but the codebooks, and without what was agreed on.
 fn without_work(doc: &CoderDoc) -> CoderDoc {
     let mut bare = CoderDoc::new(doc.project.clone(), doc.coder.clone(), doc.name.clone());
@@ -286,6 +295,7 @@ impl Incoming {
             likely: OnceCell::new(),
             setup: session.setup().0.clone(),
             my_codebook: session.my_codebook(),
+            not_withheld: not_withheld(session.effective(), me),
             outcome: Outcome::of(&basis, &decisions),
             me: me.clone(),
             copy: session.copy(),

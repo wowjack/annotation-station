@@ -78,6 +78,7 @@ pub enum Seed {
     Comment(u8, bool, Option<u8>),
     /// Which one, and whether it is deleted or edited.
     Recomment(u8, bool),
+    Independent(bool),
     Discuss(u8, bool),
     /// What to call it, and where to put it.
     Create(bool, u8, Option<u8>),
@@ -106,6 +107,7 @@ pub fn seed() -> impl Strategy<Value = Seed> {
         (list(), any::<bool>()).prop_map(|(u, on)| Seed::NothingApplies(u, on)),
         (i(), any::<bool>(), prop::option::of(i())).prop_map(|(u, b, r)| Seed::Comment(u, b, r)),
         (i(), any::<bool>()).prop_map(|(c, b)| Seed::Recomment(c, b)),
+        any::<bool>().prop_map(Seed::Independent),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Discuss(u, b)),
         (any::<bool>(), i(), prop::option::of(i())).prop_map(|(g, n, p)| Seed::Create(g, n, p)),
         (
@@ -188,6 +190,7 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
                 }
             }
         }
+        Seed::Independent(on) => Command::SetIndependent { on: *on },
         Seed::Discuss(u, b) => Command::SetDiscuss {
             unit: pick(&units, *u)?,
             on: *b,

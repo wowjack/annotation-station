@@ -7,6 +7,11 @@ export type CompareInfo = {
  */
 in_scope: number, 
 /**
+ * Those of them that are not listed because I have not coded them, while units are coded
+ * independently.
+ */
+withheld: number, 
+/**
  * Units listed, over all pages.
  */
 total: number, pages: number, 

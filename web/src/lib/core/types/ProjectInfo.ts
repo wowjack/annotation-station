@@ -4,6 +4,7 @@ import type { BookRef } from "./BookRef";
 import type { CodebookId } from "./CodebookId";
 import type { CoderId } from "./CoderId";
 import type { CoderInfo } from "./CoderInfo";
+import type { Decision } from "./Decision";
 import type { ProjectId } from "./ProjectId";
 import type { Setup } from "./Setup";
 import type { StateFlag } from "./StateFlag";
@@ -44,6 +45,10 @@ setup: Setup,
  * Who saved that, and when; `null` if it is what `project.json` says.
  */
 setup_by: CoderId | null, setup_t: number | null, 
+/**
+ * Whether units are coded independently (SPEC §4.11), and who said so last and when.
+ */
+independent: boolean, independent_decided: Decision | null, 
 /**
  * Names in the codes column that no code has.
  */

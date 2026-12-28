@@ -6,9 +6,11 @@ import type { ConsensusInfo } from "./ConsensusInfo";
 import type { Neighbor } from "./Neighbor";
 import type { OwnLeftOut } from "./OwnLeftOut";
 import type { UnitId } from "./UnitId";
+import type { Withheld } from "./Withheld";
 
 /**
- * One unit as the workspace shows it.
+ * One unit as the workspace shows it: while units are coded independently, with nothing from
+ * others but how much there is.
  */
 export type PageUnit = { id: UnitId, 
 /**
@@ -39,6 +41,10 @@ comments: Array<CommentInfo>,
  * Coders who flagged it for discussion.
  */
 discuss: Array<CoderId>, 
+/**
+ * What others did, if that is not shown here.
+ */
+withheld: Withheld | null, 
 /**
  * The adjacent units in its group, in view order (for renderers such as `diff-prev`).
  */

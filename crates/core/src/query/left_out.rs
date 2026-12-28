@@ -68,6 +68,8 @@ pub struct LeftOutCoding {
     /// That other codebook.
     pub codebook: Option<BookRef>,
     pub flagged: bool,
+    /// None of this is told while units are coded independently and I have not coded this one.
+    pub withheld: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -77,7 +79,8 @@ pub struct LeftOutComment {
     pub on: CommentedOn,
     /// The code or group it is on, if the codebook has it.
     pub node: Option<NodeRef>,
-    pub text: String,
+    /// `null` if it is withheld.
+    pub text: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -150,6 +153,7 @@ impl<'a> Said<'a> {
                 .map(|set| set.into_iter().collect()),
             codebook: (codes.is_some() && !here).then(|| book_ref(eff, &book)),
             flagged: self.flag.iter().flatten().any(which),
+            withheld: false,
         }
     }
 }
@@ -173,11 +177,23 @@ pub(super) fn left_out(session: &Session) -> LeftOutInfo {
         let mut comments: BTreeMap<Decision, Vec<LeftOutComment>> = BTreeMap::new();
         let mut with_all: Option<(Decision, usize, usize)> = None;
         let counting = |unit: &UnitId| session.dataset().unit(unit).is_some();
+        let me = session.identity();
+        let withheld = |unit: &UnitId| Some(coder) != me && eff.withholds(unit, me);
 
         for (unit, regs) in doc.units.iter().filter(|(id, _)| counting(id)) {
             let said = Said::on(eff, left_out, unit, regs);
             if let Some(decided) = said.outs().find_map(alone) {
-                let coding = said.coding(eff, unit, regs, |out| alone(out).is_some());
+                let coding = if withheld(unit) {
+                    LeftOutCoding {
+                        unit: unit.clone(),
+                        codes: None,
+                        codebook: None,
+                        flagged: false,
+                        withheld: true,
+                    }
+                } else {
+                    said.coding(eff, unit, regs, |out| alone(out).is_some())
+                };
                 codings.entry(decided.clone()).or_default().push(coding);
             }
             for out in said.outs() {
@@ -199,9 +215,9 @@ pub(super) fn left_out(session: &Session) -> LeftOutInfo {
             }
             match left_out.comment(id, comment.t) {
                 Some(Out::Alone(decided)) => {
-                    let node = match &on {
-                        CommentedOn::Unit { .. } => None,
-                        CommentedOn::Node { node } => eff.node(node),
+                    let (node, told) = match &on {
+                        CommentedOn::Unit { unit } => (None, !withheld(unit)),
+                        CommentedOn::Node { node } => (eff.node(node), true),
                     };
                     comments.entry(decided).or_default().push(LeftOutComment {
                         id: id.clone(),
@@ -210,7 +226,7 @@ pub(super) fn left_out(session: &Session) -> LeftOutInfo {
                             name: node.name.clone(),
                         }),
                         on,
-                        text: comment.v.text.clone(),
+                        text: told.then(|| comment.v.text.clone()),
                     });
                 }
                 Some(Out::WithAll(decided)) => with_all.get_or_insert((decided, 0, 0)).2 += 1,

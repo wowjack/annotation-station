@@ -81,7 +81,7 @@ fn prepare<'a>(filter: &'a Filter, eff: &Effective) -> Prepared<'a> {
 }
 
 /// Whether one of the codings of `by` on a unit passes `test`; `None` if there is no such
-/// coder.
+/// coder, or if what they say is withheld from `me`.
 fn any_coding(
     ctx: &Context,
     by: &Who,
@@ -89,6 +89,9 @@ fn any_coding(
     test: impl Fn(&BTreeSet<CodeId>) -> bool,
 ) -> Option<bool> {
     let eff = ctx.effective;
+    if withheld(ctx, by, unit) {
+        return None;
+    }
     Some(match by {
         Who::Anyone => eff
             .coders
@@ -104,6 +107,25 @@ fn any_coding(
     })
 }
 
+/// Whether what `by` said about a unit is withheld from `me`.
+fn withheld(ctx: &Context, by: &Who, unit: &UnitId) -> bool {
+    let mine = ctx.me.is_some() && who_coder(ctx.me, by) == ctx.me;
+    !mine && ctx.effective.withholds(unit, ctx.me)
+}
+
+/// Whether `by` coded a unit, which is never withheld; `None` if there is no such coder.
+fn coded(ctx: &Context, by: &Who, unit: &UnitId) -> Option<bool> {
+    let eff = ctx.effective;
+    Some(match by {
+        Who::Anyone => eff.coders.values().any(|s| s.codes.contains_key(unit)),
+        Who::Consensus => eff.consensus.contains_key(unit),
+        Who::Me | Who::Coder(_) => {
+            let state = eff.coders.get(who_coder(ctx.me, by)?)?;
+            state.codes.contains_key(unit)
+        }
+    })
+}
+
 fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> bool {
     let id = &unit.id;
     let eff = ctx.effective;
@@ -111,18 +133,24 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
         Filter::FieldIs { field, values } => (ctx.dataset.field_index(field))
             .is_some_and(|f| values.iter().any(|v| v == unit.value(f))),
         Filter::Text { query } => contains(ctx, index, query),
-        Filter::Coded { by, coded } => any_coding(ctx, by, id, |_| true) == Some(*coded),
+        Filter::Coded { by, coded: wanted } => coded(ctx, by, id) == Some(*wanted),
         Filter::NothingApplies { by } => any_coding(ctx, by, id, BTreeSet::is_empty) == Some(true),
         Filter::HasCode { by, has, .. } => {
             any_coding(ctx, by, id, |set| !set.is_disjoint(&prepared.codes)) == Some(*has)
         }
-        Filter::Discuss { by } => match by {
-            Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
-            _ => who_coder(ctx.me, by)
-                .and_then(|c| eff.coders.get(c))
-                .is_some_and(|s| s.discuss.contains(id)),
-        },
-        Filter::Disagreement {} => eff.disagreement(id),
+        Filter::Discuss { by } => {
+            let flagged = |coder: Option<&CoderId>| {
+                let state = coder.and_then(|coder| eff.coders.get(coder));
+                state.is_some_and(|state| state.discuss.contains(id))
+            };
+            match by {
+                // My own flag is no secret.
+                Who::Anyone if withheld(ctx, by, id) => flagged(ctx.me),
+                Who::Anyone => eff.coders.values().any(|s| s.discuss.contains(id)),
+                _ => !withheld(ctx, by, id) && flagged(who_coder(ctx.me, by)),
+            }
+        }
+        Filter::Disagreement {} => !eff.withholds(id, ctx.me) && eff.disagreement(id),
         Filter::OtherCodebook { by } => match by {
             Who::Anyone => eff.coders.values().any(|s| s.elsewhere.contains_key(id)),
             _ => who_coder(ctx.me, by)

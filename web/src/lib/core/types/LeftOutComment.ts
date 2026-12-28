@@ -7,4 +7,8 @@ export type LeftOutComment = { id: CommentId, on: CommentedOn,
 /**
  * The code or group it is on, if the codebook has it.
  */
-node: NodeRef | null, text: string, };
+node: NodeRef | null, 
+/**
+ * `null` if it is withheld.
+ */
+text: string | null, };

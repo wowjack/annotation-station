@@ -9,6 +9,7 @@ use crate::error::{CoreError, Result};
 use crate::format::coder::CodeSet;
 use crate::ids::{CodeId, CodebookId, CoderId, UnitId};
 use crate::merge::Effective;
+use crate::model::Unit;
 use crate::view::{Scope, engine};
 
 pub(super) fn set_codes(
@@ -90,6 +91,18 @@ pub(super) fn set_nothing_applies(
     Ok(())
 }
 
+/// Refuses a unit about which others said what I am not to know yet: nobody can agree to that.
+fn not_withheld(ctx: &Context, id: &UnitId) -> Result<()> {
+    unit(ctx, id)?;
+    if ctx.effective.withholds(id, Some(&ctx.mine.coder)) {
+        return Err(CoreError::invalid_request(format!(
+            "units are coded independently; code {id} before you decide on its consensus"
+        ))
+        .with("unit", id));
+    }
+    Ok(())
+}
+
 pub(super) fn set_consensus(
     units: &[UnitId],
     codes: Option<&[CodeId]>,
@@ -97,7 +110,7 @@ pub(super) fn set_consensus(
     p: &mut Plan,
 ) -> Result<()> {
     let eff = ctx.effective;
-    units.iter().try_for_each(|u| unit(ctx, u))?;
+    units.iter().try_for_each(|u| not_withheld(ctx, u))?;
     let mut listed = codes.into_iter().flatten();
     listed.try_for_each(|c| live_code(ctx, c))?;
     let agreed: Option<BTreeSet<CodeId>> = codes.map(|c| c.iter().cloned().collect());
@@ -114,7 +127,7 @@ pub(super) fn accept_coder(
     p: &mut Plan,
 ) -> Result<()> {
     let eff = ctx.effective;
-    units.iter().try_for_each(|u| unit(ctx, u))?;
+    units.iter().try_for_each(|u| not_withheld(ctx, u))?;
     let theirs = eff.coders.get(coder).ok_or_else(|| {
         CoreError::invalid_request(format!("there is no coder {coder}")).with("coder", coder)
     })?;
@@ -134,7 +147,9 @@ pub(super) fn accept_unanimous(scope: &Scope, ctx: &Context, p: &mut Plan) -> Re
         me: Some(&ctx.mine.coder),
         search_text: ctx.search_text,
     };
-    for u in engine::scope_units(scope, &view_context)?.values() {
+    let in_scope = engine::scope_units(scope, &view_context)?;
+    let shown = |u: &&&Unit| !eff.withholds(&u.id, Some(&ctx.mine.coder));
+    for u in in_scope.values().filter(shown) {
         if let Some(set) = eff.unanimous(&u.id) {
             agree(eff, &u.id, Some(set), p);
         }

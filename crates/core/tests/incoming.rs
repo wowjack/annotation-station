@@ -554,8 +554,8 @@ fn settings_come_in_part_by_part() {
         let c = after(&[], &[setup_with(part, value)]);
         comes_in(&c, &[json!({"about": "setup", "part": part})]);
     }
-    let on = json!({"act": "independent", "on": true});
-    let off = json!({"act": "independent", "on": false});
+    let on = json!({"command": "set_independent", "on": true});
+    let off = json!({"command": "set_independent", "on": false});
     let change = [json!({"about": "independent"})];
     comes_in(&after(&[], from_ref(&on)), &change);
     comes_in(&after(&[on], &[off]), &change);

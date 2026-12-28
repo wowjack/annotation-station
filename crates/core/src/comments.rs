@@ -75,13 +75,14 @@ impl<'a> Comments<'a> {
     /// Everybody's comments on a unit, or on a code or group and what is merged into it.
     pub fn on(eff: &'a Effective, on: &CommentedOn) -> Self {
         match on {
-            CommentedOn::Unit { unit } => Self::on_unit(eff, unit),
+            CommentedOn::Unit { unit } => Self::on_unit(eff, unit, |_| true),
             CommentedOn::Node { node } => Self::on_node(eff, node),
         }
     }
 
-    pub fn on_unit(eff: &'a Effective, unit: &UnitId) -> Self {
-        let coders = eff.coders.iter();
+    /// The comments of some of the coders on a unit.
+    pub fn on_unit(eff: &'a Effective, unit: &UnitId, by: impl Fn(&CoderId) -> bool) -> Self {
+        let coders = eff.coders.iter().filter(|(coder, _)| by(coder));
         let comments = coders.flat_map(|(coder, state)| {
             let comments = state.comments.get(unit).into_iter().flatten();
             comments.map(move |comment| Entry::of(coder, state, None, comment))

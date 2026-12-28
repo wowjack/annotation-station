@@ -351,7 +351,7 @@ fn each_change_says_what_the_copies_say() {
     c.act("bo", &again);
     says(&c, &comment, none(), said("Hm"), said("Hm!"));
 
-    let independent = json!({"act": "independent", "on": true});
+    let independent = json!({"command": "set_independent", "on": true});
     let c = apart(&[], &[], &[independent]);
     says(
         &c,
