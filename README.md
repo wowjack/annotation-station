@@ -11,7 +11,7 @@ project files you send each other.
 - Walks through the units as the project describes them (which columns group, order and show
   them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
   everything without a code or with a certain one. Source code can have syntax colors or show the
-  changes since the previous snapshot.
+  changes since the previous snapshot, and one key switches between the two.
 - Applies codes by mouse or keyboard, one unit at a time or many, with comments and flags. "Nothing
   applies" tells a unit without a fitting code from one not coded yet.
 - **Merges teammates' project files.** Everything new in a file (coders, codes, codings, units,

@@ -16,6 +16,7 @@
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
 	import CommentsDialog from "$lib/workspace/components/CommentsDialog.svelte";
 	import Field from "$lib/workspace/components/Field.svelte";
+	import FieldName from "$lib/workspace/components/FieldName.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { Nothing, ScopeKind, WorkspaceState } from "$lib/workspace/state.svelte";
@@ -185,7 +186,7 @@
 						<Table.Row>
 							<Table.Head><span class="sr-only">Differs</span></Table.Head>
 							{#each ws.tableFields as shown, i (i)}
-								<Table.Head>{shown.field}</Table.Head>
+								<Table.Head><FieldName {ws} {shown} /></Table.Head>
 							{/each}
 							{#each ws.coders as coder (coder.id)}
 								<Table.Head data-testid="coder-column"
@@ -227,6 +228,7 @@
 											{shown}
 											search={scopeKind === "view" ? ws.walk.search || null : null}
 											codes={ws.codeLookup}
+											full={ws.fullCode}
 										/>
 									</Table.Cell>
 								{/each}

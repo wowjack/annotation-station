@@ -3,9 +3,9 @@ Shiki loaded only when a unit shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."
 
 import csv
 
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
-from helpers import changed_setup, create_project, show_one_field
+from helpers import changed_setup, choose_layout, create_project, reopen_as, show_one_field
 
 # Rows of e2e/fixtures/snapshots.csv are out of time order; grouped by student
 # and sorted by timestamp they come as: S1 09:00, 09:10, 09:20; S2 10:00, 10:05; S3.
@@ -101,6 +101,48 @@ def test_diff_prev_shows_exactly_the_expected_changes(page: Page, app_url: str) 
     assert [m.strip() for m in marks] == ["", "", "+", "+", "", "−", "−"]
     # Shiki came in pieces: its core, two themes and the one language used.
     assert [n.split("-")[1] for n in shiki(requests)] == ["github", "github", "python", "shiki"]
+
+
+def test_the_full_code_can_be_shown_instead_of_the_changes(page: Page, app_url: str) -> None:
+    create_project(page, app_url, fixture="snapshots.csv", units=6)
+    show_code(page, "diff-prev", "python")
+    diffs, codes = page.get_by_test_id("diff"), page.get_by_test_id("code")
+    expect(diffs).to_have_count(len(EXPECTED))
+
+    def choose(within: Locator, what: str) -> None:
+        choice = within.get_by_role("group", name="What to show of code")
+        choice.get_by_role("button", name=what).click()
+        expect(choice.locator("[aria-pressed=true]")).to_have_text(what)
+
+    # The choice on one unit is for all of them.
+    choose(unit(page, "r3"), "Full code")
+    expect(diffs).to_have_count(0)
+    expect(codes).to_have_count(len(WALK))
+    expect(unit(page, "r3").get_by_test_id("code").locator("tr")).to_have_count(5)
+    expect(unit(page, "r3").get_by_test_id("code")).to_have_attribute("data-colored", "true")
+    # It stays while one walks on, and `d` switches back and forth.
+    choose_layout(page, "focus")
+    expect(unit(page, "r3").get_by_test_id("code")).to_be_visible()
+    page.get_by_test_id("position").click()  # out of the field: keys act on the units
+    page.keyboard.press("ArrowLeft")
+    expect(unit(page, "r7").get_by_test_id("code")).to_be_visible()
+    page.keyboard.press("d")
+    expect(unit(page, "r7").get_by_test_id("diff")).to_be_visible()
+    page.keyboard.press("ArrowRight")
+    expect(unit(page, "r3").get_by_test_id("diff")).to_be_visible()
+    page.keyboard.press("d")
+    expect(unit(page, "r3").get_by_test_id("code")).to_be_visible()
+    # It is remembered in this browser, and is the same in the table and in Compare.
+    reopen_as(page, "snapshots", "Alex")
+    expect(codes).to_have_count(1)
+    choose_layout(page, "table")
+    expect(codes).to_have_count(len(WALK))
+    choose(page.get_by_role("main"), "Changes")
+    expect(diffs).to_have_count(len(EXPECTED))
+    page.get_by_role("button", name="Compare").click()
+    expect(diffs).to_have_count(len(EXPECTED))
+    choose(page.get_by_test_id("compare"), "Full code")
+    expect(codes).to_have_count(len(WALK))
 
 
 def test_code_numbers_lines_and_colors_only_when_a_language_is_chosen(

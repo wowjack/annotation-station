@@ -12,6 +12,7 @@
 	import Comments from "./Comments.svelte";
 	import CommentsDialog from "./CommentsDialog.svelte";
 	import Field from "./Field.svelte";
+	import FieldName from "./FieldName.svelte";
 	import Fields from "./Fields.svelte";
 	import Flag from "./Flag.svelte";
 	import LeaveOut from "./LeaveOut.svelte";
@@ -175,7 +176,7 @@
 						<Table.Row>
 							<Table.Head class="w-8"><span class="sr-only">Selected</span></Table.Head>
 							{#each ws.tableFields as shown, i (i)}
-								<Table.Head>{shown.field}</Table.Head>
+								<Table.Head><FieldName {ws} {shown} /></Table.Head>
 							{/each}
 							{#each columns as column (column)}
 								<Table.Head>{column}</Table.Head>
@@ -217,6 +218,7 @@
 											{shown}
 											search={ws.walk.search || null}
 											codes={ws.codeLookup}
+											full={ws.fullCode}
 										/></Table.Cell
 									>
 								{/each}

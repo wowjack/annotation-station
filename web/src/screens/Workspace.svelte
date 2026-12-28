@@ -225,6 +225,10 @@
 			case "c":
 				ws.pickerOpen = true;
 				break;
+			case "d":
+				if (!ws.setup.show.some((shown) => shown.renderer === "diff-prev")) return;
+				ws.fullCode = !ws.fullCode;
+				break;
 			case "0":
 				ws.toggleNothing();
 				break;

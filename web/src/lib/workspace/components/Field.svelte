@@ -1,5 +1,6 @@
 <script lang="ts">
-	// One field of one unit, drawn by the renderer the setup names.
+	// One field of one unit, drawn by the renderer the setup names, or in full instead of what
+	// changed in it.
 	import type { PageUnit, ShownField } from "$lib/core/types";
 	import { type CodeLookup, noCodes } from "$lib/renderers/references";
 	import { rendererCore, rendererFor, resolveOptions } from "$lib/renderers/registry";
@@ -9,13 +10,15 @@
 		shown,
 		search,
 		codes = noCodes,
+		full,
 	}: {
 		unit: Pick<PageUnit, "id" | "fields" | "prev" | "next">;
 		shown: ShownField;
 		search: string | null;
 		codes?: CodeLookup;
+		full: boolean;
 	} = $props();
-	const r = $derived(rendererFor(shown.renderer));
+	const r = $derived(rendererFor(full && shown.renderer === "diff-prev" ? "code" : shown.renderer));
 </script>
 
 {#if !r.known}

@@ -530,6 +530,7 @@ stored, exported and searched as the text they are, and coding never changes the
 | `u` | Next unit I have not coded |
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
+| `d` | Switch between the changes and the full code (§6.4) |
 | `0` | Nothing applies |
 | `s` | My codes are still right (§4.12) |
 | `n` | Write a comment |
@@ -928,8 +929,11 @@ Each shown field names a renderer.
 | `diff-prev` | language | What changed in this field compared with the **previous unit in the same group**, as a line diff; the first unit of a group is shown whole |
 
 `diff-prev` is why grouping and order matter for code data: with `group_by: student` and
-order by timestamp, each snapshot shows the student's changes since their last one. A
-field may be shown twice, e.g. once as `code` and once as `diff-prev`.
+order by timestamp, each snapshot shows the student's changes since their last one.
+
+Beside the name of a field drawn with `diff-prev` one can choose between **Changes** and **Full
+code**, which draws it as `code` does. The choice is the coder's own. It holds for every unit, in every
+layout and in Compare, and the browser remembers it.
 
 ### 6.5 Codes in the data
 
@@ -968,7 +972,8 @@ starts from it.
 - Codes in the data show up on exactly the units that list them, also after the code is
   renamed.
 - `diff-prev` on the snapshot fixture shows exactly the expected added and removed
-  lines.
+  lines. "Full code" shows the whole snapshot in their place, also on the next unit and after
+  reopening.
 
 ## 7. Compare and consensus
 

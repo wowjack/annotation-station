@@ -14,6 +14,8 @@ export interface Remembered {
 	groups: number[] | null;
 	/** Whether the codebook shows everyone side by side; `null` if never chosen. */
 	sideBySide: boolean | null;
+	/** Whether the full code is shown in the place of the changes. */
+	fullCode: boolean;
 }
 
 const LAYOUTS: Layout[] = ["focus", "list", "table"];
@@ -25,18 +27,19 @@ export function remembered(projectId: string): Remembered {
 	try {
 		const parsed: unknown = JSON.parse(stored(storageKey(projectId)) ?? "null");
 		if (parsed && typeof parsed === "object") {
-			const { position, layout, groups, sideBySide } = parsed as Record<string, unknown>;
+			const { position, layout, groups, sideBySide, fullCode } = parsed as Record<string, unknown>;
 			return {
 				position: isPlace(position) ? position : null,
 				layout: LAYOUTS.find((l) => l === layout) ?? null,
 				groups: Array.isArray(groups) && groups.every(isPlace) ? groups : null,
 				sideBySide: typeof sideBySide === "boolean" ? sideBySide : null,
+				fullCode: fullCode === true,
 			};
 		}
 	} catch {
 		// Unreadable: start fresh.
 	}
-	return { position: null, layout: null, groups: null, sideBySide: null };
+	return { position: null, layout: null, groups: null, sideBySide: null, fullCode: false };
 }
 
 export const remember = (projectId: string, where: Remembered): void =>

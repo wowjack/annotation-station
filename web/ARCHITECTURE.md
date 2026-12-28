@@ -370,7 +370,7 @@ The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
 
 | Where | What |
 |---|---|
-| `localStorage` | last identity per project id; the number of the copy here per project and coder (§5.1); the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups and whether the codebook is side by side per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
+| `localStorage` | last identity per project id; the number of the copy here per project and coder (§5.1); the SHA-256 of each coder's last downloaded file (§10); last position, layout, order of the groups, whether the codebook is side by side and whether code is shown in full per project id (`annotation-station/workspace/<project id>`; a position among all units and places in the setup's `group_by`, never a unit id, a field, a filter or a group one stays in, since those can be data); panel sizes (paneforge `autoSaveId`); light or dark, if chosen (`annotation-station/theme`), and the five colors (`annotation-station/colors`; anything but colors is ignored) |
 | OPFS | the projects, and what is kept beside them (§4) |
 
 Everything in `localStorage` is checked when read and falls back to the default when
@@ -515,7 +515,7 @@ renderer's defaults.
 | `text` | — | The value with whitespace preserved and long lines wrapped. A `[[name]]` naming a live code (`CodeLookup`, `WorkspaceState.codeLookup`) is drawn as its `CodeChip`, inline; other text is left as typed. Occurrences of the search text outside the chips are wrapped in `<mark>` (literal, case-insensitive match). `references.ts` makes the pieces and `Rich.svelte` draws them, also for coders' notes. |
 | `featured` | — | `text` inside a box with the page's background, a border with a thick left edge in the primary color, and larger type. Fields drawn with any renderer but `text` take the whole width of the unit (`Fields.svelte`). Inside a table cell (`in-data-[slot=table-cell]`) it has the cell's text size. |
 | `code` | `language` (choice) | Monospace with line numbers. Tokens from Shiki, drawn as `<span>`s whose color is set with `style:color`. `language: plain` skips Shiki. |
-| `diff-prev` | `language` (choice) | Unified line diff between `prev`'s value of the same field and this value, from `core.diffLines`; added and removed lines are marked by background and by a `+`/`−` gutter (not by color alone); tokens colored as in `code`. For the first unit of a group, shows the value as `code` with a "first in group" note. |
+| `diff-prev` | `language` (choice) | Unified line diff between `prev`'s value of the same field and this value, from `core.diffLines`; added and removed lines are marked by background and by a `+`/`−` gutter (not by color alone); tokens colored as in `code`. For the first unit of a group, shows the value as `code` with a "first in group" note. The coder can choose to see `code` instead (`WorkspaceState.fullCode`): `FieldName` offers it wherever fields are shown, and `Field` draws it. |
 
 ### 8.3 Shiki
 

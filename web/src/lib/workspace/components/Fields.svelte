@@ -4,6 +4,7 @@
 	import type { PageUnit, ShownField } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 	import Field from "./Field.svelte";
+	import FieldName from "./FieldName.svelte";
 
 	let {
 		ws,
@@ -16,13 +17,6 @@
 		alone?: boolean;
 	} = $props();
 
-	/** What is compared with the unit before is shown whole if that is not known. */
-	const fields = $derived(
-		ws.setup.show.map((f) =>
-			alone && f.renderer === "diff-prev" ? { ...f, renderer: "code" } : f,
-		),
-	);
-
 	const SHORT = 40;
 	const short = (shown: ShownField) => {
 		const value = unit.fields[shown.field] ?? "";
@@ -31,10 +25,23 @@
 </script>
 
 <div class="flex flex-wrap gap-x-8 gap-y-2">
-	{#each fields as shown, i (i)}
+	{#each ws.setup.show as shown, i (i)}
 		<div class={short(shown) ? "" : "w-full"}>
-			<div class="text-xs font-medium text-muted-foreground">{shown.field}</div>
-			<Field {unit} {shown} search={alone ? null : ws.walk.search || null} codes={ws.codeLookup} />
+			<div class="text-xs font-medium text-muted-foreground">
+				{#if alone}
+					{shown.field}
+				{:else}
+					<FieldName {ws} {shown} />
+				{/if}
+			</div>
+			<!-- What changed since the unit before cannot be shown where that is not known. -->
+			<Field
+				{unit}
+				{shown}
+				search={alone ? null : ws.walk.search || null}
+				codes={ws.codeLookup}
+				full={alone || ws.fullCode}
+			/>
 		</div>
 	{/each}
 </div>

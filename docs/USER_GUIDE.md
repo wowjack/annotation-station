@@ -117,6 +117,7 @@ the table, the comments column says how many a unit has; click it to read and wr
 | Key | Does |
 |---|---|
 | `c` | Find a code by typing; Enter applies it and keeps the list open |
+| `d` | Switch between the [changes and the full code](#what-the-columns-are-for) |
 | `0` | Nothing applies |
 | `→` `←` or `j` `k` | Next or previous unit (focus layout) or page (list, table) |
 | `]` `[` | Next or previous value of the inner grouping column, such as the participant |
@@ -247,8 +248,9 @@ have now** takes yours. This is shared: it changes for everyone.
 | Make the text being coded stand out | Show that field with "Featured text": larger, in a box across the whole width |
 | Keep long texts out of the table | Untick "in tables" for that field |
 
-With "Changes since previous", filters and the search decide what "previous" is: with units
-filtered out, the comparison is with the last one still shown.
+With "Changes since previous", you can switch between **Changes** and **Full code** above the code, or
+with `d`. The choice stays as you go on, and is yours alone. Filters and the search decide what
+"previous" is: with units filtered out, the comparison is with the last one still shown.
 
 ### Codes that came with the data
 

@@ -289,7 +289,15 @@ def test_the_last_place_is_restored(page: Page, app_url: str) -> None:
             .filter(([k]) => k.startsWith("annotation-station/workspace/"))
             .map(([, v]) => JSON.parse(v))"""
     )
-    assert stored == [{"position": 2, "layout": "focus", "groups": None, "sideBySide": None}]
+    assert stored == [
+        {
+            "position": 2,
+            "layout": "focus",
+            "groups": None,
+            "sideBySide": None,
+            "fullCode": False,
+        }
+    ]
     reopen_as(page, "responses", "Alex")
     expect(page.get_by_test_id("position")).to_have_text(f"3 of {len(ROWS)}")
 

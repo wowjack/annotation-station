@@ -40,6 +40,8 @@ export class WorkspaceState {
 	private anchor: string | null = null;
 	pickerOpen = $state(false);
 	private sideBySideChoice = $state<boolean | null>(null);
+	/** Whether fields that show the changes since the unit before show the full code instead. */
+	fullCode = $state(false);
 	/** The unit whose comments and flag `n` opens in the table layout. */
 	commentUnit = $state<string | null>(null);
 	/** The code or group whose comments are open in the codebook panel. */
@@ -131,6 +133,7 @@ export class WorkspaceState {
 	) {
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
+		this.fullCode = last.fullCode;
 		this.walk = new Walk(app, () => this.setup, last, unit);
 		this.merge = new MergeState(app);
 	}
@@ -154,6 +157,7 @@ export class WorkspaceState {
 		remember(this.app.project.projectId, {
 			...this.walk.whereabouts(),
 			sideBySide: this.sideBySideChoice,
+			fullCode: this.fullCode,
 		});
 	}
 
