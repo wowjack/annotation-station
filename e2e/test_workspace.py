@@ -80,6 +80,23 @@ def test_a_unit_can_be_coded_uncoded_annotated_and_flagged_by_keyboard(
     assert regs["codes"]["v"] is None  # not coded, which is not that nothing applies
 
 
+def test_the_key_after_closing_a_dialog_is_for_the_screen(page: Page, app_url: str) -> None:
+    create_project(page, app_url, layout="focus")
+    open_picker(page)
+    # Whoever codes a lot types on. A dialog that fades out would keep the focus meanwhile.
+    fading = page.evaluate("""async () => {
+      const picker = document.querySelector("[role=dialog]");
+      const escape = { key: "Escape", bubbles: true, cancelable: true };
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", escape));
+      await new Promise(requestAnimationFrame);
+      return picker.getAnimations().length;
+    }""")
+    assert fading == 0
+    expect(page.locator("[role=dialog]")).to_have_count(0)
+    page.keyboard.press("n")
+    expect(page.get_by_label("Write a comment")).to_be_focused()
+
+
 def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) -> None:
     start(page, app_url)
     pager = page.get_by_test_id("pager")

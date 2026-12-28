@@ -68,3 +68,12 @@
 		accent-color: var(--primary);
 	}
 }
+
+/*
+ * What is closing is over: the next key is already meant for the screen behind it. While it is
+ * animated it would still have the focus, and swallow that key.
+ */
+:is([role="dialog"], [role="alertdialog"], [role="menu"])[data-state="closed"] {
+	animation: none;
+	transition: none;
+}
