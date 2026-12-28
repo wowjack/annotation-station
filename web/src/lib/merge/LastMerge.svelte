@@ -1,7 +1,9 @@
 <script lang="ts">
 	// What came of the last merge, and what one can do next (SPEC §3.9).
+	import { onMount } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
+	import { focusLost } from "$lib/keys";
 	import { count, moment } from "$lib/text";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 	import type { Done } from "./stored";
@@ -25,6 +27,12 @@
 		onUndo: (() => void) | null;
 	} = $props();
 
+	let heading = $state<HTMLElement | null>(null);
+	onMount(() => {
+		// Right after merging, the button for it is gone.
+		if (focusLost()) heading?.focus();
+	});
+
 	/** Of the units that codes came in on, those that are now coded differently. */
 	const differing = $derived.by(() => {
 		if (ws.merged.length === 0) return 0;
@@ -40,7 +48,11 @@
 
 <Card.Root data-testid="last-merge">
 	<Card.Header>
-		<Card.Title><h3>Merged {done.from === null ? file : `${done.from}'s file`}</h3></Card.Title>
+		<Card.Title>
+			<h3 class="outline-none" tabindex="-1" bind:this={heading}>
+				Merged {done.from === null ? file : `${done.from}'s file`}
+			</h3>
+		</Card.Title>
 		<Card.Description>{file}, {moment(done.kept)}</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-3">

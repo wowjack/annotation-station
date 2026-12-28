@@ -5,6 +5,7 @@
 	import type { LeftOutCoding } from "$lib/core/types/LeftOutCoding";
 	import type { LeftOutWork } from "$lib/core/types/LeftOutWork";
 	import type { Work } from "$lib/core/types/Work";
+	import { focusLost } from "$lib/keys";
 	import { count, moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
@@ -67,7 +68,7 @@
 	async function back(what: Work) {
 		ws.run(() => ws.app.execute({ command: "bring_back", what }));
 		await tick();
-		if (document.activeElement === document.body) box?.focus();
+		if (focusLost()) box?.focus();
 	}
 </script>
 

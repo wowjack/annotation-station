@@ -92,6 +92,7 @@ def test_adding_can_be_undone(ana: Page) -> None:
     choose(ana, "id,text\nc,three\n")
     ana.get_by_role("button", name="Add 1 unit", exact=True).click()
     added(ana, "1 unit was added from more.csv.")
+    expect(ana.get_by_test_id("added")).to_be_focused()
     ana.get_by_role("button", name="Undo…").click()
     dialog = ana.get_by_role("dialog")
     dialog.get_by_role("button", name="Go back").click()

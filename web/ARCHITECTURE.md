@@ -109,7 +109,7 @@ web/
    │  │  └─ …                      SourceSteps (file, importer, options), UnitsTable, Notes,
    │  │                            AddUnits with WhatIsNew (SPEC §2.7)
    │  ├─ setup-words.ts            what the columns are for, in words
-   │  ├─ keys.ts                   whether a key is for the screen or for a field or dialog
+   │  ├─ keys.ts                   whether a key is for the screen, and whether the focus is lost
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
    │  ├─ text.ts                   counts and times in words

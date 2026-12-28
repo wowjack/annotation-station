@@ -6,7 +6,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
-	import { dialogOpen, isForField } from "$lib/keys";
+	import { dialogOpen, focusLost, isForField } from "$lib/keys";
 	import Details from "$lib/merge/Details.svelte";
 	import EarlierStates from "$lib/merge/EarlierStates.svelte";
 	import GoBack from "$lib/merge/GoBack.svelte";
@@ -73,12 +73,17 @@
 		document.querySelector<HTMLElement>("[data-testid=merge-item][aria-current=true]")?.focus();
 	}
 
+	$effect(() => {
+		// The button that the file was chosen with is gone.
+		if (review && focusLost()) void focusRow();
+	});
+
 	async function decide(choice: "take" | "leave") {
 		if (!review?.item) return;
 		review.decideItem(review.item, choice);
 		await tick();
 		// What had the focus can be gone from the list.
-		if (document.activeElement === document.body) await focusRow();
+		if (focusLost()) await focusRow();
 	}
 
 	function keydown(e: KeyboardEvent) {
@@ -235,7 +240,7 @@
 				autoSaveId="annotation-station-merge"
 			>
 				<Resizable.Pane defaultSize={45} minSize={25}><List {review} /></Resizable.Pane>
-				<Resizable.Handle withHandle />
+				<Resizable.Handle withHandle title="Width of the changes and the details" />
 				<Resizable.Pane defaultSize={55} minSize={25}>
 					<div class="h-full overflow-y-auto">
 						{#if review.detail}

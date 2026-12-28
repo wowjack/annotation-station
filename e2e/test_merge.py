@@ -199,11 +199,16 @@ def test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard(
     apply(bo, "calm", "r5")
     agree(bo, "r5", "Bo")
 
-    take_up(ana, project_file(bo))
+    key = ana.keyboard.press
+    screen(ana, "Merge")
+    tab_to(ana, ana.get_by_role("button", name="Choose a project file…"))
+    with ana.expect_file_chooser() as chooser:
+        key("Enter")
+    chooser.value.set_files(project_file(bo))
     counts(ana, "4 to decide · 1 to take in · 0 left out")
+    expect(ana.locator("[data-testid=merge-item][aria-current=true]")).to_be_focused()
     merge = ana.get_by_role("main").get_by_role("button", name="Merge", exact=True)
     expect(merge).to_be_disabled()
-    key = ana.keyboard.press
     detail = shown(ana)
 
     # The description: the second of the values to choose from, and why.
@@ -249,6 +254,8 @@ def test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard(
     expect(ana.get_by_test_id("last-merge")).to_contain_text(
         "4 changes came in, and 1 was left out."
     )
+    # What one can do next is right there.
+    expect(ana.get_by_role("heading", name="Merged Bo's file")).to_be_focused()
 
     screen(ana, "Merge")
     for name, times in {"Sum": 1, "=1+1": 0, "Calm": 1, "calm": 0}.items():

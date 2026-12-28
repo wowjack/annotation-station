@@ -418,7 +418,7 @@ others and these have merged it.
 - Afterwards the app says what came in, and offers to **go through the units that were coded
   differently**, which opens Compare with those of the units that came in, to **re-check** units that
   I coded before I knew of a change (§4.12), to **undo the merge** (§3.10), and to download my
-  project, so that the others get what I decided.
+  project, so that the others get what I decided. The keyboard goes on from there.
 
 AC: a file without conflicts is merged with two clicks; every conflict can be settled, everything
 decided and the merge finished with the keyboard alone; a merge left for later goes on where it was
