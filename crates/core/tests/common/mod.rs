@@ -8,6 +8,8 @@
     clippy::indexing_slicing
 )]
 
+pub mod merging;
+pub mod pair;
 pub mod random;
 
 use std::collections::BTreeMap;

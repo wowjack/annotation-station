@@ -447,6 +447,20 @@ impl Effective {
         merge: bool,
         changes: impl Fn(&Node) -> bool,
     ) -> Vec<NodeId> {
+        let cancelled = self.flags.iter().filter_map(|f| match f {
+            StateFlag::ParentCycle { node } if !merge => Some(node),
+            StateFlag::MergeCycle { node } if merge => Some(node),
+            _ => None,
+        });
+        cancelled
+            .filter(|id| self.cycle_of(id, merge).into_iter().any(&changes))
+            .cloned()
+            .collect()
+    }
+
+    /// The nodes whose links, as written, are the cycle in which the one of `flagged` was
+    /// cancelled, beginning with `flagged`.
+    pub(crate) fn cycle_of(&self, flagged: &NodeId, merge: bool) -> Vec<&Node> {
         let link = |node: &Node| -> Option<NodeId> {
             if merge {
                 node.merged_value.clone().flatten()
@@ -455,29 +469,17 @@ impl Effective {
                 Some(self.followed(&parent).clone())
             }
         };
-        let in_a_cycle_that_breaks = |flagged: &NodeId| {
-            let mut at = flagged.clone();
-            for _ in 0..self.nodes.len() {
-                let Some(node) = self.node(&at) else { break };
-                if changes(node) {
-                    return true;
-                }
-                match link(node) {
-                    Some(next) if &next != flagged => at = next,
-                    _ => break,
-                }
+        let mut out = Vec::new();
+        let mut at = flagged.clone();
+        for _ in 0..self.nodes.len() {
+            let Some(node) = self.node(&at) else { break };
+            out.push(node);
+            match link(node) {
+                Some(next) if &next != flagged => at = next,
+                _ => break,
             }
-            false
-        };
-        let cancelled = self.flags.iter().filter_map(|f| match f {
-            StateFlag::ParentCycle { node } if !merge => Some(node),
-            StateFlag::MergeCycle { node } if merge => Some(node),
-            _ => None,
-        });
-        cancelled
-            .filter(|id| in_a_cycle_that_breaks(id))
-            .cloned()
-            .collect()
+        }
+        out
     }
 
     /// The displayed tree, depth first: every live node exactly once.

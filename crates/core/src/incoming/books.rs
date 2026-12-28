@@ -1,0 +1,279 @@
+//! What is new in the codebooks as a whole, and in what was agreed on with them.
+
+use std::collections::BTreeSet;
+
+use super::decisions::{About, BookPart, Choices, Fate, New, Why};
+use super::nodes;
+use super::reading::{Compared, Reading, Used, lock_in, since};
+use super::registers::{Copies, Docs, Relation, Two};
+use super::{Basis, Outcome};
+use crate::command::{BookWrite, Write};
+use crate::format::coder::{CodebookRegs, Coding};
+use crate::ids::{CodebookId, CoderId, UnitId};
+use crate::merge::winner::Win;
+use crate::merge::{Decision, Effective, ORIGINAL_NAME, UNNAMED};
+
+/// A codebook in which the copies differ, other than in what was agreed on.
+pub(super) enum Differing {
+    New(CodebookId),
+    /// How it reads if it is locked in the end, and if it is not, as far as either can come out.
+    Known {
+        book: CodebookId,
+        locked: Option<Box<Reading>>,
+        unlocked: Option<Box<Reading>>,
+    },
+}
+
+impl Differing {
+    /// `None` if the copies say the same of the codebook, or if only mine has it.
+    pub fn of(copies: &Copies, book: &CodebookId, me: &CoderId) -> Option<Self> {
+        let regs = |docs: &Docs| -> Vec<(CoderId, CodebookRegs)> {
+            let of = docs
+                .iter()
+                .filter_map(|(id, d)| Some((id, d.codebooks.get(book)?)));
+            let but_agreed = |regs: &CodebookRegs| CodebookRegs {
+                consensus: Default::default(),
+                ..regs.clone()
+            };
+            of.map(|(id, regs)| (id.clone(), but_agreed(regs)))
+                .filter(|(_, regs)| !regs.is_empty())
+                .collect()
+        };
+        let (mine, theirs) = (regs(&copies.mine), regs(&copies.theirs));
+        if theirs.is_empty() || mine == theirs {
+            return None;
+        }
+        if mine.is_empty() && book != &CodebookId::original() {
+            return Some(Self::New(book.clone()));
+        }
+        let reading = |locked| {
+            let mut reading = Reading::of(copies, book, locked)?;
+            nodes::find_clashing(&mut reading, me);
+            Some(Box::new(reading))
+        };
+        Some(Self::Known {
+            book: book.clone(),
+            locked: reading(true),
+            unlocked: reading(false),
+        })
+    }
+
+    pub fn weigh(&self, basis: &Basis, choices: &Choices, out: &mut Outcome) {
+        match self {
+            Self::New(book) => new(book, basis, choices, out),
+            Self::Known {
+                book,
+                locked,
+                unlocked,
+            } => known(book, [locked, unlocked], basis, choices, out),
+        }
+    }
+}
+
+fn new(book: &CodebookId, basis: &Basis, choices: &Choices, out: &mut Outcome) {
+    let books = basis.there.get(book).map(|state| &state.books);
+    let Some(info) = books.and_then(|books| books.get(book)) else {
+        return;
+    };
+    if info.deleted() {
+        return; // it comes in as one of the deleted ones
+    }
+    let by = info.made.clone().map(|(t, by)| Decision { t, by });
+    let about = About::NewCodebook {
+        codebook: book.clone(),
+    };
+    if out.settle(choices, New::of(about, by, 0)) == (Fate::Leave {}) {
+        out.deleted_books.insert(book.clone());
+        out.book(book, BookWrite::Deleted(true));
+    }
+}
+
+fn known(
+    book: &CodebookId,
+    [locked, unlocked]: [&Option<Box<Reading>>; 2],
+    basis: &Basis,
+    choices: &Choices,
+    out: &mut Outcome,
+) {
+    let first = out.changes.len();
+    let about = |part| About::Codebook {
+        codebook: book.clone(),
+        part,
+    };
+    let on = |win: &Option<Win<bool>>| win.as_ref().is_some_and(|w| *w.v);
+    let as_flag = |v: Option<&bool>| v.is_some_and(|v| *v);
+
+    let lock = Two::of(&basis.copies, |d| lock_in(d, book));
+    let compared = Compared::new(&lock, as_flag);
+    let mut is_locked = on(&lock.mine);
+    if compared.relation.is_news() {
+        let mut new = New::of(about(BookPart::Locked), compared.by, compared.since);
+        if let Some(reading) = locked.as_ref().filter(|_| !is_locked) {
+            // It sets back what my copy changed since.
+            let why = since(reading.set_back.iter().cloned().collect(), 0);
+            new = if reading.known {
+                New { why, ..new }
+            } else {
+                new.asking(why)
+            };
+        }
+        if out.settle(choices, new).taken() {
+            is_locked = !is_locked;
+        }
+    }
+    let Some(reading) = (if is_locked { locked } else { unlocked }) else {
+        return; // it cannot come out like that
+    };
+
+    let deletion = Two::of(&basis.copies, |d| d.codebooks.get(book)?.deleted.as_ref());
+    let compared = Compared::new(&deletion, as_flag);
+    let mut is_deleted = on(&deletion.mine);
+    let made_with = |used: &Used| used.books.get(book).copied().unwrap_or(0);
+    let (news, why) = match (is_deleted, on(&deletion.theirs)) {
+        (false, true) => {
+            let changed = reading.changed_here.iter().cloned().collect();
+            let why = since(changed, made_with(&basis.used_here));
+            (compared.relation.is_news(), why)
+        }
+        (true, false) if !compared.relation.is_news() && !compared.they_know_mine => {
+            let changed = reading.changed_there.iter().cloned().collect();
+            let why = since(changed, made_with(&basis.used_there));
+            (why.is_some(), why)
+        }
+        _ => (compared.relation.is_news(), None),
+    };
+    if news {
+        let new = New {
+            out: reading.closed,
+            ..New::of(about(BookPart::Deleted), compared.by, compared.since).asking(why)
+        };
+        if out.settle(choices, new).taken() {
+            is_deleted = !is_deleted;
+        }
+    }
+    if on(&deletion.joined) != is_deleted {
+        out.book(book, BookWrite::Deleted(is_deleted));
+    }
+
+    let default = if book == &CodebookId::original() {
+        ORIGINAL_NAME
+    } else {
+        UNNAMED
+    };
+    let name = Two::of(&basis.copies, |d| d.codebooks.get(book)?.name.as_ref());
+    let called = |win: &Option<Win<String>>| win.as_ref().map_or(default, |w| w.v).to_owned();
+    let compared = Compared::new(&name, |v| v.map_or(default, String::as_str));
+    let mut wanted = called(&name.mine);
+    if compared.relation.is_news() {
+        let both = compared.relation == Relation::Both;
+        let new = New {
+            out: reading.closed,
+            ..New::of(about(BookPart::Name), compared.by, compared.since)
+                .asking(both.then_some(Why::BothChanged {}))
+        };
+        match out.settle(choices, new) {
+            Fate::Take {} => wanted = called(&name.theirs),
+            Fate::Write { text } => wanted = text,
+            _ => {}
+        }
+    }
+    if called(&name.joined) != wanted {
+        out.book(book, BookWrite::Name(wanted));
+    }
+
+    let used = [&basis.used_here, &basis.used_there];
+    let weighed = nodes::weigh(reading, used, choices, &basis.writer);
+    // Nothing in a locked codebook is later than its lock. So it is locked again if anything was
+    // written since, or is now.
+    let late = reading.late || !weighed.writes.is_empty();
+    if on(&lock.joined) != is_locked || (is_locked && late) {
+        out.book(book, BookWrite::Locked(is_locked));
+    }
+    for write in weighed.writes {
+        out.book(book, write);
+    }
+    out.changes.extend(weighed.changes);
+    out.states.insert(book.clone(), weighed.state);
+    if is_deleted {
+        out.deleted_books.insert(book.clone());
+        for change in out.changes.iter_mut().skip(first) {
+            change.moot = change.change != about(BookPart::Deleted);
+        }
+    }
+}
+
+/// The units for which the copies may not agree on the same, but not those of new codebooks.
+pub(super) fn differing_consensus(copies: &Copies) -> Vec<(CodebookId, UnitId)> {
+    let known = |book: &CodebookId| {
+        let mut mine = copies.mine.values();
+        book == &CodebookId::original() || mine.any(|d| d.codebooks.contains_key(book))
+    };
+    let mut out = BTreeSet::new();
+    for (coder, doc) in &*copies.theirs {
+        let mine = copies.mine.get(coder);
+        for (book, regs) in doc.codebooks.iter().filter(|(book, _)| known(book)) {
+            let mine = mine.and_then(|d| d.codebooks.get(book));
+            for (unit, reg) in &regs.consensus {
+                if mine.and_then(|b| b.consensus.get(unit)) != Some(reg) {
+                    out.insert((book.clone(), unit.clone()));
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// What was agreed on for a unit.
+pub(super) fn consensus(
+    (book, unit): &(CodebookId, UnitId),
+    basis: &Basis,
+    choices: &Choices,
+    out: &mut Outcome,
+) {
+    let two = Two::of(&basis.copies, |d| {
+        d.codebooks.get(book)?.consensus.get(unit)
+    });
+    let coding = |win: &Option<Win<Coding>>| win.as_ref().and_then(|w| w.v.clone());
+    let compared = Compared::new(&two, |v| v.and_then(Option::as_ref));
+    let mut wanted = coding(&two.mine);
+    if compared.relation.is_news() {
+        let theirs = coding(&two.theirs);
+        let resolves = |state: Option<&Effective>, code| state?.resolve(code).cloned();
+        let state = out.state(basis, book);
+        let shown = |coding| state.and_then(|state| state.coding(coding));
+        let same = shown(&wanted) == shown(&theirs);
+        // It has a code that I leave out.
+        let mut codes = theirs.iter().flat_map(|set| &set.0);
+        let there = basis.there.get(book);
+        let lacks = codes.any(|c| resolves(there, c).is_some() && resolves(state, c).is_none());
+        let both = compared.relation == Relation::Both;
+        let about = About::Consensus {
+            codebook: book.clone(),
+            unit: unit.clone(),
+        };
+        let new = New {
+            out: lacks && !both,
+            ..New::of(about, compared.by, compared.since)
+                .asking(both.then_some(Why::BothChanged {}))
+        };
+        if out.settle(choices, new).taken() {
+            wanted = theirs;
+        }
+        out.moot_if(same || out.absent.contains(unit) || out.deleted_books.contains(book));
+    }
+    if coding(&two.joined) != wanted {
+        out.book(book, BookWrite::Consensus(unit.clone(), wanted));
+    }
+}
+
+impl Outcome {
+    fn book(&mut self, book: &CodebookId, write: BookWrite) {
+        self.writes.push(Write::Book(book.clone(), write));
+    }
+
+    /// What a codebook comes out as.
+    pub fn state<'a>(&'a self, basis: &'a Basis, book: &CodebookId) -> Option<&'a Effective> {
+        let unchanged = || basis.here.get(book).or_else(|| basis.there.get(book));
+        self.states.get(book).or_else(unchanged)
+    }
+}

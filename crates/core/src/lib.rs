@@ -14,6 +14,7 @@ pub mod format;
 pub mod hash;
 pub mod ids;
 pub mod import;
+pub mod incoming;
 pub mod merge;
 pub mod model;
 pub mod options;

@@ -13,8 +13,18 @@ pub(crate) struct Win<'a, T> {
     pub v: &'a T,
 }
 
-impl<T: Clone> Win<'_, T> {
-    pub fn won(&self) -> Won<T> {
+impl<T> Win<'_, T> {
+    pub fn decided(&self) -> Decision {
+        Decision {
+            t: self.t,
+            by: self.by.clone(),
+        }
+    }
+
+    pub fn won(&self) -> Won<T>
+    where
+        T: Clone,
+    {
         Won {
             t: self.t,
             by: self.by.clone(),

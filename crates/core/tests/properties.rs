@@ -10,6 +10,7 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use annotation_station_core::codebooks::Part;
 use annotation_station_core::command::{Command, Work};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
@@ -17,11 +18,18 @@ use annotation_station_core::format::coder::{
     RowVersion, UnitRegs,
 };
 use annotation_station_core::ids::{BatchId, CoderId, CommentId, NodeId, UnitId};
-use annotation_station_core::merge::{Effective, Out, StateFlag};
+use annotation_station_core::incoming::{
+    About, Act, BookPart, Choice, Decisions, Incoming, Note, SetupPart, Which,
+};
+use annotation_station_core::merge::{CommentedOn, Effective, Out, StateFlag};
 use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
+use common::merging::{
+    assert_nothing, assert_same, decide, decided, file, finish, incoming, nodes, once_upon_a_time,
+    take_in,
+};
 use common::random::{
     BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
     setup_with,
@@ -444,7 +452,181 @@ fn own_doc(s: &Session) -> CoderDoc {
     s.own_document().unwrap().clone()
 }
 
+/// Anything a decision can be about, whether there is a change like that or not.
+fn about() -> impl Strategy<Value = About> {
+    let coder = || (0..CODERS.len()).prop_map(coder_id);
+    let codebook = || (0..2usize).prop_map(book);
+    let any_node = || (0..GROUPS + CODES).prop_map(node);
+    let part = prop::sample::select(vec![
+        Part::Name,
+        Part::Description,
+        Part::Color,
+        Part::Parent,
+        Part::MergedInto,
+        Part::Deleted,
+    ]);
+    let book_part = prop::sample::select(vec![BookPart::Name, BookPart::Locked, BookPart::Deleted]);
+    let project = prop_oneof![
+        Just(About::Setup {
+            part: SetupPart::PageSize
+        }),
+        Just(About::Independent {}),
+        Just(About::Uses {}),
+        coder().prop_map(|coder| About::Coder { coder }),
+        (1u64..3).prop_map(|n| About::Batch { batch: batch_id(n) }),
+        unit_id().prop_map(|unit| About::Unit { unit }),
+    ];
+    let codebooks = prop_oneof![
+        codebook().prop_map(|codebook| About::NewCodebook { codebook }),
+        (codebook(), book_part).prop_map(|(codebook, part)| About::Codebook { codebook, part }),
+        (codebook(), prop::option::of((0..GROUPS).prop_map(group)))
+            .prop_map(|(codebook, group)| About::Order { codebook, group }),
+    ];
+    let nodes = prop_oneof![
+        1 => (codebook(), any_node())
+            .prop_map(|(codebook, node)| About::NewNode { codebook, node }),
+        2 => (codebook(), any_node(), part).prop_map(|(codebook, node, part)| About::Node {
+            codebook,
+            node,
+            part
+        }),
+    ];
+    let work = prop_oneof![
+        (coder(), unit_id()).prop_map(|(coder, unit)| About::Coding { coder, unit }),
+        (codebook(), unit_id()).prop_map(|(codebook, unit)| About::Consensus { codebook, unit }),
+        (
+            coder(),
+            (0..UNITS.len() + GROUPS + CODES).prop_flat_map(comment_id)
+        )
+            .prop_map(|(coder, comment)| About::Comment { coder, comment }),
+    ];
+    prop_oneof![1 => project, 1 => codebooks, 3 => nodes, 2 => work]
+}
+
+/// Decisions as they could be in a damaged file, or about another one.
+fn decisions() -> impl Strategy<Value = Decisions> {
+    let choice = prop_oneof![
+        Just(Choice::Take {}),
+        Just(Choice::Leave {}),
+        text().prop_map(|text| Choice::Write { text }),
+        ((0..GROUPS + CODES).prop_map(node), prop::option::of(text()))
+            .prop_map(|(node, description)| Choice::SameAs { node, description }),
+    ];
+    let which = prop_oneof![
+        4 => about().prop_map(|change| Which::One { change }),
+        1 => (
+            prop::option::of(about().prop_map(|a| a.section())),
+            prop::option::of((0..CODERS.len()).prop_map(coder_id))
+        )
+            .prop_map(|(section, by)| Which::All { section, by }),
+    ];
+    let act = (which, prop::option::weighted(0.9, choice), 0u64..40)
+        .prop_map(|(which, choice, at)| Act { which, choice, at });
+    let on = prop_oneof![
+        unit_id().prop_map(|unit| CommentedOn::Unit { unit }),
+        (0..GROUPS + CODES).prop_map(|i| CommentedOn::Node { node: node(i) }),
+    ];
+    let note = (on, text()).prop_map(|(on, text)| Note { on, text });
+    (
+        prop::collection::vec(act, 0..12),
+        prop::collection::vec(note, 0..3),
+    )
+        .prop_map(|(acts, notes)| Decisions { acts, notes })
+}
+
+/// The documents of a copy as it can be: nothing in a codebook is later than its lock.
+fn copy(docs: &[&CoderDoc]) -> Vec<CoderDoc> {
+    let mut docs: Vec<CoderDoc> = docs.iter().map(|d| (*d).clone()).collect();
+    for book in [book(0), book(1)] {
+        let locks = docs.iter().filter_map(|d| {
+            let lock = d.codebooks.get(&book)?.locked.as_ref()?;
+            Some((lock.t, d.coder.clone(), lock.v))
+        });
+        let Some((until, _, true)) = locks.max() else {
+            continue;
+        };
+        for regs in docs.iter_mut().filter_map(|d| d.codebooks.get_mut(&book)) {
+            fn cut<T>(reg: &mut Option<Reg<T>>, until: u64) {
+                *reg = reg.take().filter(|r| r.t <= until);
+            }
+            cut(&mut regs.root_children, until);
+            for node in regs.nodes.values_mut() {
+                cut(&mut node.children, until);
+                cut(&mut node.color, until);
+                cut(&mut node.deleted, until);
+                cut(&mut node.description, until);
+                cut(&mut node.made, until);
+                cut(&mut node.merged_into, until);
+                cut(&mut node.name, until);
+                cut(&mut node.parent, until);
+            }
+            regs.nodes.retain(|_, node| !node.is_empty());
+        }
+    }
+    docs
+}
+
+/// A session of one of the coders who have a document.
+fn session_of(c: usize, docs: &[CoderDoc]) -> Session {
+    let mut s = session_with(docs);
+    let coder = coder_id(c);
+    let who = Identity::Existing { coder, copy: None };
+    s.set_identity(who, 50, entropy(0)).unwrap();
+    s
+}
+
 proptest! {
+    #[test]
+    fn any_two_copies_can_be_merged(
+        mine in (doc(0), doc(1), doc(2)),
+        theirs in (doc(0), doc(1), doc(2)),
+        decided in decided(),
+    ) {
+        once_upon_a_time();
+        let mut s = session_of(0, &copy(&[&mine.0, &mine.1, &mine.2]));
+        let other = file(&session_with(&copy(&[&theirs.0, &theirs.1, &theirs.2])));
+        let mut taken = incoming(&s, &other);
+        decide(&mut taken, &nodes(&s), &decided);
+        finish(&mut s, &taken, 100);
+        check_invariants(s.effective());
+        let again = incoming(&s, &other);
+        assert_nothing(again.changes(), "still new");
+        let merged = again.accept(200, entropy(1)).unwrap();
+        assert_same(&merged.project, s.project(), "taking it in again wrote something");
+    }
+
+    #[test]
+    fn what_was_decided_about_a_copy_comes_out_the_same_there(
+        mine in (doc(0), doc(2)),
+        theirs in (doc(0), doc(1), doc(2)),
+        decided in decided(),
+    ) {
+        once_upon_a_time();
+        let mut s = session_of(0, &copy(&[&mine.0, &mine.1]));
+        let mut other = session_of(1, &copy(&[&theirs.0, &theirs.1, &theirs.2]));
+        let mut taken = incoming(&s, &file(&other));
+        decide(&mut taken, &nodes(&s), &decided);
+        finish(&mut s, &taken, 100);
+        take_in(&mut other, &s, 200);
+        assert_same(other.project(), s.project(), "their copy is not the same");
+    }
+
+    #[test]
+    fn whatever_the_decisions_nothing_panics(
+        mine in (doc(0), doc(1)),
+        theirs in (doc(0), doc(1), doc(2)),
+        decisions in decisions(),
+    ) {
+        let s = session_of(0, &[mine.0, mine.1]);
+        let other = file(&session_with(&[theirs.0, theirs.1, theirs.2]));
+        let taken = Incoming::open(&s, &other, decisions).unwrap();
+        let open = taken.changes().any(|c| c.is_open());
+        if let Ok(merged) = taken.accept(100, entropy(1)) {
+            prop_assert!(!open);
+            check_invariants(Session::new(merged.project, 100).effective());
+        }
+    }
+
     #[test]
     fn join_is_commutative_associative_idempotent(a in doc(0), b in doc(0), c in doc(0)) {
         let ab = coder::join(&a, &b).unwrap();
