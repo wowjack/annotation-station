@@ -293,7 +293,12 @@ impl Dataset {
     }
 
     pub fn unit(&self, id: &UnitId) -> Option<&Unit> {
-        self.index.get(id).and_then(|&i| self.units.get(i))
+        self.place(id).and_then(|i| self.units.get(i))
+    }
+
+    /// Where a unit is in source order.
+    pub fn place(&self, id: &UnitId) -> Option<usize> {
+        self.index.get(id).copied()
     }
 
     pub fn len(&self) -> usize {

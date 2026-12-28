@@ -64,6 +64,11 @@ impl Copies {
         out
     }
 
+    /// Lets time go by.
+    pub fn wait(&mut self, ms: u64) {
+        self.now += ms;
+    }
+
     /// A stamp later than all before.
     fn later(&mut self) -> u64 {
         self.now += 1;
@@ -105,6 +110,26 @@ impl Copies {
             Value::Object(all) => {
                 let filled = all.iter().map(|(k, v)| (k.clone(), self.fill(v)));
                 Value::Object(filled.collect())
+            }
+            _ => json.clone(),
+        }
+    }
+
+    /// The other way round: names for the ids, and codes and groups only as they are called.
+    pub fn read(&self, json: &Value) -> Value {
+        match json {
+            Value::String(id) => {
+                let name = self.names.iter().find(|(_, known)| *known == id);
+                json!(name.map_or(id, |(name, _)| name))
+            }
+            Value::Array(all) => all.iter().map(|v| self.read(v)).collect(),
+            Value::Object(chip) if chip.contains_key("gone") => {
+                let gone = if chip["gone"] == true { " (gone)" } else { "" };
+                json!(format!("{}{gone}", chip["name"].as_str().unwrap()))
+            }
+            Value::Object(all) => {
+                let named = all.iter().map(|(k, v)| (k.clone(), self.read(v)));
+                Value::Object(named.collect())
             }
             _ => json.clone(),
         }

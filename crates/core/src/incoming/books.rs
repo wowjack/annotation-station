@@ -11,7 +11,7 @@ use crate::command::{BookWrite, Write};
 use crate::format::coder::{CodebookRegs, Coding};
 use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::winner::Win;
-use crate::merge::{Decision, Effective, ORIGINAL_NAME, UNNAMED};
+use crate::merge::{Decision, Effective, default_name};
 
 /// A codebook in which the copies differ, other than in what was agreed on.
 pub(super) enum Differing {
@@ -124,6 +124,9 @@ fn known(
     let Some(reading) = (if is_locked { locked } else { unlocked }) else {
         return; // it cannot come out like that
     };
+    if is_locked {
+        out.locked_books.insert(book.clone());
+    }
 
     let deletion = Two::of(&basis.copies, |d| d.codebooks.get(book)?.deleted.as_ref());
     let compared = Compared::new(&deletion, as_flag);
@@ -155,11 +158,7 @@ fn known(
         out.book(book, BookWrite::Deleted(is_deleted));
     }
 
-    let default = if book == &CodebookId::original() {
-        ORIGINAL_NAME
-    } else {
-        UNNAMED
-    };
+    let default = default_name(book);
     let name = Two::of(&basis.copies, |d| d.codebooks.get(book)?.name.as_ref());
     let called = |win: &Option<Win<String>>| win.as_ref().map_or(default, |w| w.v).to_owned();
     let compared = Compared::new(&name, |v| v.map_or(default, String::as_str));
@@ -178,8 +177,9 @@ fn known(
         }
     }
     if called(&name.joined) != wanted {
-        out.book(book, BookWrite::Name(wanted));
+        out.book(book, BookWrite::Name(wanted.clone()));
     }
+    out.names.insert(book.clone(), wanted);
 
     let used = [&basis.used_here, &basis.used_there];
     let weighed = nodes::weigh(reading, used, choices, &basis.writer);

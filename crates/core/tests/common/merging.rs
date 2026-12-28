@@ -4,7 +4,11 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use annotation_station_core::ids::NodeId;
-use annotation_station_core::incoming::{About, Change, Choice, Decisions, Incoming, Which};
+use annotation_station_core::incoming::{
+    About, Change, Chip, Choice, Decisions, Incoming, Listing, MergeFilter, MergeItem, Section,
+    Which,
+};
+use annotation_station_core::merge::{CommentedOn, Effective, coding_codebook};
 use annotation_station_core::model::CopyNumber;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
@@ -120,13 +124,18 @@ pub fn assert_eq_told(is: &Value, should: &Value, why: &str) {
     assert!(is == should, "{why}:\n{different}after\n{}", story());
 }
 
-/// Leaves out whatever can be, step by step, as leaving something out can show something else.
-pub fn leave_everything(incoming: &mut Incoming) {
-    let everything = Which::All {
+/// Whatever is new, whether it has to be decided or not.
+pub fn everything() -> [Which; 2] {
+    [false, true].map(|asked| Which::All {
         section: None,
         by: None,
-    };
-    incoming.decide(everything, Some(Choice::Leave {}));
+        asked,
+    })
+}
+
+/// Leaves out whatever can be.
+pub fn leave_everything(incoming: &mut Incoming) {
+    incoming.decide(everything(), Some(Choice::Leave {}));
 }
 
 /// Leaves out what is still to be decided.
@@ -136,7 +145,7 @@ pub fn leave_open(incoming: &mut Incoming) {
         let Some(change) = open.map(|c| c.change.clone()) else {
             break;
         };
-        incoming.decide(Which::One { change }, Some(Choice::Leave {}));
+        incoming.decide([Which::One { change }], Some(Choice::Leave {}));
     }
 }
 
@@ -278,10 +287,12 @@ pub fn decide(incoming: &mut Incoming, nodes: &[NodeId], decided: &Decided) {
             0 => Which::All {
                 section: Some(change.section()),
                 by: None,
+                asked: detail % 3 == 0,
             },
             1 => Which::All {
                 section: None,
                 by: None,
+                asked: detail % 3 == 0,
             },
             _ => Which::One { change },
         };
@@ -296,7 +307,7 @@ pub fn decide(incoming: &mut Incoming, nodes: &[NodeId], decided: &Decided) {
                 description: (detail % 2 == 0).then(|| "Both".to_owned()),
             }),
         };
-        incoming.decide(which, choice);
+        incoming.decide([which], choice);
     }
     for round in 0.. {
         assert!(round < 200, "there is always something left to decide");
@@ -309,7 +320,133 @@ pub fn decide(incoming: &mut Incoming, nodes: &[NodeId], decided: &Decided) {
         } else {
             Choice::Leave {}
         };
-        incoming.decide(Which::One { change }, Some(choice));
+        incoming.decide([Which::One { change }], Some(choice));
+    }
+}
+
+/// Everything that is listed. Each change is in one item, and nothing else is.
+pub fn listed(taken: &Incoming) -> Vec<MergeItem> {
+    let sections = [
+        Section::Project,
+        Section::Coders,
+        Section::Units,
+        Section::Codebooks,
+        Section::Codings,
+        Section::Consensus,
+        Section::Comments,
+    ];
+    let list = |section: Option<Section>| -> Vec<MergeItem> {
+        let filter = MergeFilter {
+            show: Listing::Everything,
+            section,
+            by: None,
+        };
+        let pages = taken.list(&filter, 0).pages;
+        let pages = (0..pages).map(|page| taken.list(&filter, page).items);
+        pages.flatten().collect()
+    };
+    let changes = |items: &[MergeItem]| {
+        let changes = items.iter().flat_map(|item| &item.changes);
+        let mut changes: Vec<Change> = changes.map(|c| c.change.clone()).collect();
+        changes.sort_by(|a, b| a.change.cmp(&b.change));
+        changes
+    };
+    let mut all: Vec<Change> = taken.changes().cloned().collect();
+    all.sort_by(|a, b| a.change.cmp(&b.change));
+    let items = list(None);
+    assert_eq!(changes(&items), all, "after\n{}", story());
+    let by_section: Vec<_> = sections.into_iter().flat_map(|s| list(Some(s))).collect();
+    assert_eq!(changes(&by_section), all, "after\n{}", story());
+    assert_eq!(taken.overview(0).all.changes, all.len());
+    by_section
+}
+
+/// What a merge into the copy `before` shows is what comes out.
+pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
+    let told = |what: &str| format!("{what} after\n{}", story());
+    // Codes and codebooks that nobody defined are there only because they are used, which can
+    // change what others are merged into. No file that the app wrote has any. And the codes of a
+    // deleted codebook are shown as gone, though codings with it still are what they were.
+    let not_shown = |eff: &Effective| {
+        let undefined = eff.nodes.values().any(|n| n.placeholder);
+        undefined || (eff.book()).is_none_or(|book| book.unknown || book.deleted())
+    };
+    for item in listed(taken) {
+        if let (About::NewNode { codebook, .. }, Some(chip)) = (&item.about, &item.node) {
+            let eff = after.effective_of(codebook);
+            if not_shown(&eff) {
+                continue;
+            }
+            let node = &eff.nodes[&chip.id];
+            assert_eq!(chip.gone, node.deleted, "{}", told(&node.name));
+            if node.live {
+                assert_eq!(chip.name, node.name, "{}", told("a node"));
+                assert_eq!(chip.color, node.color, "{}", told(&node.name));
+                let mut place = Vec::new();
+                let mut around = node.displayed_parent.clone();
+                while let Some(id) = around {
+                    let group = &eff.nodes[&NodeId::Group(id)];
+                    place.insert(0, group.name.clone());
+                    around = group.displayed_parent.clone();
+                }
+                assert_eq!(item.place, place, "{}", told(&node.name));
+            }
+        }
+        if let About::NewCodebook { codebook } = &item.about {
+            let name = &after.effective().books[codebook].name;
+            assert_eq!(item.name.as_ref(), Some(name), "{}", told("a codebook"));
+        }
+        if item.changes.is_empty() {
+            continue;
+        }
+        let detail = taken.detail(&item.about).unwrap();
+        assert_eq!(detail.item.changes, item.changes, "{}", told("a detail"));
+        let Some(CommentedOn::Unit { unit }) = &detail.on else {
+            continue;
+        };
+        let counts = after.dataset().unit(unit);
+        let fields = after.dataset().fields().iter().cloned();
+        if let Some(unit) = counts {
+            let values = fields.zip(unit.values.iter().cloned()).collect();
+            assert_eq!(detail.fields, Some(values), "{}", told("a unit"));
+        } else {
+            continue; // nothing on it counts
+        }
+        let codes_of = |chips: &Vec<Chip>, state: &Effective| {
+            let there = chips.iter().filter(|chip| !chip.gone);
+            let codes = there.filter_map(|chip| chip.id.as_code()).cloned();
+            let codes: BTreeSet<_> = codes.collect();
+            let codes = Some(codes).filter(|codes| !codes.is_empty() || chips.is_empty());
+            codes.filter(|_| state.book().is_some())
+        };
+        for (coder, doc) in &after.project().coders {
+            let regs = doc.units.get(unit).cloned().unwrap_or_default();
+            let eff = after.effective_of(&coding_codebook(&regs));
+            if not_shown(&eff) {
+                continue;
+            }
+            let of = eff.coders.get(coder);
+            let codes = of.and_then(|of| of.codes.get(unit)).cloned();
+            let flag = of.is_some_and(|of| of.discuss.contains(unit));
+            let shown = detail.codings.iter().find(|of| &of.coder == coder);
+            let shown_codes = shown.and_then(|of| codes_of(of.codes.as_ref()?, &eff));
+            assert_eq!(
+                shown_codes,
+                codes,
+                "{}",
+                told(&format!("{coder} on {unit}"))
+            );
+            assert_eq!(shown.is_some_and(|of| of.flag), flag, "{}", told("a flag"));
+        }
+        let my_codebook = before.my_codebook();
+        let eff = &after.effective_of(&my_codebook);
+        if not_shown(eff) || before.effective().known_book(&my_codebook).is_err() {
+            continue;
+        }
+        let agreed = eff.consensus.get(unit).map(|c| c.codes.clone());
+        let shown = detail.consensus.as_ref();
+        let shown = shown.and_then(|chips| codes_of(chips, eff));
+        assert_eq!(shown, agreed, "{}", told(&format!("agreed on {unit}")));
     }
 }
 

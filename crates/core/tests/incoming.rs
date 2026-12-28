@@ -18,7 +18,8 @@ use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
 use annotation_station_core::setup::Setup;
 use common::merging::{
-    assert_nothing, assert_nothing_came_in, assert_same, file, incoming, leave_everything, seen,
+    assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
+    leave_everything, seen,
 };
 use common::pair::{Copies, abouts, codes, edit};
 use serde_json::{Value, json};
@@ -90,15 +91,11 @@ fn decide(taken: &mut Incoming, c: &Copies, change: &Value, choice: Value) {
         change: serde_json::from_value(c.fill(change)).unwrap(),
     };
     let choice = serde_json::from_value(c.fill(&choice)).unwrap();
-    taken.decide(which, Some(choice));
+    taken.decide([which], Some(choice));
 }
 
 fn take_everything(taken: &mut Incoming) {
-    let everything = Which::All {
-        section: None,
-        by: None,
-    };
-    taken.decide(everything, Some(Choice::Take {}));
+    taken.decide(everything(), Some(Choice::Take {}));
 }
 
 /// What Bo did comes in as these changes, unless Ana leaves them out. Then she has what she had,
@@ -1052,9 +1049,13 @@ fn one_decision_can_be_about_many_changes() {
     let of_cy = json!({"about": "comment", "coder": "$cy", "comment": "$hm"});
     let joy = node("$joy", "name");
     let mut taken = c.open("ana", "bo");
-    let all = |section, by| Which::All { section, by };
+    let all = |section, by| Which::All {
+        section,
+        by,
+        asked: false,
+    };
     let codings = all(Some(Section::Codings), None);
-    taken.decide(codings.clone(), Some(Choice::Leave {}));
+    taken.decide([codings.clone()], Some(Choice::Leave {}));
     let both = json!([coding("$bo", "u2"), coding("$cy", "u2")]);
     assert_eq!(out(&taken), expect(both));
     // The later of two decisions counts, whether it is about one change or many.
@@ -1065,25 +1066,78 @@ fn one_decision_can_be_about_many_changes() {
         json!({"choice": "take"}),
     );
     assert_eq!(out(&taken), expect(json!([coding("$cy", "u2")])));
-    taken.decide(codings.clone(), Some(Choice::Leave {}));
+    taken.decide([codings.clone()], Some(Choice::Leave {}));
     assert_eq!(out(&taken).len(), 2);
-    taken.decide(codings, None);
+    taken.decide([codings], None);
     assert_eq!(out(&taken), expect(json!([])));
     taken.decide(
-        all(Some(Section::Codings), Some(coder("$cy"))),
+        [all(Some(Section::Codings), Some(coder("$cy")))],
         Some(Choice::Leave {}),
     );
     assert_eq!(out(&taken), expect(json!([coding("$cy", "u2")])));
-    taken.decide(all(None, Some(coder("$bo"))), Some(Choice::Leave {}));
+    taken.decide([all(None, Some(coder("$bo")))], Some(Choice::Leave {}));
     assert_eq!(
         out(&taken),
         expect(json!([joy, coding("$bo", "u2"), coding("$cy", "u2")]))
     );
-    taken.decide(all(None, None), Some(Choice::Take {}));
+    taken.decide([all(None, None)], Some(Choice::Take {}));
     assert_eq!(out(&taken), expect(json!([])));
-    assert_eq!(taken.decisions().acts.len(), 1);
     decide(&mut taken, &c, &of_cy, json!({"choice": "leave"}));
     assert_eq!(out(&taken), expect(json!([of_cy])));
+}
+
+#[test]
+fn what_has_to_be_decided_is_not_decided_along_with_the_rest() {
+    let c = apart(
+        &[],
+        &[edit("$joy", "name", "Delight")],
+        &[
+            edit("$joy", "name", "Happiness"),
+            edit("$fear", "name", "Terror"),
+        ],
+    );
+    let fates = |taken: &Incoming| {
+        ["$joy", "$fear"].map(|code| {
+            let about = c.fill(&node(code, "name"));
+            let mut changes = taken.changes();
+            let change = changes.find(|c| json!(c.change) == about);
+            change.unwrap().fate.clone()
+        })
+    };
+    let all = |asked| {
+        [Which::All {
+            section: Some(Section::Codebooks),
+            by: None,
+            asked,
+        }]
+    };
+    let mut taken = c.open("ana", "bo");
+    taken.decide(all(false), Some(Choice::Leave {}));
+    assert_eq!(fates(&taken), [Fate::Open {}, Fate::Leave {}]);
+    taken.decide(all(true), Some(Choice::Take {}));
+    assert_eq!(fates(&taken), [Fate::Take {}, Fate::Leave {}]);
+}
+
+#[test]
+fn a_merge_says_which_units_were_coded() {
+    let bo = [
+        codes("u2", &["$joy"]),
+        codes("u3", &["$fear"]),
+        codes("u4", &["$joy"]),
+    ];
+    let mut c = after(&[], &bo);
+    let mut taken = c.open("ana", "bo");
+    decide(
+        &mut taken,
+        &c,
+        &coding("$bo", "u3"),
+        json!({"choice": "leave"}),
+    );
+    let merged = taken.accept(100, common::entropy(7)).unwrap();
+    let coded: Vec<_> = merged.coded.iter().map(|unit| unit.as_str()).collect();
+    assert_eq!(coded, ["u2", "u4"]);
+    c.finish("ana", &taken);
+    assert_eq!(&merged.project.data, &c.s("ana").project().data);
 }
 
 #[test]

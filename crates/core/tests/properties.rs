@@ -27,8 +27,8 @@ use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use common::merging::{
-    assert_nothing, assert_same, decide, decided, file, finish, incoming, nodes, once_upon_a_time,
-    take_in,
+    assert_nothing, assert_same, assert_shown, decide, decided, file, finish, incoming, listed,
+    nodes, once_upon_a_time, take_in,
 };
 use common::random::{
     BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
@@ -222,14 +222,18 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
     let unit_regs = |on: usize| {
         (
             prop::option::of(reg(any::<bool>())),
-            prop::option::of(reg((0..2usize).prop_map(book))),
             prop::option::of(reg(coding())),
             comments(on),
             prop::option::of(reg(any::<bool>())),
         )
-            .prop_map(|(checked, codebook, codes, comments, discuss)| UnitRegs {
+            .prop_map(|(checked, codes, comments, discuss)| UnitRegs {
                 checked,
-                codebook,
+                // It is written with the codes, so what was written at one time has only one.
+                codebook: codes.as_ref().and_then(|codes| {
+                    let at = codes.stamp();
+                    let codebook = [None, Some(book(0)), Some(book(1))][at.t as usize % 3].clone();
+                    codebook.map(|codebook| at.reg(codebook))
+                }),
                 codes,
                 comments,
                 discuss,
@@ -516,9 +520,10 @@ fn decisions() -> impl Strategy<Value = Decisions> {
         4 => about().prop_map(|change| Which::One { change }),
         1 => (
             prop::option::of(about().prop_map(|a| a.section())),
-            prop::option::of((0..CODERS.len()).prop_map(coder_id))
+            prop::option::of((0..CODERS.len()).prop_map(coder_id)),
+            any::<bool>()
         )
-            .prop_map(|(section, by)| Which::All { section, by }),
+            .prop_map(|(section, by, asked)| Which::All { section, by, asked }),
     ];
     let act = (which, prop::option::weighted(0.9, choice), 0u64..40)
         .prop_map(|(which, choice, at)| Act { which, choice, at });
@@ -585,10 +590,12 @@ proptest! {
         once_upon_a_time();
         let mut s = session_of(0, &copy(&[&mine.0, &mine.1, &mine.2]));
         let other = file(&session_with(&copy(&[&theirs.0, &theirs.1, &theirs.2])));
+        let before = s.clone();
         let mut taken = incoming(&s, &other);
         decide(&mut taken, &nodes(&s), &decided);
         finish(&mut s, &taken, 100);
         check_invariants(s.effective());
+        assert_shown(&taken, &before, &s);
         let again = incoming(&s, &other);
         assert_nothing(again.changes(), "still new");
         let merged = again.accept(200, entropy(1)).unwrap();
@@ -621,6 +628,7 @@ proptest! {
         let other = file(&session_with(&[theirs.0, theirs.1, theirs.2]));
         let taken = Incoming::open(&s, &other, decisions).unwrap();
         let open = taken.changes().any(|c| c.is_open());
+        listed(&taken);
         if let Ok(merged) = taken.accept(100, entropy(1)) {
             prop_assert!(!open);
             check_invariants(Session::new(merged.project, 100).effective());

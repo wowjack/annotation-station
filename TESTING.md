@@ -89,13 +89,14 @@ The session tests (`crates/core/tests/`):
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
 | `incoming.rs` | Merging another copy, case by case: what is new, taken in and left out, every kind of conflict, codes made twice, locks, two computers of one person, files that are refused |
+| `review.rs` | What there is to see of a merge: the counts, the lists, what each copy says of a change, which codes may be the same |
 | `simulation.rs` | Several people who work, merge each other's files and decide, all by chance |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
 last file (`sync` gives it mine and gets theirs), `coder(…)` to join as a new coder, and `run(…)`
 to execute a command written as JSON. Beside it, `random.rs` makes commands by chance, `merging.rs`
 merges, decides by chance and compares what people see, and `pair.rs` has Ana and Bo, whose copies
-are changed and merged in the tests of `incoming.rs`:
+are changed and merged in the tests of `incoming.rs` and `review.rs`:
 
 ```rust
 let mut c = Copies::new();                            // both have the codes Joy, Fear and Other
@@ -103,6 +104,8 @@ c.act("bo", &edit("$joy", "name", "Delight"));        // `$joy` stands for its i
 let taken = c.open("ana", "bo");                      // Ana opens Bo's file to merge it
 c.finish("ana", &taken);
 ```
+
+`c.fill(…)` puts the ids into JSON written this way, and `c.read(…)` puts the names back.
 
 A test of merging that fails says what everybody did up to then. To see how often each kind of
 change comes up in the simulation:

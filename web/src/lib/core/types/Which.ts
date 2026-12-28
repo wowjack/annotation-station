@@ -6,4 +6,4 @@ import type { Section } from "./Section";
 /**
  * Which changes a decision is about.
  */
-export type Which = { "which": "one", change: About, } | { "which": "all", section?: Section, by?: CoderId, };
+export type Which = { "which": "one", change: About, } | { "which": "all", section: Section | null, by: CoderId | null, asked: boolean, };

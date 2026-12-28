@@ -215,7 +215,7 @@ proptest! {
                 let which = Which::One {
                     change: change.clone(),
                 };
-                taken.decide(which, Some(choice));
+                taken.decide([which], Some(choice));
                 leave_open(&mut taken);
                 // Then one of them gives way, whatever is decided.
                 contradict |= taken

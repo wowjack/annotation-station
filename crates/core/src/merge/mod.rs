@@ -27,6 +27,15 @@ pub const ORIGINAL_NAME: &str = "Codebook";
 /// Name of a codebook that is used but defined in no available file.
 pub const UNKNOWN_CODEBOOK: &str = "(unknown codebook)";
 
+/// What a codebook is called that nobody named.
+pub(crate) fn default_name(book: &CodebookId) -> &'static str {
+    if book == &CodebookId::original() {
+        ORIGINAL_NAME
+    } else {
+        UNNAMED
+    }
+}
+
 /// Everything the documents say, as the UI shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Effective {

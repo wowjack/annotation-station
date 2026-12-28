@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::winner::{Offer, Win};
 use super::{
     Book, CoderState, ConsensusEntry, Deletion, Effective, LeftOut, Node, ORIGINAL_NAME,
-    SetupEntry, StateFlag, UNKNOWN_CODE, UNKNOWN_CODEBOOK, UNNAMED, coding_codebook,
+    SetupEntry, StateFlag, UNKNOWN_CODE, UNKNOWN_CODEBOOK, UNNAMED, coding_codebook, default_name,
 };
 use crate::format::coder::{CodeSet, CoderDoc, Coding, NodeRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
@@ -229,11 +229,7 @@ fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
     let original = CodebookId::original();
     let mut out: BTreeMap<CodebookId, Book> = BTreeMap::new();
     for (id, w) in &wins {
-        let default = if **id == original {
-            ORIGINAL_NAME
-        } else {
-            UNNAMED
-        };
+        let default = default_name(id);
         out.insert(
             (*id).clone(),
             Book {
@@ -505,11 +501,15 @@ fn color(nodes: &mut Nodes, roots: &[NodeId]) {
 type Resolved = BTreeMap<CodeId, Option<CodeId>>;
 
 /// §5.5: the codes a coding says apply, none if nothing does; `None` if it says nothing (any
-/// more), as when all of its codes are deleted.
+/// more), as when all of its codes are deleted. A code that `resolved` knows nothing of, as nobody
+/// defined it, counts as itself.
 pub(super) fn resolve_coding(coding: &Coding, resolved: &Resolved) -> Option<BTreeSet<CodeId>> {
     let CodeSet(set) = coding.as_ref()?;
-    let found = set.iter().filter_map(|c| resolved.get(c)?.as_ref());
-    let codes: BTreeSet<CodeId> = found.cloned().collect();
+    let counts_as = |code: &CodeId| match resolved.get(code) {
+        Some(resolved) => resolved.clone(),
+        None => Some(code.clone()),
+    };
+    let codes: BTreeSet<CodeId> = set.iter().filter_map(counts_as).collect();
     (set.is_empty() || !codes.is_empty()).then_some(codes)
 }
 

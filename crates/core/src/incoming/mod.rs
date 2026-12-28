@@ -9,20 +9,23 @@ mod decisions;
 mod nodes;
 mod reading;
 mod registers;
+mod same;
 mod settings;
+mod show;
 mod units;
 mod work;
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::command::{self, Write};
-use crate::data::Data;
+use crate::data::{Data, Rulings};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::export::bundle::{self, Bundle, MAX_CODERS};
 use crate::format::coder::{self, CoderDoc};
 use crate::format::export::Origin;
 use crate::format::project::ProjectJson;
-use crate::ids::{BatchId, CodebookId, CoderId, CommentId, UnitId, nth};
+use crate::ids::{BatchId, CodebookId, CoderId, CommentId, NodeId, UnitId, nth};
 use crate::merge::{CommentedOn, Effective};
 use crate::model::{CopyNumber, MAX_TEXT, MAX_TIME_MS, Stamp, check_text};
 use crate::project::Project;
@@ -35,6 +38,14 @@ pub use decisions::{
 use decisions::{Choices, New};
 use reading::Used;
 use registers::{Copies, Docs};
+pub use same::Alike;
+use same::Likely;
+use show::Tree;
+pub use show::{
+    Candidate, ChangeView, Chip, CodeUse, Counted, Listing, MergeCoder, MergeDetail, MergeFilter,
+    MergeItem, MergeList, MergeOverview, PER_PAGE, Quote, SectionCount, TreeChip, UnitCodes,
+    UnitLabel, Value,
+};
 
 /// Another copy of the project on its way into mine.
 pub struct Incoming {
@@ -49,12 +60,21 @@ pub struct Incoming {
     clock: u64,
     outcome: Outcome,
     unseen: usize,
+    /// How my copy is set up, and the codebook I code with.
+    setup: Setup,
+    my_codebook: CodebookId,
+    /// The codes and groups of each codebook, for showing them in place.
+    trees: BTreeMap<CodebookId, Tree>,
+    /// What new codes and groups may be the same as, once anybody asks.
+    likely: OnceCell<BTreeMap<(CodebookId, NodeId), Vec<Likely>>>,
 }
 
 /// The project that comes out of a merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Merged {
     pub project: Project,
+    /// The units that somebody's codes or flag came in on.
+    pub coded: BTreeSet<UnitId>,
 }
 
 /// What is in the two copies, made ready for comparing.
@@ -90,9 +110,18 @@ struct Outcome {
     writes: Vec<Write>,
     /// The codebooks that change, as they come out, without any codings.
     states: BTreeMap<CodebookId, Effective>,
+    /// Those that differ and are locked in the end, and what those are called.
+    locked_books: BTreeSet<CodebookId>,
+    names: BTreeMap<CodebookId, String>,
     deleted_books: BTreeSet<CodebookId>,
-    /// Units that do not count.
+    /// Which units count, as whose version, and the ones that do not.
+    rulings: Rulings,
     absent: BTreeSet<UnitId>,
+    /// The batches as whose versions the units about which there is a change count, if they do:
+    /// as both copies had it last, in mine and in the other one.
+    versions: BTreeMap<UnitId, [Option<BatchId>; 3]>,
+    /// Up to which stamp everything a coder did is left out.
+    whole: BTreeMap<CoderId, u64>,
 }
 
 impl Outcome {
@@ -251,7 +280,12 @@ impl Incoming {
         let writer = writer.or_else(|| copies.theirs.keys().next().cloned());
         let basis = Basis::of(Some(me.clone()), me.clone(), copies, data, batches, setup)?;
         let unseen = basis.count_unseen(writer.unwrap_or_else(|| me.clone()))?;
+        let tree = |id: &CodebookId| Tree::of(basis.here.get(id), basis.there.get(id));
         Ok(Self {
+            trees: basis.books().map(|id| (id.clone(), tree(id))).collect(),
+            likely: OnceCell::new(),
+            setup: session.setup().0.clone(),
+            my_codebook: session.my_codebook(),
             outcome: Outcome::of(&basis, &decisions),
             me: me.clone(),
             copy: session.copy(),
@@ -270,13 +304,15 @@ impl Incoming {
         self.origin.as_ref()
     }
 
-    /// Decides about one change, or about several at once; `None` takes decisions back.
-    pub fn decide(&mut self, which: Which, choice: Option<Choice>) {
-        self.decisions.add(Act {
-            which,
-            choice,
-            at: self.my_clock,
-        });
+    /// Decides the same about each of these; `None` takes decisions back.
+    pub fn decide(&mut self, which: impl IntoIterator<Item = Which>, choice: Option<Choice>) {
+        for which in which {
+            self.decisions.add(Act {
+                which,
+                choice: choice.clone(),
+                at: self.my_clock,
+            });
+        }
         self.outcome = Outcome::of(&self.basis, &self.decisions);
     }
 
@@ -348,7 +384,14 @@ impl Incoming {
         };
         // Never hand out what could not be opened again.
         Project::read(&project.files())?;
-        Ok(Merged { project })
+        let coded = self.changes().filter_map(|c| match &c.change {
+            About::Coding { unit, .. } if c.fate == Fate::Take {} => Some(unit.clone()),
+            _ => None,
+        });
+        Ok(Merged {
+            project,
+            coded: coded.collect(),
+        })
     }
 
     fn notes(&self, entropy: &[u8; 16]) -> Result<Vec<Write>> {

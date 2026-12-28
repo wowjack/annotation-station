@@ -92,6 +92,8 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
                 let both = relation == Relation::Both;
                 let new = New::of(about, by, two.mine.as_ref().map_or(0, |w| w.t))
                     .asking(both.then_some(Why::BothChanged {}));
+                let ids = [version(&before), m, t].map(|b| b.map(|b| b.id.clone()));
+                out.versions.insert(unit.clone(), ids);
                 if !out.settle(choices, new).taken() {
                     wanted = m;
                 }
@@ -118,6 +120,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         let absent = units.filter(|id| data.version(id, &all).is_none());
         out.absent = absent.cloned().collect();
     }
+    out.rulings = all;
 }
 
 /// Whether each batch counts in the end.
@@ -163,7 +166,11 @@ fn added(batch: &Batch) -> Option<Decision> {
 }
 
 /// The values of a unit in the batch that counts, if any does, for every field of the project.
-fn values<'a>(basis: &'a Basis, batch: Option<&'a Batch>, unit: &UnitId) -> Option<Vec<&'a str>> {
+pub(super) fn values<'a>(
+    basis: &'a Basis,
+    batch: Option<&'a Batch>,
+    unit: &UnitId,
+) -> Option<Vec<&'a str>> {
     let dataset = &batch?.dataset;
     let unit = dataset.unit(unit);
     let value = |field: &String| Some(unit?.value(dataset.field_index(field)?));

@@ -43,7 +43,7 @@ const ok = [
   time("Export: annotations.xlsx", null, () => bench.export("workbook")),
   time("Export: project bundle", null, () => bench.export("bundle")),
   time("Merge: open a file with what all others did", null, () => bench.merge_open(), 10),
-  time("Merge: decide about one change", 100, () => bench.merge_decide()),
+  time("Merge: decide about one change, show the rest", 100, () => bench.merge_decide()),
   time("Merge: finish", null, () => bench.merge_accept(), 10),
 ].every(Boolean);
 process.exit(ok ? 0 : 1);

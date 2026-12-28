@@ -67,7 +67,13 @@ crates/core/src/
 │  ├─ books.rs         codebooks as a whole, and what was agreed on with them
 │  ├─ reading.rs       one codebook as both copies have it
 │  ├─ nodes.rs         its codes and groups: changes that depend on each other, those made twice
-│  └─ work.rs          coders, their codings, flags and comments
+│  ├─ work.rs          coders, their codings, flags and comments
+│  ├─ same.rs          which new codes and groups may be the same as one of mine
+│  └─ show/            what there is to see of a merge
+│     ├─ mod.rs        how much is new of what, and the changes as they are listed
+│     ├─ tree.rs       codebooks with the codes and groups of both copies
+│     ├─ value.rs      what each copy says of something
+│     └─ detail.rs     one change in full
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ project.rs          Project: every file of a project, read and written as a whole
 ├─ session.rs          Session: a project opened by one coder: identity, clock, revision
@@ -465,14 +471,19 @@ impl Incoming {
     /// How many changes of my copy the other one does not know of.
     pub fn unseen(&self) -> usize;
 
-    /// Decides about one change or about several at once; `None` takes decisions back.
-    pub fn decide(&mut self, which: Which, choice: Option<Choice>);
+    /// Decides the same about each of these, a change or several; `None` takes decisions back.
+    pub fn decide(&mut self, which: impl IntoIterator<Item = Which>, choice: Option<Choice>);
     /// Says something about a unit, code or group: a comment of mine once it is merged.
     pub fn note(&mut self, on: CommentedOn, text: String) -> Result<(), CoreError>;
     pub fn decisions(&self) -> &Decisions;
 
-    /// My copy with everything from the other one and my decisions. Refused while a change that has
-    /// to be decided is not.
+    /// What the merge viewer shows (SPEC §3.9): the counts, a page of the changes, one in full.
+    pub fn overview(&self, now_ms: u64) -> MergeOverview;
+    pub fn list(&self, filter: &MergeFilter, page: usize) -> MergeList;
+    pub fn detail(&self, about: &About) -> Option<MergeDetail>;
+
+    /// My copy with everything from the other one and my decisions, and the units that somebody's
+    /// codes came in on. Refused while a change that has to be decided is not.
     pub fn accept(&self, now_ms: u64, entropy: [u8; 16]) -> Result<Merged, CoreError>;
 }
 ```
@@ -494,8 +505,16 @@ impl Incoming {
   as either can come out.
 - **A decision** is kept with the latest stamp that my copy had. If I change the same thing later,
   before I merge, the decision does not count any more. Of two decisions about a change, the later
-  one counts, be it about this one alone or about several.
+  one counts, be it about this one alone or about several. One about several is either about those
+  that have to be decided or about all others, so no conflict is settled along with the rest.
 - `unseen` is the same comparison seen from the other copy, with nothing decided.
+- **What is shown** (`show/`) is asked for after each decision and holds nothing of its own. A
+  thing with several changes, like a code with a new name and a new place, is one item. Codes and
+  codings appear as they come out by what is decided so far, but stay where they are in the list
+  whatever is decided. A property test checks that this is what a merge then does.
+- `same.rs` compares the names of new codes with mine by the pairs of letters they have in common,
+  and the units they are used on. It gives up beyond a million pairs of names. What it finds is only
+  suggested.
 - `accept` writes to my document only, everything with one stamp, and hands nothing out that could
   not be read again.
 
@@ -912,6 +931,7 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   left out, and every way to settle a conflict, with the people and copies of
   `tests/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in
   turn, and checks that it is then new in the other copy, or silent for a stated reason.
+  `tests/review.rs` checks what is shown before that.
 - **Worked cases**: every row of FORMATS §5.8 (`tests/worked_cases.rs`), with sessions that pass
   their work around through a `Pool` (`tests/common/mod.rs`).
 - **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
@@ -936,7 +956,7 @@ release WASM build under Node by `just bench` (`crates/bench`):
 | `Page` query | < 5 ms |
 | `own_file` | < 30 ms |
 | `Agreement` over all units | < 100 ms |
-| `Incoming::decide`: what follows from one more decision | < 100 ms |
+| `Incoming`: one more decision, then the counts, a list and that change in full | < 100 ms |
 
 If the rebuild misses its budget, the first response is to move the WASM instance into a
 Web Worker (the API is already message-shaped), not to make the merge incremental.
@@ -960,6 +980,6 @@ M7**: `Agreement` over all units and all five coders, 16 ms against its budget o
 the `Codebook` query, which reruns after every change, went from 19 ms to 4 ms by looking up
 the groups above a code once per code instead of once per coding (`Effective::tally`); a
 property test holds its counts equal to those of `Summary`. **Measured for 3.0**: a file with all
-that four other coders did, 19 899 changes, takes 102 ms to open for merging, 20 ms for each
-decision and 83 ms to merge. `just bench` is not part of
+that four other coders did, 19 899 changes, takes 105 ms to open for merging, 68 ms for each
+decision with everything the merge viewer then shows, and 84 ms to merge. `just bench` is not part of
 `just ci`, because timing on shared CI machines is too noisy for a pass/fail gate.

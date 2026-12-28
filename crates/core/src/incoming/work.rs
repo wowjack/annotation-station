@@ -23,6 +23,13 @@ pub(super) struct Differing {
 }
 
 impl Differing {
+    /// What a comment that may be new is on.
+    pub fn commented_on(&self, coder: &CoderId, comment: &CommentId) -> Option<&CommentedOn> {
+        let mut all = self.comments.iter();
+        let at = all.find(|(who, id, _)| (who, id) == (coder, comment));
+        at.map(|(_, _, on)| on)
+    }
+
     pub fn of(copies: &Copies, me: Option<&CoderId>) -> Self {
         let mut out = Self::default();
         for (coder, doc) in &*copies.joined {
@@ -163,20 +170,20 @@ impl Ruling {
 }
 
 pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
-    let mut all: BTreeMap<&CoderId, u64> = BTreeMap::new();
     for coder in basis.copies.joined.keys() {
-        all.insert(coder, whole(coder, basis, choices, out));
+        let until = whole(coder, basis, choices, out);
+        out.whole.insert(coder.clone(), until);
     }
-    let until = |coder| all.get(coder).copied().unwrap_or(0);
     for (coder, unit) in &basis.work.codings {
+        let until = out.left_out_until(coder);
         if Some(coder) == basis.me.as_ref() {
-            own_coding(coder, unit, until(coder), basis, choices, out);
+            own_coding(coder, unit, until, basis, choices, out);
         } else {
-            coding(coder, unit, until(coder), basis, choices, out);
+            coding(coder, unit, until, basis, choices, out);
         }
     }
     for at in &basis.work.comments {
-        comment(at, until(&at.0), basis, choices, out);
+        comment(at, out.left_out_until(&at.0), basis, choices, out);
     }
 }
 
@@ -268,9 +275,9 @@ fn whole(coder: &CoderId, basis: &Basis, choices: &Choices, out: &mut Outcome) -
 
 /// What of somebody's codes and flag on a unit counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Seen {
-    codes: Option<(CodebookId, CodeSet)>,
-    flag: bool,
+pub(super) struct Seen {
+    pub codes: Option<(CodebookId, CodeSet)>,
+    pub flag: bool,
 }
 
 impl Seen {
@@ -308,8 +315,19 @@ fn effect(regs: &UnitRegs) -> impl Fn(u64) -> (bool, bool) {
     }
 }
 
-fn regs_of<'a>(docs: &'a Docs, coder: &CoderId, unit: &UnitId) -> Option<&'a UnitRegs> {
-    docs.get(coder)?.units.get(unit)
+/// Of a unit that somebody has not touched.
+static NOTHING: UnitRegs = UnitRegs {
+    checked: None,
+    codebook: None,
+    codes: None,
+    comments: BTreeMap::new(),
+    discuss: None,
+    noticed: None,
+};
+
+fn regs_of<'a>(docs: &'a Docs, coder: &CoderId, unit: &UnitId) -> &'a UnitRegs {
+    let regs = docs.get(coder).and_then(|doc| doc.units.get(unit));
+    regs.unwrap_or(&NOTHING)
 }
 
 /// The last time anything was written about a coding.
@@ -318,7 +336,72 @@ fn written(regs: &UnitRegs) -> u64 {
     codes.max(regs.discuss.as_ref().map(|d| d.t)).unwrap_or(0)
 }
 
+/// What counts of somebody's codes and flag on a unit.
+pub(super) struct Sides {
+    /// In my copy.
+    pub mine: Seen,
+    /// With the other copy, unless I decide otherwise.
+    pub theirs: Seen,
+    /// If I leave out what is new.
+    pub without: Seen,
+}
+
+impl Sides {
+    /// If everything the coder did is left out up to `all`.
+    pub fn of(coder: &CoderId, unit: &UnitId, all: u64, basis: &Basis) -> Self {
+        if Some(coder) == basis.me.as_ref() {
+            let own = Own::of(coder, unit, all, basis);
+            return Self {
+                mine: own.was.clone(),
+                theirs: own.is,
+                without: own.was,
+            };
+        }
+        let coding = Others::of(coder, unit, all, basis);
+        let until = coding.without();
+        Self {
+            mine: coding.was,
+            theirs: coding.is,
+            without: Seen::of(coding.regs, until.max(all)),
+        }
+    }
+}
+
 /// Somebody else's codes and flag on a unit.
+struct Others<'a> {
+    before: &'a UnitRegs,
+    regs: &'a UnitRegs,
+    ruling: Ruling,
+    was: Seen,
+    is: Seen,
+}
+
+impl<'a> Others<'a> {
+    fn of(coder: &CoderId, unit: &UnitId, all: u64, basis: &'a Basis) -> Self {
+        let before = regs_of(&basis.copies.mine, coder, unit);
+        let regs = regs_of(&basis.copies.joined, coder, unit);
+        let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.units.get(unit));
+        let ruling = Ruling::of(&two, effect(regs));
+        Self {
+            was: Seen::of(before, ruling.mine.max(all)),
+            is: Seen::of(regs, ruling.natural.max(all)),
+            before,
+            regs,
+            ruling,
+        }
+    }
+
+    /// Up to which stamp it is left out if I leave out what is new: everything of it, or if
+    /// that is that somebody left it out, nothing.
+    fn without(&self) -> u64 {
+        if self.is.is_nothing() {
+            0
+        } else {
+            self.regs.said().unwrap_or(0)
+        }
+    }
+}
+
 fn coding(
     coder: &CoderId,
     unit: &UnitId,
@@ -327,14 +410,16 @@ fn coding(
     choices: &Choices,
     out: &mut Outcome,
 ) {
-    let nothing = UnitRegs::default();
-    let before = regs_of(&basis.copies.mine, coder, unit).unwrap_or(&nothing);
-    let regs = regs_of(&basis.copies.joined, coder, unit).unwrap_or(&nothing);
-    let two = Two::of(&basis.copies, |d| d.left_out.get(coder)?.units.get(unit));
+    let coding = Others::of(coder, unit, all, basis);
+    let without = coding.without();
+    let Others {
+        before,
+        regs,
+        ruling,
+        was,
+        is,
+    } = coding;
     let effect = effect(regs);
-    let ruling = Ruling::of(&two, &effect);
-    let was = Seen::of(before, ruling.mine.max(all));
-    let is = Seen::of(regs, ruling.natural.max(all));
     let mut wanted = ruling.natural;
     if was != is {
         let about = About::Coding {
@@ -347,9 +432,8 @@ fn coding(
             by: coder.clone(),
         };
         let by = ruling.by.filter(|_| !changed).unwrap_or(theirs);
-        let said = regs.said();
         let new = New {
-            preset: if said.is_some() {
+            preset: if regs.said().is_some() {
                 Preset::Take
             } else {
                 Preset::Shown
@@ -362,12 +446,7 @@ fn coding(
         // To leave it out can take away what shows in my copy, too. So nothing is left out that
         // was not to be seen as a change.
         if fate.keeps_out() && !moot {
-            // Everything of it, or if somebody left it out, nothing.
-            wanted = if is.is_nothing() {
-                0
-            } else {
-                said.unwrap_or(0)
-            };
+            wanted = without;
         }
     }
     if effect(ruling.joined) != effect(wanted) {
@@ -376,6 +455,64 @@ fn coding(
 }
 
 /// My own codes and flag on a unit, from another copy of mine.
+struct Own<'a> {
+    mine: &'a UnitRegs,
+    theirs: &'a UnitRegs,
+    joined: &'a UnitRegs,
+    /// How the copies relate in the codes and in the flag.
+    relations: [Relation; 2],
+    ruling: Ruling,
+    was: Seen,
+    is: Seen,
+}
+
+impl<'a> Own<'a> {
+    fn of(me: &CoderId, unit: &UnitId, all: u64, basis: &'a Basis) -> Self {
+        let copies = &basis.copies;
+        let mine = regs_of(&copies.mine, me, unit);
+        let theirs = regs_of(&copies.theirs, me, unit);
+        let joined = regs_of(&copies.joined, me, unit);
+        // The codes with the codebook they were written with, as one.
+        let codes = |regs: &UnitRegs| {
+            let codes = regs.codes.as_ref()?;
+            let both = (coding_codebook(regs), codes.v.clone());
+            Some(codes.stamp().reg(both))
+        };
+        let said = |reg: Option<&Reg<(CodebookId, Coding)>>| {
+            let (book, coding) = reg.map(|r| r.v.clone())?;
+            Some((book, coding?))
+        };
+        let (here, there) = (codes(mine), codes(theirs));
+        let on_codes = copies.relation(me, here.as_ref(), there.as_ref(), said);
+        let flag = |reg: Option<&Reg<bool>>| reg.is_some_and(|r| r.v);
+        let (here, there) = (mine.discuss.as_ref(), theirs.discuss.as_ref());
+        let on_flag = copies.relation(me, here, there, flag);
+        // As it is unless I decide otherwise. Where both say the same, the later entry counts.
+        let from = |relation| match relation {
+            Relation::Same => joined,
+            Relation::Mine => mine,
+            Relation::Theirs | Relation::Both => theirs,
+        };
+        let natural = UnitRegs {
+            codes: from(on_codes).codes.clone(),
+            codebook: from(on_codes).codebook.clone(),
+            discuss: from(on_flag).discuss.clone(),
+            ..UnitRegs::default()
+        };
+        let two = Two::of(copies, |d| d.left_out.get(me)?.units.get(unit));
+        let ruling = Ruling::of(&two, effect(&natural));
+        Self {
+            was: Seen::of(mine, ruling.mine.max(all)),
+            is: Seen::of(&natural, ruling.natural.max(all)),
+            relations: [on_codes, on_flag],
+            mine,
+            theirs,
+            joined,
+            ruling,
+        }
+    }
+}
+
 fn own_coding(
     me: &CoderId,
     unit: &UnitId,
@@ -384,53 +521,24 @@ fn own_coding(
     choices: &Choices,
     out: &mut Outcome,
 ) {
-    let nothing = UnitRegs::default();
-    let mine = regs_of(&basis.copies.mine, me, unit).unwrap_or(&nothing);
-    let theirs = regs_of(&basis.copies.theirs, me, unit).unwrap_or(&nothing);
-    let joined = regs_of(&basis.copies.joined, me, unit).unwrap_or(&nothing);
-    // The codes with the codebook they were written with, as one.
-    let codes = |regs: &UnitRegs| {
-        let codes = regs.codes.as_ref()?;
-        let both = (coding_codebook(regs), codes.v.clone());
-        Some(codes.stamp().reg(both))
-    };
-    let said = |reg: Option<&Reg<(CodebookId, Coding)>>| {
-        let (book, coding) = reg.map(|r| r.v.clone())?;
-        Some((book, coding?))
-    };
-    let (here, there) = (codes(mine), codes(theirs));
-    let relation = (basis.copies).relation(me, here.as_ref(), there.as_ref(), said);
-    let on_flag = {
-        let (here, there) = (mine.discuss.as_ref(), theirs.discuss.as_ref());
-        let flag = |reg: Option<&Reg<bool>>| reg.is_some_and(|r| r.v);
-        (basis.copies).relation(me, here, there, flag)
-    };
-    // As it is unless I decide otherwise. Where both say the same, the later entry counts.
-    let from = |relation| match relation {
-        Relation::Same => joined,
-        Relation::Mine => mine,
-        Relation::Theirs | Relation::Both => theirs,
-    };
-    let natural = UnitRegs {
-        codes: from(relation).codes.clone(),
-        codebook: from(relation).codebook.clone(),
-        discuss: from(on_flag).discuss.clone(),
-        ..UnitRegs::default()
-    };
-
-    let two = Two::of(&basis.copies, |d| d.left_out.get(me)?.units.get(unit));
-    let ruling = Ruling::of(&two, effect(&natural));
-    let was = Seen::of(mine, ruling.mine.max(all));
-    let is = Seen::of(&natural, ruling.natural.max(all));
+    let Own {
+        mine,
+        theirs,
+        joined,
+        relations,
+        ruling,
+        was,
+        is,
+    } = Own::of(me, unit, all, basis);
     let mut wanted = is.clone();
     if was != is {
-        let news = relation.is_news() || on_flag.is_news();
+        let news = relations.iter().any(|relation| relation.is_news());
         let theirs = Decision {
             t: written(theirs),
             by: me.clone(),
         };
         let by = ruling.by.filter(|_| !news).unwrap_or(theirs);
-        let both = [relation, on_flag].contains(&Relation::Both);
+        let both = relations.contains(&Relation::Both);
         let about = About::Coding {
             coder: me.clone(),
             unit: unit.clone(),
@@ -569,6 +677,11 @@ pub(super) fn uses(basis: &Basis, choices: &Choices, out: &mut Outcome) {
 }
 
 impl Outcome {
+    /// Up to which stamp everything a coder did is left out in the end.
+    pub fn left_out_until(&self, coder: &CoderId) -> u64 {
+        self.whole.get(coder).copied().unwrap_or(0)
+    }
+
     fn left_out(&mut self, coder: &CoderId, write: LeftOutWrite) {
         self.writes.push(Write::LeftOut(coder.clone(), write));
     }

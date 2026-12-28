@@ -186,14 +186,12 @@ pub enum Which {
     One {
         change: About,
     },
-    /// All of them, or those of a section, or those one coder made.
+    /// All of them, or those of a section, or those one coder made. Changes that have to be
+    /// decided are not among them, or, if it is about what is `asked`, nothing else is.
     All {
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         section: Option<Section>,
-        #[serde(default)]
-        #[cfg_attr(feature = "typegen", ts(optional))]
         by: Option<CoderId>,
+        asked: bool,
     },
 }
 
@@ -231,14 +229,6 @@ pub struct Decisions {
 
 impl Decisions {
     pub fn add(&mut self, act: Act) {
-        // What is decided anew, singly or with everything, need not be kept.
-        let everything = Which::All {
-            section: None,
-            by: None,
-        };
-        if act.which == everything {
-            self.acts.clear();
-        }
         self.acts.retain(|a| a.which != act.which);
         self.acts.push(act);
     }
@@ -275,28 +265,33 @@ impl<'a> Choices<'a> {
         out
     }
 
-    /// The choice that counts for a change by `by`, and whether it was made for it alone; `None`
-    /// if there is none, or if my copy changed the same thing at `since`, after the decision.
-    fn find(&self, about: &About, by: Option<&CoderId>, since: u64) -> Option<(&'a Choice, bool)> {
+    /// The choice that counts for a change, and whether it was made for it alone; `None` if there
+    /// is none, or if my copy has changed the same thing since the decision.
+    fn find(&self, new: &New) -> Option<(&'a Choice, bool)> {
+        let by = new.by.as_ref().map(|d| &d.by);
         let covers = |which: &Which| match which {
             Which::One { .. } => false,
-            Which::All { section, by: whose } => {
-                section.is_none_or(|s| s == about.section())
+            Which::All {
+                section,
+                by: whose,
+                asked,
+            } => {
+                section.is_none_or(|s| s == new.about.section())
                     && whose.as_ref().is_none_or(|w| Some(w) == by)
+                    && *asked == new.asks()
             }
         };
-        let one = self.one.get(about);
+        let one = self.one.get(&new.about);
         let many = self.many.iter().find(|(_, act)| covers(&act.which));
         let (_, act) = one.into_iter().chain(many).max_by_key(|(place, _)| place)?;
-        let choice = act.choice.as_ref().filter(|_| act.at >= since)?;
+        let choice = act.choice.as_ref().filter(|_| act.at >= new.since)?;
         Some((choice, matches!(act.which, Which::One { .. })))
     }
 
     /// What becomes of a change. `same` says whether it can be the same as another node.
     pub fn settle(&self, new: New, same: impl Fn(&NodeId) -> bool) -> Change {
-        let by = new.by.as_ref().map(|d| &d.by);
         let choice = (new.preset != Preset::Shown)
-            .then(|| self.find(&new.about, by, new.since))
+            .then(|| self.find(&new))
             .flatten();
         let chosen = choice.and_then(|(choice, alone)| match choice {
             Choice::Take {} => Some(match &new.preset {
@@ -325,8 +320,8 @@ impl<'a> Choices<'a> {
                 })
             }
         });
-        let ask = matches!(new.preset, Preset::Describe(..) | Preset::Ask) && !new.out;
         Change {
+            ask: new.asks(),
             decided: chosen.is_some(),
             fate: chosen.unwrap_or(match new.preset {
                 Preset::Shown => Fate::Shown {},
@@ -340,7 +335,6 @@ impl<'a> Choices<'a> {
             }),
             change: new.about,
             by: new.by,
-            ask,
             why: new.why,
             moot: false,
         }
@@ -371,6 +365,11 @@ impl New {
             out: false,
             why: None,
         }
+    }
+
+    /// Whether it has to be decided.
+    fn asks(&self) -> bool {
+        matches!(self.preset, Preset::Describe(..) | Preset::Ask) && !self.out
     }
 
     /// It has to be decided if there is a reason to.

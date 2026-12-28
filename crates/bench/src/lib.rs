@@ -12,7 +12,9 @@ use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
     BatchId, CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
 };
-use annotation_station_core::incoming::{Choice, Decisions, Incoming, Which};
+use annotation_station_core::incoming::{
+    Choice, Decisions, Incoming, Listing, MergeFilter, Section, Which,
+};
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::query::Query;
@@ -267,9 +269,16 @@ impl Bench {
         Ok(self.incoming.changes().count())
     }
 
-    /// Decides about one change, and finds out what follows for all of them.
+    /// Decides about one change, and finds out what follows for all of them and what the merge
+    /// viewer shows then: the counts, a list and that change in full. Returns the length of that.
     pub fn merge_decide(&mut self) -> Result<usize, JsError> {
         self.step += 1;
+        // The longest list there is.
+        let codings = MergeFilter {
+            show: Listing::Everything,
+            section: Some(Section::Codings),
+            by: None,
+        };
         let open = self.incoming.changes().find(|c| c.is_open());
         let change = open.or_else(|| self.incoming.changes().next());
         let change = change.ok_or_else(|| JsError::new("nothing is new"))?;
@@ -278,19 +287,26 @@ impl Bench {
         } else {
             Choice::Leave {}
         };
+        let change = change.change.clone();
         let which = Which::One {
-            change: change.change.clone(),
+            change: change.clone(),
         };
-        self.incoming.decide(which, Some(choice));
-        Ok(self.incoming.changes().count())
+        self.incoming.decide([which], Some(choice));
+        let shown = (
+            self.incoming.overview(0),
+            self.incoming.list(&codings, 0),
+            self.incoming.detail(&change),
+        );
+        Ok(serde_json::to_string(&shown)?.len())
     }
 
     /// Finishes the merge. Returns how many files the project then has.
     pub fn merge_accept(&mut self) -> Result<usize, JsError> {
-        let everything = Which::All {
+        let everything = [false, true].map(|asked| Which::All {
             section: None,
             by: None,
-        };
+            asked,
+        });
         self.incoming.decide(everything, Some(Choice::Take {}));
         let merged = self.incoming.accept(self.step, [1; 16]).map_err(err)?;
         Ok(merged.project.files().len())

@@ -68,7 +68,7 @@ fn setup(basis: &Basis, choices: &Choices, out: &mut Outcome) {
 }
 
 /// A part of a setup, to compare it.
-struct PartOf<'a>(&'a Setup, SetupPart);
+pub(super) struct PartOf<'a>(pub &'a Setup, pub SetupPart);
 
 impl PartialEq for PartOf<'_> {
     fn eq(&self, other: &Self) -> bool {

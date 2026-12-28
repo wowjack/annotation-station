@@ -219,6 +219,26 @@ impl Reading {
         compare(&self.copies, &self.book, id, part)
     }
 
+    /// What both copies said last of a node.
+    pub fn before(&self, id: &NodeId) -> Values {
+        fn last<'a, T: Serialize + PartialEq + Clone>(
+            reading: &'a Reading,
+            id: &NodeId,
+            get: fn(&'a NodeRegs) -> Option<&'a Reg<T>>,
+        ) -> Option<T> {
+            let two = two(&reading.copies, (&reading.book, id), get);
+            two.before.map(|w| w.v.clone())
+        }
+        Values {
+            name: last(self, id, |r| r.name.as_ref()).unwrap_or_else(|| UNNAMED.to_owned()),
+            description: last(self, id, |r| r.description.as_ref()).unwrap_or_default(),
+            color: last(self, id, |r| r.color.as_ref()).unwrap_or_default(),
+            parent: last(self, id, |r| r.parent.as_ref()).unwrap_or_default(),
+            merged_into: last(self, id, |r| r.merged_into.as_ref()).unwrap_or_default(),
+            deleted: last(self, id, |r| r.deleted.as_ref()).unwrap_or_default(),
+        }
+    }
+
     /// The same for the order in which both show what is in a group, or at the top level. It
     /// follows from what was written about it, and from when each thing was put there.
     pub fn compare_order(&self, group: Option<&NodeId>) -> Compared {
@@ -295,14 +315,16 @@ impl Reading {
     }
 }
 
+/// One register of a node in both copies.
+fn two<'a, T: Serialize + PartialEq>(
+    copies: &'a Copies,
+    (book, id): (&CodebookId, &NodeId),
+    get: fn(&'a NodeRegs) -> Option<&'a Reg<T>>,
+) -> Two<'a, T> {
+    Two::of(copies, |d| get(d.codebooks.get(book)?.nodes.get(id)?))
+}
+
 fn compare(copies: &Copies, book: &CodebookId, id: &NodeId, part: Part) -> Compared {
-    fn two<'a, T: Serialize + PartialEq>(
-        copies: &'a Copies,
-        (book, id): (&CodebookId, &NodeId),
-        get: fn(&'a NodeRegs) -> Option<&'a Reg<T>>,
-    ) -> Two<'a, T> {
-        Two::of(copies, |d| get(d.codebooks.get(book)?.nodes.get(id)?))
-    }
     let at = (book, id);
     match part {
         Part::Name => {
