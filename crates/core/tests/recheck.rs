@@ -161,6 +161,9 @@ fn that_codes_are_still_right_can_be_taken_back() {
         why(c.s("ana")),
         json!({"u1": both, "u2": newer, "u3": newer})
     );
+    // With other codes, it does not matter any more when one looked at the earlier ones.
+    c.act("ana", &codes("u2", &["$pride"]));
+    assert_eq!(why(c.s("ana")), json!({"u1": both, "u3": newer}));
 
     let unknown = command(still_right(&["u1", "u9"], true));
     let error = c
@@ -223,12 +226,32 @@ fn what_others_changed_counts_from_when_it_reached_me() {
     c.merge("bo", "ana");
     assert_eq!(why(c.s("bo")), json!({"u1": new}));
 
+    // That there is no description any more says nothing about what the code is for.
+    c.act("ana", &still_right(&["u1", "u2", "u3"], true));
+    c.act("bo", &edit("$joy", "description", ""));
+    c.merge("ana", "bo");
+    assert_eq!(why(c.s("ana")), json!({}));
+
     // What Ana leaves out does not reach her.
     let mut c = changed_by_bo();
     leave_everything(&mut taken);
     assert_eq!(taken.changes().count(), everything);
     c.finish("ana", &taken);
     assert_eq!(why(c.s("ana")), json!({}));
+}
+
+#[test]
+fn a_code_can_be_merged_by_several_steps() {
+    let mut c = Copies::new();
+    c.act("ana", &codes("u2", &["$fear"]));
+    c.act("ana", &merge("$fear", "$joy"));
+    c.act("ana", &still_right(&["u2"], true));
+    c.act("ana", &merge("$joy", "$other"));
+    let merged = json!(["merged Joy into Other"]);
+    assert_eq!(why(c.s("ana")), json!({"u1": merged, "u2": merged}));
+    c.act("ana", &still_right(&["u2"], false));
+    let both = json!(["merged Joy into Other", "merged Fear into Other"]);
+    assert_eq!(why(c.s("ana")), json!({"u1": merged, "u2": both}));
 }
 
 #[test]
@@ -379,6 +402,14 @@ fn other_values_of_a_unit() {
     let news = page(c.s("ana"))[0]["recheck"]["values"].clone();
     let expected = json!({"batch": c.id("$batch"), "before": {"text": "u1 in 1"}});
     assert_eq!(news, expected);
+    // Nor is it kept for later: whoever codes u4 sees it as it is.
+    let mine = &c.s("ana").own_document().unwrap().units;
+    assert!(!mine.contains_key(&common::unit("u4")));
+    // Whoever adds the same again says nothing new.
+    let again = json!({"act": "add", "batch": 4, "units": {"u2": "u2 in 1"}});
+    c.act("bo", &again);
+    c.merge("ana", "bo");
+    assert_eq!(why(c.s("ana")), json!({"u1": ["values"]}));
 
     c.act("ana", &still_right(&["u1"], true));
     assert_eq!(why(c.s("ana")), json!({}));
