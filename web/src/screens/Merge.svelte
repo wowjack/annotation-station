@@ -6,7 +6,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
-	import { dialogOpen, focusLost, isForField } from "$lib/keys";
+	import { dialogOpen, focusLost, goOnHere, isForField } from "$lib/keys";
 	import Details from "$lib/merge/Details.svelte";
 	import EarlierStates from "$lib/merge/EarlierStates.svelte";
 	import GoBack from "$lib/merge/GoBack.svelte";
@@ -54,9 +54,17 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let discarding = $state(false);
 	let returning = $state<number | null>(null);
+	/** Of the page for choosing a file. */
+	let title = $state<HTMLElement | null>(null);
+
+	/** For when there may be neither a file to go through nor a merge to tell about. */
+	async function goOnFromTitle() {
+		await tick();
+		if (title) goOnHere(title);
+	}
 
 	onMount(() => {
-		void merge.look();
+		void merge.look().then(goOnFromTitle);
 		return () => merge.leave();
 	});
 
@@ -256,7 +264,7 @@
 {:else}
 	<div class="mx-auto flex max-w-3xl flex-col gap-6 p-4">
 		<div class="flex flex-col gap-3">
-			<h2 class="font-semibold">Merge</h2>
+			<h2 class="font-semibold outline-none" tabindex="-1" bind:this={title}>Merge</h2>
 			<p class="text-sm text-muted-foreground">
 				Take what others did into your copy. You see everything that is new in their project file,
 				and decide what comes in. Your project does not change before you confirm.
@@ -299,7 +307,14 @@
 {/if}
 
 <Dialog.Root bind:open={discarding}>
-	<Dialog.Content>
+	<Dialog.Content
+		onCloseAutoFocus={(e) => {
+			// If the file is gone already, so is its button.
+			if (review) return;
+			e.preventDefault();
+			title?.focus();
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title>Discard this file?</Dialog.Title>
 			<Dialog.Description>
@@ -312,7 +327,7 @@
 				variant="destructive"
 				onclick={() => {
 					discarding = false;
-					void merge.discard();
+					void merge.discard().then(goOnFromTitle);
 				}}
 				>Discard</Button
 			>

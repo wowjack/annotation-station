@@ -419,7 +419,8 @@ are opened. Agreement and Compare say with `LeftOutNote`
 comes from one `Compare` query and every button is one command. Editing a consensus
 sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
 its row may already have left the list. When an action removes the row holding the
-focused button, focus moves to the row that takes its place. The code picker is shared:
+focused button, focus moves to the row that takes its place; when a whole screen does, to its title
+(`goOnHere` in `keys.ts`). The code picker is shared:
 `CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
 toggle of either does.
 

@@ -4,6 +4,7 @@
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
 	import type { Adding } from "$lib/core/types/Adding";
+	import { goOnHere } from "$lib/keys";
 	import { entropy, now } from "$lib/session/entropy";
 	import type { Replaced } from "$lib/workspace/start";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
@@ -51,7 +52,7 @@
 <div class="flex flex-col gap-6">
 	<header class="flex flex-col gap-1">
 		<div class="flex items-center justify-between gap-2">
-			<h2 class="text-xl font-semibold">Add units from a file</h2>
+			<h2 class="text-xl font-semibold" {@attach goOnHere}>Add units from a file</h2>
 			<Button variant="ghost" onclick={onCancel}>Cancel</Button>
 		</div>
 		<p class="text-muted-foreground">

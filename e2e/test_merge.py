@@ -315,6 +315,7 @@ def test_a_merge_can_be_undone_and_done_again_otherwise(team: tuple[Page, Page])
     # The file is there again, to decide something else about it.
     counts(ana, "2 to take in · 0 left out")
     assert files(ana) == before
+    expect(ana.locator("[data-testid=merge-item][aria-current=true]")).to_be_focused()
     ana.keyboard.press("l")
     counts(ana, "1 to take in · 1 left out")
     finish_merge(ana, "1 change came in, and 1 was left out.")
@@ -397,6 +398,7 @@ def test_a_dropped_file_is_merged_and_one_waits_for_another(team: tuple[Page, Pa
     ana.get_by_role("button", name="Discard…").click()
     ana.get_by_role("dialog").get_by_role("button", name="Discard").click()
     expect(ana.get_by_role("button", name="Choose a project file…")).to_be_visible()
+    expect(ana.get_by_role("heading", name="Merge", exact=True)).to_be_focused()
     expect(ana.get_by_test_id("merge-unfinished")).to_have_count(0)
 
 

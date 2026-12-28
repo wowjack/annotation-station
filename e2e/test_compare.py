@@ -210,12 +210,14 @@ def test_accept_unanimous_reports_and_sets_exactly_its_units(team) -> None:
     expect(dialog.get_by_test_id("replacing")).to_contain_text("1 unit of them already has")
     dialog.get_by_role("button", name="Cancel").click()
     expect(dialog).to_have_count(0)
+    expect(accept).to_be_focused()
     assert consensus(page, "r5") == ["Fear"], "cancelling changes nothing"
     accept.click()
     dialog.get_by_role("button", name="Accept", exact=True).click()
     expect(page.get_by_test_id("accepted")).to_have_text("Consensus set for 2 units.")
     expect(accept).to_have_text("Accept unanimous (0)")
     expect(accept).to_be_disabled()
+    expect(page.get_by_role("heading", name="Compare")).to_be_focused()
     saved(page)
     doc = coder_file(page, a)
     joy = doc["units"]["r2"]["codes"]["v"]

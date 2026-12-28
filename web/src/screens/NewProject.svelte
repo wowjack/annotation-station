@@ -13,6 +13,7 @@
 	import SourceSteps from "$lib/import/SourceSteps.svelte";
 	import { Source } from "$lib/import/source.svelte";
 	import UnitsTable from "$lib/import/UnitsTable.svelte";
+	import { goOnHere } from "$lib/keys";
 	import { AppSession } from "$lib/session/app-session.svelte";
 	import { entropy, now } from "$lib/session/entropy";
 	import { addProject, removeProject } from "$lib/session/projects";
@@ -78,7 +79,7 @@
 <main class="mx-auto flex max-w-4xl flex-col gap-6 p-8">
 	<header class="flex flex-col gap-1">
 		<div class="flex items-center justify-between">
-			<h1 class="text-2xl font-semibold">New project</h1>
+			<h1 class="text-2xl font-semibold" {@attach goOnHere}>New project</h1>
 			<Button variant="ghost" onclick={onCancel}>Cancel</Button>
 		</div>
 		<p class="text-muted-foreground">

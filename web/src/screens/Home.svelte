@@ -7,6 +7,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import { coreVersion } from "$lib/core";
 	import { messageOf } from "$lib/errors";
+	import { goOnHere } from "$lib/keys";
 	import { importProject, type OpenedProject, type ToMerge } from "$lib/session/projects";
 	import { canKeepProjects } from "$lib/storage/capabilities";
 	import BrowserProjects from "./BrowserProjects.svelte";
@@ -59,7 +60,7 @@
 
 <main class="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-8">
 	<header class="flex flex-col gap-1">
-		<h1 class="text-2xl font-semibold">Annotation Station</h1>
+		<h1 class="text-2xl font-semibold" {@attach goOnHere}>Annotation Station</h1>
 		<p class="text-muted-foreground">Hopefully useful data annotation tool.</p>
 	</header>
 

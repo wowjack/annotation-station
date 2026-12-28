@@ -134,6 +134,32 @@ def test_whoever_opens_a_project_first_is_not_taken_for_who_sent_it(
     expect(page.get_by_label("Cy")).to_be_checked()
 
 
+def test_every_screen_starts_the_keyboard_at_its_title(page: Page, app_url: str) -> None:
+    """What was pressed to get there is gone: otherwise one starts over at the top of the page."""
+
+    main = page.get_by_role("main")
+
+    def goes_to(button: str, title: str) -> None:
+        page.get_by_role("button", name=button, exact=True).focus()
+        page.keyboard.press("Enter")
+        expect(main.get_by_role("heading", name=title, exact=True)).to_be_focused()
+
+    def goes_home(button: str) -> None:
+        goes_to(button, "Annotation Station")
+        # The projects are listed a moment later; until then, every button is off.
+        expect(page.get_by_role("button", name="Open reflections")).to_be_enabled()
+
+    create_project(page, app_url)
+    goes_home("Close project")
+    goes_to("New project", "New project")
+    goes_home("Cancel")
+    goes_to("Open reflections", "Who are you?")
+    page.get_by_role("button", name="Continue").click()
+    page.get_by_role("button", name="Project info").click()
+    goes_to("Add units from a file…", "Add units from a file")
+    goes_to("Cancel", "reflections")
+
+
 @pytest.mark.skip_browser("webkit")  # its stand-in for storage is not shared between tabs
 def test_a_project_is_open_in_one_tab_at_a_time(context: BrowserContext, app_url: str) -> None:
     first, second = context.new_page(), context.new_page()

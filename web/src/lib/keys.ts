@@ -1,15 +1,26 @@
 /** Where the keyboard is: for screens that have a keyboard map (SPEC §4.6, §3.9), and others. */
 
-/** What had the focus is gone. Whoever took it away says where the keyboard goes on. */
+/** What had the focus is gone. */
 export const focusLost = (): boolean => document.activeElement === document.body;
+
+/**
+ * For the title of what comes in the place of what had the focus: the keyboard goes on from there,
+ * and a screen reader reads it.
+ */
+export function goOnHere(element: HTMLElement): void {
+	if (!focusLost()) return;
+	element.tabIndex = -1;
+	element.classList.add("outline-none");
+	element.focus();
+}
 
 /** A dialog stays in the page for a moment when it closes (`app.css`); only open ones count. */
 export const dialogOpen = (): boolean =>
 	document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
 
 /**
- * Whether a key is not for the screen, because what is focused needs it itself. One can go on with the keys after ticking
- * something; among radio buttons, the arrows choose.
+ * Whether a key is not for the screen, because what is focused needs it itself. One can go on with
+ * the keys after ticking something; among radio buttons, the arrows choose.
  */
 export function isForField(e: KeyboardEvent): boolean {
 	const target = e.target instanceof HTMLElement ? e.target : null;

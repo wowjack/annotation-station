@@ -98,6 +98,8 @@ def test_adding_can_be_undone(ana: Page) -> None:
     dialog.get_by_role("button", name="Go back").click()
     expect(ana.get_by_test_id("batch")).to_have_count(1)
     expect(ana.get_by_test_id("added")).to_have_count(0)
+    title = ana.get_by_role("main").get_by_role("heading", name="study", exact=True)
+    expect(title).to_be_focused()
     assert len(list_dir(ana, "data")) == 1
     screen(ana, "Merge")
     states = ana.get_by_test_id("earlier")

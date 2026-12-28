@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from "svelte";
+	import { onMount, tick, untrack } from "svelte";
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// the bar for finding one's way below them, and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
@@ -147,6 +147,14 @@
 		ws.walk.activeUnit = unit;
 		comparing = "current";
 		shown = "compare";
+	}
+
+	async function showLeftOut() {
+		shown = "info";
+		await tick();
+		const list = document.getElementById("left-out");
+		list?.scrollIntoView();
+		list?.focus({ preventScroll: true });
 	}
 
 	function writeComment() {
@@ -368,11 +376,11 @@
 		</main>
 	{:else if shown === "compare"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
-			<Compare {ws} about={comparing} onShowLeftOut={() => (shown = "info")} />
+			<Compare {ws} about={comparing} onShowLeftOut={showLeftOut} />
 		</main>
 	{:else if shown === "agreement"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
-			<Agreement {ws} onShowLeftOut={() => (shown = "info")} />
+			<Agreement {ws} onShowLeftOut={showLeftOut} />
 		</main>
 	{:else if shown === "summary"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3"><Summary {ws} fields={info.fields} /></main>

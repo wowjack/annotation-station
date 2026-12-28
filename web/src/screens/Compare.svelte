@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Everyone's codes side by side, and the consensus (SPEC §7). Rows and counts come from
 	// the `compare` query; nothing here writes to anybody's own coding.
-	import { onMount, tick, untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
@@ -11,6 +11,7 @@
 	import type { PageUnit } from "$lib/core/types/PageUnit";
 	import type { Show } from "$lib/core/types/Show";
 	import { messageOf } from "$lib/errors";
+	import { focusLost, goOnHere } from "$lib/keys";
 	import { count } from "$lib/text";
 	import { toRead } from "$lib/workspace/comments";
 	import Chips from "$lib/workspace/components/Chips.svelte";
@@ -44,11 +45,6 @@
 	/** The unit whose comments and flags are open. */
 	let discussing = $state<string | null>(null);
 	let heading = $state<HTMLElement | null>(null);
-
-	onMount(() => {
-		// The button that led here is gone.
-		if (about !== null) heading?.focus();
-	});
 
 	const scope = $derived(ws.scope(scopeKind));
 	const result = $derived.by((): { info: CompareInfo | null; error: string | null } => {
@@ -96,7 +92,7 @@
 	async function fromRow(index: number, command: Command) {
 		ws.run(() => ws.app.execute(command));
 		await tick();
-		if (document.activeElement !== document.body) return;
+		if (!focusLost()) return;
 		const rows = document.querySelectorAll("[data-testid=compare-row]");
 		rows[Math.min(index, rows.length - 1)]?.querySelector("button")?.focus();
 	}
@@ -131,7 +127,14 @@
 
 <div class="flex flex-col gap-3">
 	<div class="flex flex-wrap items-center gap-3 text-sm">
-		<h2 class="text-base font-semibold outline-none" tabindex="-1" bind:this={heading}>Compare</h2>
+		<h2
+			class="text-base font-semibold outline-none"
+			tabindex="-1"
+			bind:this={heading}
+			{@attach goOnHere}
+		>
+			Compare
+		</h2>
 		<ScopePicker {ws} bind:kind={scopeKind} onChange={() => (page = 0)} />
 		<CodebookPicker {ws} onChange={() => (page = 0)} />
 		<div class="flex items-center gap-1.5">
@@ -358,7 +361,14 @@
 <CommentsDialog {ws} unit={discussed} onClose={() => (discussing = null)} />
 
 <Dialog.Root bind:open={confirming}>
-	<Dialog.Content>
+	<Dialog.Content
+		onCloseAutoFocus={(e) => {
+			// With nothing more to accept, its button is off.
+			if (result.info?.unanimous) return;
+			e.preventDefault();
+			heading?.focus();
+		}}
+	>
 		<Dialog.Header>
 			<Dialog.Title>Accept unanimous codings?</Dialog.Title>
 			<Dialog.Description>

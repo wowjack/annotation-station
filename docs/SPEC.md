@@ -418,7 +418,7 @@ others and these have merged it.
 - Afterwards the app says what came in, and offers to **go through the units that were coded
   differently**, which opens Compare with those of the units that came in, to **re-check** units that
   I coded before I knew of a change (§4.12), to **undo the merge** (§3.10), and to download my
-  project, so that the others get what I decided. The keyboard goes on from there.
+  project, so that the others get what I decided.
 
 AC: a file without conflicts is merged with two clicks; every conflict can be settled, everything
 decided and the merge finished with the keyboard alone; a merge left for later goes on where it was
@@ -534,6 +534,10 @@ stored, exported and searched as the text they are, and coding never changes the
 | `Esc` | Close picker or dialog; clear search |
 
 Keys act only when focus is not in a text field. There are no per-code hotkeys.
+
+When a screen takes the place of another, and what I pressed to get there is gone, the keyboard goes
+on from its title: from what came of a merge, or from what was added, if that is what is new. In a
+review it goes on from the current change.
 
 ### 4.7 AC
 

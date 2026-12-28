@@ -9,6 +9,7 @@
 	import { Label } from "$lib/components/ui/label";
 	import type { Identity } from "$lib/core/types/Identity";
 	import { messageOf } from "$lib/errors";
+	import { goOnHere } from "$lib/keys";
 	import { AppSession } from "$lib/session/app-session.svelte";
 	import { rememberedIdentity } from "$lib/session/identity";
 	import type { OpenedProject } from "$lib/session/projects";
@@ -69,7 +70,7 @@
 <main class="mx-auto flex max-w-xl flex-col gap-6 p-8">
 	<Card.Root>
 		<Card.Header>
-			<Card.Title><h1>Who are you?</h1></Card.Title>
+			<Card.Title><h1 {@attach goOnHere}>Who are you?</h1></Card.Title>
 			<Card.Description>{project.name}</Card.Description>
 		</Card.Header>
 		<Card.Content>

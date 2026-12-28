@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The coders, what the columns are for, whether units are coded independently (SPEC §4.11),
 	// what is left out and where the units come from, and adding more of them (§2.7).
-	import { onMount } from "svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
@@ -9,7 +8,7 @@
 	import { coreVersion } from "$lib/core";
 	import AddUnits from "$lib/import/AddUnits.svelte";
 	import { type Added, told } from "$lib/import/added";
-	import { focusLost } from "$lib/keys";
+	import { goOnHere } from "$lib/keys";
 	import GoBack from "$lib/merge/GoBack.svelte";
 	import type { AppSession } from "$lib/session/app-session.svelte";
 	import { SETUP_PARTS, setupInWords } from "$lib/setup-words";
@@ -39,11 +38,6 @@
 	let adding = $state(false);
 	/** When the state was kept that adding units may be undone to. */
 	let undoing = $state<number | null>(null);
-	let addedNote = $state<HTMLElement | null>(null);
-	onMount(() => {
-		// Right after adding units, the button for it is gone.
-		if (focusLost()) addedNote?.focus();
-	});
 
 	/** The parts of the setup that are the same for everybody, not only at the start. */
 	const FOR_ALL = ["group_by", "order", "show", "codes"] as const;
@@ -75,13 +69,7 @@
 			>
 		{/if}
 		{#if added}
-			<Alert.Root
-				role="status"
-				class="outline-none"
-				tabindex={-1}
-				data-testid="added"
-				bind:ref={addedNote}
-			>
+			<Alert.Root role="status" data-testid="added" {@attach goOnHere}>
 				<Alert.Description class="flex flex-wrap items-center gap-2">
 					{told(added)}
 					<Button variant="outline" size="xs" onclick={() => (undoing = added.kept)}>Undo…</Button>
@@ -90,7 +78,7 @@
 		{/if}
 		<Card.Root>
 			<Card.Header>
-				<Card.Title><h2>{info.name}</h2></Card.Title>
+				<Card.Title><h2 {@attach goOnHere}>{info.name}</h2></Card.Title>
 				<Card.Description>{info.units} units · fields: {info.fields.join(", ")}</Card.Description>
 			</Card.Header>
 			<Card.Content>
@@ -194,7 +182,9 @@
 
 		<Card.Root>
 			<Card.Header>
-				<Card.Title><h2>What is left out</h2></Card.Title>
+				<Card.Title>
+					<h2 id="left-out" class="outline-none" tabindex="-1">What is left out</h2>
+				</Card.Title>
 				<Card.Description>
 					Not shown, counted or exported, for everybody. It stays in the project's file.
 				</Card.Description>
