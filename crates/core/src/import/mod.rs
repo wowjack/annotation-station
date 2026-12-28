@@ -243,7 +243,7 @@ impl ImportJob {
             name: name.to_owned(),
             created: now_ms,
             app: crate::VERSION.to_owned(),
-            setup: Some(setup.clone()),
+            setup: setup.clone(),
         };
         project.validate()?;
         let batch = Batch {

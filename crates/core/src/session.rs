@@ -100,10 +100,6 @@ impl Session {
     }
 
     pub fn new(project: Project, now_ms: u64) -> Self {
-        let setup = match &project.info.setup {
-            Some(setup) => setup.clone(),
-            None => Setup::default_for(project.data.all().fields()),
-        };
         let written = || project.coders.values().map(|d| (&d.coder, d.max_stamp()));
         let ahead = written()
             .filter_map(|(coder, t)| {
@@ -114,7 +110,7 @@ impl Session {
             .collect();
         let added = project.data.batches().iter().map(|b| b.added);
         let mut session = Self {
-            setup,
+            setup: project.info.setup.clone(),
             rulings: Rulings::default(),
             dataset: Arc::clone(project.data.all()),
             absent: BTreeSet::new(),

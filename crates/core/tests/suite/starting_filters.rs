@@ -20,7 +20,7 @@ fn a_setup_can_say_which_filters_everybody_starts_with() {
     };
     // In project.json.
     let mut p = common::project();
-    p.info.setup = Some(setup.clone());
+    p.info.setup = setup.clone();
     let files = p.files();
     let text = String::from_utf8(files[0].bytes.clone()).unwrap();
     assert!(text.contains("\"version\": \"1.0\","), "{text}");

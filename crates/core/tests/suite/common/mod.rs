@@ -18,6 +18,7 @@ use annotation_station_core::model::{CopyNumber, Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::query::Query;
 use annotation_station_core::session::{Executed, Identity, Session};
+use annotation_station_core::setup::Setup;
 use serde_json::{Value, json};
 
 pub const UNITS: [&str; 4] = ["u1", "u2", "u3", "u4"];
@@ -47,16 +48,17 @@ pub fn project_with(fields: &[&str], rows: impl Iterator<Item = (String, Vec<Str
 
 /// A project with these batches and no coders.
 pub fn project_from(batches: Vec<Batch>) -> Project {
+    let data = Data::new(batches).unwrap();
     let info = ProjectJson {
         project: project_id(),
         name: "Test".into(),
         created: 1,
         app: "1.0.0".into(),
-        setup: None,
+        setup: Setup::default_for(data.all().fields()),
     };
     Project {
         info,
-        data: Data::new(batches).unwrap(),
+        data,
         coders: BTreeMap::new(),
     }
 }

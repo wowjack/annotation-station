@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::json::{Layout, Strict, file};
+use super::json::{Layout, file};
 use super::parse_versioned;
 use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
@@ -26,10 +26,8 @@ pub struct ProjectJson {
     pub created: u64,
     /// App version that created the project.
     pub app: String,
-    /// What each column of the data is for. Coders change it in their own files. `None`
-    /// if the file does not say.
-    #[serde(default, deserialize_with = "Strict::read")]
-    pub setup: Option<Setup>,
+    /// What each column of the data is for. Coders change it in their own files.
+    pub setup: Setup,
 }
 
 impl ProjectJson {
@@ -49,7 +47,7 @@ impl ProjectJson {
 
     /// The rules of SPEC §6.1, which need the project's fields.
     pub fn validate_setup(&self, fields: &[String]) -> Result<()> {
-        let checked = self.setup.as_ref().map_or(Ok(()), |s| s.validate(fields));
+        let checked = self.setup.validate(fields);
         checked.map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))
     }
 }
@@ -85,7 +83,7 @@ pub fn write(p: &ProjectJson) -> Vec<u8> {
         file.member("name", &p.name);
         file.member("created", &p.created);
         file.member("app", &p.app);
-        let Some(setup) = &p.setup else { return };
+        let setup = &p.setup;
         file.object("setup", |lines| {
             lines.member("group_by", &setup.group_by);
             lines.member("order", &setup.order);
@@ -155,12 +153,15 @@ mod tests {
     }
 
     #[test]
-    fn a_project_without_a_setup_round_trips() {
-        let mut p = parse(EXAMPLE.as_bytes()).unwrap();
-        p.setup = None;
-        let text = String::from_utf8(write(&p)).unwrap();
-        assert!(text.ends_with("  \"app\": \"1.0.0\"\n}\n"), "{text}");
-        assert_eq!(parse(text.as_bytes()).unwrap(), p);
+    fn a_project_without_a_setup_is_refused() {
+        let (before, _) = EXAMPLE.split_once(",\n  \"setup\"").unwrap();
+        let err = parse(format!("{before}}}").as_bytes()).unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidFile);
+        assert!(
+            err.message.contains("missing field `setup`"),
+            "{}",
+            err.message
+        );
     }
 
     #[test]

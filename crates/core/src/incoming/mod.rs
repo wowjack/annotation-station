@@ -296,13 +296,10 @@ impl Incoming {
                 copies.joined.len()
             )));
         }
-        let setup = match &mine.info.setup {
-            Some(setup) => setup.clone(),
-            None => Setup::default_for(mine.data.all().fields()),
-        };
         let writer = origin.as_ref().and_then(|o| o.by.clone());
         let writer = writer.filter(|id| copies.theirs.contains_key(id));
         let writer = writer.or_else(|| copies.theirs.keys().next().cloned());
+        let setup = mine.info.setup.clone();
         let basis = Basis::of(Some(me.clone()), me.clone(), copies, data, batches, setup)?;
         let unseen = basis.count_unseen(writer.unwrap_or_else(|| me.clone()))?;
         let tree = |id: &CodebookId| Tree::of(basis.here.get(id), basis.there.get(id));
@@ -554,7 +551,7 @@ mod tests {
                 name: "Study".into(),
                 created: 1,
                 app: "1.0.0".into(),
-                setup: None,
+                setup: Setup::default_for(data().all().fields()),
             },
             data: data(),
             coders: docs.map(|d| (d.coder.clone(), d)).into(),

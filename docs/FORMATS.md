@@ -199,14 +199,12 @@ Written once at project creation; the app never modifies it.
 | `name` | Display name. |
 | `created` | Creation time, ms since the Unix epoch. |
 | `app` | App version that created the project. |
-| `setup` | What the columns of the data are for (`SPEC.md` §6.1). Always written; see below for a file without it. `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. `filters`, the filters everybody starts with (`SPEC.md` §6.2), is left out when there are none. |
+| `setup` | What the columns of the data are for (`SPEC.md` §6.1). `codes` is an object or `null`; its `names` maps a name in the data to the code id it means. In a coder file's `setup`, `codes` can also have `codebook`, the codebook whose names the field uses (§5.6); the app never writes it into `project.json`, which is made when the project has one codebook. `filters`, the filters everybody starts with (`SPEC.md` §6.2), is left out when there are none. |
 
 A project whose setup names fields that its data (§5.11) does not have is refused.
 
 The setup belongs to nobody. A coder who changes it writes a `setup` register into their own
 file, and that counts over the one here (§5.6), whenever it was made.
-
-`setup` may be left out; the default setup then applies (`SPEC.md` §6.6). The app always writes one.
 
 Layout, as written by the app: two-space indentation; objects one member per line; lists and
 the parts of the setup on one line with `", "` and `": "` separators, except that its `show` has

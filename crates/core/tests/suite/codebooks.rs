@@ -666,7 +666,7 @@ fn the_codes_column_counts_in_its_own_codebook() {
         .iter()
         .map(|(id, labels)| ((*id).to_owned(), vec![(*labels).to_owned()]));
     let mut project = common::project_with(&["labels"], rows);
-    project.info.setup = Some(Setup {
+    project.info.setup = Setup {
         codes: Some(CodesColumn {
             field: "labels".into(),
             separator: ",".into(),
@@ -675,7 +675,7 @@ fn the_codes_column_counts_in_its_own_codebook() {
             codebook: None,
         }),
         ..Setup::default_for(&["labels".into()])
-    });
+    };
     let mut s = Session::new(project, 1);
     s.set_identity(
         annotation_station_core::session::Identity::New {

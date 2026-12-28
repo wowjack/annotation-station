@@ -527,7 +527,7 @@ fn new_top_level_nodes_get_the_next_unused_palette_color() {
 /// The project of `common` with this setup in `project.json`.
 fn project_with_setup(setup: Setup) -> Project {
     let mut project = common::project();
-    project.info.setup = Some(setup);
+    project.info.setup = setup;
     project
 }
 
@@ -550,14 +550,10 @@ fn coders_can_change_the_projects_setup() {
         other => panic!("{other:?}"),
     };
 
-    // Before anybody has joined it is the project's; without one, the default.
+    // Before anybody has joined it is the project's.
     let mut folder = Pool::default();
     let mut alex = open(&folder);
     assert_eq!(info(&alex), (grouped(50), None, None));
-    assert_eq!(
-        info(&common::open()),
-        (Setup::default_for(&["text".into()]), None, None)
-    );
 
     // A change counts for everybody, however old its stamp is, and leaves `project.json`.
     let new = Identity::New {
@@ -600,7 +596,7 @@ fn with_codes_column() -> Session {
         .iter()
         .map(|(id, labels)| ((*id).to_owned(), vec![(*labels).to_owned()]));
     let mut project = common::project_with(&["labels"], rows);
-    project.info.setup = Some(Setup {
+    project.info.setup = Setup {
         codes: Some(CodesColumn {
             field: "labels".into(),
             separator: ",".into(),
@@ -609,7 +605,7 @@ fn with_codes_column() -> Session {
             codebook: None,
         }),
         ..Setup::default_for(&["labels".into()])
-    });
+    };
     let mut s = Session::new(project, 1);
     let new = Identity::New {
         name: "Alex".into(),

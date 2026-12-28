@@ -20,6 +20,7 @@ use annotation_station_core::incoming::{
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
+use annotation_station_core::setup::Setup;
 use wasm_bindgen::prelude::{JsError, wasm_bindgen};
 
 /// splitmix64: deterministic data.
@@ -123,7 +124,7 @@ impl Bench {
             name: "Benchmark".into(),
             created: 1,
             app: "0".into(),
-            setup: None,
+            setup: Setup::default_for(&fields),
         };
         let batch = Batch {
             project: project.clone(),

@@ -952,8 +952,8 @@ A field can list codes by name, for example suggestions made by a script. With t
 ### 6.6 The default setup
 
 No grouping, source order, every field shown with the `text` renderer and in tables, no codes
-in the data, `focus` layout (one at a time), page size 50, no filters. A project without a setup (made by an earlier
-version) is shown this way too.
+in the data, `focus` layout (one at a time), page size 50, no filters. **New project**
+starts from it.
 
 ### 6.7 AC
 

@@ -467,7 +467,7 @@ fn codes_that_came_with_the_data_are_somebody_elses() {
     let rows = [("u1", "Joy"), ("u2", "Fear")];
     let rows = rows.map(|(id, labels)| (id.to_owned(), vec![labels.to_owned()]));
     let mut project: Project = common::project_with(&["labels"], rows.into_iter());
-    project.info.setup = Some(Setup {
+    project.info.setup = Setup {
         codes: Some(CodesColumn {
             field: "labels".into(),
             separator: ",".into(),
@@ -476,7 +476,7 @@ fn codes_that_came_with_the_data_are_somebody_elses() {
             codebook: None,
         }),
         ..Setup::default_for(&["labels".into()])
-    });
+    };
     let mut s = Session::new(project, 1);
     let me = Identity::New { name: "Ana".into() };
     s.set_identity(me, 1, entropy(1)).unwrap();

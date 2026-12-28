@@ -4,5 +4,16 @@
   "project": "p_0000000001",
   "name": "Café notes, \"pilot\"",
   "created": 1796400000000,
-  "app": "1.0.0"
+  "app": "1.0.0",
+  "setup": {
+    "group_by": [],
+    "order": {"kind": "source"},
+    "show": [
+      {"field": "text", "renderer": "text", "options": {}, "table": true},
+      {"field": "condition", "renderer": "text", "options": {}, "table": true}
+    ],
+    "codes": null,
+    "layout": "focus",
+    "page_size": 50
+  }
 }

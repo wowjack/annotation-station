@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read};
+use std::iter;
 use std::path::{Path, PathBuf};
 
 use crate::common::merging::{assert_nothing, file, incoming};
@@ -212,7 +213,7 @@ fn missing(project: &Project) -> Vec<String> {
     let mut used: BTreeMap<String, bool> = BTreeMap::new();
     let mut uses = |what: &str, is: bool| *used.entry(what.to_owned()).or_default() |= is;
     let changed = project.coders.values().filter_map(|doc| doc.setup.as_ref());
-    for setup in project.info.setup.iter().chain(changed.map(|reg| &reg.v)) {
+    for setup in iter::once(&project.info.setup).chain(changed.map(|reg| &reg.v)) {
         let Setup {
             group_by,
             order: _,
