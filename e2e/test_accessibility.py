@@ -29,7 +29,8 @@ from helpers import (
     switch_to,
     take_up,
 )
-from test_merge import agree, delete, edit, show
+from test_add_units import added, choose, start
+from test_merge import agree, delete, edit, screen, show
 from test_projects import FAILING_WRITES
 from test_renderers import show_code
 
@@ -107,6 +108,21 @@ def test_opening_screens(audit: Audit, page: Page, app_url: str) -> None:
     audit.check("who are you")
 
 
+def test_adding_units(audit: Audit, page: Page, app_url: str) -> None:
+    # The first row is there under another id. Without ids, a row with other values is a new one.
+    start(page, app_url, "id,text\na,one\n", ids=None)
+    choose(page, "id,text\na,one\nb,two\n")
+    page.get_by_label("id", exact=True).check()
+    page.get_by_label("Yes, do not add them again").check()
+    audit.check("new units and a repeated one")
+    page.get_by_role("button", name="Add 1 unit", exact=True).click()
+    added(page, "1 unit was added")
+    screen(page, "Project info")
+    choose(page, "id,text\nb,two and more\n")
+    expect(page.get_by_test_id("changed").locator("mark")).to_be_visible()
+    audit.check("a unit with other values")
+
+
 def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     open_fixture(page, app_url)
     expect(page.get_by_test_id("unit")).to_have_count(1)
@@ -177,12 +193,12 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
         audit.check(f"a code's description, side by side: {side_by_side}")
         page.get_by_role("button", name="Side by side").click()
 
-    for screen in ["Compare", "Agreement", "Summary", "Project info"]:
-        page.get_by_role("button", name=screen, exact=True).click()
-        if screen == "Agreement":
+    for panel in ["Compare", "Agreement", "Summary", "Project info"]:
+        page.get_by_role("button", name=panel, exact=True).click()
+        if panel == "Agreement":
             expect(page.get_by_test_id("agreement")).to_be_visible()
-        audit.check(screen)
-        page.get_by_role("button", name=screen, exact=True).click()
+        audit.check(panel)
+        page.get_by_role("button", name=panel, exact=True).click()
     open_export(page)
     audit.check("export")
     page.keyboard.press("Escape")
@@ -414,7 +430,7 @@ def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
         dialog.get_by_role("button", name="Done").click()
         expect(dialog).to_have_count(0)
         audit.check(f"{theme}: workspace")
-        for screen in ["Compare", "Project info"]:
-            page.get_by_role("button", name=screen, exact=True).click()
-            audit.check(f"{theme}: {screen}")
-            page.get_by_role("button", name=screen, exact=True).click()
+        for panel in ["Compare", "Project info"]:
+            page.get_by_role("button", name=panel, exact=True).click()
+            audit.check(f"{theme}: {panel}")
+            page.get_by_role("button", name=panel, exact=True).click()

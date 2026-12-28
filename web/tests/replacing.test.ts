@@ -1,7 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectFile } from "$lib/core";
+import { ImportJob, type ProjectFile } from "$lib/core";
+import { MergeState } from "$lib/merge/state.svelte";
 import { MergeStore } from "$lib/merge/stored";
 import { AppSession } from "$lib/session/app-session.svelte";
+import { recordDownloaded } from "$lib/session/downloads";
 import { keepEarlier, listEarlier, readEarlier } from "$lib/session/earlier";
 import { rememberedCopy } from "$lib/session/identity";
 import {
@@ -12,9 +14,9 @@ import {
 	ReplacedLater,
 } from "$lib/session/projects";
 import { listWorkingCopies } from "$lib/storage/working-copies";
-import { newBrowser, newProject, show, startBrowser, withCoder } from "./browser";
+import { newBrowser, newProject, show, startBrowser, T, withCoder } from "./browser";
 import type { FakeDir } from "./fake-fs";
-import { bytes, loadCore } from "./wasm";
+import { bytes, entropy, loadCore } from "./wasm";
 
 let opfs: FakeDir;
 
@@ -76,7 +78,7 @@ describe("replacing a project", () => {
 
 		// Going back takes away the files that were not there, and can be undone too.
 		const next = await asAna(project);
-		const back = await next.returnTo(kept);
+		const { project: back } = await next.returnTo(kept);
 		expect(stateOf(back.session.files())).toBe(AS_BEFORE);
 		expect(stateOf(await back.store.files())).toBe(AS_BEFORE);
 		const [last] = await listEarlier(projectId);
@@ -177,11 +179,60 @@ describe("replacing a project", () => {
 		const next = await asAna(project);
 		expect(project.session.copyNumber()).toBe(copy);
 		// Others can have what this copy did after the state that it goes back to.
-		const back = await next.returnTo(kept);
+		const { project: back } = await next.returnTo(kept);
 		expect(rememberedCopy(projectId, app.coderId)).toBeUndefined();
 		await asAna(back);
 		expect(back.session.copyNumber()).not.toBe(copy);
 		await back.close();
+	});
+});
+
+describe("adding units", () => {
+	/** Ana's project with units of another file, in the place of the one that is open. */
+	async function addTo(app: AppSession): Promise<AppSession> {
+		const { session } = app.project;
+		const job = new ImportJob();
+		job.addFile("more.csv", bytes("text\nthree\n"), 1);
+		const how = { update: false, repeat: false };
+		const files = job.addTo(session, "long-table", {}, how, T + 9, entropy(60));
+		job.free();
+		const { project, kept } = await app.addUnits(files, "more.csv");
+		const followed = { what: "add", file: "more.csv", by: "Ana" };
+		expect(await listEarlier(project.projectId)).toEqual([{ at: kept, followed }]);
+		return asAna(project);
+	}
+
+	/** Merges what Bo has, as the merge viewer does. */
+	async function mergeBo(app: AppSession): Promise<AppSession> {
+		const merge = new MergeState(app);
+		await merge.choose(joined().zip);
+		const replaced = await merge.finish();
+		expect(merge.error).toBeNull();
+		if (replaced === null) throw new Error("not merged");
+		merge.end();
+		return asAna(replaced.project);
+	}
+
+	it("is work that has to be downloaded, though it is not in one's own file", async () => {
+		const before = await anaBegins();
+		await recordDownloaded(before.project.projectId, before.project.session.files());
+		const own = show([before.project.session.ownFile()]);
+		const app = await addTo(before);
+		expect(show([app.project.session.ownFile()])).toEqual(own);
+		expect(app.project.session.query({ query: "project" }).units).toBe(3);
+		expect(app.undownloaded).toBe(true);
+		// Bo has all that is in Ana's file, but not these units.
+		const merged = await mergeBo(app);
+		expect(merged.undownloaded).toBe(true);
+		await merged.close();
+	});
+
+	it("is not what others are missing if there are no other units", async () => {
+		const app = await anaBegins();
+		expect(app.undownloaded).toBe(true);
+		const merged = await mergeBo(app);
+		expect(merged.undownloaded).toBe(false);
+		await merged.close();
 	});
 });
 

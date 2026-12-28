@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Marked from "$lib/components/Marked.svelte";
 	// A new code or group (SPEC §3.8): it can be one of its own, the same as one of mine, or be
 	// left out. If it is the same but described differently, one of the descriptions is chosen.
 	import type { Candidate } from "$lib/core/types/Candidate";
@@ -6,7 +7,6 @@
 	import type { IncomingChoice } from "$lib/core/types/IncomingChoice";
 	import { count } from "$lib/text";
 	import Change from "./Change.svelte";
-	import Marked from "./Marked.svelte";
 	import NodeChip from "./NodeChip.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";

@@ -18,6 +18,7 @@
 	import ExportDialog from "$lib/workspace/components/ExportDialog.svelte";
 	import NavigationBar from "$lib/workspace/components/NavigationBar.svelte";
 	import Units from "$lib/workspace/components/Units.svelte";
+	import type { Panel, Replaced, Start } from "$lib/workspace/start";
 	import { WorkspaceState } from "$lib/workspace/state.svelte";
 	import Agreement from "./Agreement.svelte";
 	import Codebooks from "./Codebooks.svelte";
@@ -29,7 +30,7 @@
 	let {
 		app,
 		created = false,
-		merging = false,
+		start = null,
 		toMerge = null,
 		onSwitch,
 		onClose,
@@ -39,22 +40,20 @@
 		app: AppSession;
 		/** The project was just made. */
 		created?: boolean;
-		/** Starts with the merge viewer. */
-		merging?: boolean;
+		/** Goes on from another workspace. */
+		start?: Start | null;
 		/** A project file to merge right away. */
 		toMerge?: ToMerge | null;
 		onSwitch: () => void;
 		onClose: () => void;
-		/** The project was merged or put back. This session is over; it goes on in that one. */
-		onReplaced: (project: OpenedProject) => void;
+		/** Another state of the project came in its place. This session is over; it goes on there. */
+		onReplaced: (project: OpenedProject, start: Start) => void;
 		/** The same, but the project has to be opened again. */
 		onLost: (why: string) => void;
 	} = $props();
 
 	// Made once per open project: `App` makes this screen anew for another one.
-	const ws = untrack(() => new WorkspaceState(app));
-	type Panel = "merge" | "compare" | "agreement" | "summary" | "codebooks" | "info";
-	/** What takes the place of the unit area. */
+	const ws = untrack(() => new WorkspaceState(app, start?.unit));
 	const panels: { id: Panel; label: string }[] = [
 		{ id: "merge", label: "Merge" },
 		{ id: "compare", label: "Compare" },
@@ -62,7 +61,7 @@
 		{ id: "summary", label: "Summary" },
 		{ id: "codebooks", label: "Codebooks" },
 	];
-	let shown = $state<"units" | Panel>(untrack(() => (merging || toMerge ? "merge" : "units")));
+	let shown = $state(untrack(() => start?.shown ?? (toMerge ? "merge" : "units")));
 	/** Compare starts with what the last merge brought in. */
 	let afterMerge = $state(false);
 	const toggleShown = (screen: Panel) => {
@@ -124,10 +123,11 @@
 	}
 
 	/** Runs what puts other files in the place of the project's, and goes on in what comes out. */
-	async function replace(work: () => Promise<OpenedProject | null>) {
+	async function replace(work: () => Promise<Replaced | null>) {
+		const unit = ws.walk.shownUnit?.id ?? null;
 		try {
-			const project = await work();
-			if (project) onReplaced(project);
+			const replaced = await work();
+			if (replaced) onReplaced(replaced.project, { shown, unit, added: replaced.added ?? null });
 		} catch (e) {
 			onLost(messageOf(e));
 		}
@@ -334,7 +334,9 @@
 	</div>
 
 	{#if shown === "info"}
-		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} {ws} /></main>
+		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4">
+			<ProjectInfo {app} {ws} added={start?.added} onReplaced={replace} />
+		</main>
 	{:else if shown === "merge"}
 		<main class="min-h-0 flex-1 overflow-y-auto">
 			<Merge

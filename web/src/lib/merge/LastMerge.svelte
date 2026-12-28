@@ -2,7 +2,6 @@
 	// What came of the last merge, and what one can do next (SPEC §3.9).
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
-	import type { Earlier } from "$lib/session/earlier";
 	import { count, moment } from "$lib/text";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 	import type { Done } from "./stored";
@@ -11,18 +10,16 @@
 		ws,
 		file,
 		done,
-		before,
 		onGoThrough,
 		onUndo,
 	}: {
 		ws: WorkspaceState;
 		file: string;
 		done: Done;
-		/** The project as it was before, if it is still kept. */
-		before: Earlier | null;
 		/** Shows where codings that came in differ from others. */
 		onGoThrough: () => void;
-		onUndo: () => void;
+		/** `null` if the project as it was before is not kept any more. */
+		onUndo: (() => void) | null;
 	} = $props();
 
 	/** Of the units that codes came in on, those that are now coded differently. */
@@ -59,7 +56,7 @@
 				onclick={() => ws.app.downloadProject()}
 				>Download your project</Button
 			>
-			{#if before}
+			{#if onUndo}
 				<Button variant="outline" onclick={onUndo}>Undo this merge…</Button>
 			{/if}
 		</div>

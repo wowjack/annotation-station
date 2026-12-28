@@ -37,6 +37,14 @@ export async function recordDownloaded(projectId: string, files: ProjectFile[]):
 	}
 }
 
+/**
+ * What a coder did is only in this browser until it is downloaded again, whatever their file says:
+ * for units that they add, which are files of their own.
+ */
+export function forgetDownloaded(projectId: string, coderId: string): void {
+	localStorage.removeItem(key(projectId, coderId));
+}
+
 /** The coders among whose files are changes that are nowhere else. */
 export async function undownloadedCoders(
 	projectId: string,

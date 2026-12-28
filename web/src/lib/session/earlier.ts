@@ -1,6 +1,7 @@
 /**
- * Earlier states of a project (SPEC §3.10): all of its files as they were before a merge, and
- * before going back to one of these states. Each is a `.zip` and a note of what followed.
+ * Earlier states of a project (SPEC §3.10): all of its files as they were before a merge, before
+ * units were added, and before going back to one of these states. Each is a `.zip` and a note of
+ * what followed.
  */
 import { type ProjectFile, packFiles, unpackBundle } from "$lib/core";
 import { EARLIER } from "$lib/storage/places";
@@ -9,8 +10,8 @@ import { now } from "./entropy";
 
 const KEPT = 10;
 
-/** What replaces a project: a merge of a file, or going back to how it was at some time. */
-export type Step = { what: "merge"; file: string } | { what: "return"; to: number };
+/** What replaces a project: a file that is merged or that units are added from, or going back. */
+export type Step = { what: "merge" | "add"; file: string } | { what: "return"; to: number };
 /** What was done after a state was kept, and the name of who did it. */
 export type Followed = Step & { by: string };
 
@@ -34,7 +35,7 @@ function read(note: Uint8Array | null): Followed | null {
 	try {
 		const { what, by, file, to } = JSON.parse(new TextDecoder().decode(note));
 		if (typeof by !== "string") return null;
-		if (what === "merge" && typeof file === "string") return { what, by, file };
+		if ((what === "merge" || what === "add") && typeof file === "string") return { what, by, file };
 		if (what === "return" && typeof to === "number") return { what, by, to };
 	} catch {
 		// Damaged: the state itself is still there.

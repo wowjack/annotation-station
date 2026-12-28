@@ -1,6 +1,6 @@
 /** What the merge viewer says, for changes that the core found (SPEC §3.8, §3.9). */
 import { beforeAll, describe, expect, it } from "vitest";
-import { Session } from "$lib/core";
+import { ImportJob, Session } from "$lib/core";
 import type { ChangeView } from "$lib/core/types/ChangeView";
 import type { Command } from "$lib/core/types/Command";
 import type { MergeItem } from "$lib/core/types/MergeItem";
@@ -19,7 +19,7 @@ import {
 } from "$lib/merge/words";
 import { wholeProject } from "$lib/session/downloads";
 import { newProject, T } from "./browser";
-import { entropy, loadCore } from "./wasm";
+import { bytes, entropy, loadCore } from "./wasm";
 
 beforeAll(loadCore);
 
@@ -29,8 +29,8 @@ let seed = 10;
 
 /** Two copies of a project that said the same after `before`, whose results it can use. */
 class Pair {
-	readonly ana: Session;
-	readonly bo: Session;
+	ana: Session;
+	bo: Session;
 	private readonly ids = new Map<string, string>();
 
 	constructor(before: Command[] = []) {
@@ -54,6 +54,20 @@ class Pair {
 			const id = created[0];
 			if (id) this.ids.set("name" in command ? String(command.name) : "last", id);
 		}
+		return this;
+	}
+
+	/** Adds the units of a table to somebody's copy. */
+	adds(who: "ana" | "bo", table: string): this {
+		const before = this[who];
+		const job = new ImportJob();
+		job.addFile("more.csv", bytes(table), 1);
+		const how = { update: true, repeat: true };
+		const files = job.addTo(before, "long-table", {}, how, ++now, entropy(++seed));
+		job.free();
+		this[who] = Session.open(files, now);
+		const coder = this.id(who === "ana" ? "Ana" : "Bo");
+		this[who].setIdentity({ kind: "existing", coder }, now, entropy(++seed));
 		return this;
 	}
 
@@ -307,6 +321,19 @@ describe("units and what the columns are for", () => {
 		expect(told([out])).toEqual([["Left out", "left out"]]);
 		const back = change([{ command: "leave_out", what }], [{ command: "bring_back", what }]);
 		expect(told([back])).toEqual([["Brought back", "brought back"]]);
+	});
+
+	it("says how many units of an import are new here", () => {
+		// The same table gives the same units, and x,two is there under another id.
+		const more = "who,text\nz,four\nx,two\n";
+		const imports = (pair: Pair) => {
+			const views = pair.changes().filter((c) => c.change.about === "batch");
+			return views.map((v) => [happened(v), v.theirs && inWords(v.change, v.theirs)]);
+		};
+		expect(imports(new Pair().adds("bo", more))).toEqual([["2 units added", "2 units, all new"]]);
+		expect(imports(new Pair().adds("bo", more).adds("ana", more))).toEqual([
+			["2 units added, none of them new", "2 units, none of them new"],
+		]);
 	});
 
 	it("says each part of the setup", () => {

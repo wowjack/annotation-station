@@ -88,7 +88,8 @@ export class WorkspaceState {
 	/** The columns of the side-by-side codebook: me, then the others, then the consensus. */
 	readonly columns: Column[];
 
-	constructor(app: AppSession) {
+	/** `unit` is the one to start with, if there is one of that id. */
+	constructor(app: AppSession, unit: string | null = null) {
 		this.app = app;
 		this.info = $derived(app.query({ query: "project" }));
 		this.setup = $derived(this.info.setup);
@@ -141,7 +142,7 @@ export class WorkspaceState {
 		});
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
-		this.walk = new Walk(app, () => this.setup, last);
+		this.walk = new Walk(app, () => this.setup, last, unit);
 		this.merge = new MergeState(app);
 		this.merged = $derived.by(() => {
 			const coded = this.merge.stored?.done?.coded ?? [];

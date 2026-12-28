@@ -4,6 +4,7 @@
 	import { messageOf } from "$lib/errors";
 	import { AppSession } from "$lib/session/app-session.svelte";
 	import { type OpenedProject, openProject, type ToMerge } from "$lib/session/projects";
+	import type { Start } from "$lib/workspace/start";
 	import Fatal from "./screens/Fatal.svelte";
 	import Home from "./screens/Home.svelte";
 	import IdentityPicker from "./screens/IdentityPicker.svelte";
@@ -18,7 +19,7 @@
 				name: "workspace";
 				app: AppSession;
 				created?: boolean;
-				merging?: boolean;
+				start?: Start;
 				toMerge?: ToMerge | null;
 		  };
 
@@ -46,8 +47,8 @@
 		current = { name: "identity", project: await openProject(projectId), toMerge: null };
 	}
 
-	/** Goes on in a project that was merged or put back, as whoever did that. */
-	async function goOn(coder: string, project: OpenedProject) {
+	/** Goes on in another state of a project, as whoever put it in the place of the one before. */
+	async function goOn(coder: string, project: OpenedProject, start: Start) {
 		const { coders } = project.session.query({ query: "project" });
 		if (!coders.some((c) => c.id === coder)) {
 			// They came to the project later than the state it was put back to.
@@ -56,7 +57,7 @@
 		}
 		try {
 			const app = await AppSession.begin(project, { kind: "existing", coder });
-			current = { name: "workspace", app, merging: true };
+			current = { name: "workspace", app, start };
 		} catch (e) {
 			await project.close();
 			current = { name: "home", problem: messageOf(e) };
@@ -98,11 +99,11 @@
 		<Workspace
 			{app}
 			created={current.created}
-			merging={current.merging}
+			start={current.start}
 			toMerge={current.toMerge}
 			onSwitch={() => switchCoder(app)}
 			onClose={() => close(app)}
-			onReplaced={(project) => goOn(app.coderId, project)}
+			onReplaced={(project, start) => goOn(app.coderId, project, start)}
 			onLost={(problem) => (current = { name: "home", problem })}
 		/>
 	{/key}

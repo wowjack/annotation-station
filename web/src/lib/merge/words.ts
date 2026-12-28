@@ -53,6 +53,12 @@ export function listed(names: string[]): string {
 const place = (groups: string[]): string =>
 	groups.length === 0 ? "the top level" : groups.join(" › ");
 
+/** How many units of an import are new here: others can be there from another file. */
+const newOf = (added: Of<"import">): string => {
+	if (added.new === added.units) return "all new";
+	return `${added.new === 0 ? "none" : added.new} of them new`;
+};
+
 /** What kind of thing something new is about. */
 export function kind(about: About): string {
 	switch (about.about) {
@@ -121,8 +127,8 @@ export function happened(view: ChangeView): string {
 			const added = as("import", theirs);
 			if (!added) return "";
 			if (mine !== null) return added.counts ? "brought back" : "left out";
-			const known = added.units - added.new;
-			return `${count(added.units, "unit")} added${known > 0 ? `, ${added.new} of them new` : ""}`;
+			const known = added.units > added.new;
+			return `${count(added.units, "unit")} added${known ? `, ${newOf(added)}` : ""}`;
 		}
 		case "unit":
 			if (as("unit", theirs)?.fields === null) return "left out";
@@ -385,7 +391,7 @@ export function inWords(about: About, value: MergeValue): string | null {
 			return `${count(value.codings, "coding")}, ${count(value.comments, "comment")}`;
 		case "import":
 			if (!value.counts) return "None of these units counts";
-			return `${count(value.units, "unit")}, ${value.new} of them new`;
+			return `${count(value.units, "unit")}, ${newOf(value)}`;
 		default:
 			return null;
 	}

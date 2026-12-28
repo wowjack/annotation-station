@@ -11,7 +11,7 @@ import type { Identity } from "$lib/core/types/Identity";
 import type { Query } from "$lib/core/types/Query";
 import type { QueryResult } from "$lib/core/types/QueryResult";
 import { download } from "$lib/download";
-import { recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
+import { forgetDownloaded, recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
 import { dropEarlier, keepEarlier, readEarlier, type Step } from "./earlier";
 import { entropy, now } from "./entropy";
 import { forgetCopies, rememberedCopy, rememberIdentity } from "./identity";
@@ -179,13 +179,19 @@ export class AppSession {
 		}
 	}
 
-	/** Puts the project back as it was when it was kept at `to`, in the same way. */
-	async returnTo(to: number): Promise<OpenedProject> {
+	/** The same with files that are the project and units I add to it from a file of this name. */
+	addUnits(files: ProjectFile[], file: string): Promise<{ project: OpenedProject; kept: number }> {
+		forgetDownloaded(this.project.projectId, this.coderId);
+		return this.replace(files, { what: "add", file });
+	}
+
+	/** The same with the project as it was when it was kept at `to`. */
+	async returnTo(to: number): Promise<{ project: OpenedProject; kept: number }> {
 		const { projectId } = this.project;
 		const files = await readEarlier(projectId, to);
 		// Others can have what I did since. The copy that did that is not the one I go on with.
 		forgetCopies(projectId);
-		return (await this.replace(files, { what: "return", to })).project;
+		return this.replace(files, { what: "return", to });
 	}
 
 	/** Lets go of the project. What could not be saved is lost. */

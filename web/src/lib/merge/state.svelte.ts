@@ -8,8 +8,10 @@ import { messageOf } from "$lib/errors";
 import type { AppSession } from "$lib/session/app-session.svelte";
 import { recordDownloaded } from "$lib/session/downloads";
 import { type Earlier, listEarlier } from "$lib/session/earlier";
-import { type OpenedProject, ReplacedLater, readFile, type ToMerge } from "$lib/session/projects";
+import { ReplacedLater, readFile, type ToMerge } from "$lib/session/projects";
 import type { Saver, SaveState } from "$lib/session/saver";
+import { coderOfPath } from "$lib/storage/project-store";
+import type { Replaced } from "$lib/workspace/start";
 import { Review } from "./review.svelte";
 import { MergeStore, type StoredMerge } from "./stored";
 
@@ -196,8 +198,8 @@ export class MergeState {
 	 * then, as it is if this fails with `ReplacedLater`. If it resolves to `null`, nothing has
 	 * changed and `error` says why.
 	 */
-	finish(): Promise<OpenedProject | null> {
-		return this.replacing("Merging…", async () => {
+	finish(): Promise<Replaced | null> {
+		return this.replace("Merging…", async () => {
 			const { app, review, stored } = this;
 			if (!review || !stored) throw new Error("There is nothing to merge.");
 			if (app.changes !== review.comparedWith)
@@ -214,19 +216,20 @@ export class MergeState {
 				this.store.save({ ...stored, done }),
 				recordDownloaded(project.projectId, alike(files, theirs)),
 			]);
-			return project;
+			return { project };
 		});
 	}
 
 	/** Puts the project back to an earlier state. Resolves like `finish`. */
-	returnTo(at: number): Promise<OpenedProject | null> {
-		return this.replacing("Going back…", () => this.app.returnTo(at));
+	returnTo(at: number): Promise<Replaced | null> {
+		return this.replace("Going back…", () => this.app.returnTo(at));
 	}
 
-	private async replacing(
-		what: string,
-		work: () => Promise<OpenedProject>,
-	): Promise<OpenedProject | null> {
+	/**
+	 * Runs what puts other files in the place of my project's, once nothing else is being done here.
+	 * Resolves like `finish`.
+	 */
+	async replace(what: string, work: () => Promise<Replaced>): Promise<Replaced | null> {
 		this.busy = what;
 		await this.last;
 		this.leave();
@@ -249,6 +252,14 @@ export class MergeState {
 	}
 }
 
-/** Those files that are the same in both: whoever sent them has them too. */
-const alike = (files: ProjectFile[], others: ProjectFile[]): ProjectFile[] =>
-	files.filter((f) => others.some((o) => o.path === f.path && sameBytes(o.bytes, f.bytes)));
+/**
+ * Those files that are the same in both: whoever sent them has them too. There are none if units
+ * are missing there: whoever added those has done something that is not in their coder file.
+ */
+function alike(files: ProjectFile[], others: ProjectFile[]): ProjectFile[] {
+	const same = files.filter((f) =>
+		others.some((o) => o.path === f.path && sameBytes(o.bytes, f.bytes)),
+	);
+	const units = files.filter((f) => coderOfPath(f.path) === null);
+	return units.every((f) => same.includes(f)) ? same : [];
+}

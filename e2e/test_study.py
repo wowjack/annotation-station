@@ -17,8 +17,10 @@ from helpers import (
     introduce,
     node,
     project_file,
+    shown_units,
     take_up,
 )
+from test_add_units import added, choose
 from test_merge import agree, edit, item, results, screen, show, shown
 
 
@@ -71,13 +73,24 @@ def test_three_people_code_apart_and_get_the_same_results(
         merge(browser, ana, "came in.")
     assert results(ana) == results(bo) == results(cy)
 
-    # Cy does not give in, Bo settles another unit, and each takes a file from the next one.
+    # Cy does not give in and adds another answer, Bo settles another unit, and each takes a file
+    # from the next one.
     screen(cy, "Project info")
     cy.get_by_role("button", name="Bring back Cy's work on 1 unit").click()
     screen(cy, "Project info")
+    late = "P9,Q1,2026-04-01 10:00,It works at last."
+    choose(cy, f"participant,question,timestamp,response\n{late}\n")
+    cy.get_by_role("button", name="Add 1 unit", exact=True).click()
+    added(cy, "1 unit was added")
+    screen(cy, "Project info")
+    cy.keyboard.press("/")
+    cy.keyboard.type("It works at last.")
+    expect(cy.get_by_test_id("unit")).to_have_count(1)
+    [new] = shown_units(cy)
+    apply(cy, "Relief", new)
     agree(bo, "r2", "Bo")
-    merge(bo, cy, "1 change came in.")
-    merge(ana, bo, "2 changes came in.")
+    merge(bo, cy, "3 changes came in.")
+    merge(ana, bo, "4 changes came in.")
     merge(cy, ana, "1 change came in.")
     made = results(ana)
     assert made == results(bo) == results(cy)
@@ -89,5 +102,6 @@ def test_three_people_code_apart_and_get_the_same_results(
         ("r2", "cy", "Annoyance"),
         ("r5", "cy", "Relief"),
         ("r6", "cy", "Boredom"),
+        (new, "cy", "Relief"),
         ("r2", "consensus", "Annoyance"),
     }

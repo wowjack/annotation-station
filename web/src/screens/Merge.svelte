@@ -9,13 +9,13 @@
 	import { dialogOpen, isForField } from "$lib/keys";
 	import Details from "$lib/merge/Details.svelte";
 	import EarlierStates from "$lib/merge/EarlierStates.svelte";
+	import GoBack from "$lib/merge/GoBack.svelte";
 	import Kinds from "$lib/merge/Kinds.svelte";
 	import LastMerge from "$lib/merge/LastMerge.svelte";
 	import List from "$lib/merge/List.svelte";
 	import { listed } from "$lib/merge/words";
-	import type { Earlier } from "$lib/session/earlier";
-	import type { OpenedProject } from "$lib/session/projects";
 	import { count, moment } from "$lib/text";
+	import type { Replaced } from "$lib/workspace/start";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let {
@@ -29,7 +29,7 @@
 		/** Files were chosen to be merged. */
 		onFiles: (files: File[]) => void;
 		/** Runs what replaces the project, and goes on in what comes out. */
-		onReplaced: (work: () => Promise<OpenedProject | null>) => void;
+		onReplaced: (work: () => Promise<Replaced | null>) => void;
 		/** Back to the units; everything here is kept. */
 		onLater: () => void;
 		/** Shows where codings that came in differ from others. */
@@ -50,7 +50,7 @@
 
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let discarding = $state(false);
-	let returning = $state.raw<Earlier | null>(null);
+	let returning = $state<number | null>(null);
 
 	onMount(() => {
 		void merge.look();
@@ -275,14 +275,17 @@
 		</div>
 		{#if merge.stored?.done}
 			{@const { file, done } = merge.stored}
-			{@const before = merge.earlier.find((state) => state.at === done.kept) ?? null}
-			<LastMerge {ws} {file} {done} {before} {onGoThrough} onUndo={() => (returning = before)} />
+			{@const kept = merge.earlier.some((state) => state.at === done.kept)}
+			<LastMerge
+				{ws}
+				{file}
+				{done}
+				{onGoThrough}
+				onUndo={kept ? () => (returning = done.kept) : null}
+			/>
 		{/if}
-		<EarlierStates
-			states={merge.earlier}
-			bind:asking={returning}
-			onReturn={(at) => onReplaced(() => merge.returnTo(at))}
-		/>
+		<EarlierStates states={merge.earlier} onChosen={(at) => (returning = at)} />
+		<GoBack bind:to={returning} onReturn={(at) => onReplaced(() => merge.returnTo(at))} />
 	</div>
 {/if}
 

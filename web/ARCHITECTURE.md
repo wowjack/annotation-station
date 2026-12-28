@@ -63,7 +63,7 @@ web/
    │  │  └─ capabilities.ts        can this browser keep projects, and for how long?
    │  ├─ session/
    │  │  ├─ projects.ts            open, add, replace, describe, download and remove projects
-   │  │  ├─ earlier.ts             the project as it was before a merge (§5.5)
+   │  │  ├─ earlier.ts             the project as it was before it was replaced (§5.5)
    │  │  ├─ lock.ts                one tab per project (§5.1)
    │  │  ├─ app-session.svelte.ts  reactive state: revision, save status, queries, commands
    │  │  ├─ saver.ts               when my file is written (§5.2)
@@ -83,6 +83,7 @@ web/
    │  │  ├─ remembered.ts          the place, kept in this browser (§6.3)
    │  │  ├─ moving.svelte.ts       Moving: codebook nodes up, down and by dragging
    │  │  ├─ described.svelte.ts    Described: which node's description is shown, and when
+   │  │  ├─ start.ts               where a workspace starts that goes on from another one (§7)
    │  │  ├─ dialogs.ts             what the codebook's two dialogs can be open for
    │  │  ├─ colors.ts              readable text color on a code's color
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
@@ -99,8 +100,12 @@ web/
    │  │  ├─ stored.ts              MergeStore: the file and the decisions, kept for later (§5.6)
    │  │  ├─ words.ts               every change, conflict and choice in words
    │  │  └─ …                      Kinds, List (Row), Details (Settle, SettleNew, Change,
-   │  │                            Value, Marked, NodeChip), LastMerge, EarlierStates
-   │  ├─ new-project/              the wizard's parts: Source (state), PreviewTable
+   │  │                            Value, NodeChip), LastMerge, EarlierStates, GoBack
+   │  ├─ import/                   making units from a file, for a new project or to add them
+   │  │  ├─ source.svelte.ts       Source: the file, the importer, its options, what comes of them
+   │  │  ├─ added.ts               what was added, to be told once the project is open again
+   │  │  └─ …                      SourceSteps (file, importer, options), UnitsTable, Notes,
+   │  │                            AddUnits with WhatIsNew (SPEC §2.7)
    │  ├─ setup-words.ts            what the columns are for, in words
    │  ├─ keys.ts                   whether a key is for the screen or for a field or dialog
    │  ├─ download.ts               hand a file to the browser to save
@@ -108,7 +113,8 @@ web/
    │  ├─ text.ts                   counts and times in words
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
-   │     └─ …                      OptionsForm, Banners, ProjectCard, Settings
+   │     └─ …                      OptionsForm, Marked (a text with what differs marked),
+   │                               Banners, ProjectCard, Settings
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement  Summary
       Codebooks  ProjectInfo  Fatal
@@ -129,7 +135,7 @@ this browser profile. The app never asks for access to the user's own files.
 ```
 projects/<project id>/                 the files of one project (FORMATS)
 pending/<project id>/project.zip       what is to take their place (§5.5)
-earlier/<project id>/<time>.zip        what they were before a merge, and
+earlier/<project id>/<time>.zip        what they were before that, and
 earlier/<project id>/<time>.json       what followed (§5.5)
 merges/<project id>/<coder id>/        the file somebody is merging (§5.6)
 backups/<project id>/<version>/        only from version 2.0 (§10.1)
@@ -240,8 +246,8 @@ and its memory can no longer be trusted. The wrapper then:
 
 ### 5.5 Replacing all files
 
-A merge, and going back to an earlier state, put other files in the place of all files of a project.
-That must happen completely or not at all, and OPFS replaces only one file at a time. So
+A merge, adding units, and going back to an earlier state put other files in the place of all files
+of a project. That must happen completely or not at all, and OPFS replaces only one file at a time. So
 `OpenedProject.replace`, under the lock that the project is open with:
 
 1. writes the whole new state to `pending/<project id>/project.zip`. If that fails, nothing has
@@ -257,9 +263,15 @@ download on the home screen) reads the pending file.
 
 `AppSession.replace` wraps this for a session: it saves, refuses commands from then on, keeps the
 present state with `keepEarlier` (`earlier.ts`: the last ten, each a `.zip` and a note of what
-followed), and ends. `returnTo` does the same with the files of an earlier state. It also forgets
-which copies are the ones here (`forgetCopies`): others can have what this copy did after that state,
-so whoever goes on does it in another copy of theirs (`docs/FORMATS.md` §1.4).
+followed), and ends. Two methods do more before that:
+
+- `addUnits` forgets that my work was downloaded (§10): the units are mine, but not in my file.
+- `returnTo` takes the files of an earlier state, and forgets which copies are the ones here
+  (`forgetCopies`): others can have what this copy did after that state, so whoever goes on does it
+  in another copy of theirs (`docs/FORMATS.md` §1.4).
+
+`MergeState.replace` runs all of them, so that none begins while a file is being read or compared
+(§7.1), and the screen says what is being done.
 
 ### 5.6 The file being merged
 
@@ -374,7 +386,7 @@ it is not as expected, so no version of the app breaks on what another stored
 | Summary | Code frequencies | `Summary`, `export` |
 | Codebooks | List, make (empty or a copy), rename, lock, code with, compare and merge codebooks (`MergeCodebooks` shows the conflicts and collects the choices) | `Codebooks`, `CompareCodebooks`, `MergeCodebooks` (query and command), `CreateCodebook`, `RenameCodebook`, `LockCodebook`, `UseCodebook` |
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
-| ProjectInfo | Coders, what the columns are for, names in the data without a code, what is left out and bringing it back, where the units come from | `Project`, `CreateNode`, `LeftOut`, `LeaveOut`, `BringBack` |
+| ProjectInfo | Coders, what the columns are for, names in the data without a code, what is left out and bringing it back, where the units come from; adding units from a file (`AddUnits`), and undoing that | `Project`, `CreateNode`, `LeftOut`, `LeaveOut`, `BringBack`, `ImportJob.*` |
 
 **Merge**, **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place
 of the unit area inside `Workspace.svelte` (its `shown` state), under the same top bar, so the
@@ -407,8 +419,11 @@ toggle of either does.
 
 Screen switching between the others is a `$state` value in `App.svelte`. It also carries what a
 screen has to pass on: the file that a project in this browser was opened with, through the identity
-picker to the workspace, which then takes it up; and that a workspace starts with the merge viewer,
-after a merge or going back. Layout and interaction details are in `SPEC.md` §3–§9.
+picker to the workspace, which then takes it up; and where a workspace starts that goes on from
+another one, after the project was replaced (`Start`): on the same screen, at the same unit, and
+with what was added. The unit is passed on by its id, as units can have come before it; what is
+remembered in storage is only a position (§6.3). Layout and interaction details are in `SPEC.md`
+§3–§9.
 
 ### 7.1 Merging
 
@@ -553,9 +568,10 @@ The functions of `session/projects.ts`, all of which work on §4's storage and t
   screen warned about undownloaded changes.
 
 **What is not downloaded** (`session/downloads.ts`): `localStorage` keeps, per project and coder, a
-SHA-256 of their file as last downloaded, or as it was in the `.zip` the project came from. A dot on
-the Export button and its dialog say whether my own file has changed since. Closing the tab with
-undownloaded changes prompts, on the home screen too.
+SHA-256 of their file as last downloaded, or as it was in a `.zip` from somebody else. A dot on
+the Export button and its dialog say whether my own file has changed since. Units I add are not in
+it, so adding some takes the entry away, and a merged file only counts as having my work if it has
+all units. Closing the tab with undownloaded changes prompts, on the home screen too.
 
 **How long the browser keeps them.** The app calls `navigator.storage.persist()`. **Safari may still
 delete a site's stored data after seven days without use**; the Export dialog says so in Safari and

@@ -49,11 +49,15 @@ export class Walk {
 	readonly place: PlaceInfo | null;
 	readonly result: { page: PageInfo | null; error: string | null };
 
-	/** `setup` says what the project's columns are for now; `last` where the coder was. */
+	/**
+	 * `setup` says what the project's columns are for now, and `last` where the coder was. If they
+	 * come from another state of the project, `unit` says so: units may have come before it.
+	 */
 	constructor(
 		private readonly app: AppSession,
 		private readonly setup: () => Setup,
 		last: Remembered,
+		unit: string | null,
 	) {
 		this.groupFields = $derived.by(() => {
 			const all = setup().group_by;
@@ -102,7 +106,9 @@ export class Walk {
 			this.groupChoice = places.map((i) => setup().group_by[i] ?? "");
 		// Everybody starts with the setup's filters (SPEC §4.9).
 		this.filters = $state.snapshot(setup().filters ?? []) as Filter[];
-		this.goToPosition(this.startingPosition(last.position), last.position !== null);
+		const at = unit === null ? null : this.locate(unit, this.view);
+		if (at !== null) this.goToPosition(at);
+		else this.goToPosition(this.startingPosition(last.position), last.position !== null);
 	}
 
 	/**

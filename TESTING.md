@@ -88,6 +88,7 @@ The session tests (`crates/core/tests/`):
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
+| `adding.rs` | Adding the units of a file: what is new in it, other values, columns that only one side has, files without ids, two people who add the same file |
 | `incoming.rs` | Merging another copy, case by case: what is new, taken in and left out, every kind of conflict, codes made twice, locks, two computers of one person, files that are refused |
 | `review.rs` | What there is to see of a merge: the counts, the lists, what each copy says of a change, which codes may be the same |
 | `simulation.rs` | Several people who work, merge each other's files and decide, all by chance |
@@ -134,7 +135,7 @@ core panic is handled; release builds never include it.
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
 | `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, which of a coder's copies it is, what counts as downloaded, removing it |
-| `replacing.test.ts` | Replacing a project by what a merge gives: closed after every change to a file, or without space at every write, it is as before or as after. Earlier states, and the merge kept for later |
+| `replacing.test.ts` | Replacing a project by what a merge gives: closed after every change to a file, or without space at every write, it is as before or as after. Earlier states, the merge kept for later, and that added units are not downloaded yet |
 | `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
 | `merge-words.test.ts` | What the merge viewer says of each kind of change, conflict and choice, for changes the core found |
 | `renderers.test.ts`, `references.test.ts` | The renderers and their options; what counts as a code named in a text |
@@ -242,6 +243,9 @@ home screen: a project passed on to somebody else, saving from the home screen, 
 zipped by hand, a damaged project and one from an older version, what Export says about
 downloads, the close-tab question, removing a project.
 
+`e2e/test_add_units.py` covers adding units from a file (SPEC §2.7): both questions, undoing it,
+and two people who add the same file.
+
 `e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a
 browser: with two clicks, with conflicts and by keyboard only, left for later, undone and done
 again, refused, dropped, without space, and what is written before one merges. The core tests what
@@ -288,6 +292,10 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Size, unit and other limits | `import.rs`, unit tests in `src/import/` |
 | | `project.json` records importer, options, sources | `import.rs`, `test_projects.py` |
 | | The project comes with the setup described in the wizard | `import.rs`, `test_projects.py::test_a_project_says_itself_what_its_columns_are_for` |
+| §2.7 | A file added again has nothing new | `adding.rs::only_what_is_new_is_added`, `robustness.rs`, `test_add_units.py::test_a_file_with_nothing_new_or_that_cannot_be_read` |
+| | Two people who add the same file have each unit once | `adding.rs::two_people_who_add_the_same_file_have_each_unit_once`, `test_add_units.py::test_two_people_add_the_same_file` |
+| | Units change only if I say so, and keep their codings | `adding.rs::other_values_are_only_taken_if_one_says_so`, `test_add_units.py::test_what_the_file_says_otherwise_is_asked` |
+| | Files without ids | `adding.rs::the_rows_of_a_file_without_ids_are_never_taken_for_others`, `test_add_units.py::test_units_that_are_there_under_another_id_are_asked_about` |
 | §3.1 | A `.zip` has everyone's work; figures on the home screen; a project that cannot be opened | `test_project_file.py`, `project.rs`, `export.rs::a_project_folder_zipped_by_hand_is_a_bundle` |
 | §3.5 | Files are readable JSON | `test_projects.py::test_create_a_project_from_a_fixture` |
 | | No other file is modified or deleted | `test_compare.py::test_the_app_touches_no_file_but_the_current_coders` |
