@@ -90,8 +90,8 @@ web/
    │  │  └─ components/            Units (the three layouts), Field(s), Coding (Flag and
    │  │                            Comments: threads, CommentHead, CommentBox to write),
    │  │                            CodeChip, Chips, CodePicker, CodebookPanel (CodebookRow
-   │  │                            with NodeMenus and CommentCount, CodebookNotices, Trash,
-   │  │                            Description, CodeComments),
+   │  │                            with NodeMenus and CommentCount, CodebookNotices with
+   │  │                            Recheck and WhatChanged, Trash, Description, CodeComments),
    │  │                            LeaveOut (a button that asks), LeftOutList, LeftOutNote,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
@@ -330,7 +330,10 @@ query, and as state the filters, page, active unit, search text, and the coder's
 of the groups if they chose any.
 `target()` answers which units a code click applies to (SPEC §4.3), and `toggleCode`
 turns one click into one `set_codes` command over all of them, so a bulk apply is saved
-together. Comments being written are kept in `commentDrafts` while something else is shown. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
+together. Comments being written are kept in `commentDrafts` while something else is shown.
+`sayRight` says that my codes on some units are still right (SPEC §4.12); which units that was
+about is kept until something else changes or one goes on to others (`saidRight`), to be able to take
+it back. `toggleNothing` does the same for "Nothing applies" with `set_nothing_applies`. What
 the units carry, for the panel and the picker, is one `Selection` query. `leaveOut` also takes
 units that are gone out of the selection, and shows those now in their place.
 
@@ -380,7 +383,7 @@ it is not as expected, so no version of the app breaks on what another stored
 | Home | Open a `.zip`, start a new project, go on with one: the projects in the browser (`BrowserProjects`, which also downloads and removes them), each a `ProjectCard` with its progress (`describeProject` opens the project, asks, and frees it) | `Project`, `export` |
 | NewProject | Wizard: source file → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
-| Workspace | Walk through units and code them; edit the codebook; leave units out | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook`, `LeaveOut` |
+| Workspace | Walk through units and code them, and look again at those that need it; edit the codebook and discuss it; leave units out | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, `NodeComments`, `Recheck`, coding and codebook commands, `ImportCodebook`, `LeaveOut` |
 | Merge | Take in a project file: go through what is new, decide, merge; undo that or go back to an earlier state (§7.1) | `Incoming.*`, `Compare` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
 | Compare | See everyone's codes side by side; set the consensus; leave out a coding | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous`, `LeaveOut` |

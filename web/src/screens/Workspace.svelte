@@ -214,6 +214,9 @@
 			case "0":
 				ws.toggleNothing();
 				break;
+			case "s":
+				ws.sayRight(ws.target());
+				break;
 			case "n":
 				writeComment();
 				break;
@@ -348,6 +351,10 @@
 				onGoThrough={() => {
 					afterMerge = true;
 					shown = "compare";
+				}}
+				onRecheck={() => {
+					ws.goThroughRecheck();
+					shown = "units";
 				}}
 			/>
 		</main>

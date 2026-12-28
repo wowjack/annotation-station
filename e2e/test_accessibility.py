@@ -265,8 +265,17 @@ def test_merging(audit: Audit, page: Page, new_browser: Callable[[], Page], app_
     audit.check("undoing a merge")
     page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
 
+    page.get_by_role("button", name="Re-check").click()
+    expect(page.get_by_test_id("recheck")).to_be_visible()
+    audit.check("to re-check")
+    page.get_by_role("button", name="What changed…").click()
+    expect(page.get_by_test_id("what-changed")).to_be_visible()
+    audit.check("what changed")
+    page.get_by_role("dialog").get_by_role("button", name="All are still right").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    audit.check("still right")
+
     page.evaluate(FAILING_WRITES)
-    page.get_by_role("banner").get_by_role("button", name="Merge").click()
     add_node(page, "code", "Relief")
     expect(page.get_by_test_id("banner-not-saved")).to_be_visible()
     audit.check("not saved")

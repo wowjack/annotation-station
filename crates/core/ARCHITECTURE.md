@@ -78,9 +78,10 @@ crates/core/src/
 ├─ project.rs          Project: every file of a project, read and written as a whole
 ├─ session.rs          Session: a project opened by one coder: identity, clock, revision
 ├─ comments.rs         the comments on a unit, code or group, as threads
+├─ recheck.rs          what a coder learned since they coded a unit, and which units that is about
 ├─ command/
 │  ├─ mod.rs           Command, Plan and Write; applying writes to my document
-│  ├─ coding.rs        codes, consensus, flags
+│  ├─ coding.rs        codes, consensus, flags, saying that codes are still right
 │  ├─ comments.rs      comments on units, codes and groups
 │  ├─ nodes.rs         codes and groups of the codebook
 │  ├─ books.rs         codebooks as a whole
@@ -91,7 +92,8 @@ crates/core/src/
 │  ├─ codebook.rs      codebooks: the tree, the trash, all of them, what a node is used for
 │  ├─ page.rs          the units of a view
 │  ├─ compare.rs       coders beside each other, agreement
-│  └─ left_out.rs      what is left out, by whom and when
+│  ├─ left_out.rs      what is left out, by whom and when
+│  └─ recheck.rs       what to look at again, and why
 ├─ view/
 │  ├─ mod.rs           View, filters, orders, scopes and their rules
 │  ├─ engine.rs        filtering, grouping, sorting, paging, filters in words
@@ -124,8 +126,8 @@ Dependency direction is one way: `format` and `model` know nothing of `session`;
 depends on `session`, `view`, `agreement`, `summary`; `project` depends only on `format` and
 `data`; `data` depends on `format::batch` and `merge::winner`; `format::coder` checks a coder's
 file against `data`; `comments` depends on `merge`, and both
-`command` and `query` use it; `export` is like `query` and uses it,
-so that a file holds the figures the screen shows. The importers depend only on `model`,
+`command` and `query` use it, as does `recheck`, which `incoming` uses, too; `export` is like `query`
+and uses it, so that a file holds the figures the screen shows. The importers depend only on `model`,
 `format` and `options`; `import/adding.rs` also depends on `session`. `options` depends
 only on `error`, so `format` (which records import options) and `setup`
 (renderer options) can use it. `codes_column` depends on `merge` and `setup`; the session adds
@@ -150,8 +152,8 @@ pub type Coding = Option<CodeSet>;
 pub struct CoderDoc {                                          // one coder file, FORMATS §4
     pub project: ProjectId, pub coder: CoderId, pub name: Reg<String>,
     pub copies: BTreeMap<CopyNumber, u64>,                     // what it has from each of their copies
-    // Personal: the codebook I code with, my work on units, my comments on codes, and when
-    // merges brought me changes.
+    // Personal: the codebook I code with, my work on units, my comments on codes, and when I
+    // learned of changes of codes and units.
     pub uses: Option<Reg<CodebookId>>,
     pub units: BTreeMap<UnitId, UnitRegs>,
     pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
@@ -260,7 +262,7 @@ Rules the implementation must keep:
 - The stamp clock is `max` over every stamp in the project plus every stamp issued (FORMATS §1.4).
 - After every mutating call the effective state is rebuilt from scratch and `revision`
   increases. A full rebuild is the design; incremental update is a non-goal at this
-  scale (§18).
+  scale (§18). So are the units that I should look at again (§8.2).
 
 ### 5.3 The WASM surface
 
@@ -311,6 +313,7 @@ returns an error and changes nothing.
 |---|---|---|---|
 | `SetCodes` | `units[]`, `add[]`, `remove[]` | unknown unit; an `add` code is not a live code | For each unit: `codes` := stored set ∪ `add`, minus `remove` and minus stored ids that resolve to a removed code. Deleted codes in the stored set are left alone. Without its last code it becomes `null`; where nothing applied, it stays `[]`. |
 | `SetNothingApplies` | `units[]`, `on` | unknown unit | On: `codes := []` for each unit without codes of mine, in any codebook. Off: `codes := null` for each unit where nothing applies. The others are left alone. |
+| `SetChecked` | `units[]`, `on` | unknown unit | On: `checked := true` for each unit that is to re-check. Off: `checked := false` for each that would be without what was said last. The others are left alone, and `affected` counts those that are not |
 | `AddComment` | `on`: a `unit`, or a `node` of the codebook, also one that is deleted, merged or in a locked codebook; `text`; `reply_to?` | unknown unit or node; empty or too long; `reply_to` is no comment there, or a deleted one | `comments[id]` of the unit, or `code_comments[node][id]`, on a fresh comment id, `posted` := the stamp; a reply to a reply answers its thread's first comment, and a reply to what was said about a code merged into this one is on that code. Returns the id. |
 | `EditComment` | `comment`, `text` | not one of my comments, or deleted; empty or too long | its `text` |
 | `DeleteComment` | `comment` | not one of my comments, or deleted | its `text := ""`, `deleted := true` |
@@ -340,6 +343,11 @@ returns an error and changes nothing.
 
 **My codes on a unit where they are left out** are none, for every command: coding the unit again
 starts from nothing (FORMATS §5.12).
+
+**What one learns by a command** (FORMATS §5.13) is written with the same stamp. A command that
+changes a code of the codebook that I code with writes for which code and kind of change
+(`Plan::noticed`). `UseCodebook` compares the two codebooks, and `LeaveOut` and `BringBack` the
+values of units that I have coded.
 
 **Which codebook a command writes to.** Node, order and consensus registers go to the
 codebook the session is viewing (§5.2). Every command that writes node or order registers
@@ -385,9 +393,9 @@ node's link where it is shown (top level, or not merged), found with
 
 | Query | Parameters | Result |
 |---|---|---|
-| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, current identity, state flags |
+| `Project` (M2) | — | name, the batches with their import recipes and who left them out, fields, unit count, units somebody has coded, codes in the codebook, coders (id, name, units coded, units whose codes are left out, the column if it is the codes column's), setup with who changed it and when, names in the codes column without a code, how many units I should look at again, current identity, state flags |
 | `Codebook` (M2) | — | displayed tree, depth first (id, kind, name, description, color, own color, displayed parent, depth, per-coder counts of units — for a group, units with any code beneath it, each once —, how many comments there are on it, and flags: duplicate name, unknown code, cycle cancelled, missing parent), the units on which nothing applies per coder, trash (deletion events with their topmost nodes) and merged codes with their targets, each with its comments |
-| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, `prev` / `next` unit id within its group; the filters in words |
+| `Page` | `view`, `keep[]?`, `page` | total units, total pages, the page's units in order with group keys; per unit: fields, each coder's resolved codes, consensus, comments in threads (FORMATS §5.5; `CommentInfo`: id, author, text, thread, posted, edited, deleted, left out), discuss flags, my codes if they are left out and who left them out, what changed since I coded it (as in `Recheck`), `prev` / `next` unit id within its group; the filters in words |
 | `Locate` | `view`, `keep[]?`, `unit` | page number and position of a unit, or none if it does not match and is not kept |
 | `Place` | `view`, `within`, `keep`, `unit` | at each level of the groups, and for the unit: its value, its place, and where the previous and next one lead; units coded; the next uncoded unit |
 | `Beside` | the same, and `level` | every group (or unit) beside the current one at that level, with units and units coded |
@@ -404,6 +412,7 @@ node's link where it is shown (top level, or not merged), found with
 | `MergeCodebooks` | `a`, `b`, `choices[]?` | what a merge would give: conflicts still to choose, nodes, additions and changes taken from each side |
 | `NodeComments` | `id` | the comments on a node of the codebook, wherever it is, and on what is merged into it: threads as in `Page`, each saying which node it was written about if that is merged into this one |
 | `Outdated` | `unit` | if I coded it with another codebook than mine: that codebook, and for each code what it becomes in mine, or nothing |
+| `Recheck` | — | the units that I should look at again; each change of a code since I coded them, the last that I learned of first, with who made it, when, and how many of the units it is about; how many of them have other values |
 | `LeftOut` | — | everything that is left out, newest first: one entry per action and kind of work, with who left it out and when, and what `BringBack` needs. What only comes back with another entry is not listed |
 | `LeftOutIn` | `scope` | how many codings of each coder in scope, made with the codebook viewed, are left out |
 
@@ -528,6 +537,20 @@ impl Incoming {
   suggested.
 - `accept` writes to my document only, everything with one stamp, and hands nothing out that could
   not be read again.
+
+### 8.2 What to look at again (`recheck.rs`)
+
+SPEC §4.12 says which units these are, and FORMATS §5.13 what a coder keeps for it: not their list,
+but when they learned of what. `learned` compares two codebooks, or one before and after a merge.
+`News` works out from what is kept, and from when each unit was coded or checked, what is news about
+a unit.
+
+- There is one register per code and kind of change. So units coded with one codebook, after one
+  learned of a difference of another, are not listed for it when one goes back to that one.
+- What one learned in one copy counts in all of their copies. If they learned it in two, the later
+  time counts.
+- If units are to re-check because of their values and the import that brought these is left out, the
+  earlier values are news in turn. There may be nothing to say of what differs then.
 
 ## 9. Agreement statistics (`agreement.rs`)
 

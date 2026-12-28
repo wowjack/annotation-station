@@ -220,6 +220,8 @@
 								<option value={o.value}>{o.label}</option>
 							{/each}
 						</select>
+					{:else if filter.kind === "to_recheck"}
+						<span>to re-check</span>
 					{:else}
 						<span>coders disagree</span>
 					{/if}
@@ -293,6 +295,9 @@
 						>Another codebook</Button
 					>
 				{/if}
+				<Button variant="outline" size="xs" onclick={() => add({ kind: "to_recheck" })}
+					>To re-check</Button
+				>
 			</div>
 		</Popover.Content>
 	</Popover.Portal>

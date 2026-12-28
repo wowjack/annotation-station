@@ -1,16 +1,19 @@
 <script lang="ts">
 	// What to know before coding: that the codebook shown is not mine, that mine was deleted, which
-	// of my codings were made with another one (SPEC §5.7), and that mine of this unit is left out
-	// (§3.7).
+	// of my codings were made with another one (SPEC §5.7), that mine of this unit is left out
+	// (§3.7), and what changed since I coded it (§4.12).
 	import { Button } from "$lib/components/ui/button";
-	import { moment } from "$lib/text";
+	import { count, moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import Chips from "./Chips.svelte";
+	import Recheck from "./Recheck.svelte";
+	import WhatChanged from "./WhatChanged.svelte";
 
 	let { ws, onLeave }: { ws: WorkspaceState; onLeave: () => void } = $props();
 
 	const otherCodebook = $derived(ws.walk.filters.some((f) => f.kind === "other_codebook"));
 	const mineDeleted = $derived(ws.books.find((b) => b.id === ws.info.my_codebook)?.deleted);
+	let listing = $state(false);
 </script>
 
 {#if !ws.codebook.mine}
@@ -117,6 +120,7 @@
 			>
 		</div>
 	{/if}
+	<Recheck {ws} />
 	{#if ws.info.outdated > 0 && !otherCodebook}
 		<p class="text-xs" role="status" data-testid="outdated-count">
 			{ws.info.outdated === 1
@@ -130,5 +134,17 @@
 				>Show them</Button
 			>
 		</p>
+	{/if}
+	{#if ws.info.to_recheck > 0}
+		<p class="text-xs" role="status" data-testid="recheck-count">
+			{count(ws.info.to_recheck, "unit")}
+			to re-check.
+			<Button variant="outline" size="xs" class="ml-1" onclick={() => (listing = true)}
+				>What changed…</Button
+			>
+		</p>
+	{/if}
+	{#if listing}
+		<WhatChanged {ws} onClose={() => (listing = false)} />
 	{/if}
 {/if}

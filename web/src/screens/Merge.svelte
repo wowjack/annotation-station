@@ -24,6 +24,7 @@
 		onReplaced,
 		onLater,
 		onGoThrough,
+		onRecheck,
 	}: {
 		ws: WorkspaceState;
 		/** Files were chosen to be merged. */
@@ -34,6 +35,8 @@
 		onLater: () => void;
 		/** Shows where codings that came in differ from others. */
 		onGoThrough: () => void;
+		/** Shows the units that I coded before I knew of a change. */
+		onRecheck: () => void;
 	} = $props();
 
 	const merge = $derived(ws.merge);
@@ -281,6 +284,7 @@
 				{file}
 				{done}
 				{onGoThrough}
+				{onRecheck}
 				onUndo={kept ? () => (returning = done.kept) : null}
 			/>
 		{/if}

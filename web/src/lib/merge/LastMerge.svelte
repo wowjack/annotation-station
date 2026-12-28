@@ -11,6 +11,7 @@
 		file,
 		done,
 		onGoThrough,
+		onRecheck,
 		onUndo,
 	}: {
 		ws: WorkspaceState;
@@ -18,6 +19,8 @@
 		done: Done;
 		/** Shows where codings that came in differ from others. */
 		onGoThrough: () => void;
+		/** Shows the units that I coded before I knew of a change. */
+		onRecheck: () => void;
 		/** `null` if the project as it was before is not kept any more. */
 		onUndo: (() => void) | null;
 	} = $props();
@@ -51,8 +54,13 @@
 					>Go through {count(differing, "unit")} coded differently</Button
 				>
 			{/if}
+			{#if ws.info.to_recheck > 0}
+				<Button variant={differing > 0 ? "outline" : "default"} onclick={onRecheck}
+					>Re-check {count(ws.info.to_recheck, "unit")}</Button
+				>
+			{/if}
 			<Button
-				variant={differing > 0 ? "outline" : "default"}
+				variant={differing > 0 || ws.info.to_recheck > 0 ? "outline" : "default"}
 				onclick={() => ws.app.downloadProject()}
 				>Download your project</Button
 			>

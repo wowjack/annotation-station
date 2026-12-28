@@ -55,6 +55,8 @@ export class WorkspaceState {
 	commentNode = $state<string | null>(null);
 	/** New comments being written, by the box they are in, so turning the page does not lose them. */
 	readonly commentDrafts = new SvelteMap<string, string>();
+	/** What I last said is still right, and what I was looking at when I did. */
+	private right = $state.raw({ units: [] as string[], revision: 0, target: "" });
 	error = $state<string | null>(null);
 
 	readonly app: AppSession;
@@ -249,6 +251,41 @@ export class WorkspaceState {
 					"Nothing applies only where there are no codes of yours: take them off first.",
 				);
 		});
+	}
+
+	/** Shows the units that I should look at again, from the first one (SPEC §4.12). */
+	goThroughRecheck(): void {
+		this.selection.clear();
+		this.walk.showOnly({ kind: "to_recheck" });
+	}
+
+	/** Says that my codes are still right on those of these units that are to re-check. */
+	sayRight(units: string[]): void {
+		const all = new Set(units);
+		const right = this.app.query({ query: "recheck" }).units.filter((unit) => all.has(unit));
+		if (right.length === 0) return;
+		if (!this.run(() => this.app.execute({ command: "set_checked", units: right, on: true })))
+			return;
+		this.right = {
+			units: right,
+			revision: this.app.revision,
+			target: JSON.stringify(this.target()),
+		};
+	}
+
+	/**
+	 * The units of which I just said so. One can take it back until one changes something else or
+	 * goes on to other units.
+	 */
+	get saidRight(): string[] {
+		const { units, revision, target } = this.right;
+		const now = revision === this.app.revision && target === JSON.stringify(this.target());
+		return now ? units : [];
+	}
+
+	takeBackRight(): void {
+		const units = this.saidRight;
+		this.run(() => this.app.execute({ command: "set_checked", units, on: false }));
 	}
 
 	/**

@@ -259,6 +259,14 @@ export class Walk {
 		});
 	}
 
+	/** Shows the units that match one filter, whatever was picked before, from the first one. */
+	showOnly(filter: Filter): void {
+		this.filters = [filter];
+		this.chosen = {};
+		this.search = "";
+		this.goToPosition(0);
+	}
+
 	/** Shows every unit again. */
 	showAll(): void {
 		this.stay(() => {
