@@ -91,6 +91,28 @@ pub(super) fn set_nothing_applies(
     Ok(())
 }
 
+pub(super) fn set_checked(units: &[UnitId], on: bool, ctx: &Context, p: &mut Plan) -> Result<()> {
+    units.iter().try_for_each(|u| unit(ctx, u))?;
+    let Some(news) = ctx.news(ctx.effective) else {
+        return Ok(());
+    };
+    for u in units.iter().collect::<BTreeSet<_>>() {
+        let Some((coded, seen)) = news.seen(u) else {
+            continue;
+        };
+        let changes = if on {
+            news.is_any(u, seen)
+        } else {
+            seen > coded && news.is_any(u, coded)
+        };
+        if changes {
+            p.writes.push(Write::Checked(u.clone(), on));
+            p.affected += 1;
+        }
+    }
+    Ok(())
+}
+
 /// Refuses a unit about which others said what I am not to know yet: nobody can agree to that.
 fn not_withheld(ctx: &Context, id: &UnitId) -> Result<()> {
     unit(ctx, id)?;
@@ -146,6 +168,7 @@ pub(super) fn accept_unanimous(scope: &Scope, ctx: &Context, p: &mut Plan) -> Re
         effective: eff,
         me: Some(&ctx.mine.coder),
         search_text: ctx.search_text,
+        to_recheck: ctx.to_recheck,
     };
     let in_scope = engine::scope_units(scope, &view_context)?;
     let shown = |u: &&&Unit| !eff.withholds(&u.id, Some(&ctx.mine.coder));

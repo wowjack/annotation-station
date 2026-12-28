@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use annotation_station_core::comments::Comments;
-use annotation_station_core::format::coder::CommentedOn;
+use annotation_station_core::format::coder::{CommentedOn, UnitRegs};
 use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::incoming::{
     About, Change, Chip, Choice, Decisions, Incoming, Listing, MergeFilter, MergeItem, Section,
@@ -105,6 +105,21 @@ pub fn assert_same(a: &Project, b: &Project, why: &str) {
         }
     }
     assert!(a == b, "{why}:\n{different}after\n{}", story());
+}
+
+/// The same but for what the coders learned of by taking it in.
+pub fn assert_alike(a: &Project, b: &Project, why: &str) {
+    let without_news = |project: &Project| {
+        let mut project = project.clone();
+        for doc in project.coders.values_mut() {
+            doc.copies.clear();
+            doc.noticed.clear();
+            doc.units.values_mut().for_each(|regs| regs.noticed = None);
+            doc.units.retain(|_, regs| *regs != UnitRegs::default());
+        }
+        project
+    };
+    assert_same(&without_news(a), &without_news(b), why);
 }
 
 /// As `assert_eq`, with what happened.

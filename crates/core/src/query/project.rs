@@ -34,6 +34,8 @@ pub struct ProjectInfo {
     pub elsewhere: usize,
     /// My codings made with another codebook than the one I code with.
     pub outdated: usize,
+    /// How many units I should look at again (SPEC §4.12).
+    pub to_recheck: usize,
     /// Codes in the codebook.
     pub codes: usize,
     pub me: Option<CoderId>,
@@ -145,6 +147,7 @@ pub(super) fn project(session: &Session) -> ProjectInfo {
         my_codebook: session.my_codebook(),
         elsewhere: eff.coders.values().map(|c| c.elsewhere.len()).sum(),
         outdated: outdated(session),
+        to_recheck: session.to_recheck().len(),
         codes: codes_in(eff),
         me: session.identity().cloned(),
         setup: setup.clone(),

@@ -20,6 +20,7 @@ use crate::model::{
 };
 use crate::project::Project;
 use crate::query::{self, Query, QueryResult};
+use crate::recheck::News;
 use crate::setup::Setup;
 use crate::view::engine::{self, search_text};
 
@@ -76,6 +77,8 @@ pub struct Session {
     /// The codebook the state is seen through, if not the one I code with.
     viewing: Option<CodebookId>,
     effective: Effective,
+    /// The units that I should look at again (SPEC §4.12).
+    to_recheck: BTreeSet<UnitId>,
     /// The highest stamp in the project or issued since (FORMATS §1.4).
     clock: u64,
     revision: u64,
@@ -122,6 +125,7 @@ impl Session {
             copy: CopyNumber::FIRST,
             viewing: None,
             effective: Effective::default(),
+            to_recheck: BTreeSet::new(),
             clock: (written().map(|(_, t)| t).chain(added))
                 .max()
                 .unwrap_or_default(),
@@ -206,6 +210,7 @@ impl Session {
             mine,
             setup: self.setup().0,
             search_text: &self.search_text,
+            to_recheck: &self.to_recheck,
             entropy,
             through: &through,
         };
@@ -272,7 +277,19 @@ impl Session {
             effective: &self.effective,
             me: self.me.as_ref(),
             search_text: &self.search_text,
+            to_recheck: &self.to_recheck,
         }
+    }
+
+    /// The units that I should look at again, and what I learned of that is why.
+    pub fn to_recheck(&self) -> &BTreeSet<UnitId> {
+        &self.to_recheck
+    }
+
+    pub fn news(&self) -> Option<News<'_>> {
+        let (data, rulings) = (&self.project.data, &self.rulings);
+        let mine = self.own_document()?;
+        News::of(mine, &self.effective, &self.dataset, data, rulings)
     }
 
     /// Every file, with what I did since the project was opened.
@@ -358,6 +375,7 @@ impl Session {
         }
         let codebook = self.viewing.clone().unwrap_or_else(|| self.my_codebook());
         self.effective = self.effective_of(&codebook);
+        self.to_recheck = self.news().map(|news| news.units()).unwrap_or_default();
         self.revision += 1;
     }
 }

@@ -6,6 +6,7 @@ import type { ConsensusInfo } from "./ConsensusInfo";
 import type { Neighbor } from "./Neighbor";
 import type { OwnLeftOut } from "./OwnLeftOut";
 import type { UnitId } from "./UnitId";
+import type { UnitNews } from "./UnitNews";
 import type { Withheld } from "./Withheld";
 
 /**
@@ -45,6 +46,10 @@ discuss: Array<CoderId>,
  * What others did, if that is not shown here.
  */
 withheld: Withheld | null, 
+/**
+ * Why I should look at it again, if I should.
+ */
+recheck: UnitNews | null, 
 /**
  * The adjacent units in its group, in view order (for renderers such as `diff-prev`).
  */

@@ -4,10 +4,12 @@ use std::collections::BTreeSet;
 
 use super::{Context, LeftOutWrite, Plan, Work, Write, unit};
 use crate::error::{CoreError, Result};
+use crate::format::batch::Batch;
 use crate::format::coder::{CoderDoc, Comment, RowVersion, UnitRegs};
 use crate::ids::{CoderId, CommentId, UnitId};
-use crate::merge::{LeftOut, Out};
+use crate::merge::{LeftOut, Out, Won};
 use crate::model::Reg;
+use crate::recheck;
 
 pub(super) fn leave_out(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()> {
     let data = &ctx.project.data;
@@ -69,8 +71,7 @@ pub(super) fn leave_out(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()> 
         Work::Batch { batch } => {
             let batch = data.batch(batch).ok_or_else(|| no_batch(batch))?;
             if ctx.rulings.counts(batch) {
-                p.writes.push(Write::Batch(batch.id.clone(), false));
-                p.affected = batch.dataset.len();
+                count_batch(batch, false, ctx, p);
             }
         }
     }
@@ -140,12 +141,28 @@ pub(super) fn bring_back(what: &Work, ctx: &Context, p: &mut Plan) -> Result<()>
         Work::Batch { batch } => {
             let batch = data.batch(batch).ok_or_else(|| no_batch(batch))?;
             if !ctx.rulings.counts(batch) {
-                p.writes.push(Write::Batch(batch.id.clone(), true));
-                p.affected = batch.dataset.len();
+                count_batch(batch, true, ctx, p);
             }
         }
     }
     Ok(())
+}
+
+/// Lets a batch count, or not. Units that I have coded can have other values then.
+fn count_batch(batch: &Batch, counts: bool, ctx: &Context, p: &mut Plan) {
+    p.writes.push(Write::Batch(batch.id.clone(), counts));
+    p.affected = batch.dataset.len();
+    let mut after = ctx.rulings.clone();
+    let ruling = Won {
+        t: u64::MAX,
+        by: ctx.mine.coder.clone(),
+        v: counts,
+    };
+    after.batches.insert(batch.id.clone(), ruling);
+    let changed = recheck::changed_values(ctx.mine, &ctx.project.data, ctx.rulings, &after);
+    let news = changed.into_iter();
+    p.writes
+        .extend(news.map(|(unit, batch)| Write::NoticedUnit(unit, batch)));
 }
 
 /// Whether something comes back when what is left out alone is brought back; an error if

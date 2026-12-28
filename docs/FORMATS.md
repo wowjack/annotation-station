@@ -299,7 +299,7 @@ accept them in any order but reject a missing, extra or repeated one.
 },
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
 },
 "code_comments": {
 "c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
@@ -378,12 +378,13 @@ accept them in any order but reject a missing, extra or repeated one.
 | `units` | map unit id → unit registers | Their work on each unit, as follows. |
 | `units[u].codebook` | register of codebook id | The codebook `codes` was written with. Written with the same stamp as `codes`; the first codebook if absent. |
 | `units[u].codes` | register of a set of code ids, or `null` | The whole set of codes this coder applies to the unit. `[]` says that they looked at it and nothing applies; `null`, that they have not coded it (any more). |
+| `units[u].coded` | register of a stamp | Written with the same stamp as `codes` if these were only carried over to another codebook: when they had last looked at the unit (§5.13). |
 | `units[u].comments` | map comment id → register of a comment | Their comments on the unit (below). |
 | `units[u].discuss` | register of boolean | Their flag ("Flag" in the app; the name is from before it was called so). |
-| `units[u].checked` | register of boolean | `true`: at `t`, they found their coding still right (§5.13). |
-| `units[u].noticed` | register of batch id | At `t`, a merge brought them the unit as this batch has it (§5.13). |
+| `units[u].checked` | register of boolean | They looked at their coding again and found it right; `false` takes that back (§5.13). |
+| `units[u].noticed` | register of batch id | At `t`, they learned that the unit is as this batch has it (§5.13). |
 | `code_comments` | map node id → map comment id → register of a comment | Their comments on each code and group, whatever the codebook. |
-| `noticed` | map node id → noticed registers (below) | When merges brought them changes of codes and groups (§5.13). |
+| `noticed` | map code id → noticed registers (below) | When they learned of changes of codes (§5.13). |
 
 **Shared**: what this coder decided for everybody. For each of these registers, the latest one in
 any coder's file counts (§5.3).
@@ -412,10 +413,11 @@ In §4.1, Alex's comment on `R_1a2b|Q1` answers comment `m_2b7d9k3mzz`, from ano
 file; it was posted at `1796400950000` and edited at `1796400960000`. The comment and the flag on
 `R_1a2b|Q2` are from Alex's second computer.
 
-The **noticed registers** of a node have the members `made`, `name`, `description`, `merged_into`
-and `deleted`, all optional. Each is a register of a stamp: the node register of that name with
-the stamp `v` came to this coder with a merge at `t`. In §4.1, somebody described "Frustration"
-anew at `1796400700000`, and Alex got to see it at `1796401200000`.
+The **noticed registers** of a code have the members `made`, `name`, `description`, `merged_into`
+and `deleted`, all optional. Each is a register of a stamp: at `t`, this coder learned of the code's
+register of that name with the stamp `v`. In §4.1, somebody described "Frustration" anew at
+`1796400700000`, and Alex got to see it with a merge at `1796401200000`. The value of `made` can be
+`0` instead: they always knew the code.
 
 The **left-out registers** of a coder are
 
@@ -454,8 +456,9 @@ rejected, and with it the project (§5.1). Nothing is ever partially used:
   limit's number of nodes; the first codebook has no `deleted`;
 - every unit id used as a key is in one of the project's data files (§3), and so is every
   batch id; a unit's `rows` and `noticed` name a batch that has the unit;
-- every stamp is an integer in range; so are the values of a node's `noticed` registers, which are
-  no later than their `t`; the values of `left_out` registers are 0 or no later than their `t`;
+- every stamp is an integer in range; so are the values of `coded` and of a code's `noticed`
+  registers, which are no later than their `t`; only that of `made` can be 0. The values of
+  `left_out` registers are 0 or no later than their `t`;
 - `c` is a number from 100 000 000 to 999 999 999. If a register has one, or if there is `copies`,
   then `copies` has the number that each register was written in (`0` for one without `c`) with a
   stamp no earlier than the register's;
@@ -667,8 +670,9 @@ no registers anywhere (its file is missing) is shown as "(unknown codebook)".
   for `resolve_B(resolve_A(x))`, if that is a live code of *B*; otherwise it is **dropped**.
   Because a copy keeps node ids, unchanged, renamed, moved and merged codes come through, and
   codes *B* deleted or never had are dropped. When a coder starts coding with *B*, each of
-  their codings that drops nothing is rewritten with *B*. The others stay with *A* until the
-  coder changes them, which rewrites them with *B* and drops what does not come through.
+  their codings that drops nothing is rewritten with *B*, with the codes `resolve_A(x)`, so that
+  it stays known what is merged in *B* only. The others stay with *A* until the coder changes
+  them, which rewrites them with *B* and drops what does not come through.
 
 ### 5.10 Comparing and merging codebooks
 
@@ -731,22 +735,52 @@ registers of unit *u* are left out iff their stamps are not later than `all` or 
 
 ### 5.13 What a coder should look at again
 
-Codes that are made, described anew, merged or deleted after a unit was coded can change how one
-would code it (`SPEC.md` §4.12). A change of somebody else can be older than one's coding and
-still be news. So for coder *X*, a change **is news since**
+Codes that are added, described anew, merged or deleted after a unit was coded can change how one
+would code it, and so can other values of the unit (`SPEC.md` §4.12). A change of somebody else can
+be older than one's coding and still be news. So the `noticed` registers of coder *X* say of what
+*X* learned (`v`: the code's register with this stamp, or the version of a unit in this batch), and
+when (`t`).
 
-- `t` of the `noticed` register whose value names it (for a node register, its stamp; for a unit,
-  the batch whose version counts), if *X* has one;
-- otherwise its own stamp (for a unit, the `added` of that batch): *X* made it, or had it from the
-  start.
+**Writing them.** The app does so with the same stamp as what brings the news, but never what the
+register already says:
 
-A unit that *X* has coded, last at stamp *c* and last `checked` at stamp *k*, is to be looked at
-again iff one of these is news since *max(c, k)* or later:
+- When *X* makes a code in the codebook that *X* codes with, `made`; when *X* merges or deletes one
+  there, `merged_into` or `deleted`; when *X* puts another description in the place of one,
+  `description`.
+- When *X* takes in another copy of the project or starts coding with another codebook, the codes
+  that were live in the codebook *X* coded with are compared with those that are live in the one *X*
+  codes with then. Each of the former is now deleted, or has become the live code at the end of its
+  merge links:
+  - a live code that none of them has become is new: `made`;
+  - one that is deleted: `deleted`;
+  - one that has become the same code as another one: `merged_into`;
+  - any other has become a code that is its own, though perhaps under another id: where that one has
+    another name, or another description that is not empty, its `name` or `description`. If the id is
+    another one, each of its `made`, `name` and `description` that is no news by this gets the value
+    that this register of the former code has, if that still is the stamp of the winning register.
+- When a code that was live no longer is, by any of these, `made` with the value `0`, unless there is
+  one. If the code comes back later, it is not new to *X*.
+- When another version of a unit counts, with other values, and *X*'s `codes` for it are not `null`,
+  `units[u].noticed`.
 
-- `made`, of a live code of the codebook *X* codes with;
-- `name`, `description`, `merged_into` or `deleted`, of a code in *X*'s `codes` register for the
-  unit or of one it is merged into;
-- the version of the unit.
+**Reading them.** Let *s* be when *X* last looked at a unit: the stamp of its `checked` register, if
+that says `true` and is no earlier than that of `codes`; otherwise the value of `coded`, if that has
+the same stamp as `codes`; otherwise the stamp of `codes`. The unit is to be looked at again iff
+*X*'s `codes` for it are not `null`, were written with the codebook read through and are not left out
+(§5.12), and one of these registers has the stamp *s* or a later one, while its value still is the
+stamp of the winning register, or the batch whose version counts:
+
+- `made`, of a live code;
+- for each code in the unit's `codes`: if it is deleted, its `deleted`; otherwise its `merged_into`
+  and that of each one on the way to the code it counts as, and `name` and `description` of that one;
+- `units[u].noticed`.
+
+If the value of `made`, `name` or `description` of a code *c* is the stamp of another code's winning
+register, where that code counts as *c* and its `noticed` register has the same value, then what
+counts is the stamp of that one: *X* learned of it when the code had another id.
+
+When *X* starts coding with another codebook, `codes` are written anew that nobody looked at. If the
+unit was to be looked at again, `coded` keeps the *s* it had.
 
 ### 5.14 Taking in another copy
 
@@ -783,7 +817,8 @@ in *X*'s, and a conflict if neither knows the other. (If somebody else took in b
 later one counts there, and comes back to *X* as a change.)
 
 **What is written.** *X*'s decisions say which value a register is to have. It is written only where
-the joined documents would give another one, so taking in changes without a conflict writes nothing.
+the joined documents would give another one, so taking in changes without a conflict writes nothing
+but what *X* learned by it (§5.13).
 
 - What stays as it was gets the value of *m*, or the default.
 - A new node or codebook that is left out gets `deleted: true`; a new batch `false`; a unit the

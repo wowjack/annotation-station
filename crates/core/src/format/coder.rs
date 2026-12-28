@@ -73,7 +73,7 @@ pub enum CommentedOn {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnitRegs {
-    /// `true`: they looked at their coding again and found it right.
+    /// They looked at their coding again and found it right, unless that is taken back.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -87,6 +87,14 @@ pub struct UnitRegs {
         deserialize_with = "present"
     )]
     pub codebook: Option<Reg<CodebookId>>,
+    /// When they had last looked at the unit, if they only carried `codes` over to another codebook
+    /// with the same stamp.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pub coded: Option<Reg<u64>>,
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -105,7 +113,7 @@ pub struct UnitRegs {
         deserialize_with = "present"
     )]
     pub discuss: Option<Reg<bool>>,
-    /// The batch as which a merge brought them the unit.
+    /// As which batch has it they learned that the unit is.
     #[serde(
         default,
         skip_serializing_if = "Option::is_none",
@@ -128,8 +136,8 @@ impl UnitRegs {
     }
 }
 
-/// When merges brought a coder somebody's change of a node (FORMATS §4.2): for each of its
-/// registers, a register of the stamp it had.
+/// When a coder learned of a change of a code (FORMATS §4.2): for each of its registers, a
+/// register of the stamp it had.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NoticedRegs {
@@ -351,8 +359,8 @@ pub struct CoderDoc {
     pub units: BTreeMap<UnitId, UnitRegs>,
     /// Personal: their comments on codes and groups.
     pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
-    /// Personal: when merges brought them changes of codes and groups.
-    pub noticed: BTreeMap<NodeId, NoticedRegs>,
+    /// Personal: when they learned of changes of codes.
+    pub noticed: BTreeMap<CodeId, NoticedRegs>,
     /// Shared: what the columns of the data are for.
     pub setup: Option<Reg<Setup>>,
     /// Shared: whether units are coded independently.
@@ -386,7 +394,7 @@ struct Raw {
     #[serde(default, deserialize_with = "unique_map")]
     code_comments: BTreeMap<NodeId, Comments>,
     #[serde(default, deserialize_with = "unique_map")]
-    noticed: BTreeMap<NodeId, NoticedRegs>,
+    noticed: BTreeMap<CodeId, NoticedRegs>,
     #[serde(default, deserialize_with = "present")]
     setup: Option<Reg<Setup>>,
     #[serde(default, deserialize_with = "present")]
@@ -518,12 +526,20 @@ fn each_stamp(doc: &CoderDoc, see: &mut dyn FnMut(fmt::Arguments, Stamp)) {
         let UnitRegs {
             checked,
             codebook,
+            coded,
             codes,
             comments: _,
             discuss,
             noticed,
         } = regs;
-        let stamps = [t(checked), t(codebook), t(codes), t(discuss), t(noticed)];
+        let stamps = [
+            t(checked),
+            t(codebook),
+            t(coded),
+            t(codes),
+            t(discuss),
+            t(noticed),
+        ];
         all(format_args!("unit {:?}", truncate(id.as_str())), &stamps);
     }
     for (id, comment) in doc.comments() {
@@ -538,7 +554,7 @@ fn each_stamp(doc: &CoderDoc, see: &mut dyn FnMut(fmt::Arguments, Stamp)) {
             name,
         } = regs;
         let stamps = [t(deleted), t(description), t(made), t(merged_into), t(name)];
-        all(format_args!("\"noticed\" of node {id}"), &stamps);
+        all(format_args!("\"noticed\" of code {id}"), &stamps);
     }
     for (id, reg) in rows {
         let what = truncate(id.as_str());
@@ -695,6 +711,14 @@ fn validate(doc: &CoderDoc, data: &Data) -> Result<()> {
         return Err(CoreError::invalid_file(message));
     }
     validate_units(doc, data)?;
+    for (id, regs) in &doc.units {
+        if (regs.coded.as_ref()).is_some_and(|r| !(1..=r.t).contains(&r.v)) {
+            return Err(CoreError::invalid_file(format!(
+                "\"coded\" of unit {:?} names a stamp later than its own",
+                truncate(id.as_str())
+            )));
+        }
+    }
     validate_comments(doc)?;
     if let Some(setup) = &doc.setup {
         (setup.v.validate(data.all().fields()))
@@ -708,15 +732,11 @@ fn validate(doc: &CoderDoc, data: &Data) -> Result<()> {
             merged_into,
             name,
         } = regs;
-        let regs = [deleted, description, made, merged_into, name];
-        if regs
-            .iter()
-            .copied()
-            .flatten()
-            .any(|r| !(1..=r.t).contains(&r.v))
-        {
+        let regs = [deleted, description, merged_into, name].into_iter();
+        let made = made.iter().filter(|r| r.v != 0);
+        if (regs.flatten().chain(made)).any(|r| !(1..=r.t).contains(&r.v)) {
             return Err(CoreError::invalid_file(format!(
-                "\"noticed\" of node {id} names a stamp later than its own"
+                "\"noticed\" of code {id} names a stamp later than its own"
             )));
         }
     }
@@ -1019,6 +1039,7 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
         units: join_maps(&a.units, &b.units, |x, y| UnitRegs {
             checked: join_opt(&x.checked, &y.checked),
             codebook: join_opt(&x.codebook, &y.codebook),
+            coded: join_opt(&x.coded, &y.coded),
             codes: join_opt(&x.codes, &y.codes),
             comments: comments(&x.comments, &y.comments),
             discuss: join_opt(&x.discuss, &y.discuss),
@@ -1091,7 +1112,7 @@ pub(crate) mod tests {
 },
 "units": {
 "R_1a2b|Q1": {"codebook":{"t":1796400845123,"v":"b_0000000000"},"codes":{"t":1796400845123,"v":["c_5k2m9x1qab","c_8h3n4p7rcd"]},"comments":{"m_8h3n4p7rcd":{"t":1796400960000,"v":{"posted":1796400950000,"reply_to":"m_2b7d9k3mzz","text":"Agreed: Joy."}}}},
-"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
+"R_1a2b|Q2": {"checked":{"t":1796401300000,"v":true},"codebook":{"t":1796401100000,"v":"b_7q2w4e6r8t"},"coded":{"t":1796401100000,"v":1796400950000},"codes":{"t":1796401100000,"v":[]},"comments":{"m_5k2m9x1qab":{"c":281637405,"t":1796400912345,"v":{"posted":1796400912345,"text":"sarcasm?"}}},"discuss":{"c":281637405,"t":1796400900001,"v":true},"noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}}
 },
 "code_comments": {
 "c_5k2m9x1qab": {"m_3c8e0k4n7q":{"t":1796400930000,"v":{"posted":1796400930000,"text":"Does relief count?"}}}
@@ -1178,7 +1199,7 @@ pub(crate) mod tests {
     fn the_documented_example_has_every_register() {
         let doc = example();
         let units = || doc.units.values();
-        assert!(units().any(|u| u.checked.is_some()));
+        assert!(units().any(|u| u.checked.is_some() && u.coded.is_some()));
         assert!(units().any(|u| u.noticed.is_some()));
         assert!(units().any(|u| u.discuss.is_some()));
         assert!(doc.independent.is_some() && doc.setup.is_some());
@@ -1324,6 +1345,16 @@ pub(crate) mod tests {
                 r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
                 r#"{"description":{"t":1796401200000,"v":1796401200001}}"#,
                 "names a stamp later than its own",
+            ),
+            (
+                r#""c_8h3n4p7rcd": {"description":{"t":1796401200000"#,
+                r#""g_2b7d9k3mzz": {"description":{"t":1796401200000"#,
+                "code id",
+            ),
+            (
+                r#""coded":{"t":1796401100000,"v":1796400950000}"#,
+                r#""coded":{"t":1796401100000,"v":1796401100001}"#,
+                "\"coded\" of unit \"R_1a2b|Q2\" names a stamp later",
             ),
             (
                 r#""noticed":{"t":1796401200000,"v":"d_6p8r0s2t4v"}"#,

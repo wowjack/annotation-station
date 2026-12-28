@@ -15,7 +15,8 @@ use crate::model::{Color, Reg};
 /// What becomes of codes written with one codebook in another.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Translated {
-    /// The codes they stand for there.
+    /// The codes it has, as the first codebook showed them. In the second one they can be merged
+    /// into others.
     pub codes: BTreeSet<CodeId>,
     /// Codes shown with the first codebook that the second does not have (deleted there, or
     /// never added).
@@ -24,7 +25,7 @@ pub struct Translated {
 
 /// Codes as stored with `from`, in `to`. A code counts as what it is shown as in `from` (codes
 /// deleted there count for nothing, merged ones as their target), and then as that code
-/// resolves in `to`: unchanged, renamed or moved codes stay, merged ones become their target.
+/// resolves in `to`.
 pub fn translate<'a>(
     stored: impl IntoIterator<Item = &'a CodeId>,
     from: &Effective,
@@ -35,10 +36,13 @@ pub fn translate<'a>(
         let Some(shown) = from.resolve(code) else {
             continue;
         };
-        match to.resolve(shown).filter(|c| to.is_live_code(c)) {
-            Some(there) => drop(out.codes.insert(there.clone())),
-            None => drop(out.dropped.insert(shown.clone())),
-        }
+        let is_there = to.resolve(shown).is_some_and(|c| to.is_live_code(c));
+        let codes = if is_there {
+            &mut out.codes
+        } else {
+            &mut out.dropped
+        };
+        codes.insert(shown.clone());
     }
     out
 }

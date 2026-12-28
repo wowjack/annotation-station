@@ -38,6 +38,7 @@ function once<T>(make: () => T): () => T {
 /** Ana's project, and the same after Bo joined it. */
 const alone = once(() => withCoder(newProject(), "Ana", 20));
 const joined = once(() => withCoder(alone().files, "Bo", 40));
+const onlyJoined = once(() => withCoder(alone().files, "Bo", 40, []));
 
 const AS_BEFORE = "as before";
 const AS_AFTER = "as after";
@@ -203,9 +204,9 @@ describe("adding units", () => {
 	}
 
 	/** Merges what Bo has, as the merge viewer does. */
-	async function mergeBo(app: AppSession): Promise<AppSession> {
+	async function mergeBo(app: AppSession, bo = joined()): Promise<AppSession> {
 		const merge = new MergeState(app);
-		await merge.choose(joined().zip);
+		await merge.choose(bo.zip);
 		const replaced = await merge.finish();
 		expect(merge.error).toBeNull();
 		if (replaced === null) throw new Error("not merged");
@@ -230,9 +231,12 @@ describe("adding units", () => {
 	it("is not what others are missing if there are no other units", async () => {
 		const app = await anaBegins();
 		expect(app.undownloaded).toBe(true);
-		const merged = await mergeBo(app);
+		const merged = await mergeBo(app, onlyJoined());
 		expect(merged.undownloaded).toBe(false);
-		await merged.close();
+		// Except for what Ana learned: only this browser knows since when there is Bo's code.
+		const informed = await mergeBo(merged);
+		expect(informed.undownloaded).toBe(true);
+		await informed.close();
 	});
 });
 

@@ -17,7 +17,7 @@ use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use common::merging::{assert_nothing, file, incoming, opened, take_in};
 use common::pair::{abouts, codes};
-use common::{entropy, run};
+use common::{entropy, found, page, run};
 use serde_json::{Value, json};
 
 const KEEP: Adding = Adding {
@@ -201,6 +201,18 @@ fn other_values_are_only_taken_if_one_says_so() {
         let coded: Vec<_> = me.codes.keys().map(ToString::to_string).collect();
         assert_eq!(coded, ["b"], "the coding stays");
     }
+    // It was given before the values were what they are.
+    assert_eq!(to_recheck(&kept), Vec::<String>::new());
+    assert_eq!(to_recheck(&updated), ["b"]);
+    let before = &page(&updated)[1]["recheck"]["values"]["before"];
+    assert_eq!(before, &json!({"text": "two"}));
+    // A column that the project did not have can matter, too.
+    let noted = Table("id,note\nb,!\n", &["id"]).added(&s, UPDATE, 10);
+    assert_eq!(to_recheck(&noted), ["b"]);
+}
+
+fn to_recheck(s: &Session) -> Vec<String> {
+    found(s, &json!({"kind": "to_recheck"}))
 }
 
 #[test]

@@ -10,6 +10,7 @@ use crate::format::codebook_file;
 use crate::ids::{CodeId, GroupId, NodeId, nth};
 use crate::merge::{Effective, Node};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, PALETTE, check_text};
+use crate::recheck::CodeChange;
 use crate::setup::name_key;
 
 pub(super) struct NewNode<'a> {
@@ -28,6 +29,7 @@ pub(super) fn create(new: &NewNode, ctx: &Context, p: &mut Plan) -> Result<()> {
     live_group(ctx, new.parent)?;
     let id = fresh(&ctx.entropy, |e| new_id(new.kind, e), |id| taken(ctx, id))?;
     p.node(&id, NodeWrite::Made);
+    p.noticed(ctx, &id, CodeChange::Added);
     p.node(&id, NodeWrite::Name(new.name.to_owned()));
     p.node(&id, NodeWrite::Parent(new.parent.cloned()));
     let color = match (new.color, new.parent) {
@@ -77,6 +79,7 @@ pub(super) fn import(file: &str, ctx: &Context, p: &mut Plan) -> Result<()> {
             None => top.push(id.clone()),
         }
         p.node(&id, NodeWrite::Made);
+        p.noticed(ctx, &id, CodeChange::Added);
         p.node(&id, NodeWrite::Name(node.name));
         p.node(&id, NodeWrite::Parent(parent));
         if node.color.is_some() {
@@ -155,6 +158,10 @@ pub(super) fn edit(id: &NodeId, change: &NodeChange, ctx: &Context, p: &mut Plan
         description(d)?;
         if d != node.description {
             p.node(id, NodeWrite::Description(d.to_owned()));
+            // To describe a code for the first time says what it was taken for all along.
+            if !d.is_empty() && !node.description.is_empty() {
+                p.noticed(ctx, id, CodeChange::Described);
+            }
         }
     }
     if let Some(c) = change.color
@@ -283,6 +290,7 @@ pub(super) fn delete(id: &NodeId, ctx: &Context, p: &mut Plan) -> Result<()> {
     p.affected = targets.len();
     for target in &targets {
         p.node(target, NodeWrite::Deleted(true));
+        p.noticed(ctx, target, CodeChange::Deleted);
     }
     Ok(())
 }
@@ -310,6 +318,7 @@ pub(super) fn merge(from: &NodeId, into: &NodeId, ctx: &Context, p: &mut Plan) -
         ));
     }
     p.node(from, NodeWrite::MergedInto(Some(into.clone())));
+    p.noticed(ctx, from, CodeChange::Merged);
     if let (Some(from), Some(into)) = (from.as_group(), into.as_group()) {
         merge_groups(from, into, ctx.effective, p);
     }

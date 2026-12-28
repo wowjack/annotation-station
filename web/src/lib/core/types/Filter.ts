@@ -2,4 +2,4 @@
 import type { NodeId } from "./NodeId";
 import type { Who } from "./Who";
 
-export type Filter = { "kind": "field_is", field: string, values: Array<string>, } | { "kind": "text", query: string, } | { "kind": "coded", by: Who, coded: boolean, } | { "kind": "nothing_applies", by: Who, } | { "kind": "has_code", code: NodeId, by: Who, has: boolean, } | { "kind": "discuss", by: Who, } | { "kind": "disagreement", } | { "kind": "other_codebook", by: Who, };
+export type Filter = { "kind": "field_is", field: string, values: Array<string>, } | { "kind": "text", query: string, } | { "kind": "coded", by: Who, coded: boolean, } | { "kind": "nothing_applies", by: Who, } | { "kind": "has_code", code: NodeId, by: Who, has: boolean, } | { "kind": "discuss", by: Who, } | { "kind": "disagreement", } | { "kind": "other_codebook", by: Who, } | { "kind": "to_recheck", };

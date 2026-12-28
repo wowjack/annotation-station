@@ -118,9 +118,28 @@ impl Data {
     /// The same, or as whose it would count were it not left out; `None` if every batch that has
     /// it is.
     pub fn chosen(&self, unit: &UnitId, rulings: &Rulings) -> Option<&Batch> {
+        self.chosen_of(unit, rulings, |_| true)
+    }
+
+    /// The same if one more batch did not count.
+    pub fn version_without(
+        &self,
+        unit: &UnitId,
+        rulings: &Rulings,
+        batch: &BatchId,
+    ) -> Option<&Batch> {
+        self.chosen_of(unit, rulings, |b| &b.id != batch)
+    }
+
+    fn chosen_of(
+        &self,
+        unit: &UnitId,
+        rulings: &Rulings,
+        which: impl Fn(&Batch) -> bool,
+    ) -> Option<&Batch> {
         let chosen = rulings.units.get(unit).map(|ruling| &ruling.v.batch);
         let mut last = None;
-        for batch in (self.batches.iter()).filter(|b| rulings.counts(b)) {
+        for batch in (self.batches.iter()).filter(|b| rulings.counts(b) && which(b)) {
             if batch.dataset.unit(unit).is_some() {
                 last = Some(batch);
                 if chosen == Some(&batch.id) {

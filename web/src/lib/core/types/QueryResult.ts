@@ -16,9 +16,10 @@ import type { OutdatedInfo } from "./OutdatedInfo";
 import type { PageInfo } from "./PageInfo";
 import type { PlaceInfo } from "./PlaceInfo";
 import type { ProjectInfo } from "./ProjectInfo";
+import type { RecheckInfo } from "./RecheckInfo";
 import type { SelectInfo } from "./SelectInfo";
 import type { SelectionInfo } from "./SelectionInfo";
 import type { SummaryInfo } from "./SummaryInfo";
 import type { ValuesInfo } from "./ValuesInfo";
 
-export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "place" } & PlaceInfo | { "query": "beside" } & BesideInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo | { "query": "codebooks" } & CodebooksInfo | { "query": "compare_codebooks" } & CodebookChanges | { "query": "merge_codebooks" } & MergePreview | { "query": "outdated" } & OutdatedInfo | { "query": "node_comments" } & NodeCommentsInfo | { "query": "left_out" } & LeftOutInfo | { "query": "left_out_in" } & LeftOutCounts;
+export type QueryResult = { "query": "project" } & ProjectInfo | { "query": "codebook" } & CodebookInfo | { "query": "page" } & PageInfo | { "query": "locate" } & LocateInfo | { "query": "place" } & PlaceInfo | { "query": "beside" } & BesideInfo | { "query": "select" } & SelectInfo | { "query": "values" } & ValuesInfo | { "query": "compare" } & CompareInfo | { "query": "agreement" } & AgreementInfo | { "query": "agreement_pairs" } & AgreementPairsInfo | { "query": "summary" } & SummaryInfo | { "query": "selection" } & SelectionInfo | { "query": "impact" } & ImpactInfo | { "query": "codebooks" } & CodebooksInfo | { "query": "compare_codebooks" } & CodebookChanges | { "query": "merge_codebooks" } & MergePreview | { "query": "outdated" } & OutdatedInfo | { "query": "node_comments" } & NodeCommentsInfo | { "query": "recheck" } & RecheckInfo | { "query": "left_out" } & LeftOutInfo | { "query": "left_out_in" } & LeftOutCounts;

@@ -5,6 +5,7 @@ mod compare;
 mod left_out;
 mod page;
 mod project;
+mod recheck;
 
 use std::collections::BTreeMap;
 
@@ -26,6 +27,7 @@ pub use page::{
     Withheld,
 };
 pub use project::{CoderInfo, ProjectInfo};
+pub use recheck::{CodeNews, CountedNews, NewValues, RecheckInfo, UnitNews};
 
 use crate::agreement::AgreementInfo;
 use crate::codebooks::{self, MergeChoice};
@@ -163,6 +165,8 @@ pub enum Query {
     NodeComments {
         id: NodeId,
     },
+    /// What I should look at again, and what changed since I coded it.
+    Recheck {},
     /// Everything that is left out, by whom and when.
     LeftOut {},
     /// How many codings in scope are left out, and whose.
@@ -194,6 +198,7 @@ pub enum QueryResult {
     MergeCodebooks(MergePreview),
     Outdated(OutdatedInfo),
     NodeComments(NodeCommentsInfo),
+    Recheck(RecheckInfo),
     LeftOut(LeftOutInfo),
     LeftOutIn(LeftOutCounts),
 }
@@ -283,6 +288,7 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
         Query::NodeComments { id } => {
             QueryResult::NodeComments(codebook::node_comments(session, id)?)
         }
+        Query::Recheck {} => QueryResult::Recheck(recheck::recheck(session)),
         Query::LeftOut {} => QueryResult::LeftOut(left_out::left_out(session)),
         Query::LeftOutIn { scope } => QueryResult::LeftOutIn(left_out::counts(session, scope)?),
     })

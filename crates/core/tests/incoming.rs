@@ -18,7 +18,7 @@ use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
 use annotation_station_core::setup::Setup;
 use common::merging::{
-    assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
+    assert_alike, assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
     leave_everything, seen,
 };
 use common::pair::{Copies, abouts, codes, comment, create, edit, merge, on_node};
@@ -98,7 +98,7 @@ fn comes_in(c: &Copies, expected: &[Value]) {
     }
     let mut after = c.clone();
     after.finish("ana", &taken);
-    assert_same(
+    assert_alike(
         after.s("ana").project(),
         after.s("bo").project(),
         "it is not what Bo has",
@@ -126,7 +126,7 @@ fn comes_in(c: &Copies, expected: &[Value]) {
     assert!(back.changes().next().is_some(), "Bo is not told");
     let mut agreed = after.clone();
     agreed.merge("bo", "ana");
-    assert_same(
+    assert_alike(
         agreed.s("bo").project(),
         agreed.s("ana").project(),
         "Bo cannot agree",
@@ -136,7 +136,7 @@ fn comes_in(c: &Copies, expected: &[Value]) {
     after.finish("bo", &back);
     assert_nothing(after.open("bo", "ana").changes(), "Bo is asked again");
     after.merge("ana", "bo");
-    assert_same(
+    assert_alike(
         after.s("ana").project(),
         after.s("bo").project(),
         "Ana cannot give in",
@@ -166,7 +166,7 @@ fn conflicts(c: &Copies, change: &Value, why: &Value) {
         assert_eq!(seen(after.s("ana")), seen(c.s(like)), "{choice}");
         assert_nothing(after.open("ana", "bo").changes(), "asked again");
         after.merge("bo", "ana");
-        assert_same(
+        assert_alike(
             after.s("bo").project(),
             after.s("ana").project(),
             "Bo has something else",
@@ -244,7 +244,7 @@ fn what_somebody_took_away_is_only_shown() {
     assert_eq!((&change.fate, change.decided), (&Fate::Shown {}, false));
     let mut after = c.clone();
     after.finish("ana", &taken);
-    assert_same(
+    assert_alike(
         after.s("ana").project(),
         after.s("bo").project(),
         "it stayed",
@@ -1018,7 +1018,7 @@ fn my_own_work_comes_from_another_computer() {
     assert!(taken.changes().all(|c| !c.ask));
     c.finish("ana", &taken);
     c.merge("desk", "ana");
-    assert_same(
+    assert_alike(
         c.s("desk").project(),
         c.s("ana").project(),
         "not the same on both",

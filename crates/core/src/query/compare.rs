@@ -120,7 +120,7 @@ pub(super) fn compare(
             .take(size)
             .filter_map(|(position, disagreement)| {
                 Some(CompareUnit {
-                    unit: page_unit(session, &all, *position, Whose::Everyones)?,
+                    unit: page_unit(session, &all, *position, Whose::Everyones, None)?,
                     disagreement: *disagreement,
                 })
             })

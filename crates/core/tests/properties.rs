@@ -23,13 +23,13 @@ use annotation_station_core::incoming::{
 };
 use annotation_station_core::merge::{Effective, LeftOut, Out, StateFlag, coding_codebook};
 use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
-use annotation_station_core::query::{Query, QueryResult, Show};
+use annotation_station_core::query::{CodeNews, PageUnit, Query, QueryResult, Show};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use annotation_station_core::view::{Filter, Order, Scope, View, Who};
 use common::merging::{
-    assert_eq_told, assert_nothing, assert_same, assert_shown, decide, decided, file, finish,
-    incoming, listed, nodes, once_upon_a_time, take_in,
+    assert_alike, assert_eq_told, assert_nothing, assert_same, assert_shown, decide, decided, file,
+    finish, incoming, listed, nodes, once_upon_a_time, take_in,
 };
 use common::random::{
     BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
@@ -235,6 +235,10 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
                     let codebook = [None, Some(book(0)), Some(book(1))][at.t as usize % 3].clone();
                     codebook.map(|codebook| at.reg(codebook))
                 }),
+                coded: codes.as_ref().and_then(|codes| {
+                    let at = codes.stamp();
+                    (at.t % 5 > 2).then(|| at.reg(at.t - 2))
+                }),
                 codes,
                 comments,
                 discuss,
@@ -254,13 +258,11 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
         units
     });
     let nodes = 0..GROUPS + CODES;
-    let commented = nodes
-        .clone()
-        .prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
+    let commented = nodes.prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
     let on_nodes = (
         prop::collection::vec(commented, 0..3)
             .prop_map(|on| on.into_iter().collect::<BTreeMap<_, _>>()),
-        prop::collection::btree_map(nodes.prop_map(node), noticed(), 0..3),
+        prop::collection::btree_map((0..CODES).prop_map(code), noticed(), 0..3),
     );
     let row = (unit_in_batch(), any::<bool>()).prop_flat_map(|((unit, batch), counts)| {
         let version = RowVersion { batch, counts };
@@ -388,6 +390,32 @@ fn session_with(docs: &[CoderDoc]) -> Session {
     s
 }
 
+/// The units that I should look at again, by all that tells which these are and why.
+fn to_recheck(s: &Session) -> BTreeSet<UnitId> {
+    let QueryResult::Recheck(all) = s.query(&Query::Recheck {}).unwrap() else {
+        panic!()
+    };
+    let reason = |news: &CodeNews| (news.learned, news.code.clone(), news.change);
+    let mut units = Vec::new();
+    let (mut values, mut codes) = (0, BTreeMap::new());
+    for unit in page_of(s, Vec::new()) {
+        let Some(news) = unit.recheck else { continue };
+        assert!(!news.codes.is_empty() || news.values.is_some());
+        values += usize::from(news.values.is_some());
+        for code in &news.codes {
+            *codes.entry(reason(code)).or_default() += 1;
+        }
+        units.push(unit.id);
+    }
+    assert_eq!(all.units, units);
+    assert_eq!(all.values, values);
+    let counted = all.codes.iter().map(|c| (reason(&c.news), c.units));
+    assert_eq!(counted.collect::<BTreeMap<_, usize>>(), codes);
+    let found = page_of(s, vec![Filter::ToRecheck {}]).into_iter();
+    assert_eq!(found.map(|unit| unit.id).collect::<Vec<_>>(), units);
+    units.into_iter().collect()
+}
+
 fn view_of(filters: Vec<Filter>) -> View {
     View {
         filters,
@@ -395,6 +423,13 @@ fn view_of(filters: Vec<Filter>) -> View {
         order: Order::Source {},
         page_size: 50,
     }
+}
+
+fn page_of(s: &Session, filters: Vec<Filter>) -> Vec<PageUnit> {
+    let QueryResult::Page(page) = s.query(&first_page(filters)).unwrap() else {
+        panic!()
+    };
+    page.units
 }
 
 fn first_page(filters: Vec<Filter>) -> Query {
@@ -457,7 +492,7 @@ fn told(s: &Session) -> Vec<(Query, serde_json::Value)> {
     let whose = [Who::Me, Who::Anyone, Who::Consensus]
         .into_iter()
         .chain((0..3).map(|i| Who::Coder(coder_id(i))));
-    let mut filters = vec![Filter::Disagreement {}];
+    let mut filters = vec![Filter::Disagreement {}, Filter::ToRecheck {}];
     for by in whose {
         for yes in [true, false] {
             let codes = all_nodes().into_iter().map(|code| Filter::HasCode {
@@ -714,6 +749,35 @@ proptest! {
         assert_same(&merged.project, s.project(), "taking it in again wrote something");
     }
 
+    /// SPEC §4.12: wherever it is asked, the same units are to re-check, for the same reasons.
+    #[test]
+    fn what_is_to_re_check_is_told_the_same_everywhere(docs in (doc(0), doc(1), doc(2))) {
+        let mut s = session_of(0, &copy(&[&docs.0, &docs.1, &docs.2]));
+        let listed = to_recheck(&s);
+        let units: Vec<UnitId> = s.dataset().units().iter().map(|unit| unit.id.clone()).collect();
+        let mut check = |on: bool| {
+            let now = s.clock() + 1;
+            let command = Command::SetChecked { units: units.clone(), on };
+            let done = s.execute(command, now, entropy(now)).unwrap();
+            (done.affected, to_recheck(&s))
+        };
+        prop_assert_eq!(check(true), (listed.len(), BTreeSet::new()));
+        let (affected, all) = check(false);
+        prop_assert!(affected == all.len() && listed.is_subset(&all), "{listed:?} {all:?}");
+        prop_assert_eq!(check(false), (0, all.clone()));
+        prop_assert_eq!(check(true), (all.len(), BTreeSet::new()));
+        prop_assert_eq!(check(false), (all.len(), all.clone()));
+        // Other codes are another look, too, and to say the same again is none.
+        if let Some(unit) = all.first() {
+            for on in [true, false] {
+                let now = s.clock() + 1;
+                let command = Command::SetNothingApplies { units: vec![unit.clone()], on };
+                let done = s.execute(command, now, entropy(now)).unwrap();
+                prop_assert_eq!(to_recheck(&s).contains(unit), done.affected == 0);
+            }
+        }
+    }
+
     /// SPEC §4.11: whatever others said about units that I have not coded, I am told the same.
     #[test]
     fn what_is_withheld_is_told_nowhere(docs in (doc(0), doc(1), doc(2)), other in any::<u64>()) {
@@ -743,7 +807,7 @@ proptest! {
         decide(&mut taken, &nodes(&s), &decided);
         finish(&mut s, &taken, 100);
         take_in(&mut other, &s, 200);
-        assert_same(other.project(), s.project(), "their copy is not the same");
+        assert_alike(other.project(), s.project(), "their copy is not the same");
     }
 
     #[test]

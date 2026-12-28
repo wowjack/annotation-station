@@ -19,6 +19,8 @@ pub struct Context<'a> {
     pub me: Option<&'a CoderId>,
     /// Each unit's field values, lowercased and joined by NUL (see [`search_text`]).
     pub search_text: &'a [String],
+    /// The units that `me` should look at again.
+    pub to_recheck: &'a BTreeSet<UnitId>,
 }
 
 /// The text searched for each unit: its values lowercased, joined by NUL, which no query
@@ -157,6 +159,7 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
                 .and_then(|c| eff.coders.get(c))
                 .is_some_and(|s| s.elsewhere.contains_key(id)),
         },
+        Filter::ToRecheck {} => ctx.to_recheck.contains(id),
     }
 }
 
@@ -202,6 +205,7 @@ pub fn describe(filter: &Filter, state: &Effective, me: Option<&CoderId>) -> Str
         Filter::Discuss { by } => format!("flagged by {}", name(by)),
         Filter::Disagreement {} => "coders disagree".into(),
         Filter::OtherCodebook { by } => format!("coded by {} with another codebook", name(by)),
+        Filter::ToRecheck {} => "to re-check".into(),
     }
 }
 
@@ -379,6 +383,7 @@ mod tests {
             effective: eff,
             me: None,
             search_text: &text,
+            to_recheck: &BTreeSet::new(),
         };
         let mut view = view.clone();
         view.filters

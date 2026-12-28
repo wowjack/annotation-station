@@ -29,6 +29,7 @@ use crate::ids::{BatchId, CodebookId, CoderId, CommentId, NodeId, UnitId, nth};
 use crate::merge::Effective;
 use crate::model::{CopyNumber, MAX_TEXT, Stamp, check_text, next_stamp};
 use crate::project::Project;
+use crate::recheck;
 use crate::session::{Session, check_now};
 use crate::setup::Setup;
 
@@ -379,9 +380,12 @@ impl Incoming {
             .ok_or_else(|| CoreError::invalid_request("choose who you are first"))?;
         let mut writes = self.outcome.writes.clone();
         writes.extend(self.notes(&entropy)?);
-        let copy = self.copy;
-        command::apply(writes, Stamp { t, copy }, mine);
-        coder::check_limits(mine)?;
+        let at = Stamp { t, copy: self.copy };
+        command::apply(writes, at, mine);
+        let news = self.news(&coders);
+        let mine = coders.entry(self.me.clone());
+        mine.and_modify(|mine| command::apply(news, at, mine));
+        coders.get(&self.me).map_or(Ok(()), coder::check_limits)?;
         let project = Project {
             info: self.info.clone(),
             data: self.basis.data.clone(),
@@ -397,6 +401,28 @@ impl Incoming {
             project,
             coded: coded.collect(),
         })
+    }
+
+    /// What I learn of when these documents take the place of mine: changes of the codes that I
+    /// code with, and other values of units that I have coded (FORMATS §5.13).
+    fn news(&self, coders: &Docs) -> Vec<Write> {
+        let basis = &self.basis;
+        let mine = coders.get(&self.me);
+        let Some((mine, before)) = mine.zip(basis.here.get(&self.my_codebook)) else {
+            return Vec::new();
+        };
+        let bare: Vec<CoderDoc> = coders.values().map(without_work).collect();
+        let bare: Vec<&CoderDoc> = bare.iter().collect();
+        let after = Effective::build(&bare, &mine.uses(), &BTreeSet::new());
+        let codes = recheck::learned(mine, before, &after).into_iter();
+        let codes = codes.chain(recheck::known(mine, recheck::gone(before, &after)));
+        let codes = codes.map(|(code, change, t)| Write::Noticed(code, change, Some(t)));
+
+        let rulings = Rulings::of(&coders.values().collect::<Vec<_>>());
+        let values = recheck::changed_values(mine, &basis.data, &units::as_it_is(basis), &rulings);
+        let values = values.into_iter();
+        let values = values.map(|(unit, batch)| Write::NoticedUnit(unit, batch));
+        codes.chain(values).collect()
     }
 
     fn notes(&self, entropy: &[u8; 16]) -> Result<Vec<Write>> {
@@ -446,10 +472,11 @@ mod tests {
     use crate::session::Identity;
 
     /// What is not shown when it is new, and why that is so.
-    const SILENT: [&str; 6] = [
+    const SILENT: [&str; 7] = [
         // What somebody works with and has looked at concerns nobody else.
         "uses",
         "units/checked",
+        "units/coded",
         "units/noticed",
         "noticed/description",
         // It comes with the codebook or node that it is about.

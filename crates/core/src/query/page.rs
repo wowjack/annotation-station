@@ -5,10 +5,12 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::left_out::{self, OwnLeftOut};
+use super::recheck::{self, UnitNews};
 use crate::comments::{CommentInfo, Comments};
 use crate::error::Result;
 use crate::ids::{CodeId, CoderId, UnitId};
 use crate::model::{Dataset, Unit};
+use crate::recheck::News;
 use crate::session::Session;
 use crate::view::engine::{Placed, describe, walk};
 use crate::view::{Order, View};
@@ -50,6 +52,8 @@ pub struct PageUnit {
     pub discuss: Vec<CoderId>,
     /// What others did, if that is not shown here.
     pub withheld: Option<Withheld>,
+    /// Why I should look at it again, if I should.
+    pub recheck: Option<UnitNews>,
     /// The adjacent units in its group, in view order (for renderers such as `diff-prev`).
     pub prev: Option<Neighbor>,
     pub next: Option<Neighbor>,
@@ -140,6 +144,7 @@ pub(super) fn page_unit(
     all: &[Placed],
     position: usize,
     whose: Whose,
+    news: Option<&News>,
 ) -> Option<PageUnit> {
     let eff = session.effective();
     let me = session.identity();
@@ -193,6 +198,7 @@ pub(super) fn page_unit(
             .map(|(c, _)| c.clone())
             .collect(),
         withheld: (whose == Whose::Mine).then(withheld),
+        recheck: news.and_then(|news| recheck::of_unit(session, news, id)),
         prev: neighbor(position.checked_sub(1)),
         next: neighbor(position.checked_add(1)),
     })
@@ -213,9 +219,10 @@ pub(super) fn page_of(
     } else {
         Whose::Everyones
     };
+    let news = session.news();
     let units = (page.saturating_mul(size)..all.len())
         .take(size)
-        .filter_map(|position| page_unit(session, &all, position, whose))
+        .filter_map(|position| page_unit(session, &all, position, whose, news.as_ref()))
         .collect();
     Ok(PageInfo {
         filters: filters.collect(),

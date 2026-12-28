@@ -293,9 +293,16 @@ pub(super) fn add(
         batch: batch.id.clone(),
         counts: true,
     };
-    let writes: Vec<Write> = (ids.filter(|id| !counts(id)))
-        .map(|id| Write::Row(id.clone(), version()))
-        .collect();
+    let rows = ids.clone().filter(|id| !counts(id));
+    let rows = rows.map(|id| Write::Row(id.clone(), version()));
+    // Whatever I have coded is there, so in the batch it has other values.
+    let coded = |id: &&UnitId| {
+        let codes = mine.units.get(*id).and_then(|regs| regs.codes.as_ref());
+        compared.there.unit(id).is_some() && codes.is_some_and(|codes| codes.v.is_some())
+    };
+    let changed = ids.clone().filter(coded);
+    let changed = changed.map(|id| Write::NoticedUnit(id.clone(), batch.id.clone()));
+    let writes: Vec<Write> = rows.chain(changed).collect();
     let copy = session.copy();
     command::apply(writes, Stamp { t, copy }, &mut mine);
     coder::check_limits(&mine)?;

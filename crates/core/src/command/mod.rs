@@ -28,6 +28,7 @@ use crate::ids::{
 use crate::merge::{Effective, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
 use crate::project::Project;
+use crate::recheck::{self, CodeChange, News, Says};
 use crate::setup::Setup;
 use crate::view::Scope;
 
@@ -47,6 +48,12 @@ pub enum Command {
     /// I looked at each of these units and nothing applies, or take that back. Units with codes
     /// of mine are left alone.
     SetNothingApplies {
+        units: Vec<UnitId>,
+        on: bool,
+    },
+    /// I looked again at those of these units that are to re-check, and my codes of them are still
+    /// right, or take that back.
+    SetChecked {
         units: Vec<UnitId>,
         on: bool,
     },
@@ -233,6 +240,14 @@ pub enum Work {
 pub enum Write {
     /// My coding of a unit and the codebook it was made with.
     Codes(UnitId, CodebookId, Coding),
+    /// I last looked at a unit then, though its codes are written now.
+    Coded(UnitId, u64),
+    /// I find my coding right as it is, or take that back.
+    Checked(UnitId, bool),
+    /// I learn that the unit is as this batch has it.
+    NoticedUnit(UnitId, BatchId),
+    /// I learn of a change of a code, which was written at this stamp, or is now.
+    Noticed(CodeId, CodeChange, Option<u64>),
     /// A comment of mine posted now, with its text and thread.
     NewComment(CommentedOn, CommentId, String, Option<CommentId>),
     /// A comment of mine changed: edited or deleted.
@@ -310,6 +325,24 @@ impl Plan {
         self.book(BookWrite::Node(id.clone(), write));
     }
 
+    /// I know of a change of a code as I make it, but it is news about what I coded before.
+    fn noticed(&mut self, ctx: &Context, id: &NodeId, change: CodeChange) {
+        if let Some(code) = id.as_code()
+            && self.codebook == ctx.mine.uses()
+        {
+            if matches!(change, CodeChange::Merged | CodeChange::Deleted) {
+                self.learned(recheck::known(ctx.mine, [code.clone()].into_iter()));
+            }
+            self.writes.push(Write::Noticed(code.clone(), change, None));
+        }
+    }
+
+    fn learned(&mut self, of: Vec<Says>) {
+        let of = of.into_iter();
+        self.writes
+            .extend(of.map(|(code, change, t)| Write::Noticed(code, change, Some(t))));
+    }
+
     fn left_out(&mut self, coder: &CoderId, write: LeftOutWrite) {
         self.writes.push(Write::LeftOut(coder.clone(), write));
     }
@@ -328,6 +361,7 @@ pub struct Context<'a> {
     pub setup: &'a Setup,
     /// See [`crate::view::engine::Context::search_text`].
     pub search_text: &'a [String],
+    pub to_recheck: &'a BTreeSet<UnitId>,
     pub entropy: [u8; 16],
     /// The effective state seen through another codebook.
     pub through: &'a dyn Fn(&CodebookId) -> Effective,
@@ -354,6 +388,12 @@ impl Context<'_> {
         }
         let CodeSet(codes) = coding.v.as_ref()?;
         Some((codes, coding_codebook(regs)))
+    }
+
+    /// What I learned of, for what I coded with the codebook that `state` is seen through.
+    fn news<'b>(&'b self, state: &'b Effective) -> Option<News<'b>> {
+        let data = &self.project.data;
+        News::of(self.mine, state, self.dataset, data, self.rulings)
     }
 }
 
@@ -427,6 +467,7 @@ pub fn plan(command: &Command, ctx: &Context) -> Result<Plan> {
     match command {
         Command::SetCodes { units, add, remove } => coding::set_codes(units, add, remove, ctx, p),
         Command::SetNothingApplies { units, on } => coding::set_nothing_applies(units, *on, ctx, p),
+        Command::SetChecked { units, on } => coding::set_checked(units, *on, ctx, p),
         Command::SetConsensus { units, codes } => {
             coding::set_consensus(units, codes.as_deref(), ctx, p)
         }
@@ -538,6 +579,19 @@ pub fn apply(writes: Vec<Write>, at: Stamp, doc: &mut CoderDoc) {
                 let regs = doc.units.entry(unit).or_default();
                 regs.codes = Some(at.reg(coding));
                 regs.codebook = Some(at.reg(book));
+            }
+            Write::Coded(unit, t) => {
+                doc.units.entry(unit).or_default().coded = Some(at.reg(t));
+            }
+            Write::Checked(unit, right) => {
+                doc.units.entry(unit).or_default().checked = Some(at.reg(right));
+            }
+            Write::NoticedUnit(unit, batch) => {
+                doc.units.entry(unit).or_default().noticed = Some(at.reg(batch));
+            }
+            Write::Noticed(code, change, of) => {
+                let regs = doc.noticed.entry(code).or_default();
+                change.notice(regs, at.reg(of.unwrap_or(at.t)));
             }
             Write::NewComment(on, id, text, reply_to) => {
                 let comment = Comment {

@@ -30,6 +30,7 @@ results.
 | **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
 | **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
 | **Withheld** | Said by others about a unit that I have not coded yet, and not shown to me before I have, while units are coded independently (§4.11). |
+| **To re-check** | Coded by me before the codebook or the unit changed (§4.12). |
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
@@ -180,6 +181,7 @@ The file is compared with the project before anything is added. Each of its unit
   is kept (§3.10), so adding units can be undone, which **Project info** offers right after it. The
   others get the units when they merge my copy (§3.8).
 - Units come after those that are there in source order.
+- Whoever has coded a unit that gets other values has it to re-check (§4.12).
 
 AC: adding a file again finds nothing new in it; two people who add the same file have each unit
 once after merging; units that are there change only if I say so; no coding is lost; the units of a
@@ -410,8 +412,9 @@ others and these have merged it.
   go on, discard them or merge another file. What I decided about something that I change meanwhile
   is asked again.
 - Afterwards the app says what came in, and offers to **go through the units that were coded
-  differently**, which opens Compare with those of the units that came in, to **undo the merge**
-  (§3.10), and to download my project, so that the others get what I decided.
+  differently**, which opens Compare with those of the units that came in, to **re-check** units that
+  I coded before I knew of a change (§4.12), to **undo the merge** (§3.10), and to download my
+  project, so that the others get what I decided.
 
 AC: a file without conflicts is merged with two clicks; every conflict can be settled, everything
 decided and the merge finished with the keyboard alone; a merge left for later goes on where it was
@@ -520,6 +523,7 @@ stored, exported and searched as the text they are, and coding never changes the
 | `x` | Select / deselect the active unit |
 | `c` | Open the code picker |
 | `0` | Nothing applies |
+| `s` | My codes are still right (§4.12) |
 | `n` | Write a comment |
 | `f` | Toggle my flag |
 | `/` | Focus the search box |
@@ -586,6 +590,7 @@ of them. Each takes effect at once, and the menu says how many units are left.
 | Disagreement | Units whose coders differ |
 | No consensus | Units without a consensus |
 | Another codebook | Units coded by me, another coder or anyone with another codebook than the one counted with (§5.7). Shown once there are several codebooks |
+| To re-check | Units that I should look at again (§4.12) |
 
 - Above the bar, each filter, and each group the coder stays in, is told in words, with a "×"
   to remove it. "Show all" removes them all, and the search.
@@ -652,6 +657,34 @@ AC: with the setting on, nothing but figures, exports and a consensus that I hav
 tells what others said about a unit that I have not coded; once I have coded it, Compare shows all of
 it; figures and exports are the same with the setting on and off (`e2e/test_independent.py`,
 `crates/core/tests/independent.rs`).
+
+### 4.12 Re-checking
+
+A codebook changes while units are coded with it. A unit is **to re-check** if, since I coded it or
+last found my codes right,
+
+- a code was added to the codebook;
+- a code that I gave it was described anew, renamed, merged into another or deleted;
+- its values changed (§2.7).
+
+What somebody else changed counts from when it reached me, with a merge or with another codebook that
+I changed to: they can have changed it before I coded the unit. What I change myself counts, too, but
+for a new name and the first description of a code. A code that is restored or unmerged is not a new
+one. If I say in a merge that somebody's code is the same as mine (§3.8), that only counts if my code
+got another name or description by it.
+
+- The codebook panel says how many units are to re-check. **What changed** lists the changes, each
+  with how many units it is about. There I can **go through the units**, which sets the filter "To
+  re-check" (§4.9), or say that **all are still right**.
+- On such a unit, the panel lists what changed since I coded it, with new codes and descriptions as
+  they are now. **Still right** says that my codes stand; it can be taken back. Changing them takes
+  the unit from the list as well. With several units selected, both are about all of them.
+- After a merge, the app offers to re-check units (§3.9).
+- What is to re-check is my own list. Nobody else sees it.
+
+AC: each kind of change makes exactly the units above to re-check, whether I made it, merged it or
+got it by changing to another codebook; **Still right** and coding a unit anew each take it from the
+list; later changes put it there again (`e2e/test_recheck.py`, `crates/core/tests/recheck.rs`).
 
 ## 5. Codebook
 
@@ -746,7 +779,8 @@ it and when, how many codes it has and who codes with it.
   deleted stays as it was and **waits for review**: the panel counts them, the filter "Another
   codebook" finds them, and on such a unit the panel lists what each code becomes. **Move**
   makes it a coding of the new codebook; codes that are not there are dropped then, and only
-  then. Applying a code on such a unit moves it too. Nothing is dropped unseen.
+  then. Applying a code on such a unit moves it too. Nothing is dropped unseen. What is different
+  in the new codebook can be a reason to re-check the units that moved over (§4.12).
 - **Changing one that is not one's own.** **Edit** on the Codebooks screen shows another
   codebook in the panel to change it. Codes cannot be applied meanwhile.
 - **Locking.** A locked codebook can be coded with and copied but not changed: the panel has no

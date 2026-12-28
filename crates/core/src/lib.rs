@@ -20,6 +20,7 @@ pub mod model;
 pub mod options;
 pub mod project;
 pub mod query;
+pub mod recheck;
 pub mod session;
 pub mod setup;
 pub mod summary;

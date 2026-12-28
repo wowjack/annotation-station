@@ -34,6 +34,10 @@ elsewhere: number,
  */
 outdated: number, 
 /**
+ * How many units I should look at again (SPEC §4.12).
+ */
+to_recheck: number, 
+/**
  * Codes in the codebook.
  */
 codes: number, me: CoderId | null, 

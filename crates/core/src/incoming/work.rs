@@ -59,6 +59,7 @@ impl Differing {
                     let UnitRegs {
                         checked: _,
                         codebook,
+                        coded: _,
                         codes,
                         comments: _,
                         discuss,
@@ -315,6 +316,7 @@ fn effect(regs: &UnitRegs) -> impl Fn(u64) -> (bool, bool) {
 static NOTHING: UnitRegs = UnitRegs {
     checked: None,
     codebook: None,
+    coded: None,
     codes: None,
     comments: BTreeMap::new(),
     discuss: None,

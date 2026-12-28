@@ -15,9 +15,9 @@ use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use common::merging::{
-    Decided, assert_nothing, assert_nothing_came_in, assert_same, decide, decided, elsewhere, file,
-    finish, incoming, kinds, leave_everything, leave_open, nodes, once_upon_a_time, opened,
-    put_away, seen, story, take_in, tell,
+    Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, decide, decided,
+    elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
+    once_upon_a_time, opened, put_away, seen, story, take_in, tell,
 };
 use common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
 use common::{batch, entropy};
@@ -181,7 +181,7 @@ proptest! {
                 return;
             }
             take_in(&mut other, s, 500);
-            assert_same(other.project(), s.project(), "their copy is not the same");
+            assert_alike(other.project(), s.project(), "their copy is not the same");
         });
     }
 
@@ -248,7 +248,7 @@ proptest! {
             let decided = taken.changes().filter(|c| !matches!(c.fate, Fate::Take {} | Fate::Shown {}));
             assert_nothing(decided, "not just taken in");
             let merged = taken.accept(900, entropy(1)).unwrap();
-            assert_same(&merged.project, other.project(), "it is not the same");
+            assert_alike(&merged.project, other.project(), "it is not the same");
         });
     }
 
@@ -263,7 +263,7 @@ proptest! {
         let first = all[0].clone();
         for s in &mut all[1..] {
             take_in(s, &first, 700);
-            assert_same(s.project(), first.project(), "not everybody has the same");
+            assert_alike(s.project(), first.project(), "not everybody has the same");
         }
     }
 }

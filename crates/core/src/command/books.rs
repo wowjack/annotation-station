@@ -9,6 +9,7 @@ use crate::format::coder::CodeSet;
 use crate::ids::{CodebookId, NodeId};
 use crate::merge::Effective;
 use crate::model::{MAX_NODE_NAME, check_text};
+use crate::recheck;
 
 pub(super) fn create(
     name: &str,
@@ -106,23 +107,35 @@ pub(super) fn switch_to(codebook: &CodebookId, ctx: &Context, p: &mut Plan) -> R
         p.writes.push(Write::Uses(codebook.clone()));
     }
     let to = ctx.state(codebook);
-    let mut states: BTreeMap<CodebookId, Effective> = BTreeMap::new();
-    for unit in ctx.dataset.units() {
-        let Some((codes, written)) = ctx.my_coding(&unit.id) else {
-            continue;
-        };
-        if &written == codebook {
-            continue;
+    let mut written_with: BTreeMap<CodebookId, Vec<_>> = BTreeMap::new();
+    for unit in ctx.dataset.units().iter().map(|unit| &unit.id) {
+        if let Some((codes, written)) = ctx.my_coding(unit).filter(|(_, w)| w != codebook) {
+            written_with.entry(written).or_default().push((unit, codes));
         }
-        let from = states.entry(written).or_insert_with_key(ctx.through);
-        let moved = codebooks::translate(codes, from, &to);
-        if moved.dropped.is_empty() && (codes.is_empty() || !moved.codes.is_empty()) {
+    }
+    for (written, codings) in written_with {
+        let from = ctx.state(&written);
+        let news = ctx.news(&from);
+        for (unit, codes) in codings {
+            let moved = codebooks::translate(codes, &from, &to);
+            if !moved.dropped.is_empty() || (moved.codes.is_empty() && !codes.is_empty()) {
+                continue;
+            }
             let coding = Some(CodeSet(moved.codes));
-            let write = Write::Codes(unit.id.clone(), codebook.clone(), coding);
+            let write = Write::Codes(unit.clone(), codebook.clone(), coding);
             p.writes.push(write);
+            // To write it with the other codebook is not to look at it.
+            let seen = news.as_ref().and_then(|news| {
+                let (_, seen) = news.seen(unit)?;
+                news.is_any(unit, seen).then_some(seen)
+            });
+            p.writes.extend(seen.map(|t| Write::Coded(unit.clone(), t)));
             p.affected += 1;
         }
     }
+    let from = ctx.state(&ctx.mine.uses());
+    p.learned(recheck::learned(ctx.mine, &from, &to));
+    p.learned(recheck::known(ctx.mine, recheck::gone(&from, &to)));
     Ok(())
 }
 

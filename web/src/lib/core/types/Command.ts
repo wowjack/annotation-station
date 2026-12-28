@@ -14,7 +14,7 @@ import type { Setup } from "./Setup";
 import type { UnitId } from "./UnitId";
 import type { Work } from "./Work";
 
-export type Command = { "command": "set_codes", units: Array<UnitId>, add: Array<CodeId>, remove: Array<CodeId>, } | { "command": "set_nothing_applies", units: Array<UnitId>, on: boolean, } | { "command": "add_comment", on: CommentedOn, text: string, 
+export type Command = { "command": "set_codes", units: Array<UnitId>, add: Array<CodeId>, remove: Array<CodeId>, } | { "command": "set_nothing_applies", units: Array<UnitId>, on: boolean, } | { "command": "set_checked", units: Array<UnitId>, on: boolean, } | { "command": "add_comment", on: CommentedOn, text: string, 
 /**
  * The comment it answers; a reply to a reply answers that one's thread.
  */
