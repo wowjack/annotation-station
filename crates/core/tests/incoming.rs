@@ -852,8 +852,10 @@ fn one_description_is_chosen_for_a_code_made_twice() {
     let same = |text| json!({"choice": "same_as", "node": "$calm", "description": text});
     let descriptions = |all: &[&str]| all.iter().map(|d| (*d).to_owned()).collect();
     assert_eq!(settle(same("Neither")), descriptions(&["Neither"]));
+    let theirs = descriptions(&["At ease"]);
+    assert_eq!(settle(json!({"choice": "take"})), theirs);
     let two = descriptions(&["Not upset", "At ease"]);
-    assert_eq!(settle(json!({"choice": "take"})), two);
+    assert_eq!(settle(json!({"choice": "separate"})), two);
     let mine = descriptions(&["Not upset"]);
     assert_eq!(settle(json!({"choice": "leave"})), mine);
 }

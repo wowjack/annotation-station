@@ -4,4 +4,4 @@ import type { NodeId } from "./NodeId";
 /**
  * What to do with a change.
  */
-export type IncomingChoice = { "choice": "take", } | { "choice": "leave", } | { "choice": "write", text: string, } | { "choice": "same_as", node: NodeId, description?: string, };
+export type IncomingChoice = { "choice": "take", } | { "choice": "leave", } | { "choice": "write", text: string, } | { "choice": "same_as", node: NodeId, description?: string, } | { "choice": "separate", };

@@ -163,7 +163,8 @@ impl About {
     ts(export, rename = "IncomingChoice")
 )]
 pub enum Choice {
-    /// As the other copy has it.
+    /// As the other copy has it. A new code or group that is proposed to be the same as one of
+    /// mine is that, described as in the other copy.
     Take {},
     /// As it was here.
     Leave {},
@@ -176,6 +177,8 @@ pub enum Choice {
         #[cfg_attr(feature = "typegen", ts(optional))]
         description: Option<String>,
     },
+    /// A new code or group is one of its own, whatever mine are called.
+    Separate {},
 }
 
 /// Which changes a decision is about.
@@ -265,9 +268,9 @@ impl<'a> Choices<'a> {
         out
     }
 
-    /// The choice that counts for a change, and whether it was made for it alone; `None` if there
-    /// is none, or if my copy has changed the same thing since the decision.
-    fn find(&self, new: &New) -> Option<(&'a Choice, bool)> {
+    /// The choice that counts for a change; `None` if there is none, or if my copy has changed the
+    /// same thing since the decision.
+    fn find(&self, new: &New) -> Option<&'a Choice> {
         let by = new.by.as_ref().map(|d| &d.by);
         let covers = |which: &Which| match which {
             Which::One { .. } => false,
@@ -284,8 +287,7 @@ impl<'a> Choices<'a> {
         let one = self.one.get(&new.about);
         let many = self.many.iter().find(|(_, act)| covers(&act.which));
         let (_, act) = one.into_iter().chain(many).max_by_key(|(place, _)| place)?;
-        let choice = act.choice.as_ref().filter(|_| act.at >= new.since)?;
-        Some((choice, matches!(act.which, Which::One { .. })))
+        act.choice.as_ref().filter(|_| act.at >= new.since)
     }
 
     /// What becomes of a change. `same` says whether it can be the same as another node.
@@ -293,20 +295,22 @@ impl<'a> Choices<'a> {
         let choice = (new.preset != Preset::Shown)
             .then(|| self.find(&new))
             .flatten();
-        let chosen = choice.and_then(|(choice, alone)| match choice {
+        let chosen = choice.and_then(|choice| match choice {
             Choice::Take {} => Some(match &new.preset {
-                // Taking in everything does not make two codes of one.
-                Preset::Same(node) if !alone => Fate::Same {
+                Preset::Same(node) => Fate::Same {
                     node: node.clone(),
                     description: None,
                 },
-                Preset::Describe(node, theirs) if !alone => Fate::Same {
+                Preset::Describe(node, theirs) => Fate::Same {
                     node: node.clone(),
                     description: Some(theirs.clone()),
                 },
                 _ => Fate::Take {},
             }),
             Choice::Leave {} => Some(Fate::Leave {}),
+            Choice::Separate {} => {
+                matches!(new.about, About::NewNode { .. }).then_some(Fate::Take {})
+            }
             Choice::Write { text } => {
                 let fits = new.about.takes(text);
                 fits.then(|| Fate::Write { text: text.clone() })

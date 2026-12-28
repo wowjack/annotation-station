@@ -296,9 +296,10 @@ pub fn decide(incoming: &mut Incoming, nodes: &[NodeId], decided: &Decided) {
             },
             _ => Which::One { change },
         };
-        let choice = match choice % 5 {
+        let choice = match choice % 6 {
             0 | 1 => Some(Choice::Take {}),
             2 => Some(Choice::Leave {}),
+            4 => Some(Choice::Separate {}),
             3 => Some(Choice::Write {
                 text: "Mine".to_owned(),
             }),

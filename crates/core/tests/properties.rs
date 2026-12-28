@@ -512,6 +512,7 @@ fn decisions() -> impl Strategy<Value = Decisions> {
     let choice = prop_oneof![
         Just(Choice::Take {}),
         Just(Choice::Leave {}),
+        Just(Choice::Separate {}),
         text().prop_map(|text| Choice::Write { text }),
         ((0..GROUPS + CODES).prop_map(node), prop::option::of(text()))
             .prop_map(|(node, description)| Choice::SameAs { node, description }),
