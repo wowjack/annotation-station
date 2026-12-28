@@ -7,7 +7,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
-	import type { Identity } from "$lib/core/types/Identity";
+	import type { Identity } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import { goOnHere } from "$lib/keys";
 	import { AppSession } from "$lib/session/app-session.svelte";

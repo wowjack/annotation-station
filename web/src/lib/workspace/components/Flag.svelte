@@ -1,7 +1,7 @@
 <script lang="ts">
 	// My flag on a unit, and who else flagged it (SPEC §4.2).
 	import { Button } from "$lib/components/ui/button";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
+	import type { PageUnit } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let { ws, unit }: { ws: WorkspaceState; unit: PageUnit } = $props();

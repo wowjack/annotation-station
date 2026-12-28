@@ -10,7 +10,7 @@ use crate::error::{CoreError, Result};
 /// One answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum OptionValue {
     Text(String),
     List(Vec<String>),
@@ -23,7 +23,7 @@ pub type Options = BTreeMap<String, OptionValue>;
 
 /// One question of a form.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct OptionSpec {
     pub key: String,
     pub label: String,
@@ -35,7 +35,7 @@ pub struct OptionSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum OptionKind {
     Choice {
         choices: Vec<Choice>,
@@ -59,7 +59,7 @@ pub enum OptionKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Choice {
     pub value: String,
     pub label: String,

@@ -5,7 +5,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 
 wasm_pkg := "web/src/lib/core/pkg"
 agreement := "crates/core/tests/fixtures/agreement"
-ts_types := "web/src/lib/core/types"
+ts_types := "web/src/lib/core/types.ts"
 
 # List the recipes
 default:
@@ -69,8 +69,8 @@ fmt: web-deps
 # Regenerate TypeScript types from Rust. Values cross the boundary as JSON, so 64-bit
 # integers are JavaScript numbers (stamps stay below 2^53, docs/FORMATS.md §1.4).
 gen:
-    rm -rf {{ ts_types }}
-    TS_RS_EXPORT_DIR="$PWD/{{ ts_types }}" TS_RS_LARGE_INT=number cargo test -p annotation-station-core --features typegen --lib export_bindings
+    rm -f {{ ts_types }}
+    TS_RS_EXPORT_DIR="$PWD/web/src/lib/core" TS_RS_LARGE_INT=number cargo test -p annotation-station-core --features typegen --lib export_bindings
 
 # Known vulnerabilities in the locked Rust and npm dependencies. Needs the network, and
 # its answer changes when an advisory is published, so it is a CI job of its own.

@@ -4,8 +4,7 @@
 	// box for a new comment last. Made anew for something else.
 	import { untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
-	import type { CommentedOn } from "$lib/core/types/CommentedOn";
-	import type { CommentInfo } from "$lib/core/types/CommentInfo";
+	import type { CommentedOn, CommentInfo } from "$lib/core/types";
 	import Rich from "$lib/renderers/Rich.svelte";
 	import { commentBox } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";

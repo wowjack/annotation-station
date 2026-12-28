@@ -14,7 +14,7 @@ use crate::setup::Setup;
 
 /// The project, its coders and anything that needs attention.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ProjectInfo {
     pub project: ProjectId,
     pub name: String,
@@ -54,7 +54,7 @@ pub struct ProjectInfo {
 
 /// Units that were added together, from one import (FORMATS §3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct BatchInfo {
     pub id: BatchId,
     pub added: u64,
@@ -67,7 +67,7 @@ pub struct BatchInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CoderInfo {
     pub id: CoderId,
     pub name: String,

@@ -1,7 +1,6 @@
 <script lang="ts">
 	// One field of one unit, drawn by the renderer the setup names.
-	import type { PageUnit } from "$lib/core/types/PageUnit";
-	import type { ShownField } from "$lib/core/types/ShownField";
+	import type { PageUnit, ShownField } from "$lib/core/types";
 	import { type CodeLookup, noCodes } from "$lib/renderers/references";
 	import { rendererCore, rendererFor, resolveOptions } from "$lib/renderers/registry";
 

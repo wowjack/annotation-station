@@ -29,7 +29,7 @@ pub struct Batch {
 /// Which importer, with which options, read which source files.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ImportRecipe {
     pub importer: String,
     /// Every option with a value, defaults included.
@@ -40,7 +40,7 @@ pub struct ImportRecipe {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SourceInfo {
     pub name: String,
     pub size: u64,

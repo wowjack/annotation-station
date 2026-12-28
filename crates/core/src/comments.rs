@@ -14,7 +14,7 @@ use crate::model::Reg;
 /// the order they were posted. A comment that is deleted or left out is listed only while it has
 /// replies.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CommentInfo {
     pub id: CommentId,
     pub coder: CoderId,

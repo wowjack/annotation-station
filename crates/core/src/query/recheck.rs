@@ -13,7 +13,7 @@ use crate::session::Session;
 
 /// What I learned of about a code, which is called and described as it is now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodeNews {
     pub change: CodeChange,
     pub code: CodeId,
@@ -30,7 +30,7 @@ pub struct CodeNews {
 
 /// Why I should look at a unit again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct UnitNews {
     /// Changes of its codes, and new codes. The last ones that I learned of come first.
     pub codes: Vec<CodeNews>,
@@ -39,7 +39,7 @@ pub struct UnitNews {
 
 /// Other values that a unit has now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct NewValues {
     /// The import that they are from.
     pub batch: BatchId,
@@ -49,7 +49,7 @@ pub struct NewValues {
 
 /// Everything that I should look at again.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct RecheckInfo {
     pub units: Vec<UnitId>,
     /// What changed since I coded them. The last changes that I learned of come first.
@@ -59,7 +59,7 @@ pub struct RecheckInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CountedNews {
     #[serde(flatten)]
     pub news: CodeNews,

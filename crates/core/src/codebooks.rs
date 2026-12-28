@@ -78,7 +78,7 @@ pub fn parted(books: &BTreeMap<CodebookId, Book>, a: &CodebookId, b: &CodebookId
 /// What happened to one node between an older and a newer codebook.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Change {
     Added {
         node: NodeId,
@@ -247,7 +247,7 @@ pub fn compare(old: &Effective, new: &Effective) -> Vec<Change> {
 
 /// Where both codebooks changed one part of a node, each in its own way.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Conflict {
     pub node: NodeId,
     pub part: Part,
@@ -262,7 +262,7 @@ pub struct Conflict {
 /// Which side a conflict takes, or for names and descriptions, a text of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Take {
     A,
     B,
@@ -271,7 +271,7 @@ pub enum Take {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeChoice {
     pub node: NodeId,
     pub part: Part,

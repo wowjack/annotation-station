@@ -2,7 +2,7 @@
 	// Leaves work or data out for everybody, after saying what that means (SPEC §3.7).
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
-	import type { Work } from "$lib/core/types/Work";
+	import type { Work } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 
 	let {

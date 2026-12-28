@@ -3,7 +3,7 @@
 	// from their own screens.
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
-	import type { ExportRequest } from "$lib/core/types/ExportRequest";
+	import type { ExportRequest } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import { now } from "$lib/session/entropy";
 	import { mayDeleteStoredData } from "$lib/storage/capabilities";

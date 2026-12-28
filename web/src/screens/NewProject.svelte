@@ -7,7 +7,7 @@
 	import * as Card from "$lib/components/ui/card";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
-	import type { Setup } from "$lib/core/types/Setup";
+	import type { Setup } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import Notes from "$lib/import/Notes.svelte";
 	import SourceSteps from "$lib/import/SourceSteps.svelte";

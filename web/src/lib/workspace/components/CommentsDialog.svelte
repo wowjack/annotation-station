@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The comments and flags of one unit, where a table has no room for them (SPEC §4.1, §7.1).
 	import * as Dialog from "$lib/components/ui/dialog";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
+	import type { PageUnit } from "$lib/core/types";
 	import { commentBox } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";
 	import Coding from "./Coding.svelte";

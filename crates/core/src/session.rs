@@ -30,7 +30,7 @@ pub const CLOCK_AHEAD_MS: u64 = 5 * 60 * 1000;
 /// Who "I" am.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Identity {
     /// A coder who already has a file in the project. `copy` is the number under which they worked
     /// in this copy of it before. If it is new to them, or that is not known any more, it gets one.
@@ -45,7 +45,7 @@ pub enum Identity {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Executed {
     pub revision: u64,
     /// Ids of nodes created.

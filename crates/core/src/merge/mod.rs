@@ -162,7 +162,7 @@ pub enum Out {
 
 /// Who decided something for everybody, and when.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Decision {
     pub t: u64,
     pub by: CoderId,
@@ -202,7 +202,7 @@ pub struct Node {
 
 /// A code or group by name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct NodeRef {
     pub id: NodeId,
     pub name: String,
@@ -231,7 +231,7 @@ pub struct Deletion {
 /// Something someone may want to tidy up (`crates/core/ARCHITECTURE.md` §8).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum StateFlag {
     /// The node's move was cancelled to break a cycle; it shows at top level.
     ParentCycle { node: NodeId },

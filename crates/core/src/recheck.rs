@@ -15,7 +15,7 @@ use crate::model::{Dataset, Reg};
 /// What of a code changed, so that one could code a unit otherwise. A register of the code says so.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum CodeChange {
     Added,
     Described,

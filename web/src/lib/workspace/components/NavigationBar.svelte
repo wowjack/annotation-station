@@ -6,7 +6,7 @@
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
-	import type { Layout } from "$lib/core/types/Layout";
+	import type { Layout } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 	import FilterMenu from "./FilterMenu.svelte";
 	import SetupEditor from "./SetupEditor.svelte";

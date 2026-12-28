@@ -5,32 +5,34 @@
  * as fatal (§5.4): the core has trapped and must not be used again.
  */
 import init, * as wasm from "./pkg/annotation_station_wasm.js";
-import type { About } from "./types/About";
-import type { Adding } from "./types/Adding";
-import type { Addition } from "./types/Addition";
-import type { Command } from "./types/Command";
-import type { CommentedOn } from "./types/CommentedOn";
-import type { CoreError as CoreErrorData } from "./types/CoreError";
-import type { Decisions } from "./types/Decisions";
-import type { DiffLine } from "./types/DiffLine";
-import type { DiffWords } from "./types/DiffWords";
-import type { ErrorCode } from "./types/ErrorCode";
-import type { Executed } from "./types/Executed";
-import type { ExportRequest } from "./types/ExportRequest";
-import type { Identity } from "./types/Identity";
-import type { ImporterInfo } from "./types/ImporterInfo";
-import type { IncomingChoice } from "./types/IncomingChoice";
-import type { MergeDetail } from "./types/MergeDetail";
-import type { MergeFilter } from "./types/MergeFilter";
-import type { MergeList } from "./types/MergeList";
-import type { MergeOverview } from "./types/MergeOverview";
-import type { OptionSpec } from "./types/OptionSpec";
-import type { OptionValue } from "./types/OptionValue";
-import type { Preview } from "./types/Preview";
-import type { Query } from "./types/Query";
-import type { QueryResult } from "./types/QueryResult";
-import type { Setup } from "./types/Setup";
-import type { Which } from "./types/Which";
+import type {
+	About,
+	Adding,
+	Addition,
+	Command,
+	CommentedOn,
+	CoreError as CoreErrorData,
+	Decisions,
+	DiffLine,
+	DiffWords,
+	ErrorCode,
+	Executed,
+	ExportRequest,
+	Identity,
+	ImporterInfo,
+	IncomingChoice,
+	MergeDetail,
+	MergeFilter,
+	MergeList,
+	MergeOverview,
+	OptionSpec,
+	OptionValue,
+	Preview,
+	Query,
+	QueryResult,
+	Setup,
+	Which,
+} from "./types";
 
 /** Answers to an options form, by option key. */
 export type Options = Record<string, OptionValue>;

@@ -2,7 +2,7 @@
  * Moving the nodes of the codebook (SPEC §5.2): one place up or down, or by dragging, onto a
  * group to go into it, or between rows to go there.
  */
-import type { TreeNode } from "$lib/core/types/TreeNode";
+import type { TreeNode } from "$lib/core/types";
 import type { WorkspaceState } from "./state.svelte";
 
 type Zone = "before" | "into" | "after";

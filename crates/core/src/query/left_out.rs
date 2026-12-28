@@ -15,7 +15,7 @@ use crate::view::Scope;
 use crate::view::engine::scope_units;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutInfo {
     /// Newest first. What only comes back with something else in the list is not listed itself.
     pub entries: Vec<LeftOutEntry>,
@@ -23,7 +23,7 @@ pub struct LeftOutInfo {
 
 /// What one action left out, as far as it can be brought back with one, too.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutEntry {
     pub decided: Decision,
     pub what: LeftOutWork,
@@ -31,7 +31,7 @@ pub struct LeftOutEntry {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum LeftOutWork {
     /// Everything a coder had done by then.
     Coder {
@@ -59,7 +59,7 @@ pub enum LeftOutWork {
 
 /// A coder's codes and flag on a unit, as far as they are left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutCoding {
     pub unit: UnitId,
     /// The codes, none where nothing applies; `null` if there is only a flag, or if it was coded
@@ -73,7 +73,7 @@ pub struct LeftOutCoding {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutComment {
     pub id: CommentId,
     pub on: CommentedOn,
@@ -84,7 +84,7 @@ pub struct LeftOutComment {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutUnit {
     pub id: UnitId,
     /// Its values, as it would come back.
@@ -93,7 +93,7 @@ pub struct LeftOutUnit {
 
 /// My coding of a unit, if it is left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct OwnLeftOut {
     pub decided: Decision,
     /// With everything I had done by then, so it only comes back with all of it.
@@ -102,7 +102,7 @@ pub struct OwnLeftOut {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LeftOutCounts {
     /// Units whose codes are left out, for every coder with any.
     pub codings: BTreeMap<CoderId, usize>,

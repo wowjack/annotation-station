@@ -1,7 +1,7 @@
 <script lang="ts">
 	// How many codings in scope are left out, and whose (SPEC §3.7).
 	import { Button } from "$lib/components/ui/button";
-	import type { Scope } from "$lib/core/types/Scope";
+	import type { Scope } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 

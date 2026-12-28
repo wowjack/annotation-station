@@ -3,7 +3,7 @@
 	import { onMount, untrack } from "svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
-	import type { Adding } from "$lib/core/types/Adding";
+	import type { Adding } from "$lib/core/types";
 	import { goOnHere } from "$lib/keys";
 	import { entropy, now } from "$lib/session/entropy";
 	import type { Replaced } from "$lib/workspace/start";

@@ -16,7 +16,7 @@ use crate::view::engine::{Placed, describe, walk};
 use crate::view::{Order, View};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct PageInfo {
     /// The view's filters in words.
     pub filters: Vec<String>,
@@ -32,7 +32,7 @@ pub struct PageInfo {
 /// One unit as the workspace shows it: while units are coded independently, with nothing from
 /// others but how much there is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct PageUnit {
     pub id: UnitId,
     /// Position in the view (0-based).
@@ -61,7 +61,7 @@ pub struct PageUnit {
 
 /// What others did on a unit, without what they said (SPEC §4.11).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Withheld {
     /// How many of them coded it, and how many comments of theirs there are.
     pub coders: usize,
@@ -71,14 +71,14 @@ pub struct Withheld {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Neighbor {
     pub id: UnitId,
     pub fields: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ConsensusInfo {
     pub codes: Vec<CodeId>,
     pub by: CoderId,
@@ -86,7 +86,7 @@ pub struct ConsensusInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct LocateInfo {
     /// `null` when the view does not show the unit.
     pub page: Option<usize>,
@@ -95,20 +95,20 @@ pub struct LocateInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SelectInfo {
     pub units: Vec<UnitId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ValuesInfo {
     /// In natural order, empty ones last.
     pub values: Vec<ValueInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ValueInfo {
     pub value: String,
     /// How many units have it.

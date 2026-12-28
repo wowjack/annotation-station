@@ -14,7 +14,7 @@ use crate::model::{MAX_NODE_NAME, MAX_TEXT, check_text};
 /// What a change is about. There is at most one about each.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "about", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum About {
     /// One part of what the columns are for.
     Setup {
@@ -83,7 +83,7 @@ pub enum About {
 /// The parts of a setup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum SetupPart {
     GroupBy,
     Order,
@@ -97,7 +97,7 @@ pub enum SetupPart {
 /// What of a codebook as a whole can change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum BookPart {
     Name,
     Locked,
@@ -107,7 +107,7 @@ pub enum BookPart {
 /// Changes that belong together.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Section {
     Project,
     Coders,
@@ -161,7 +161,7 @@ impl About {
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
-    ts(export, rename = "IncomingChoice")
+    ts(export, export_to = "types.ts", rename = "IncomingChoice")
 )]
 pub enum Choice {
     /// As the other copy has it. A new code or group that is proposed to be the same as one of
@@ -185,7 +185,7 @@ pub enum Choice {
 /// Which changes a decision is about.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "which", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Which {
     One {
         change: About,
@@ -202,7 +202,7 @@ pub enum Which {
 /// One decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Act {
     pub which: Which,
     /// `None` takes earlier decisions back.
@@ -214,7 +214,7 @@ pub struct Act {
 /// Something to say about a unit, code or group when merging: it becomes a comment of mine.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Note {
     pub on: CommentedOn,
     pub text: String,
@@ -223,7 +223,7 @@ pub struct Note {
 /// All that was decided so far, to be kept until the merge is finished.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Decisions {
     /// Where two are about one change, the later one counts.
     pub acts: Vec<Act>,
@@ -413,7 +413,7 @@ pub(super) enum Preset {
 /// What becomes of a change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "fate", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Fate {
     /// It comes in, and there is nothing to decide about it.
     Shown {},
@@ -445,7 +445,7 @@ impl Fate {
 /// What stands against a change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "why", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Why {
     /// Both copies changed it.
     BothChanged {},
@@ -471,7 +471,7 @@ pub enum Why {
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
-    ts(export, rename = "IncomingChange")
+    ts(export, export_to = "types.ts", rename = "IncomingChange")
 )]
 pub struct Change {
     pub change: About,

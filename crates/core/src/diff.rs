@@ -21,7 +21,7 @@ pub const MAX_DIFF_LINES: usize = 50_000;
 /// What happened to a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum DiffTag {
     Equal,
     Delete,
@@ -30,7 +30,7 @@ pub enum DiffTag {
 
 /// One line of a unified diff.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct DiffLine {
     pub tag: DiffTag,
     /// 1-based line number in the old text (`equal` and `delete` lines).
@@ -89,7 +89,7 @@ pub fn lines(old: &str, new: &str) -> Result<Vec<DiffLine>, CoreError> {
 
 /// A piece of a text, and whether the other text has something else there.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct DiffPiece {
     pub text: String,
     pub differs: bool,
@@ -97,7 +97,7 @@ pub struct DiffPiece {
 
 /// Two texts in pieces, which put together are the texts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct DiffWords {
     pub old: Vec<DiffPiece>,
     pub new: Vec<DiffPiece>,

@@ -1,8 +1,7 @@
 <script lang="ts">
 	// The fields shown of one unit, labeled. Short values (a date, a yes or no) share a
 	// line, so they do not push the text or code being read down the page.
-	import type { PageUnit } from "$lib/core/types/PageUnit";
-	import type { ShownField } from "$lib/core/types/ShownField";
+	import type { PageUnit, ShownField } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 	import Field from "./Field.svelte";
 

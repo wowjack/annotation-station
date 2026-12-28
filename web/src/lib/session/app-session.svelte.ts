@@ -4,12 +4,14 @@
  * whenever `revision` changes.
  */
 import type { ProjectFile } from "$lib/core";
-import type { Command } from "$lib/core/types/Command";
-import type { Executed } from "$lib/core/types/Executed";
-import type { ExportRequest } from "$lib/core/types/ExportRequest";
-import type { Identity } from "$lib/core/types/Identity";
-import type { Query } from "$lib/core/types/Query";
-import type { QueryResult } from "$lib/core/types/QueryResult";
+import type {
+	Command,
+	Executed,
+	ExportRequest,
+	Identity,
+	Query,
+	QueryResult,
+} from "$lib/core/types";
 import { download } from "$lib/download";
 import { forgetDownloaded, recordDownloaded, undownloadedCoders, wholeProject } from "./downloads";
 import { dropEarlier, keepEarlier, readEarlier, type Step } from "./earlier";

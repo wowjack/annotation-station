@@ -28,7 +28,7 @@ use crate::view::engine::describe;
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
-    ts(export, rename = "MergeValue")
+    ts(export, export_to = "types.ts", rename = "MergeValue")
 )]
 pub enum Value {
     /// A name or a description.

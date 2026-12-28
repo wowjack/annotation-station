@@ -31,7 +31,7 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit, up to eight at a time |
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
-| `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
+| `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types.ts` |
 | `just freeze-fixture` | Keep a project of a new version of the formats for `compat.rs` (`docs/VERSIONING.md`) |
 | `just audit` | Known vulnerabilities in the locked Rust and npm dependencies (needs the network) |
 | `just ci` | What the CI workflow runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
@@ -283,7 +283,7 @@ assumption fails there by name.
 
 ### Generated types
 
-`just ci` runs `just gen` and fails if `web/src/lib/core/types` changed. After changing a
+`just ci` runs `just gen` and fails if `web/src/lib/core/types.ts` changed. After changing a
 Rust type exported to TypeScript, run `just gen` and commit the result.
 
 ## Adding a test

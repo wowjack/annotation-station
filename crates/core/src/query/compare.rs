@@ -15,7 +15,7 @@ use crate::view::{Scope, View};
 /// Which units of its scope a comparison lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Show {
     All,
     /// As the `disagreement` filter.
@@ -25,7 +25,7 @@ pub enum Show {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CompareInfo {
     /// Units in scope.
     pub in_scope: usize,
@@ -45,7 +45,7 @@ pub struct CompareInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CompareUnit {
     /// Its position and neighbors are those in the scope's view, or in `view` unfiltered.
     pub unit: PageUnit,
@@ -53,7 +53,7 @@ pub struct CompareUnit {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct AgreementPairsInfo {
     pub pairs: Vec<PairAgreement>,
 }

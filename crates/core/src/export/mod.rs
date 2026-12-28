@@ -25,7 +25,7 @@ use crate::view::{Scope, Who};
 /// What to export.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "export", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum ExportRequest {
     /// `codes.csv`: one row per applied code.
     Codes {},

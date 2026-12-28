@@ -6,8 +6,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
-	import type { BookRef } from "$lib/core/types/BookRef";
-	import type { Setup } from "$lib/core/types/Setup";
+	import type { BookRef, Setup } from "$lib/core/types";
 	import { rendererFor, renderers, resolveOptions } from "$lib/renderers/registry";
 
 	let {

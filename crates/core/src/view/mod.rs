@@ -20,7 +20,7 @@ pub const MAX_KEYS: usize = 5;
 /// Which units, in what order, how many at a time.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct View {
     /// A unit must match all of them.
     pub filters: Vec<Filter>,
@@ -33,7 +33,7 @@ pub struct View {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Order {
     /// The order of the imported data.
     Source {},
@@ -45,7 +45,7 @@ pub enum Order {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SortKey {
     pub field: String,
     pub descending: bool,
@@ -53,7 +53,7 @@ pub struct SortKey {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Filter {
     /// The field's value equals one of the values exactly.
     FieldIs { field: String, values: Vec<String> },
@@ -80,7 +80,7 @@ pub enum Filter {
 /// The units something is done to or computed over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Scope {
     /// Every unit of the project.
     All {},
@@ -93,7 +93,11 @@ pub enum Scope {
 /// Whose work a filter looks at. `anyone` is every coder together.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "string")
+)]
 pub enum Who {
     Me,
     Anyone,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// What a code or group means, beside the codebook while its row is pointed at or focused
 	// (SPEC §5.4). The pointer can move onto it; Esc hides it.
-	import type { TreeNode } from "$lib/core/types/TreeNode";
+	import type { TreeNode } from "$lib/core/types";
 
 	let {
 		node,

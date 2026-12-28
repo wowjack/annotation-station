@@ -8,7 +8,7 @@
 			"*.js",
 			"*.json",
 			"!src/lib/core/pkg",
-			"!src/lib/core/types"
+			"!src/lib/core/types.ts"
 		]
 	},
 	"formatter": { "enabled": true, "lineWidth": 100 },

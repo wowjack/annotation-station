@@ -2,7 +2,7 @@
 	// How much others did on a unit while what they said is withheld (SPEC §4.11), and the way to
 	// see it once I have coded the unit.
 	import { Button } from "$lib/components/ui/button";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
+	import type { PageUnit } from "$lib/core/types";
 	import { count } from "$lib/text";
 
 	let {

@@ -5,19 +5,21 @@
  * (§6.3).
  */
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
-import type { BookInfo } from "$lib/core/types/BookInfo";
-import type { CodebookInfo } from "$lib/core/types/CodebookInfo";
-import type { CoderInfo } from "$lib/core/types/CoderInfo";
-import type { ConsensusInfo } from "$lib/core/types/ConsensusInfo";
-import type { OutdatedInfo } from "$lib/core/types/OutdatedInfo";
-import type { PageUnit } from "$lib/core/types/PageUnit";
-import type { ProjectInfo } from "$lib/core/types/ProjectInfo";
-import type { Scope } from "$lib/core/types/Scope";
-import type { SelectionInfo } from "$lib/core/types/SelectionInfo";
-import type { Setup } from "$lib/core/types/Setup";
-import type { ShownField } from "$lib/core/types/ShownField";
-import type { TreeNode } from "$lib/core/types/TreeNode";
-import type { Work } from "$lib/core/types/Work";
+import type {
+	BookInfo,
+	CodebookInfo,
+	CoderInfo,
+	ConsensusInfo,
+	OutdatedInfo,
+	PageUnit,
+	ProjectInfo,
+	Scope,
+	SelectionInfo,
+	Setup,
+	ShownField,
+	TreeNode,
+	Work,
+} from "$lib/core/types";
 import { messageOf } from "$lib/errors";
 import { MergeState } from "$lib/merge/state.svelte";
 import type { CodeLookup } from "$lib/renderers/references";

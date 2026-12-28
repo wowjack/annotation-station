@@ -4,7 +4,7 @@
 	// comment on it (§5.8).
 	import { Button } from "$lib/components/ui/button";
 	import * as DropdownMenu from "$lib/components/ui/dropdown-menu";
-	import type { TreeNode } from "$lib/core/types/TreeNode";
+	import type { TreeNode } from "$lib/core/types";
 	import type { NodeForm, NodeQuestion } from "../dialogs";
 	import type { Moving } from "../moving.svelte";
 

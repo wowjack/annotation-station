@@ -32,7 +32,7 @@ const LABEL: usize = 160;
 
 /// How many changes there are, and what becomes of them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Counted {
     pub changes: usize,
     /// Those that have to be decided, and how many of these are not.
@@ -42,7 +42,7 @@ pub struct Counted {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SectionCount {
     pub section: Section,
     pub counted: Counted,
@@ -50,7 +50,7 @@ pub struct SectionCount {
 
 /// Somebody in either copy, and how many of the changes are theirs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeCoder {
     pub id: CoderId,
     pub name: String,
@@ -59,7 +59,7 @@ pub struct MergeCoder {
 
 /// How much there is to look at.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeOverview {
     /// Who made the file and when, if it says so.
     pub by: Option<CoderId>,
@@ -79,7 +79,7 @@ pub struct MergeOverview {
 /// Which of the changes are listed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Listing {
     Everything,
     /// Those that have to be decided, also once they are.
@@ -90,7 +90,7 @@ pub enum Listing {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeFilter {
     pub show: Listing,
     pub section: Option<Section>,
@@ -99,7 +99,7 @@ pub struct MergeFilter {
 
 /// A page of what is listed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeList {
     pub total: usize,
     pub page: usize,
@@ -109,7 +109,7 @@ pub struct MergeList {
 
 /// Everything that is new about one thing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeItem {
     /// The same whatever changes about it: `new_node` for a code or group, `new_codebook` for a
     /// codebook, `coder` for a coder.
@@ -133,7 +133,7 @@ pub struct MergeItem {
 
 /// A code or group, called and colored as it comes out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Chip {
     pub id: NodeId,
     pub name: String,
@@ -144,7 +144,7 @@ pub struct Chip {
 
 /// A unit in a few words.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct UnitLabel {
     pub id: UnitId,
     /// Its values of the fields that units are grouped by.
@@ -155,7 +155,7 @@ pub struct UnitLabel {
 
 /// A change with what the copies say.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ChangeView {
     #[serde(flatten)]
     pub change: Change,

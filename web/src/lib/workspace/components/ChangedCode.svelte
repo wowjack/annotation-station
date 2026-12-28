@@ -1,6 +1,6 @@
 <script lang="ts">
 	// One change of a code since I coded units with it (SPEC §4.12), as the code is now.
-	import type { CodeNews } from "$lib/core/types/CodeNews";
+	import type { CodeNews } from "$lib/core/types";
 	import { moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";
 	import CodeChip from "./CodeChip.svelte";

@@ -2,7 +2,7 @@
 	// The frame of one change: what it is about, who made it, and what stands against it.
 	import CircleAlert from "@lucide/svelte/icons/circle-exclamation-point";
 	import type { Snippet } from "svelte";
-	import type { ChangeView } from "$lib/core/types/ChangeView";
+	import type { ChangeView } from "$lib/core/types";
 	import { moment } from "$lib/text";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";

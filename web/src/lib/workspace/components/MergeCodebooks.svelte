@@ -4,11 +4,7 @@
 	// or, for a name or description, writes it. Nothing is merged until every choice is made.
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
-	import type { BookInfo } from "$lib/core/types/BookInfo";
-	import type { Conflict } from "$lib/core/types/Conflict";
-	import type { MergeChoice } from "$lib/core/types/MergeChoice";
-	import type { Part } from "$lib/core/types/Part";
-	import type { Take } from "$lib/core/types/Take";
+	import type { BookInfo, Conflict, MergeChoice, Part, Take } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import { count } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";

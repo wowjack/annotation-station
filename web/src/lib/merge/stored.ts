@@ -3,7 +3,7 @@
  * (web/ARCHITECTURE.md §5.6). It stays in the browser until they merge another one or discard it,
  * so that a merge can be finished later, and done again after it was undone.
  */
-import type { Decisions } from "$lib/core/types/Decisions";
+import type { Decisions } from "$lib/core/types";
 import type { ToMerge } from "$lib/session/projects";
 import { MERGES } from "$lib/storage/places";
 import { Shelf } from "$lib/storage/shelf";

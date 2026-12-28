@@ -3,15 +3,17 @@
  * the search, the groups one stays in, the order of the groups, the layout, the page and the
  * active unit.
  */
-import type { Filter } from "$lib/core/types/Filter";
-import type { Layout } from "$lib/core/types/Layout";
-import type { PageInfo } from "$lib/core/types/PageInfo";
-import type { PageUnit } from "$lib/core/types/PageUnit";
-import type { PlaceInfo } from "$lib/core/types/PlaceInfo";
-import type { Setup } from "$lib/core/types/Setup";
-import type { Step } from "$lib/core/types/Step";
-import type { ValueInfo } from "$lib/core/types/ValueInfo";
-import type { View } from "$lib/core/types/View";
+import type {
+	Filter,
+	Layout,
+	PageInfo,
+	PageUnit,
+	PlaceInfo,
+	Setup,
+	Step,
+	ValueInfo,
+	View,
+} from "$lib/core/types";
 import { messageOf } from "$lib/errors";
 import type { AppSession } from "$lib/session/app-session.svelte";
 import type { Remembered } from "./remembered";

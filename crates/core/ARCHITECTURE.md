@@ -298,7 +298,7 @@ release builds never do.
 
 Every request and response type derives `serde` traits and, behind the `typegen`
 feature, `ts_rs::TS`; `just gen` writes the TypeScript declarations into
-`web/src/lib/core/types/`. Errors are returned as `Err(JsError)` whose message is the
+`web/src/lib/core/types.ts`. Errors are returned as `Err(JsError)` whose message is the
 JSON of a `CoreError { code, message, detail }`.
 
 Because values cross as JSON, `just gen` sets `TS_RS_LARGE_INT=number`: 64-bit integers

@@ -3,7 +3,7 @@
  * they decided about it, and what came of it. Made once per open project.
  */
 import { type ProjectFile, unpackBundle } from "$lib/core";
-import type { Decisions } from "$lib/core/types/Decisions";
+import type { Decisions } from "$lib/core/types";
 import { messageOf } from "$lib/errors";
 import type { AppSession } from "$lib/session/app-session.svelte";
 import { recordDownloaded } from "$lib/session/downloads";

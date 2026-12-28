@@ -5,12 +5,4 @@ import Head from "./table-head.svelte";
 import Header from "./table-header.svelte";
 import Row from "./table-row.svelte";
 
-export {
-	Body,
-	Cell,
-	Head,
-	Header,
-	Root,
-	Root as Table,
-	Row,
-};
+export { Body, Cell, Head, Header, Root, Root as Table, Row };

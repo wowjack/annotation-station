@@ -1,5 +1,5 @@
 /** Which node of the codebook has its description shown, and where its row is (SPEC §5.4). */
-import type { TreeNode } from "$lib/core/types/TreeNode";
+import type { TreeNode } from "$lib/core/types";
 
 export class Described {
 	at = $state<{ id: string; top: number; left: number } | null>(null);

@@ -49,7 +49,7 @@ macro_rules! prefixed_id {
         $(#[$doc])*
         #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
         #[serde(try_from = "String", into = "String")]
-        #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+        #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts", type = "string"))]
         pub struct $name(String);
 
         impl $name {
@@ -151,7 +151,11 @@ impl CodebookId {
 /// change and two coders can never disagree about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "string")
+)]
 pub enum NodeId {
     Code(CodeId),
     Group(GroupId),
@@ -243,7 +247,11 @@ impl fmt::Display for NodeId {
 /// from the `coder` member of a file, never from its name.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "string")
+)]
 pub struct CoderId(String);
 
 impl CoderId {
@@ -353,7 +361,11 @@ impl fmt::Display for CoderId {
 /// importer.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "string")
+)]
 pub struct UnitId(String);
 
 impl UnitId {

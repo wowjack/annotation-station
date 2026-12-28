@@ -23,7 +23,11 @@ pub const MAX_TIME_MS: u64 = 8_640_000_000_000_000;
 /// the one in which they joined, like on a second computer, has a nine-digit number drawn by chance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(try_from = "u32", into = "u32")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "number"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "number")
+)]
 pub struct CopyNumber(u32);
 
 impl CopyNumber {
@@ -149,7 +153,11 @@ impl<T> Reg<T> {
 /// A color: `#rrggbb` in lowercase hex.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, type = "string"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", type = "string")
+)]
 pub struct Color(String);
 
 impl Color {
@@ -191,7 +199,7 @@ impl fmt::Display for Color {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum NodeKind {
     Group,
     Code,

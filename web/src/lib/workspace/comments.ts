@@ -1,5 +1,4 @@
-import type { CommentedOn } from "$lib/core/types/CommentedOn";
-import type { CommentInfo } from "$lib/core/types/CommentInfo";
+import type { CommentedOn, CommentInfo } from "$lib/core/types";
 import { count } from "$lib/text";
 
 /** The id of the box in which a new comment on something is written (SPEC §4.2, §5.8). */

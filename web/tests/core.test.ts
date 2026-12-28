@@ -14,9 +14,7 @@ import {
 	Session,
 	unpackBundle,
 } from "$lib/core";
-import type { About } from "$lib/core/types/About";
-import type { Decisions } from "$lib/core/types/Decisions";
-import type { MergeFilter } from "$lib/core/types/MergeFilter";
+import type { About, Decisions, MergeFilter } from "$lib/core/types";
 import { bytes, entropy, loadCore, text } from "./wasm";
 
 beforeAll(loadCore);

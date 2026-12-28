@@ -2,7 +2,7 @@
 	// How many units carry each code (SPEC §9), for one coder or the consensus.
 	import { Button } from "$lib/components/ui/button";
 	import * as Table from "$lib/components/ui/table";
-	import type { SummaryInfo } from "$lib/core/types/SummaryInfo";
+	import type { SummaryInfo } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";

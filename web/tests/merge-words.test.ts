@@ -1,10 +1,7 @@
 /** What the merge viewer says, for changes that the core found (SPEC §3.8, §3.9). */
 import { beforeAll, describe, expect, it } from "vitest";
 import { ImportJob, Session } from "$lib/core";
-import type { ChangeView } from "$lib/core/types/ChangeView";
-import type { Command } from "$lib/core/types/Command";
-import type { MergeItem } from "$lib/core/types/MergeItem";
-import type { Work } from "$lib/core/types/Work";
+import type { ChangeView, Command, MergeItem, Work } from "$lib/core/types";
 import {
 	type Coders,
 	happened,

@@ -28,7 +28,7 @@ const MAX_PAIRS: usize = 1_000_000;
 /// Why two nodes are likely to be the same.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "alike", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Alike {
     /// They are called alike.
     Name {},

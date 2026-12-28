@@ -2,9 +2,7 @@
 	// Everything that is left out, by whom and when, and the way back (SPEC §3.7).
 	import { tick } from "svelte";
 	import { Button } from "$lib/components/ui/button";
-	import type { LeftOutCoding } from "$lib/core/types/LeftOutCoding";
-	import type { LeftOutWork } from "$lib/core/types/LeftOutWork";
-	import type { Work } from "$lib/core/types/Work";
+	import type { LeftOutCoding, LeftOutWork, Work } from "$lib/core/types";
 	import { focusLost } from "$lib/keys";
 	import { count, moment } from "$lib/text";
 	import type { WorkspaceState } from "../state.svelte";

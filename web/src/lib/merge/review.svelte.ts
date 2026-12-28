@@ -4,16 +4,18 @@
  * each decision; only the place is kept here.
  */
 import type { Incoming, Merged } from "$lib/core";
-import type { About } from "$lib/core/types/About";
-import type { CommentedOn } from "$lib/core/types/CommentedOn";
-import type { Decisions } from "$lib/core/types/Decisions";
-import type { IncomingChoice } from "$lib/core/types/IncomingChoice";
-import type { MergeDetail } from "$lib/core/types/MergeDetail";
-import type { MergeFilter } from "$lib/core/types/MergeFilter";
-import type { MergeItem } from "$lib/core/types/MergeItem";
-import type { MergeList } from "$lib/core/types/MergeList";
-import type { MergeOverview } from "$lib/core/types/MergeOverview";
-import type { Which } from "$lib/core/types/Which";
+import type {
+	About,
+	CommentedOn,
+	Decisions,
+	IncomingChoice,
+	MergeDetail,
+	MergeFilter,
+	MergeItem,
+	MergeList,
+	MergeOverview,
+	Which,
+} from "$lib/core/types";
 import { entropy, now } from "$lib/session/entropy";
 import { type Coders, outcome } from "./words";
 

@@ -6,8 +6,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Card from "$lib/components/ui/card";
 	import * as Table from "$lib/components/ui/table";
-	import type { Adding } from "$lib/core/types/Adding";
-	import type { Addition } from "$lib/core/types/Addition";
+	import type { Adding, Addition } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import Notes from "./Notes.svelte";
 	import UnitsTable from "./UnitsTable.svelte";

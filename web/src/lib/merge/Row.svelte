@@ -7,7 +7,7 @@
 	import Equal from "@lucide/svelte/icons/equal";
 	import Info from "@lucide/svelte/icons/info";
 	import Minus from "@lucide/svelte/icons/minus";
-	import type { MergeItem } from "$lib/core/types/MergeItem";
+	import type { MergeItem } from "$lib/core/types";
 	import NodeChip from "./NodeChip.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";

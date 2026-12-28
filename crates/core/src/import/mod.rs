@@ -52,7 +52,7 @@ pub struct Imported {
 
 /// Things left out of the units, and why: `{"reason": "empty rows", "count": 3}`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Skipped {
     pub reason: String,
     pub count: u64,
@@ -100,7 +100,7 @@ pub fn importer(id: &str) -> Result<&'static dyn Importer> {
 
 /// An importer as listed for the picker.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ImporterInfo {
     pub id: String,
     pub label: String,
@@ -122,7 +122,7 @@ pub fn importer_infos() -> Vec<ImporterInfo> {
 
 /// The first units of an import, with counts and warnings (SPEC §2.1 step 5).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Preview {
     pub fields: Vec<String>,
     /// The first [`PREVIEW_UNITS`] units.
@@ -135,7 +135,7 @@ pub struct Preview {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct PreviewUnit {
     pub id: String,
     /// Aligned with the fields of the file.

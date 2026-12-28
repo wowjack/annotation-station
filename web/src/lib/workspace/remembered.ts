@@ -3,7 +3,7 @@
  * (web/ARCHITECTURE.md §6.3). Never a unit id, a filter or a field: those can hold study data,
  * which stays out of browser storage (SECURITY.md §7).
  */
-import type { Layout } from "$lib/core/types/Layout";
+import type { Layout } from "$lib/core/types";
 
 export interface Remembered {
 	/** The position among all units. */

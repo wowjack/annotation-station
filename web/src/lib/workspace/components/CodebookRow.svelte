@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A code or group in the codebook (SPEC §5.4). Clicking a code applies it to the target.
 	// What is on the current unit is filled in: solid if I applied it, pale if only others did.
-	import type { TreeNode } from "$lib/core/types/TreeNode";
+	import type { TreeNode } from "$lib/core/types";
 	import { pale, solid } from "../colors";
 	import type { Described } from "../described.svelte";
 	import type { NodeForm, NodeQuestion } from "../dialogs";

@@ -9,8 +9,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import * as Table from "$lib/components/ui/table";
-	import type { BookInfo } from "$lib/core/types/BookInfo";
-	import type { Change } from "$lib/core/types/Change";
+	import type { BookInfo, Change } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import MergeCodebooks from "$lib/workspace/components/MergeCodebooks.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";

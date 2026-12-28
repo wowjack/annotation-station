@@ -159,7 +159,7 @@ pub struct NodeRegs(pub BTreeMap<Part, Reg<Said>>);
 /// What can be said about a node, by the name of the register.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Part {
     /// The order of what is in a group. Codes have none.
     #[cfg_attr(feature = "typegen", ts(skip))]
@@ -288,7 +288,11 @@ impl Registers for NodeRegs {
 
 /// A set of codes, sorted. A code listed twice in a file is an error, not merged.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, as = "Vec<CodeId>"))]
+#[cfg_attr(
+    feature = "typegen",
+    derive(ts_rs::TS),
+    ts(export, export_to = "types.ts", as = "Vec<CodeId>")
+)]
 pub struct CodeSet(pub BTreeSet<CodeId>);
 
 impl<'de> Deserialize<'de> for CodeSet {
@@ -325,7 +329,7 @@ pub struct Comment {
 /// What a comment is about.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum CommentedOn {
     Unit { unit: UnitId },
     Node { node: NodeId },

@@ -2,8 +2,7 @@
 	// What one copy says of what a change is about (SPEC §3.9).
 	import Flag from "@lucide/svelte/icons/flag";
 	import Marked from "$lib/components/Marked.svelte";
-	import type { About } from "$lib/core/types/About";
-	import type { MergeValue } from "$lib/core/types/MergeValue";
+	import type { About, MergeValue } from "$lib/core/types";
 	import NodeChip from "./NodeChip.svelte";
 	import { inWords } from "./words";
 

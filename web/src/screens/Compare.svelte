@@ -6,10 +6,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
-	import type { Command } from "$lib/core/types/Command";
-	import type { CompareInfo } from "$lib/core/types/CompareInfo";
-	import type { PageUnit } from "$lib/core/types/PageUnit";
-	import type { Show } from "$lib/core/types/Show";
+	import type { Command, CompareInfo, PageUnit, Show } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import { focusLost, goOnHere } from "$lib/keys";
 	import { count } from "$lib/text";

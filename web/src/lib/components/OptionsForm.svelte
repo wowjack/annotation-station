@@ -4,7 +4,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import type { Options } from "$lib/core";
-	import type { OptionSpec } from "$lib/core/types/OptionSpec";
+	import type { OptionSpec } from "$lib/core/types";
 
 	let {
 		specs,

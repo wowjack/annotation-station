@@ -4,7 +4,7 @@
  * digest is kept, in `localStorage`.
  */
 import type { ProjectFile } from "$lib/core";
-import type { ExportRequest } from "$lib/core/types/ExportRequest";
+import type { ExportRequest } from "$lib/core/types";
 import { coderOfPath } from "$lib/storage/project-store";
 import { now, today } from "./entropy";
 

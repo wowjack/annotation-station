@@ -2,12 +2,7 @@
  * The changes of a merge in words (SPEC §3.9). What a change is and what becomes of it comes from
  * the core; here it is only said.
  */
-import type { About } from "$lib/core/types/About";
-import type { ChangeView } from "$lib/core/types/ChangeView";
-import type { MergeItem } from "$lib/core/types/MergeItem";
-import type { MergeValue } from "$lib/core/types/MergeValue";
-import type { Part } from "$lib/core/types/Part";
-import type { Section } from "$lib/core/types/Section";
+import type { About, ChangeView, MergeItem, MergeValue, Part, Section } from "$lib/core/types";
 import { SETUP_PARTS, setupInWords } from "$lib/setup-words";
 import { count } from "$lib/text";
 

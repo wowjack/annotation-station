@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The first units that an import would make.
 	import * as Table from "$lib/components/ui/table";
-	import type { PreviewUnit } from "$lib/core/types/PreviewUnit";
+	import type { PreviewUnit } from "$lib/core/types";
 
 	let { fields, units, label }: { fields: string[]; units: PreviewUnit[]; label: string } =
 		$props();

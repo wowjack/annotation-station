@@ -15,7 +15,7 @@ use crate::merge::Effective;
 /// Why a statistic has no value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Undefined {
     /// No unit was judged by the coders the statistic needs.
     NoComparison,
@@ -27,7 +27,7 @@ type Value = std::result::Result<f64, Undefined>;
 
 /// A statistic, or why it has none, and how much it rests on.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Stat {
     pub value: Option<f64>,
     /// Set exactly when `value` is not.
@@ -138,7 +138,7 @@ pub fn krippendorff(units: &[Judged]) -> Value {
 
 /// The agreement of some coders over a set of units.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct AgreementInfo {
     /// The coders compared.
     pub coders: Vec<CoderId>,
@@ -156,7 +156,7 @@ pub struct AgreementInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodeAgreement {
     pub code: CodeId,
     /// `n` counts pairwise comparisons.
@@ -171,7 +171,7 @@ pub struct CodeAgreement {
 
 /// Each statistic over the codes for which it is defined; absent if there are none.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct OverallAgreement {
     pub percent: Option<Spread>,
     pub cohen: Option<Spread>,
@@ -180,7 +180,7 @@ pub struct OverallAgreement {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Spread {
     pub mean: f64,
     pub min: f64,
@@ -201,7 +201,7 @@ fn spread(values: impl Iterator<Item = Option<f64>>) -> Option<Spread> {
 
 /// Cohen's κ of one code for one pair of coders; `n` counts the units both coded.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct PairAgreement {
     pub a: CoderId,
     pub b: CoderId,

@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Who wrote a comment and when, or that it is not shown and why its replies are.
-	import type { CommentInfo } from "$lib/core/types/CommentInfo";
+	import type { CommentInfo } from "$lib/core/types";
 	import { moment } from "$lib/text";
 
 	let { comment, author }: { comment: CommentInfo; author: string } = $props();

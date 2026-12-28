@@ -34,7 +34,7 @@ use crate::view::Scope;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Command {
     /// For each unit: my codes become my stored set plus `add`, minus `remove` and minus
     /// stored codes that resolve to a removed code. Deleted codes are left alone.
@@ -219,7 +219,7 @@ pub enum Command {
 /// What can be left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Work {
     /// Everything a coder has done so far: codings, flags and comments.
     Coder { coder: CoderId },

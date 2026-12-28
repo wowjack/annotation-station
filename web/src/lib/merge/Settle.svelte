@@ -3,7 +3,7 @@
 	// conflict what to choose from. A new code or group has ways of its own (`SettleNew`).
 	import { Input } from "$lib/components/ui/input";
 	import { Textarea } from "$lib/components/ui/textarea";
-	import type { ChangeView } from "$lib/core/types/ChangeView";
+	import type { ChangeView } from "$lib/core/types";
 	import Change from "./Change.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";

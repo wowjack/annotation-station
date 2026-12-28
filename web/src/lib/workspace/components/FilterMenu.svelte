@@ -3,7 +3,7 @@
 	// Every change applies at once; nothing of it is shared or saved.
 	import { Popover } from "bits-ui";
 	import { Button } from "$lib/components/ui/button";
-	import type { Filter } from "$lib/core/types/Filter";
+	import type { Filter } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 	import { shownValue } from "../walk.svelte";
 

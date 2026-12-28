@@ -25,7 +25,7 @@ const MAX_NODES: usize = 500;
 
 /// Everything about one thing that is new.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergeDetail {
     pub item: MergeItem,
     /// The values of the unit it is about, by field.
@@ -54,7 +54,7 @@ pub struct MergeDetail {
 
 /// Somebody's codes on a unit.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct UnitCodes {
     pub coder: CoderId,
     pub codes: Option<Vec<Chip>>,
@@ -62,7 +62,7 @@ pub struct UnitCodes {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Quote {
     pub by: CoderId,
     pub text: String,
@@ -70,14 +70,14 @@ pub struct Quote {
 
 /// On how many units a coder has a code, or one in a group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodeUse {
     pub coder: CoderId,
     pub units: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct TreeChip {
     pub node: Chip,
     pub depth: usize,
@@ -85,7 +85,7 @@ pub struct TreeChip {
 
 /// One of my codes or groups that a new one can be the same as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Candidate {
     pub node: Chip,
     /// The names of the groups it is in, from the top down.

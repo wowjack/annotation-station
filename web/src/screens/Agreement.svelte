@@ -3,12 +3,14 @@
 	// nothing is stored.
 	import { Button } from "$lib/components/ui/button";
 	import * as Table from "$lib/components/ui/table";
-	import type { AgreementInfo } from "$lib/core/types/AgreementInfo";
-	import type { CodeAgreement } from "$lib/core/types/CodeAgreement";
-	import type { OverallAgreement } from "$lib/core/types/OverallAgreement";
-	import type { Spread } from "$lib/core/types/Spread";
-	import type { Stat } from "$lib/core/types/Stat";
-	import type { Undefined } from "$lib/core/types/Undefined";
+	import type {
+		AgreementInfo,
+		CodeAgreement,
+		OverallAgreement,
+		Spread,
+		Stat,
+		Undefined,
+	} from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import { count, moment } from "$lib/text";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";

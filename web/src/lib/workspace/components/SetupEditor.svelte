@@ -3,7 +3,7 @@
 	import { untrack } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import * as Sheet from "$lib/components/ui/sheet";
-	import type { Setup } from "$lib/core/types/Setup";
+	import type { Setup } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
 	import type { WorkspaceState } from "../state.svelte";
 	import SetupForm from "./SetupForm.svelte";

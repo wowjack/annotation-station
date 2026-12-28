@@ -1,6 +1,6 @@
 <script lang="ts">
 	// A code or group as it comes out of the merge.
-	import type { Chip } from "$lib/core/types/Chip";
+	import type { Chip } from "$lib/core/types";
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
 
 	let { node }: { node: Chip } = $props();

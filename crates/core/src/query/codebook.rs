@@ -17,7 +17,7 @@ use crate::session::Session;
 
 /// A codebook by id and name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct BookRef {
     pub id: CodebookId,
     pub name: String,
@@ -25,7 +25,7 @@ pub struct BookRef {
 
 /// One codebook (SPEC §5.7).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct BookInfo {
     pub id: CodebookId,
     pub name: String,
@@ -51,7 +51,7 @@ pub struct BookInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodebooksInfo {
     /// Oldest first, the original one first of all.
     pub books: Vec<BookInfo>,
@@ -62,13 +62,13 @@ pub struct CodebooksInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodebookChanges {
     pub changes: Vec<Change>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergePreview {
     /// Where both changed the same thing in different ways and nothing was chosen yet.
     pub conflicts: Vec<Conflict>,
@@ -83,7 +83,7 @@ pub struct MergePreview {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct OutdatedInfo {
     /// The codebook my codes of the unit were written with; `null` if it is the one I code
     /// with (or I have not coded the unit).
@@ -92,7 +92,7 @@ pub struct OutdatedInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct OutdatedCode {
     pub name: String,
     /// What it is in the codebook I code with; `null` if that one does not have it.
@@ -100,7 +100,7 @@ pub struct OutdatedCode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SelectionInfo {
     /// Distinct known units among those asked about.
     pub units: usize,
@@ -113,7 +113,7 @@ pub struct SelectionInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ImpactInfo {
     /// Codes that would go: the node itself if a code, every code beneath it, and the
     /// codes merged into them.
@@ -126,7 +126,7 @@ pub struct ImpactInfo {
 
 /// The displayed codebook and its "Deleted / merged" list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CodebookInfo {
     pub codebook: BookRef,
     pub locked: bool,
@@ -145,7 +145,7 @@ pub struct CodebookInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct TreeNode {
     pub id: NodeId,
     pub kind: NodeKind,
@@ -174,7 +174,7 @@ pub struct TreeNode {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct TrashEntry {
     pub stamp: u64,
     pub by: CoderId,
@@ -187,7 +187,7 @@ pub struct TrashEntry {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct MergedEntry {
     pub node: NodeRef,
     pub into: NodeRef,
@@ -197,7 +197,7 @@ pub struct MergedEntry {
 
 /// The comments on a code or group (SPEC §5.8).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct NodeCommentsInfo {
     pub node: NodeRef,
     pub color: Option<Color>,

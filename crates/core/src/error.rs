@@ -10,7 +10,7 @@ use crate::ids::{UnitId, truncate};
 /// A stable identifier the UI can switch on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum ErrorCode {
     /// A request is malformed or names something that does not exist.
     InvalidRequest,
@@ -38,7 +38,7 @@ pub enum ErrorCode {
 
 /// An error: a stable code, a sentence for people, and structured context.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct CoreError {
     pub code: ErrorCode,
     pub message: String,

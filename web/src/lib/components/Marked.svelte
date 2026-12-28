@@ -1,7 +1,7 @@
 <script lang="ts">
 	// A text of one copy, with the words marked that the other copy does not have (SPEC §3.9).
 	import { diffWords } from "$lib/core";
-	import type { DiffPiece } from "$lib/core/types/DiffPiece";
+	import type { DiffPiece } from "$lib/core/types";
 
 	let {
 		text,

@@ -1,7 +1,7 @@
 /** What the app gets from the browser, for tests of the projects kept in it. */
 import { vi } from "vitest";
 import { ImportJob, type ProjectFile, Session } from "$lib/core";
-import type { Command } from "$lib/core/types/Command";
+import type { Command } from "$lib/core/types";
 import { wholeProject } from "$lib/session/downloads";
 import { FakeDir } from "./fake-fs";
 import { bytes, entropy, text } from "./wasm";

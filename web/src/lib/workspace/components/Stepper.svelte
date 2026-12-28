@@ -6,8 +6,7 @@
 	import { Popover } from "bits-ui";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
-	import type { Level } from "$lib/core/types/Level";
-	import type { Step } from "$lib/core/types/Step";
+	import type { Level, Step } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
 	import { shownValue } from "../walk.svelte";
 

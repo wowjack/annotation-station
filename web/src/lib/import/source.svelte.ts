@@ -3,8 +3,7 @@
  * and for units that are added to one. The core checks every answer; nothing here parses the file.
  */
 import { ImportJob, importers, type Options } from "$lib/core";
-import type { ImporterInfo } from "$lib/core/types/ImporterInfo";
-import type { ImportRecipe } from "$lib/core/types/ImportRecipe";
+import type { ImporterInfo, ImportRecipe } from "$lib/core/types";
 import { messageOf } from "$lib/errors";
 
 /** What the core answered, or why it refused. */

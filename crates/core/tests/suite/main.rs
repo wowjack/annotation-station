@@ -1,12 +1,7 @@
 //! The core's integration tests, as one program: it is built once, and all of them run at the same
 //! time.
 
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unwrap_used
-)]
+#![allow(clippy::expect_used, clippy::indexing_slicing, clippy::panic, clippy::unwrap_used)]
 
 mod adding;
 mod agreement;

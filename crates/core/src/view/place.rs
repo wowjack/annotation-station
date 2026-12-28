@@ -17,7 +17,7 @@ use crate::error::{CoreError, Result};
 use crate::ids::UnitId;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct PlaceInfo {
     /// Units in the walk.
     pub total: usize,
@@ -30,7 +30,7 @@ pub struct PlaceInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Level {
     /// The field; for the units, the one they are sorted by first, if any.
     pub field: Option<String>,
@@ -46,7 +46,7 @@ pub struct Level {
 
 /// A group or a unit one can go to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Step {
     /// The unit to go to: in a group, the first one that is in the same inner groups as the
     /// unit one comes from, as far as there is one.
@@ -59,7 +59,7 @@ pub struct Step {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct BesideInfo {
     /// In the order of the walk, the unit's own among them.
     pub steps: Vec<Step>,

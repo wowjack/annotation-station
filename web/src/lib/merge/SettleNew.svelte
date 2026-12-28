@@ -2,9 +2,7 @@
 	import Marked from "$lib/components/Marked.svelte";
 	// A new code or group (SPEC §3.8): it can be one of its own, the same as one of mine, or be
 	// left out. If it is the same but described differently, one of the descriptions is chosen.
-	import type { Candidate } from "$lib/core/types/Candidate";
-	import type { ChangeView } from "$lib/core/types/ChangeView";
-	import type { IncomingChoice } from "$lib/core/types/IncomingChoice";
+	import type { Candidate, ChangeView, IncomingChoice } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import Change from "./Change.svelte";
 	import NodeChip from "./NodeChip.svelte";

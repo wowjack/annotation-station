@@ -3,7 +3,7 @@
 	// what one needs to know to decide.
 	import { Label } from "$lib/components/ui/label";
 	import { Textarea } from "$lib/components/ui/textarea";
-	import type { MergeDetail } from "$lib/core/types/MergeDetail";
+	import type { MergeDetail } from "$lib/core/types";
 	import Rich from "$lib/renderers/Rich.svelte";
 	import { count } from "$lib/text";
 	import CommentHead from "$lib/workspace/components/CommentHead.svelte";

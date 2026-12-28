@@ -16,7 +16,7 @@ use crate::view::engine::{Context, InScope, natural_groups, who_coder};
 pub const MAX_VALUES: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SummaryInfo {
     pub in_scope: usize,
     /// Units in scope the source has coded: what percentages are of.
@@ -28,7 +28,7 @@ pub struct SummaryInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct SummaryRow {
     /// `null` for the units on which nothing applies.
     pub id: Option<NodeId>,

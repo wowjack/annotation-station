@@ -41,7 +41,7 @@ use crate::view::{Scope, View, Who};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "query", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum Query {
     Project {},
     Codebook {},
@@ -176,7 +176,7 @@ pub enum Query {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "query", rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub enum QueryResult {
     Project(Box<ProjectInfo>),
     Codebook(CodebookInfo),

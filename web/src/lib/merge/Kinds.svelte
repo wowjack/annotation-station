@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The kinds of changes, each with how many there are (SPEC §3.9).
-	import type { MergeFilter } from "$lib/core/types/MergeFilter";
+	import type { MergeFilter } from "$lib/core/types";
 	import type { Review } from "./review.svelte";
 	import { SECTIONS } from "./words";
 

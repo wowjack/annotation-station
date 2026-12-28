@@ -1,7 +1,5 @@
 /** What the columns are for (SPEC §6.1), part by part and in words. */
-import type { Setup } from "$lib/core/types/Setup";
-import type { SetupPart } from "$lib/core/types/SetupPart";
-import type { ShownField } from "$lib/core/types/ShownField";
+import type { Setup, SetupPart, ShownField } from "$lib/core/types";
 import { rendererFor, resolveOptions } from "$lib/renderers/registry";
 
 export const SETUP_PARTS: Record<SetupPart, string> = {

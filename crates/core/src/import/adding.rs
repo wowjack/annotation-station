@@ -21,7 +21,7 @@ use crate::session::{Session, check_now};
 
 /// What the units of a file are to a project.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Addition {
     /// The fields of the file.
     pub fields: Vec<String>,
@@ -48,7 +48,7 @@ pub struct Addition {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ChangedUnit {
     pub id: String,
     /// In the order of the file's fields.
@@ -56,7 +56,7 @@ pub struct ChangedUnit {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct ChangedField {
     pub field: String,
     /// What the project says, and what the file does.
@@ -67,7 +67,7 @@ pub struct ChangedField {
 /// What is to become of units that are there in some way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
+#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts"))]
 pub struct Adding {
     /// Those that the project has with other values get the ones of the file.
     pub update: bool,

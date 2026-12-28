@@ -5,10 +5,7 @@
  */
 import type { Component } from "svelte";
 import { diffLines, type Options } from "$lib/core";
-import type { DiffLine } from "$lib/core/types/DiffLine";
-import type { Neighbor } from "$lib/core/types/Neighbor";
-import type { OptionSpec } from "$lib/core/types/OptionSpec";
-import type { OptionValue } from "$lib/core/types/OptionValue";
+import type { DiffLine, Neighbor, OptionSpec, OptionValue } from "$lib/core/types";
 import Code from "./Code.svelte";
 import DiffPrev from "./DiffPrev.svelte";
 import Featured from "./Featured.svelte";
