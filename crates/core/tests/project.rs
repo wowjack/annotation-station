@@ -93,6 +93,26 @@ fn a_problem_with_one_file_refuses_all() {
     assert_eq!(e.detail["file"], "data/d_0000000002.json");
 }
 
+/// One would hide the other.
+#[test]
+fn two_comments_with_the_same_id_are_refused() {
+    let say = json!({"command": "add_comment", "on": {"kind": "unit", "unit": "u1"}, "text": "Hm"});
+    let mut f = Pool::default();
+    let (mut alex, _) = coder("Alex", &f, 100);
+    let first = run(&mut alex, 110, say.clone()).created.remove(0);
+    f.sync(&mut alex, 120);
+    let (mut bo, _) = coder("Bo", &f, 130);
+    let second = run(&mut bo, 140, say).created.remove(0);
+    let mut files = bo.project().files();
+    let of_bo = String::from_utf8(files[3].bytes.clone()).unwrap();
+    assert!(of_bo.contains(&second));
+    files[3].bytes = of_bo.replace(&second, &first).into();
+    let e = refused(&files);
+    assert_eq!(e.code, ErrorCode::InvalidFile);
+    let expected = format!("two comments have the id {first}, and one of them is by bo-");
+    assert!(e.message.starts_with(&expected), "{e:?}");
+}
+
 /// Limits that concern all data files together are checked before anything is put together.
 #[test]
 fn too_many_units_in_all_data_files_together_are_refused() {

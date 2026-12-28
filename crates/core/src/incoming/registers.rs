@@ -38,6 +38,7 @@ impl Copies {
             };
             joined.insert(id.clone(), both);
         }
+        coder::check_comment_ids(&joined)?;
         let known = |docs: &Docs| -> Known {
             let docs = docs.iter();
             docs.map(|(id, doc)| (id.clone(), doc.known())).collect()

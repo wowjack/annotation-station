@@ -630,6 +630,20 @@ fn check_counts(doc: &CoderDoc) -> Result<()> {
     Ok(())
 }
 
+/// Whether every comment in all of these together has an id of its own. Comments go by their ids
+/// alone, so one of two with the same would hide the other.
+pub fn check_comment_ids(docs: &BTreeMap<CoderId, CoderDoc>) -> Result<()> {
+    let mut known = BTreeSet::new();
+    for (coder, doc) in docs {
+        if let Some((id, _)) = doc.comments().find(|(id, _)| !known.insert(*id)) {
+            return Err(CoreError::invalid_file(format!(
+                "two comments have the id {id}, and one of them is by {coder}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Whether the file of `doc` would be within the limits [`parse`] enforces.
 pub fn check_limits(doc: &CoderDoc) -> Result<()> {
     check_counts(doc)?;

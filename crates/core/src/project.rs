@@ -79,6 +79,7 @@ impl Project {
             }
             coders.insert(id, doc);
         }
+        coder::check_comment_ids(&coders)?;
         Ok(Self { info, data, coders })
     }
 

@@ -122,13 +122,13 @@ fn setup() -> impl Strategy<Value = Setup> {
     (10u32..20).prop_map(setup_with)
 }
 
-/// Comment ids are unique in a file, so those on the `on`th thing are its own.
-fn comment_id(on: usize) -> impl Strategy<Value = CommentId> {
-    (1u8..6).prop_map(move |n| CommentId::parse(&format!("m_{on:09}{n}")).unwrap())
+/// Comment ids are unique in a project, so those of coder `c` on the `on`th thing are its own.
+fn comment_id(c: usize, on: usize) -> impl Strategy<Value = CommentId> {
+    (1u8..6).prop_map(move |n| CommentId::parse(&format!("m_{c}{on:08}{n}")).unwrap())
 }
 
-/// Comments on the `on`th thing: the units, then the nodes.
-fn comments(on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>>> {
+/// Comments of coder `c` on the `on`th thing: the units, then the nodes.
+fn comments(c: usize, on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>>> {
     let comment = reg(text()).prop_map(|r| {
         let at = r.stamp();
         at.reg(Comment {
@@ -138,7 +138,7 @@ fn comments(on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>
             deleted: false,
         })
     });
-    prop::collection::btree_map(comment_id(on), comment, 0..3)
+    prop::collection::btree_map(comment_id(c, on), comment, 0..3)
 }
 
 fn unit_id() -> impl Strategy<Value = UnitId> {
@@ -153,12 +153,13 @@ fn unit_in_batch() -> impl Strategy<Value = (UnitId, BatchId)> {
         .prop_map(|(u, n)| (common::unit(u), batch_id(n)))
 }
 
-fn left_out() -> impl Strategy<Value = LeftOutRegs> {
+/// What of coder `c` is left out.
+fn left_out(c: usize) -> impl Strategy<Value = LeftOutRegs> {
     (
         prop::option::of(earlier()),
         prop::collection::btree_map(unit_id(), earlier(), 0..3),
         prop::collection::btree_map(
-            (0..UNITS.len() + GROUPS + CODES).prop_flat_map(comment_id),
+            (0..UNITS.len() + GROUPS + CODES).prop_flat_map(move |on| comment_id(c, on)),
             earlier(),
             0..4,
         ),
@@ -220,11 +221,11 @@ fn codebook_regs(i: usize) -> impl Strategy<Value = CodebookRegs> {
 
 /// A valid document of coder `c`. Several in one test would not fit on the stack.
 fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
-    let unit_regs = |on: usize| {
+    let unit_regs = move |on: usize| {
         (
             prop::option::of(reg(any::<bool>())),
             prop::option::of(reg(coding())),
-            comments(on),
+            comments(c, on),
             prop::option::of(reg(any::<bool>())),
         )
             .prop_map(|(checked, codes, comments, discuss)| UnitRegs {
@@ -258,7 +259,7 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
         units
     });
     let nodes = 0..GROUPS + CODES;
-    let commented = nodes.prop_flat_map(|i| (Just(node(i)), comments(UNITS.len() + i)));
+    let commented = nodes.prop_flat_map(move |i| (Just(node(i)), comments(c, UNITS.len() + i)));
     let on_nodes = (
         prop::collection::vec(commented, 0..3)
             .prop_map(|on| on.into_iter().collect::<BTreeMap<_, _>>()),
@@ -268,11 +269,13 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
         let version = RowVersion { batch, counts };
         (Just(unit), reg(Just(version)))
     });
+    let of = |c| (Just(coder_id(c)), left_out(c));
     let decided = (
         prop::option::of(reg(any::<bool>())),
         prop::collection::vec(row, 0..3).prop_map(|rows| rows.into_iter().collect()),
         prop::collection::btree_map((1u64..3).prop_map(batch_id), reg(any::<bool>()), 0..2),
-        prop::collection::btree_map((0..CODERS.len()).prop_map(coder_id), left_out(), 0..3),
+        prop::collection::vec((0..CODERS.len()).prop_flat_map(of), 0..3)
+            .prop_map(|out| out.into_iter().collect::<BTreeMap<_, _>>()),
     );
     let codebooks = (
         prop::option::of(codebook_regs(0)),
@@ -653,10 +656,8 @@ fn about() -> impl Strategy<Value = About> {
     let work = prop_oneof![
         (coder(), unit_id()).prop_map(|(coder, unit)| About::Coding { coder, unit }),
         (codebook(), unit_id()).prop_map(|(codebook, unit)| About::Consensus { codebook, unit }),
-        (
-            coder(),
-            (0..UNITS.len() + GROUPS + CODES).prop_flat_map(comment_id)
-        )
+        (0..CODERS.len(), 0..UNITS.len() + GROUPS + CODES)
+            .prop_flat_map(|(c, on)| (Just(coder_id(c)), comment_id(c, on)))
             .prop_map(|(coder, comment)| About::Comment { coder, comment }),
     ];
     prop_oneof![1 => project, 1 => codebooks, 3 => nodes, 2 => work]

@@ -11,7 +11,7 @@ use std::slice::from_ref;
 use annotation_station_core::data::Data;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::coder::CoderDoc;
-use annotation_station_core::ids::{CoderId, NodeId, ProjectId};
+use annotation_station_core::ids::{CoderId, CommentId, NodeId, ProjectId};
 use annotation_station_core::incoming::{Choice, Decisions, Fate, Incoming, Section, Which};
 use annotation_station_core::model::{MAX_TIME_MS, Reg};
 use annotation_station_core::project::Project;
@@ -1400,6 +1400,35 @@ fn a_file_that_cannot_be_merged_is_refused_with_the_reason() {
     }
     let nobody = Session::new(ana.project().clone(), 1);
     assert_eq!(refused(&nobody, &whole).message, "choose who you are first");
+}
+
+#[test]
+fn a_file_cannot_hide_a_comment_behind_one_with_the_same_id() {
+    let say = |text: &str, called: &str| {
+        let on = json!({"kind": "unit", "unit": "u1"});
+        json!({"command": "add_comment", "on": on, "text": text, "as": called})
+    };
+    let mut c = after(&[], &[say("So?", "so")]);
+    c.act("ana", &say("Hm", "hm"));
+    let id = |name: &str| CommentId::parse(c.id(name)).unwrap();
+    let moved = |coder: &str, from: (&str, &str), to: (&str, &str)| {
+        let whole = if coder == "$ana" { "ana" } else { "bo" };
+        let mut project = c.s(whole).project().clone();
+        let coder = CoderId::parse(c.id(coder)).unwrap();
+        let units = &mut project.coders.get_mut(&coder).unwrap().units;
+        let comment = units.get_mut(&common::unit(from.0)).unwrap();
+        let comment = comment.comments.remove(&id(from.1)).unwrap();
+        let there = units.entry(common::unit(to.0)).or_default();
+        there.comments.insert(id(to.1), comment);
+        let e = refused(c.s("ana"), &file(&Session::new(project, 1)));
+        assert_eq!(e.code, ErrorCode::InvalidFile);
+        let expected = format!("two comments have the id {}", c.id(to.1));
+        assert!(e.message.starts_with(&expected), "{e:?}");
+    };
+    // Bo's with the id of one of Ana's, which their copy does not have; and Ana's own on another
+    // unit in a copy of theirs.
+    moved("$bo", ("u1", "$so"), ("u1", "$hm"));
+    moved("$ana", ("u1", "$hm"), ("u2", "$hm"));
 }
 
 #[test]

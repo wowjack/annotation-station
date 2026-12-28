@@ -68,7 +68,7 @@ Every change to a format, including a purely additive one, gives a new format ve
 | code | `c_` + 10 chars | `c_5k2m9x1qab` | The prefix *is* the kind |
 | codebook | `b_` + 10 chars | `b_7q2w4e6r8t` | The project's first codebook is always `b_0000000000` |
 | batch | `d_` + 10 chars | `d_2m9x1q4f8k` | Rows of data that were added together (§3) |
-| comment | `m_` + 10 chars | `m_5k2m9x1qab` | Unique among a coder's comments |
+| comment | `m_` + 10 chars | `m_5k2m9x1qab` | Unique among all comments of the project |
 | span (reserved) | `s_` + 10 chars | | Not used yet |
 | coder | slug + `-` + 4 hex digits | `alex-7f3a` | slug: `[a-z0-9]+(-[a-z0-9]+)*`, ≤ 24 chars |
 | unit | opaque string | `R_1a2b\|Q1` | 1–500 bytes, no control characters; produced by the importer |
@@ -469,8 +469,9 @@ rejected, and with it the project (§5.1). Nothing is ever partially used:
 - strings respect the limits in §1.6; names (of coders and nodes) contain no control
   characters; comments and descriptions may contain line breaks and tabs but no other
   control characters;
-- a comment id is used once in the file; a comment's `posted` is a stamp no later than its
-  register's `t`; it does not answer itself; a deleted comment has text `""`, any other has
+- a comment id is used once in all coder files together, also in those of two copies that are merged:
+  one of two comments with the same id would hide the other; a comment's `posted` is a stamp no later
+  than its register's `t`; it does not answer itself; a deleted comment has text `""`, any other has
   1–10 000 characters, not only spaces;
 - `root_children` has no duplicates;
 - the setup is valid and names only fields that the project's data has (§5.11).
