@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The projects kept in this browser (SPEC §11): go on with one, download it, or remove it.
+	import Ask from "$lib/components/Ask.svelte";
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
 	import { Button } from "$lib/components/ui/button";
-	import * as Dialog from "$lib/components/ui/dialog";
 	import {
 		downloadOriginal,
 		downloadProject,
@@ -96,34 +96,24 @@
 
 {#if removing}
 	{@const copy = removing}
-	<Dialog.Root
-		open={true}
-		onOpenChange={(shown) => {
-			if (!shown) removing = null;
-		}}
+	<Ask
+		title={`Remove "${label(copy)}" from this browser?`}
+		yes={copy.undownloaded.length > 0 ? "Remove and lose the changes" : "Remove"}
+		dangerous
+		onYes={() => remove(copy)}
+		onClose={() => (removing = null)}
 	>
-		<Dialog.Content>
-			<Dialog.Header>
-				<Dialog.Title>Remove "{label(copy)}" from this browser?</Dialog.Title>
-				<Dialog.Description>
-					This deletes the copy in this browser. Files you opened or downloaded stay as they are.
-				</Dialog.Description>
-			</Dialog.Header>
-			{#if copy.undownloaded.length > 0}
-				<p class="text-sm font-medium text-destructive" role="alert">
-					Changes by {copy.undownloaded.join(", ")} were not downloaded and will be lost. To keep
-					them, download the project first.
-				</p>
+		{#snippet about()}
+			This deletes the copy in this browser. Files you opened or downloaded stay as they are.
+		{/snippet}
+		{#if copy.undownloaded.length > 0}
+			<p class="text-sm font-medium text-destructive" role="alert">
+				Changes by {copy.undownloaded.join(", ")} were not downloaded and will be lost. To keep
+				them, download the project first.
+			</p>
+			{#if copy.name !== null}
+				<Button class="w-fit" onclick={() => save(copy)}>Download the project</Button>
 			{/if}
-			<div class="flex flex-wrap gap-2">
-				{#if copy.undownloaded.length > 0 && copy.name !== null}
-					<Button onclick={() => save(copy)}>Download the project</Button>
-				{/if}
-				<Button variant="destructive" onclick={() => remove(copy)}
-					>{copy.undownloaded.length > 0 ? "Remove and lose the changes" : "Remove"}</Button
-				>
-				<Button variant="ghost" onclick={() => (removing = null)}>Cancel</Button>
-			</div>
-		</Dialog.Content>
-	</Dialog.Root>
+		{/if}
+	</Ask>
 {/if}

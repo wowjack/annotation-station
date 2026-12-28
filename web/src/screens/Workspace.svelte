@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { onMount, tick, untrack } from "svelte";
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// the bar for finding one's way below them, and the keyboard map of §4.6.
+	import { onMount, tick, untrack } from "svelte";
+	import Ask from "$lib/components/Ask.svelte";
 	import Banners from "$lib/components/Banners.svelte";
 	import Settings from "$lib/components/Settings.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
-	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
 	import { messageOf } from "$lib/errors";
 	import { dialogOpen, isForField } from "$lib/keys";
@@ -430,32 +430,21 @@
 		onNothing={() => ws.toggleNothing()}
 	/>
 	{#if offering}
-		<Dialog.Root
-			open={true}
-			onOpenChange={(shown) => {
-				if (!shown) offering = false;
+		<Ask
+			title="Save the new project"
+			yes="Download the project"
+			no="Later"
+			onYes={() => {
+				app.downloadProject();
+				offering = false;
 			}}
+			onClose={() => (offering = false)}
 		>
-			<Dialog.Content>
-				<Dialog.Header>
-					<Dialog.Title>Save the new project</Dialog.Title>
-					<Dialog.Description>
-						The project is only in this browser now. Download it as one .zip file, to keep a copy
-						and to send it to your team. They open the file on their home screen.
-					</Dialog.Description>
-				</Dialog.Header>
-				<div class="flex gap-2">
-					<Button
-						onclick={() => {
-							app.downloadProject();
-							offering = false;
-						}}
-						>Download the project</Button
-					>
-					<Button variant="ghost" onclick={() => (offering = false)}>Later</Button>
-				</div>
-			</Dialog.Content>
-		</Dialog.Root>
+			{#snippet about()}
+				The project is only in this browser now. Download it as one .zip file, to keep a copy and to
+				send it to your team. They open the file on their home screen.
+			{/snippet}
+		</Ask>
 	{/if}
 	{#if exporting}
 		<ExportDialog {ws} onClose={() => (exporting = false)} />

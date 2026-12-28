@@ -87,6 +87,24 @@
 	}
 </script>
 
+{#snippet whose(
+	i: number,
+	filter: Extract<Filter, { by: string }>,
+	label: string,
+	choices: { value: string; label: string }[],
+)}
+	<select
+		class="native-select h-7 max-w-52 px-1.5"
+		aria-label={label}
+		value={filter.by}
+		onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
+	>
+		{#each choices as o (o.value)}
+			<option value={o.value}>{o.label}</option>
+		{/each}
+	</select>
+{/snippet}
+
 <Popover.Root>
 	<Popover.Trigger>
 		{#snippet child({ props })}
@@ -155,16 +173,7 @@
 							</select>
 						{/if}
 						<span>{JOINED[filter.kind]}</span>
-						<select
-							class="native-select h-7 max-w-52 px-1.5"
-							aria-label="From"
-							value={filter.by}
-							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
-						>
-							{#each codings as o (o.value)}
-								<option value={o.value}>{o.label}</option>
-							{/each}
-						</select>
+						{@render whose(i, filter, "From", codings)}
 					{:else if filter.kind === "field_is"}
 						{@const values = ws.walk.filterValues(filter.field, i)}
 						{@const chosen = filter.values[0]}
@@ -198,28 +207,10 @@
 						</select>
 					{:else if filter.kind === "discuss"}
 						<span>flagged by</span>
-						<select
-							class="native-select h-7 max-w-52 px-1.5"
-							aria-label="Flagged by"
-							value={filter.by}
-							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
-						>
-							{#each coders as o (o.value)}
-								<option value={o.value}>{o.label}</option>
-							{/each}
-						</select>
+						{@render whose(i, filter, "Flagged by", coders)}
 					{:else if filter.kind === "other_codebook"}
 						<span>coded with another codebook by</span>
-						<select
-							class="native-select h-7 max-w-52 px-1.5"
-							aria-label="Coded with another codebook by"
-							value={filter.by}
-							onchange={(e) => replace(i, { ...filter, by: e.currentTarget.value })}
-						>
-							{#each coders as o (o.value)}
-								<option value={o.value}>{o.label}</option>
-							{/each}
-						</select>
+						{@render whose(i, filter, "Coded with another codebook by", coders)}
 					{:else if filter.kind === "to_recheck"}
 						<span>to re-check</span>
 					{:else}

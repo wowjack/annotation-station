@@ -3,6 +3,7 @@
 	// new one (empty or a copy), lock one that is done, delete one nobody needs, see what changed
 	// between two and merge two into a new one. Everything here comes from the core.
 	import { tick } from "svelte";
+	import Ask from "$lib/components/Ask.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
@@ -357,39 +358,30 @@
 
 {#if deleting}
 	{@const book = deleting}
-	<Dialog.Root
-		open={true}
-		onOpenChange={(open) => {
-			if (!open) deleting = null;
+	<Ask
+		title={`Delete "${book.name}"?`}
+		yes="Delete"
+		dangerous
+		onYes={() => remove(book)}
+		onClose={() => (deleting = null)}
+		onCloseAutoFocus={(e) => {
+			// Its button may have gone with the row.
+			if (ws.books.find((b) => b.id === book.id)?.deleted) {
+				e.preventDefault();
+				list?.focus();
+			}
 		}}
 	>
-		<Dialog.Content
-			onCloseAutoFocus={(e) => {
-				// Its button may have gone with the row.
-				if (ws.books.find((b) => b.id === book.id)?.deleted) {
-					e.preventDefault();
-					list?.focus();
-				}
-			}}
-		>
-			<Dialog.Header>
-				<Dialog.Title>Delete "{book.name}"?</Dialog.Title>
-				<Dialog.Description>
-					It will not be offered any more.
-					{#if book.codings > 0}
-						{count(book.codings, "coding")}
-						made with it {book.codings === 1 ? "stays" : "stay"}.
-					{/if}
-					{others(book)}
-					You can restore it.
-				</Dialog.Description>
-			</Dialog.Header>
-			<div class="flex gap-2">
-				<Button variant="destructive" onclick={() => remove(book)}>Delete</Button>
-				<Button variant="ghost" onclick={() => (deleting = null)}>Cancel</Button>
-			</div>
-		</Dialog.Content>
-	</Dialog.Root>
+		{#snippet about()}
+			It will not be offered any more.
+			{#if book.codings > 0}
+				{count(book.codings, "coding")}
+				made with it {book.codings === 1 ? "stays" : "stay"}.
+			{/if}
+			{others(book)}
+			You can restore it.
+		{/snippet}
+	</Ask>
 {/if}
 
 {#if editing}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Adding the units of a file to the project (SPEC §2.7).
 	import { onMount, untrack } from "svelte";
-	import * as Alert from "$lib/components/ui/alert";
+	import Problem from "$lib/components/Problem.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import type { Adding } from "$lib/core/types";
 	import { goOnHere } from "$lib/keys";
@@ -64,9 +64,7 @@
 	<SourceSteps {source} />
 
 	{#if source.preview.error}
-		<Alert.Root variant="destructive" role="alert" data-testid="preview-error">
-			<Alert.Description>{source.preview.error}</Alert.Description>
-		</Alert.Root>
+		<Problem data-testid="preview-error" text={source.preview.error} />
 	{:else if source.preview.result}
 		<!-- What was answered about other units says nothing about these. -->
 		{#key source.preview.result}

@@ -2,9 +2,9 @@
 	// Merging somebody's project file (SPEC §3.9): choosing it, going through what is new, and
 	// what came of it.
 	import { onMount, tick } from "svelte";
+	import Ask from "$lib/components/Ask.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
-	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
 	import { dialogOpen, focusLost, goOnHere, isForField } from "$lib/keys";
 	import Details from "$lib/merge/Details.svelte";
@@ -313,55 +313,40 @@
 	</div>
 {/if}
 
-<Dialog.Root bind:open={discarding}>
-	<Dialog.Content
-		onCloseAutoFocus={(e) => {
-			// If the file is gone already, so is its button.
-			if (review) return;
-			e.preventDefault();
-			title?.focus();
-		}}
-	>
-		<Dialog.Header>
-			<Dialog.Title>Discard this file?</Dialog.Title>
-			<Dialog.Description>
-				The app forgets it and what you decided about it. Your project stays as it is, and you can
-				choose the file again later.
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex gap-2">
-			<Button
-				variant="destructive"
-				onclick={() => {
-					discarding = false;
-					void merge.discard().then(goOnFromTitle);
-				}}
-				>Discard</Button
-			>
-			<Button variant="ghost" onclick={() => (discarding = false)}>Cancel</Button>
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
-
-<Dialog.Root
-	open={merge.waiting !== null}
-	onOpenChange={(open) => {
-		if (!open) merge.waiting = null;
+<Ask
+	open={discarding}
+	title="Discard this file?"
+	yes="Discard"
+	dangerous
+	onYes={() => {
+		discarding = false;
+		void merge.discard().then(goOnFromTitle);
+	}}
+	onClose={() => (discarding = false)}
+	onCloseAutoFocus={(e) => {
+		// If the file is gone already, so is its button.
+		if (review) return;
+		e.preventDefault();
+		title?.focus();
 	}}
 >
-	<Dialog.Content>
-		{#if merge.waiting && merge.stored}
-			<Dialog.Header>
-				<Dialog.Title>Merge {merge.waiting.name} instead?</Dialog.Title>
-				<Dialog.Description>
-					You have not finished merging {merge.stored.file}. The app keeps one file at a time: if
-					you go on with the new one, it forgets the other and what you decided about it.
-				</Dialog.Description>
-			</Dialog.Header>
-			<div class="flex gap-2">
-				<Button onclick={() => merge.chooseWaiting()}>Merge the new one</Button>
-				<Button variant="ghost" onclick={() => (merge.waiting = null)}>Keep the other</Button>
-			</div>
-		{/if}
-	</Dialog.Content>
-</Dialog.Root>
+	{#snippet about()}
+		The app forgets it and what you decided about it. Your project stays as it is, and you can
+		choose the file again later.
+	{/snippet}
+</Ask>
+
+{#if merge.waiting}
+	<Ask
+		title={`Merge ${merge.waiting.name} instead?`}
+		yes="Merge the new one"
+		no="Keep the other"
+		onYes={() => merge.chooseWaiting()}
+		onClose={() => (merge.waiting = null)}
+	>
+		{#snippet about()}
+			You have not finished merging {merge.stored?.file}. The app keeps one file at a time: if you
+			go on with the new one, it forgets the other and what you decided about it.
+		{/snippet}
+	</Ask>
+{/if}

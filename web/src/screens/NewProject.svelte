@@ -2,9 +2,9 @@
 	// The new-project wizard (SPEC §2.1): source file → importer → options → preview → what
 	// the columns are for → names. Every answer is checked by the core; the UI never parses a file.
 	import { untrack } from "svelte";
-	import * as Alert from "$lib/components/ui/alert";
+	import Problem from "$lib/components/Problem.svelte";
+	import Section from "$lib/components/Section.svelte";
 	import { Button } from "$lib/components/ui/button";
-	import * as Card from "$lib/components/ui/card";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import type { Setup } from "$lib/core/types";
@@ -96,57 +96,40 @@
 	/>
 
 	{#if source.job && source.importer}
-		<Card.Root>
-			<Card.Header><Card.Title>4. Preview</Card.Title></Card.Header>
-			<Card.Content class="flex flex-col gap-3">
-				{#if source.preview.error}
-					<Alert.Root variant="destructive" role="alert" data-testid="preview-error">
-						<Alert.Description>{source.preview.error}</Alert.Description>
-					</Alert.Root>
-				{:else if source.preview.result}
-					{@const { total, fields, units, skipped, warnings } = source.preview.result}
-					<p data-testid="preview-total">{total} units, fields: {fields.join(", ")}.</p>
-					<Notes {skipped} {warnings} />
-					<UnitsTable {fields} {units} label="Preview of the first units" />
-				{/if}
-			</Card.Content>
-		</Card.Root>
+		<Section title="4. Preview" class="flex flex-col gap-3">
+			{#if source.preview.error}
+				<Problem data-testid="preview-error" text={source.preview.error} />
+			{:else if source.preview.result}
+				{@const { total, fields, units, skipped, warnings } = source.preview.result}
+				<p data-testid="preview-total">{total} units, fields: {fields.join(", ")}.</p>
+				<Notes {skipped} {warnings} />
+				<UnitsTable {fields} {units} label="Preview of the first units" />
+			{/if}
+		</Section>
 
 		{#if source.preview.result && setup}
-			<Card.Root>
-				<Card.Header>
-					<Card.Title>5. What the columns are for</Card.Title>
-					<Card.Description>
-						Which ones group the units, which put them in order, which to show and how, and whether
-						one holds codes. This is kept in the project itself, for everybody who opens it, and can
-						be changed later.
-					</Card.Description>
-				</Card.Header>
-				<Card.Content class="flex flex-col gap-5 text-sm">
-					<SetupForm bind:setup fields={source.preview.result.fields} />
-				</Card.Content>
-			</Card.Root>
+			<Section title="5. What the columns are for" class="flex flex-col gap-5 text-sm">
+				{#snippet about()}
+					Which ones group the units, which put them in order, which to show and how, and whether
+					one holds codes. This is kept in the project itself, for everybody who opens it, and can
+					be changed later.
+				{/snippet}
+				<SetupForm bind:setup fields={source.preview.result.fields} />
+			</Section>
 		{/if}
 
-		<Card.Root>
-			<Card.Header><Card.Title>6. Names</Card.Title></Card.Header>
-			<Card.Content class="flex flex-col gap-4">
-				<div class="flex flex-col gap-1.5">
-					<Label for="project-name">Project name</Label>
-					<Input id="project-name" bind:value={projectName} maxlength={200} />
-				</div>
-				<div class="flex flex-col gap-1.5">
-					<Label for="your-name">Your name</Label>
-					<Input id="your-name" bind:value={yourName} maxlength={80} />
-					<p class="text-xs text-muted-foreground">Shown to your teammates next to your codes.</p>
-				</div>
-				{#if createError}
-					<Alert.Root variant="destructive" role="alert"
-						><Alert.Description>{createError}</Alert.Description></Alert.Root
-					>
-				{/if}
-				<Button class="w-fit" onclick={create} disabled={!ready}>Create project</Button>
-			</Card.Content>
-		</Card.Root>
+		<Section title="6. Names" class="flex flex-col gap-4">
+			<div class="flex flex-col gap-1.5">
+				<Label for="project-name">Project name</Label>
+				<Input id="project-name" bind:value={projectName} maxlength={200} />
+			</div>
+			<div class="flex flex-col gap-1.5">
+				<Label for="your-name">Your name</Label>
+				<Input id="your-name" bind:value={yourName} maxlength={80} />
+				<p class="text-xs text-muted-foreground">Shown to your teammates next to your codes.</p>
+			</div>
+			<Problem text={createError} />
+			<Button class="w-fit" onclick={create} disabled={!ready}>Create project</Button>
+		</Section>
 	{/if}
 </main>

@@ -2,9 +2,10 @@
 	// "Who are you?" — every time a project opens (SPEC §3.2). The coder last used in this
 	// browser is preselected but never resumed silently: a machine may be shared.
 	import { untrack } from "svelte";
+	import Problem from "$lib/components/Problem.svelte";
+	import Section from "$lib/components/Section.svelte";
 	import * as Alert from "$lib/components/ui/alert";
 	import { Button } from "$lib/components/ui/button";
-	import * as Card from "$lib/components/ui/card";
 	import { Input } from "$lib/components/ui/input";
 	import { Label } from "$lib/components/ui/label";
 	import type { Identity } from "$lib/core/types";
@@ -68,65 +69,61 @@
 </script>
 
 <main class="mx-auto flex max-w-xl flex-col gap-6 p-8">
-	<Card.Root>
-		<Card.Header>
-			<Card.Title><h1 {@attach goOnHere}>Who are you?</h1></Card.Title>
-			<Card.Description>{project.name}</Card.Description>
-		</Card.Header>
-		<Card.Content>
-			<form
-				class="flex flex-col gap-4"
-				onsubmit={(e) => {
-					e.preventDefault();
-					void go();
-				}}
-			>
-				{#if toMerge}
-					<Alert.Root data-testid="will-merge">
-						<Alert.Description>
-							You already have this project in this browser. Next you see what is new in {toMerge},
-							and decide what to take into your copy.
-						</Alert.Description>
-					</Alert.Root>
-				{/if}
-				<fieldset class="flex flex-col gap-2" aria-label="Coder">
-					{#each coders as coder (coder.id)}
-						<label class="flex items-center gap-3">
-							<input type="radio" name="coder" value={coder.id} bind:group={choice}>
-							<span
-								>{coder.name} <span class="text-xs text-muted-foreground">({coder.id})</span></span
-							>
-						</label>
-					{/each}
+	<Section>
+		{#snippet title()}
+			<h1 {@attach goOnHere}>Who are you?</h1>
+		{/snippet}
+		{#snippet about()}
+			{project.name}
+		{/snippet}
+		<form
+			class="flex flex-col gap-4"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void go();
+			}}
+		>
+			{#if toMerge}
+				<Alert.Root data-testid="will-merge">
+					<Alert.Description>
+						You already have this project in this browser. Next you see what is new in {toMerge},
+						and decide what to take into your copy.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+			<fieldset class="flex flex-col gap-2" aria-label="Coder">
+				{#each coders as coder (coder.id)}
 					<label class="flex items-center gap-3">
-						<input type="radio" name="coder" value="new" bind:group={choice}>
-						<span>I'm new to this project</span>
+						<input type="radio" name="coder" value={coder.id} bind:group={choice}>
+						<span
+							>{coder.name} <span class="text-xs text-muted-foreground">({coder.id})</span></span
+						>
 					</label>
-				</fieldset>
-				{#if choice === "new"}
-					<div class="flex flex-col gap-1.5">
-						<Label for="new-coder-name">Your name</Label>
-						<Input id="new-coder-name" bind:value={newName} maxlength={80} />
-						<div role="status">
-							{#if namesake}
-								<p class="text-sm text-warning" data-testid="namesake">
-									This project has a coder called {namesake.name} already. If that is you, choose
-									the name above. Otherwise your work would be kept as that of two people.
-								</p>
-							{/if}
-						</div>
+				{/each}
+				<label class="flex items-center gap-3">
+					<input type="radio" name="coder" value="new" bind:group={choice}>
+					<span>I'm new to this project</span>
+				</label>
+			</fieldset>
+			{#if choice === "new"}
+				<div class="flex flex-col gap-1.5">
+					<Label for="new-coder-name">Your name</Label>
+					<Input id="new-coder-name" bind:value={newName} maxlength={80} />
+					<div role="status">
+						{#if namesake}
+							<p class="text-sm text-warning" data-testid="namesake">
+								This project has a coder called {namesake.name} already. If that is you, choose the
+								name above. Otherwise your work would be kept as that of two people.
+							</p>
+						{/if}
 					</div>
-				{/if}
-				{#if error}
-					<Alert.Root variant="destructive" role="alert"
-						><Alert.Description>{error}</Alert.Description></Alert.Root
-					>
-				{/if}
-				<div class="flex gap-3">
-					<Button type="submit" disabled={!ready}>Continue</Button>
-					<Button type="button" variant="ghost" onclick={onCancel}>Cancel</Button>
 				</div>
-			</form>
-		</Card.Content>
-	</Card.Root>
+			{/if}
+			<Problem text={error} />
+			<div class="flex gap-3">
+				<Button type="submit" disabled={!ready}>Continue</Button>
+				<Button type="button" variant="ghost" onclick={onCancel}>Cancel</Button>
+			</div>
+		</form>
+	</Section>
 </main>

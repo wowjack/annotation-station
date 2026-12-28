@@ -2,9 +2,9 @@
 	// Everyone's codes side by side, and the consensus (SPEC §7). Rows and counts come from
 	// the `compare` query; nothing here writes to anybody's own coding.
 	import { tick, untrack } from "svelte";
+	import Ask from "$lib/components/Ask.svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
-	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
 	import type { Command, CompareInfo, PageUnit, Show } from "$lib/core/types";
 	import { messageOf } from "$lib/errors";
@@ -357,35 +357,31 @@
 
 <CommentsDialog {ws} unit={discussed} onClose={() => (discussing = null)} />
 
-<Dialog.Root bind:open={confirming}>
-	<Dialog.Content
-		onCloseAutoFocus={(e) => {
-			// With nothing more to accept, its button is off.
-			if (result.info?.unanimous) return;
-			e.preventDefault();
-			heading?.focus();
-		}}
-	>
-		<Dialog.Header>
-			<Dialog.Title>Accept unanimous codings?</Dialog.Title>
-			<Dialog.Description>
-				This sets the consensus of {count(result.info?.unanimous ?? 0, "unit")} among the
-				{count((result.info?.in_scope ?? 0) - (result.info?.withheld ?? 0), "unit")}
-				compared: those that at least two coders coded, all of them identically. Nobody's own codes
-				change.
-				{#if result.info?.unanimous_replacing}
-					<strong data-testid="replacing"
-						>{count(result.info.unanimous_replacing, "unit")}
-						of them already
-						{result.info.unanimous_replacing === 1 ? "has" : "have"}
-						a different consensus, which this replaces.</strong
-					>
-				{/if}
-			</Dialog.Description>
-		</Dialog.Header>
-		<div class="flex gap-2">
-			<Button onclick={acceptUnanimous}>Accept</Button>
-			<Button variant="ghost" onclick={() => (confirming = false)}>Cancel</Button>
-		</div>
-	</Dialog.Content>
-</Dialog.Root>
+<Ask
+	open={confirming}
+	title="Accept unanimous codings?"
+	yes="Accept"
+	onYes={acceptUnanimous}
+	onClose={() => (confirming = false)}
+	onCloseAutoFocus={(e) => {
+		// With nothing more to accept, its button is off.
+		if (result.info?.unanimous) return;
+		e.preventDefault();
+		heading?.focus();
+	}}
+>
+	{#snippet about()}
+		This sets the consensus of {count(result.info?.unanimous ?? 0, "unit")} among the
+		{count((result.info?.in_scope ?? 0) - (result.info?.withheld ?? 0), "unit")}
+		compared: those that at least two coders coded, all of them identically. Nobody's own codes
+		change.
+		{#if result.info?.unanimous_replacing}
+			<strong data-testid="replacing"
+				>{count(result.info.unanimous_replacing, "unit")}
+				of them already
+				{result.info.unanimous_replacing === 1 ? "has" : "have"}
+				a different consensus, which this replaces.</strong
+			>
+		{/if}
+	{/snippet}
+</Ask>
