@@ -13,6 +13,9 @@ import {
 	Session,
 	unpackBundle,
 } from "$lib/core";
+import type { About } from "$lib/core/types/About";
+import type { Decisions } from "$lib/core/types/Decisions";
+import type { MergeFilter } from "$lib/core/types/MergeFilter";
 import { bytes, entropy, loadCore, text } from "./wasm";
 
 beforeAll(loadCore);
@@ -130,6 +133,101 @@ describe("the core through WASM", () => {
 		const malformed = refused(() => s.query(JSON.parse('{"query": "nope"}')));
 		expect((malformed as CoreError).code).toBe("invalid_request");
 		expect(s.revision()).toBeGreaterThanOrEqual(0);
+	});
+});
+
+describe("merging a file", () => {
+	/** My project with a code, and a file of a copy in which Bo renamed it and coded a unit. */
+	function copies() {
+		const mine = Session.open(newProject(), T);
+		const me = mine.setIdentity({ kind: "new", name: "Ana" }, T + 1, entropy(2));
+		const made = mine.execute(
+			{ command: "create_node", kind: "code", name: "Joy" },
+			T + 2,
+			entropy(3),
+		);
+		const joy = made.created[0] ?? "";
+		const theirs = Session.open(mine.files(), T + 3);
+		const bo = theirs.setIdentity({ kind: "new", name: "Bo" }, T + 3, entropy(4));
+		theirs.execute({ command: "edit_node", id: joy, name: "Delight" }, T + 4, entropy(5));
+		theirs.execute(
+			{ command: "set_codes", units: ["a"], add: [joy], remove: [] },
+			T + 5,
+			entropy(6),
+		);
+		const zip = theirs.export({ export: "bundle", exported_ms: T + 6, date: "2027-01-15" }).bytes;
+		theirs.free();
+		return { mine, me, joy, bo, zip };
+	}
+	const nothing: Decisions = { acts: [], notes: [] };
+	const everything: MergeFilter = { show: "everything", section: null, by: null };
+	const names = (session: Session) =>
+		session.query({ query: "codebook" }).tree.map((node) => node.name);
+
+	it("compares, decides and takes in without touching the session", () => {
+		const { mine, joy, bo, zip } = copies();
+		const incoming = mine.incoming(zip, nothing);
+		const { by, all, unlike_mine } = incoming.overview(T + 10);
+		expect([by, unlike_mine]).toEqual([bo, 0]);
+		expect(all).toEqual({ changes: 3, ask: 0, open: 0, left_out: 0 });
+
+		const renamed: About = { about: "node", codebook: "b_0000000000", node: joy, part: "name" };
+		const { items, total } = incoming.list(everything, 0);
+		expect(total).toBe(3);
+		const listed = items.flatMap((item) => item.changes.map((c) => c.change));
+		expect(listed).toContainEqual(renamed);
+		const detail = incoming.detail(renamed);
+		expect(detail?.item.changes[0]).toMatchObject({
+			mine: { value: "text", text: "Joy" },
+			theirs: { value: "text", text: "Delight" },
+			fate: { fate: "take" },
+		});
+		expect(incoming.detail({ ...renamed, part: "color" })).not.toBeNull();
+		expect(
+			incoming.detail({
+				about: "node",
+				codebook: "b_0000000000",
+				node: "c_0000000000",
+				part: "name",
+			}),
+		).toBeNull();
+
+		incoming.decide([{ which: "one", change: renamed }], { choice: "leave" });
+		incoming.note({ kind: "node", node: joy }, "Joy is shorter.");
+		const decisions = incoming.decisions();
+		const { files, coded } = incoming.accept(T + 20, entropy(7));
+		incoming.free();
+		expect(coded).toEqual(["a"]);
+		expect(names(mine)).toEqual(["Joy"]);
+
+		const after = Session.open(files, T + 30);
+		expect(names(after)).toEqual(["Joy"]);
+		expect(after.query({ query: "project" }).coders.map((c) => c.name)).toEqual(["Ana", "Bo"]);
+		after.free();
+
+		// The same decisions lead to the same again; without them, the name comes in.
+		const again = mine.incoming(zip, decisions);
+		expect(again.overview(T + 10).all.left_out).toBe(1);
+		again.decide([{ which: "one", change: renamed }], null);
+		expect(again.overview(T + 10).all.left_out).toBe(0);
+		const taken = Session.open(again.accept(T + 20, entropy(7)).files, T + 30);
+		expect(names(taken)).toEqual(["Delight"]);
+		again.free();
+		taken.free();
+		mine.free();
+	});
+
+	it("says no with a CoreError", () => {
+		const { mine, joy, zip } = copies();
+		expect(() => mine.incoming(bytes("PK"), nothing)).toThrow(CoreError);
+		expect(() => mine.incoming(zip, {} as Decisions)).toThrow(CoreError);
+		// Both renamed it: that has to be decided first.
+		mine.execute({ command: "edit_node", id: joy, name: "Gladness" }, T + 7, entropy(8));
+		const incoming = mine.incoming(zip, nothing);
+		expect(incoming.overview(T + 10).all.open).toBe(1);
+		expect(() => incoming.accept(T + 20, entropy(7))).toThrow(CoreError);
+		incoming.free();
+		mine.free();
 	});
 });
 

@@ -2,23 +2,32 @@
  * Typed wrapper over the WASM core: the only module that imports from `pkg/`
  * (web/ARCHITECTURE.md §3). It serializes requests, parses responses into the generated
  * types, turns errors the core returns into `CoreError`, and treats any other exception
- * as fatal (§5.6): the core has trapped and must not be used again.
+ * as fatal (§5.4): the core has trapped and must not be used again.
  */
 import init, * as wasm from "./pkg/annotation_station_wasm.js";
+import type { About } from "./types/About";
 import type { Command } from "./types/Command";
+import type { CommentedOn } from "./types/CommentedOn";
 import type { CoreError as CoreErrorData } from "./types/CoreError";
+import type { Decisions } from "./types/Decisions";
 import type { DiffLine } from "./types/DiffLine";
 import type { ErrorCode } from "./types/ErrorCode";
 import type { Executed } from "./types/Executed";
 import type { ExportRequest } from "./types/ExportRequest";
 import type { Identity } from "./types/Identity";
 import type { ImporterInfo } from "./types/ImporterInfo";
+import type { IncomingChoice } from "./types/IncomingChoice";
+import type { MergeDetail } from "./types/MergeDetail";
+import type { MergeFilter } from "./types/MergeFilter";
+import type { MergeList } from "./types/MergeList";
+import type { MergeOverview } from "./types/MergeOverview";
 import type { OptionSpec } from "./types/OptionSpec";
 import type { OptionValue } from "./types/OptionValue";
 import type { Preview } from "./types/Preview";
 import type { Query } from "./types/Query";
 import type { QueryResult } from "./types/QueryResult";
 import type { Setup } from "./types/Setup";
+import type { Which } from "./types/Which";
 
 /** Answers to an options form, by option key. */
 export type Options = Record<string, OptionValue>;
@@ -264,12 +273,73 @@ export class Session {
 		});
 	}
 
+	/** Compares a project file with this project, which stays as it is, to merge it. */
+	incoming(zip: Uint8Array, decisions: Decisions): Incoming {
+		return new Incoming(call(() => wasm.Incoming.open(this.inner, zip, JSON.stringify(decisions))));
+	}
+
 	revision(): number {
 		return call(() => this.inner.revision());
 	}
 
 	projectId(): string {
 		return call(() => this.inner.projectId());
+	}
+
+	free(): void {
+		this.inner.free();
+	}
+}
+
+/** The project that comes out of a merge, and the units that somebody's codes came in on. */
+export interface Merged {
+	files: ProjectFile[];
+	coded: string[];
+}
+
+/** Another copy of the project on its way into mine (crates/core/ARCHITECTURE.md §8.1). */
+export class Incoming {
+	/** Made by `Session.incoming`. */
+	constructor(private readonly inner: wasm.Incoming) {}
+
+	overview(nowMs: number): MergeOverview {
+		return JSON.parse(call(() => this.inner.overview(nowMs)));
+	}
+
+	list(filter: MergeFilter, page: number): MergeList {
+		return JSON.parse(call(() => this.inner.list(JSON.stringify(filter), page)));
+	}
+
+	/** Everything about one change; `null` if there is no such change. */
+	detail(about: About): MergeDetail | null {
+		return JSON.parse(call(() => this.inner.detail(JSON.stringify(about))));
+	}
+
+	/** Decides the same about each of these; `null` takes decisions back. */
+	decide(which: Which[], choice: IncomingChoice | null): void {
+		call(() => this.inner.decide(JSON.stringify(which), JSON.stringify(choice)));
+	}
+
+	/** Says something about a unit, code or group; an empty text takes it back. */
+	note(on: CommentedOn, text: string): void {
+		call(() => this.inner.note(JSON.stringify(on), text));
+	}
+
+	/** What was decided so far, to open the same file again with. */
+	decisions(): Decisions {
+		return JSON.parse(call(() => this.inner.decisions()));
+	}
+
+	/** Refused while something still has to be decided. */
+	accept(nowMs: number, entropy: Uint8Array): Merged {
+		return call(() => {
+			const merged = this.inner.accept(nowMs, entropy);
+			try {
+				return { files: takeFiles(merged.files()), coded: JSON.parse(merged.coded()) };
+			} finally {
+				merged.free();
+			}
+		});
 	}
 
 	free(): void {

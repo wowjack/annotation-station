@@ -7,6 +7,7 @@ use annotation_station_core::export;
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::ids::CodebookId;
 use annotation_station_core::import;
+use annotation_station_core::incoming;
 use annotation_station_core::session;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -329,5 +330,78 @@ impl Session {
     #[wasm_bindgen(js_name = projectId)]
     pub fn project_id(&self) -> String {
         self.0.project().info.project.to_string()
+    }
+}
+
+/// Another copy of the project on its way into mine (`crates/core/ARCHITECTURE.md` §8.1).
+#[wasm_bindgen]
+pub struct Incoming(incoming::Incoming);
+
+#[wasm_bindgen]
+impl Incoming {
+    /// Compares a project `.zip` with the session's project, which stays as it is.
+    /// `decisions_json` is a `Decisions`: those made earlier about the same file.
+    pub fn open(session: &Session, zip: &[u8], decisions_json: &str) -> Result<Incoming, JsError> {
+        let decisions = request(decisions_json)?;
+        incoming::Incoming::open(&session.0, zip, decisions)
+            .map(Incoming)
+            .map_err(error)
+    }
+
+    /// JSON `MergeOverview`.
+    pub fn overview(&self, now_ms: f64) -> Result<String, JsError> {
+        json(&self.0.overview(time(now_ms)?))
+    }
+
+    /// `filter_json` is a `MergeFilter`; returns JSON `MergeList`.
+    pub fn list(&self, filter_json: &str, page: usize) -> Result<String, JsError> {
+        json(&self.0.list(&request(filter_json)?, page))
+    }
+
+    /// `about_json` is an `About`; returns JSON `MergeDetail | null`.
+    pub fn detail(&self, about_json: &str) -> Result<String, JsError> {
+        json(&self.0.detail(&request(about_json)?))
+    }
+
+    /// `which_json` is a `Which[]`, `choice_json` an `IncomingChoice | null`.
+    pub fn decide(&mut self, which_json: &str, choice_json: &str) -> Result<(), JsError> {
+        let which: Vec<incoming::Which> = request(which_json)?;
+        self.0.decide(which, request(choice_json)?);
+        Ok(())
+    }
+
+    /// `on_json` is a `CommentedOn`. An empty text takes the note back.
+    pub fn note(&mut self, on_json: &str, text: String) -> Result<(), JsError> {
+        self.0.note(request(on_json)?, text).map_err(error)
+    }
+
+    /// JSON `Decisions`, to open the same file again with.
+    pub fn decisions(&self) -> Result<String, JsError> {
+        json(self.0.decisions())
+    }
+
+    /// The project that comes out. The session does not change.
+    pub fn accept(&self, now_ms: f64, entropy_bytes: &[u8]) -> Result<Merged, JsError> {
+        self.0
+            .accept(time(now_ms)?, entropy(entropy_bytes)?)
+            .map(Merged)
+            .map_err(error)
+    }
+}
+
+/// The project that comes out of a merge.
+#[wasm_bindgen]
+pub struct Merged(incoming::Merged);
+
+#[wasm_bindgen]
+impl Merged {
+    /// Every file of it.
+    pub fn files(&self) -> ProjectFiles {
+        ProjectFiles(self.0.project.files())
+    }
+
+    /// The units that somebody's codes or flag came in on, as JSON `string[]`.
+    pub fn coded(&self) -> Result<String, JsError> {
+        json(&self.0.coded)
     }
 }
