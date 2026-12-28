@@ -1,13 +1,6 @@
 //! Helpers shared by the session tests: a small project, passing work around, and
 //! commands written as JSON (which also exercises their JSON shape).
 
-#![allow(
-    dead_code,
-    clippy::unwrap_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
 pub mod merging;
 pub mod pair;
 pub mod random;

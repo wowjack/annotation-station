@@ -1,5 +1,5 @@
 """Adding the units of another file to a project (SPEC §2.7). What counts as new, and what comes
-out, is tested in the core (crates/core/tests/adding.rs)."""
+out, is tested in the core (crates/core/tests/suite/adding.rs)."""
 
 from collections.abc import Callable
 

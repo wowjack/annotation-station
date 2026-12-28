@@ -1,5 +1,5 @@
 """Units to look at again after the codebook or their values changed (SPEC §4.12). Which units that
-are, for every kind of change, is tested in the core (crates/core/tests/recheck.rs)."""
+are, for every kind of change, is tested in the core (crates/core/tests/suite/recheck.rs)."""
 
 from collections.abc import Callable
 

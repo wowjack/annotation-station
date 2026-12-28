@@ -818,8 +818,8 @@ The three v1 importers, their options and exact unit construction are specified 
 1. Add `import/<name>.rs` implementing `Importer`.
 2. Add it to the registry in `import/mod.rs`.
 3. Add cases under `crates/core/tests/fixtures/import/` (one directory per case; the
-   format is described at the top of `crates/core/tests/import.rs`), generate their
-   expected files with `BLESS=1 cargo test --test import`, and review every one.
+   format is described at the top of `crates/core/tests/suite/import.rs`), generate their
+   expected files with `BLESS=1 cargo test --test suite import::`, and review every one.
 4. Document it in `SPEC.md` §2.
 
 Nothing in the web app changes: the importer picker, options form and preview are
@@ -1008,7 +1008,7 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - any two copies of a project can be merged whatever is decided; the same file then has nothing
     new, and whoever made it can take in what comes out and gets the same; no decisions, however
     damaged, make it panic.
-- **Simulation** (`tests/simulation.rs`): three people, one of them on two computers, work, add
+- **Simulation** (`tests/suite/simulation.rs`): three people, one of them on two computers, work, add
   units and merge each other's files by chance, deciding by chance. A file that was merged has
   nothing new; whoever leaves everything out sees what they saw before; whatever there is to decide
   makes a difference; a copy that has all of mine comes in as it is; and once one of them has
@@ -1016,20 +1016,20 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   everybody did.
 - **Adding units** (`tests/adding.rs`): every row of the table in SPEC §2.7, columns that only one
   side has, files without ids, two people who add the same file, and limits.
-- **Merging, case by case** (`tests/incoming.rs`): every row of the table in SPEC §3.8, taken in and
+- **Merging, case by case** (`tests/suite/incoming.rs`): every row of the table in SPEC §3.8, taken in and
   left out, and every way to settle a conflict, with the people and copies of
-  `tests/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in
+  `tests/suite/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in
   turn, and checks that it is then new in the other copy, or silent for a stated reason.
   `tests/review.rs` checks what is shown before that.
-- **Worked cases**: every row of FORMATS §5.8 (`tests/worked_cases.rs`), with sessions that pass
-  their work around through a `Pool` (`tests/common/mod.rs`).
+- **Worked cases**: every row of FORMATS §5.8 (`tests/suite/worked_cases.rs`), with sessions that pass
+  their work around through a `Pool` (`tests/suite/common/mod.rs`).
 - **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
   review, locking (including edits stamped after a lock), comparing, merging with and without
   conflicts, the codes column in its own codebook.
 - **Golden files**: importer fixtures → expected data files; every export → expected
-  bytes (for the workbook, the cells read back; `tests/export.rs`); agreement fixtures
+  bytes (for the workbook, the cells read back; `tests/suite/export.rs`); agreement fixtures
   (§9.7).
-- **Frozen projects** (`tests/compat.rs`): a project of every version that changed the formats, as
+- **Frozen projects** (`tests/suite/compat.rs`): a project of every version that changed the formats, as
   that version wrote it, still opens and says the same (`/docs/VERSIONING.md`). The one of the
   current version uses every member of every file.
 - **Type generation check**: `just gen` leaves the working tree unchanged.

@@ -66,13 +66,13 @@ the import must produce byte for byte, or the error it must stop with. After an
 intended change of behavior, regenerate them and read the diff before committing:
 
 ```sh
-BLESS=1 cargo test -p annotation-station-core --test import
+BLESS=1 cargo test -p annotation-station-core --test suite import::
 git diff crates/core/tests/fixtures
 ```
 
-Exports work the same way with `--test export`: `crates/core/tests/fixtures/export` has a
+Exports work the same way with `--test suite export::`: `crates/core/tests/fixtures/export` has a
 project and what it exports to, described in its `README.md`. So does what is read from the frozen
-projects of released versions (`--test compat`); these themselves are never changed.
+projects of released versions (`--test suite compat::`); these themselves are never changed.
 
 **Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
@@ -96,7 +96,7 @@ The session tests (`crates/core/tests/`):
 | `review.rs` | What there is to see of a merge: the counts, the lists, what each copy says of a change, which codes may be the same |
 | `simulation.rs` | Several people who work, merge each other's files and decide, all by chance |
 
-`tests/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
+`tests/suite/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
 last file (`sync` gives it mine and gets theirs), `coder(…)` to join as a new coder, and `run(…)`
 to execute a command written as JSON. Beside it, `random.rs` makes commands by chance, `merging.rs`
 merges, decides by chance and compares what people see, and `pair.rs` has Ana and Bo, whose copies
@@ -115,7 +115,7 @@ A test of merging that fails says what everybody did up to then. To see how ofte
 change comes up in the simulation:
 
 ```sh
-cargo test --release -p annotation-station-core --test simulation statistics -- --ignored --nocapture
+cargo test --release -p annotation-station-core --test suite simulation::statistics -- --ignored --nocapture
 ```
 
 **Benchmark.** `just bench` builds `crates/bench` for WASM in release mode and times it
@@ -215,7 +215,7 @@ with (SPEC §6.1) and the flag: a project set to start one at a time with the di
 shows just those to whoever opens it next, the filter comes off with "×", and a flag is saved
 and shown to the others; and that the unit on the screen stays when one's own change makes it
 stop matching (SPEC §4.9), until one moves on.
-`crates/core/tests/starting_filters.rs` checks the setup's filters in
+`crates/core/tests/suite/starting_filters.rs` checks the setup's filters in
 `project.json` and coder files, and that one that does not fit the data is refused.
 
 `e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name,
@@ -223,7 +223,7 @@ a draft kept while other units are shown, replies (a reply to a reply joins the 
 editing and deleting only one's own, a deleted comment kept for its replies, and the flag
 between Previous and Next. `e2e/test_code_comments.py` covers those on codes and groups (§5.8):
 beside the units, with a code that is merged, deleted, copied or locked, and with a merge.
-`crates/core/tests/comments.rs` covers the commands, the threads as they are listed, two copies of
+`crates/core/tests/suite/comments.rs` covers the commands, the threads as they are listed, two copies of
 one coder's file, and what was said about a code wherever the code goes.
 
 Tests that look at several units start the project in the table layout
@@ -252,11 +252,11 @@ and two people who add the same file.
 
 `e2e/test_recheck.py` covers units to look at again (SPEC §4.12): going through them after a new
 code, after a merge that changes codes in every way, and after units got other values.
-`crates/core/tests/recheck.rs` covers which units these are, for every kind of change.
+`crates/core/tests/suite/recheck.rs` covers which units these are, for every kind of change.
 
 `e2e/test_independent.py` covers coding independently (SPEC §4.11): what the workspace, Compare, a
 merge and the list of what is left out say of others' work before and after one has coded a unit, and
-that figures and exports are the same either way. `crates/core/tests/independent.rs` covers each rule,
+that figures and exports are the same either way. `crates/core/tests/suite/independent.rs` covers each rule,
 and a property test that nothing else tells what is withheld.
 
 `e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a

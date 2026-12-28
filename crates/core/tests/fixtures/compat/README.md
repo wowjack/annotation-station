@@ -4,10 +4,10 @@
 its `.zip`. **They are never edited.** They stand for the projects that people have.
 
 `<version>/expected/` is what the current build makes of it: what the app shows, and the exports.
-`tests/compat.rs` compares the two. After an intended change, regenerate it and read the diff:
+`tests/suite/compat.rs` compares the two. After an intended change, regenerate it and read the diff:
 
 ```sh
-BLESS=1 cargo test -p annotation-station-core --test compat
+BLESS=1 cargo test -p annotation-station-core --test suite compat::
 git diff crates/core/tests/fixtures/compat
 ```
 

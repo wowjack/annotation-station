@@ -1,11 +1,11 @@
 //! Adding the units of a file to a project (SPEC §2.7).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common;
+use crate::common::merging::{assert_nothing, file, incoming, opened, take_in};
+use crate::common::pair::{abouts, codes};
+use crate::common::{entropy, found, page, run};
 use annotation_station_core::error::Result;
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::batch::Batch;
@@ -15,9 +15,6 @@ use annotation_station_core::options::Options;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
-use common::merging::{assert_nothing, file, incoming, opened, take_in};
-use common::pair::{abouts, codes};
-use common::{entropy, found, page, run};
 use serde_json::{Value, json};
 
 const KEEP: Adding = Adding {

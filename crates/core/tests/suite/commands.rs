@@ -1,22 +1,14 @@
 //! Every command's preconditions and effects (`crates/core/ARCHITECTURE.md` §6).
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::common;
+use crate::common::{Pool, coder, command, create, entropy, run, unit};
 use annotation_station_core::command::Command;
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::model::{CopyNumber, Reg};
 use annotation_station_core::session::{Identity, Session};
-use common::{Pool, coder, command, create, entropy, run, unit};
 
 use serde_json::{Value, json};
 

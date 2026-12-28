@@ -1,16 +1,13 @@
 //! A project is read from all of its files, or not at all (FORMATS §5.1).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common;
+use crate::common::{Pool, batch, batch_id, coder, create, project_from, run};
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::coder::RowVersion;
 use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
-use common::{Pool, batch, batch_id, coder, create, project_from, run};
 use serde_json::json;
 
 /// Two coders with some work each.

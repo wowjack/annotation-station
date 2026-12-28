@@ -1,16 +1,13 @@
 //! The filters a setup says everybody starts with (SPEC §6.1).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common;
+use crate::common::{Pool, coder, entropy, run};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::FORMAT_VERSION;
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::Session;
 use annotation_station_core::setup::Setup;
 use annotation_station_core::view::Filter;
-use common::{Pool, coder, entropy, run};
 use serde_json::json;
 
 #[test]

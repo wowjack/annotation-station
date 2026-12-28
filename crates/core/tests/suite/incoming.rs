@@ -1,13 +1,15 @@
 //! Taking in another copy, change by change (SPEC §3.8): what is shown, what has to be settled,
 //! and what comes out. `simulation.rs` and `properties.rs` test the same with chance.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeSet;
 use std::slice::from_ref;
 
+use crate::common;
+use crate::common::merging::{
+    assert_alike, assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
+    leave_everything, seen,
+};
+use crate::common::pair::{Copies, abouts, codes, comment, create, edit, merge, on_node};
 use annotation_station_core::data::Data;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::coder::CoderDoc;
@@ -19,11 +21,6 @@ use annotation_station_core::model::{MAX_TIME_MS, Reg};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
 use annotation_station_core::setup::Setup;
-use common::merging::{
-    assert_alike, assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
-    leave_everything, seen,
-};
-use common::pair::{Copies, abouts, codes, comment, create, edit, merge, on_node};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";

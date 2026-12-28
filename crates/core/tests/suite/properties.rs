@@ -4,12 +4,18 @@
 //!
 //! The milestone M2 exit check ran these with `PROPTEST_CASES=10000`.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::common;
+use crate::common::merging::{
+    assert_alike, assert_eq_told, assert_nothing, assert_same, assert_shown, decide, decided, file,
+    finish, incoming, listed, nodes, once_upon_a_time, take_in,
+};
+use crate::common::random::{
+    BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
+    setup_with,
+};
+use crate::common::{Pool, UNITS, batch_id, entropy, project_id, registers};
 use annotation_station_core::codebooks::Part;
 use annotation_station_core::command::{Command, Work};
 use annotation_station_core::export::bundle;
@@ -27,15 +33,6 @@ use annotation_station_core::query::{CodeNews, PageUnit, Query, QueryResult, Sho
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::Setup;
 use annotation_station_core::view::{Filter, Order, Scope, View, Who};
-use common::merging::{
-    assert_alike, assert_eq_told, assert_nothing, assert_same, assert_shown, decide, decided, file,
-    finish, incoming, listed, nodes, once_upon_a_time, take_in,
-};
-use common::random::{
-    BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
-    setup_with,
-};
-use common::{Pool, UNITS, batch_id, entropy, project_id, registers};
 use proptest::prelude::*;
 
 const CODERS: [&str; 3] = ["ann-0001", "bob-0002", "cat-0003"];

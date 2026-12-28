@@ -1,12 +1,15 @@
 //! Several people who work on their own copies and take in each other's files, deciding by chance
 //! (`crates/core/ARCHITECTURE.md` §17).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common::merging::{
+    Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, assert_shown,
+    decide, decided, elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
+    once_upon_a_time, opened, put_away, seen, story, take_in, tell,
+};
+use crate::common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
+use crate::common::{batch, entropy};
 use annotation_station_core::data::Data;
 use annotation_station_core::format::coder::{CodebookRegs, NodeRegs};
 use annotation_station_core::ids::{CodebookId, CoderId};
@@ -14,13 +17,6 @@ use annotation_station_core::incoming::{About, Choice, Fate, Which, Why};
 use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
-use common::merging::{
-    Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, assert_shown,
-    decide, decided, elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
-    once_upon_a_time, opened, put_away, seen, story, take_in, tell,
-};
-use common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
-use common::{batch, entropy};
 use proptest::prelude::*;
 
 /// Whose copies there are: the first and the last are one person's, on two computers.

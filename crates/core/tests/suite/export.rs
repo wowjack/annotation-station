@@ -6,14 +6,12 @@
 //! review the diff before committing.
 
 // Test code: a panic is how a check fails.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::path::{Path, PathBuf};
 
+use crate::common;
+use crate::common::{Pool, create, entropy, run};
 use annotation_station_core::VERSION;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::export::{ExportRequest, Exported, bundle};
@@ -22,7 +20,6 @@ use annotation_station_core::format::{FORMAT_VERSION, ProjectFile, codebook_file
 use annotation_station_core::ids::{CoderId, ProjectId};
 use annotation_station_core::session::{Identity, Session};
 use calamine::{Data, Reader, Xlsx};
-use common::{Pool, create, entropy, run};
 use serde_json::{Value, json};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};

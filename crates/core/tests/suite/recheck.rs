@@ -1,19 +1,16 @@
 //! What a coder should look at again (SPEC §4.12; FORMATS §5.13): which changes make a unit one to
 //! re-check, whoever made them, and what takes it from the list.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common;
+use crate::common::merging::leave_everything;
+use crate::common::pair::{Copies, codes, create, edit, merge, on_node};
+use crate::common::{ask, command, entropy, found, page, run};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::CodebookId;
 use annotation_station_core::incoming::{Choice, Section, Which};
 use annotation_station_core::session::Session;
-use common::merging::leave_everything;
-use common::pair::{Copies, codes, create, edit, merge, on_node};
-use common::{ask, command, entropy, found, page, run};
 use serde_json::{Value, json};
 
 fn nothing_applies(unit: &str) -> Value {

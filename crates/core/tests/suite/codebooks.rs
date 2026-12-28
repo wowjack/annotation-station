@@ -1,15 +1,8 @@
 //! Several codebooks in one project (SPEC §5.7, FORMATS §5.9–§5.10): making, locking,
 //! coding with, comparing and merging them.
 
-#![allow(
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::indexing_slicing
-)]
-
-mod common;
-
+use crate::common;
+use crate::common::{Pool, coder, command, create, entropy, run, unit};
 use annotation_station_core::codebooks::Change;
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::{CodebookId, NodeId};
@@ -17,7 +10,6 @@ use annotation_station_core::query::{
     BookInfo, CodebooksInfo, MergePreview, OutdatedInfo, Query, QueryResult,
 };
 use annotation_station_core::session::Session;
-use common::{Pool, coder, command, create, entropy, run, unit};
 use serde_json::{Value, json};
 
 fn query(s: &Session, json: Value) -> QueryResult {

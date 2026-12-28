@@ -1,16 +1,13 @@
 //! Work and data that do not count (SPEC §3.7; FORMATS §5.11 and §5.12): what is left out is
 //! nowhere to be seen but in the list of it, and comes back as it was.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common;
+use crate::common::{
+    Pool, ask, batch, coder as join, command, create, entropy, page, project_from, run, view,
+};
 use annotation_station_core::export::{ExportRequest, bundle};
 use annotation_station_core::ids::{CoderId, NodeId};
 use annotation_station_core::session::{Identity, Session};
-use common::{
-    Pool, ask, batch, coder as join, command, create, entropy, page, project_from, run, view,
-};
 use serde_json::{Value, json};
 
 fn export(s: &Session, request: Value) -> Vec<u8> {

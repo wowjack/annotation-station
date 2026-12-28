@@ -1,17 +1,14 @@
 //! Summaries through a session (SPEC §9; `crates/core/ARCHITECTURE.md` §12).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common;
+use crate::common::{Pool, create, entropy, run};
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::ids::NodeId;
 use annotation_station_core::query::QueryResult;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::summary::SummaryInfo;
-use common::{Pool, create, entropy, run};
 use serde_json::{Value, json};
 
 struct Project {

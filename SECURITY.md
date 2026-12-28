@@ -114,7 +114,7 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    input. Enforced by `just lint` (`check-no-html-sinks`), review, and Trusted Types (item 9).
 4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data (both denied by
    the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
-   fuzz-style property tests for every parser entry point (`crates/core/tests/robustness.rs`).
+   fuzz-style property tests for every parser entry point (`crates/core/tests/suite/robustness.rs`).
 5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes one
    file, and no access to storage. There are two: the current coder's own file, and what they decided
    about the file they are merging, which is not part of the project. End-to-end tests record every

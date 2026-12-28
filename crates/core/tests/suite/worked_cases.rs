@@ -1,16 +1,13 @@
 //! FORMATS §5.8: every worked case of concurrent editing, with real sessions that pass
 //! their work around. "Without seeing each other" means between syncs.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeSet;
 
+use crate::common;
+use crate::common::{Pool, coder, create, run, unit};
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::merge::{StateFlag, UNKNOWN_CODE};
 use annotation_station_core::session::Session;
-use common::{Pool, coder, create, run, unit};
 use serde_json::json;
 
 fn code(id: &NodeId) -> CodeId {

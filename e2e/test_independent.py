@@ -1,6 +1,6 @@
 """Units that are coded independently (SPEC §4.11): what the screens say of others' work, before
 and after one has coded a unit. That nothing else tells more is tested in the core
-(crates/core/tests/independent.rs, properties.rs)."""
+(crates/core/tests/suite/independent.rs, properties.rs)."""
 
 import re
 

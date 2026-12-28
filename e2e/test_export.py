@@ -1,6 +1,6 @@
 """Exports and codebook import in the app: the acceptance criteria of SPEC §10, and the
 CSV criteria of §8 and §9 (milestone M8). The project is the core's export fixture, so
-what is downloaded here must equal the golden files `crates/core/tests/export.rs` checks
+what is downloaded here must equal the golden files `crates/core/tests/suite/export.rs` checks
 (crates/core/tests/fixtures/export)."""
 
 import csv

@@ -10,10 +10,10 @@ characters, and names that look like formulas.
 the workbook's cells as read back, so that no binary file is in the repository; the
 bundle's expected content is `project/` itself.
 
-Two suites use it: `tests/export.rs` (the core) and `e2e/test_export.py` (downloads through
+Two suites use it: `tests/suite/export.rs` (the core) and `e2e/test_export.py` (downloads through
 the app). After an intended change, regenerate and read the diff:
 
 ```sh
-BLESS=1 cargo test -p annotation-station-core --test export
+BLESS=1 cargo test -p annotation-station-core --test suite export::
 git diff crates/core/tests/fixtures/export
 ```

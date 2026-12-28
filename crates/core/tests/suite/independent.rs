@@ -1,12 +1,11 @@
 //! Coding independently (SPEC §4.11): what others said about a unit is withheld from me until I
 //! have coded it. `properties.rs` tests by chance that nothing tells it.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common;
+use crate::common::pair::{Copies, codes, on_node};
+use crate::common::{ask, command, entropy, found, page, run, view};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::export::ExportRequest;
 use annotation_station_core::ids::CodebookId;
@@ -14,8 +13,6 @@ use annotation_station_core::incoming::{About, Choice, Incoming, Which};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::{CodesColumn, Setup};
-use common::pair::{Copies, codes, on_node};
-use common::{ask, command, entropy, found, page, run, view};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";

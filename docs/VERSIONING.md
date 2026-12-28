@@ -16,7 +16,7 @@ them. So:
 1. **Every version from 3.0 on opens projects made by every version from 3.0 on** that came before
    it, by converting them. A project from 3.0 opens in 7.3. A project of each version that changed
    the formats is kept as that version wrote it (`crates/core/tests/fixtures/compat/`), and
-   `crates/core/tests/compat.rs` checks that it opens and still says the same.
+   `crates/core/tests/suite/compat.rs` checks that it opens and still says the same.
 2. **Projects made before 3.0 do not open.** They were made while the app was still finding its
    shape. The app says so, and lets people download the files as they are; the version that made
    them [can still be run](#running-an-older-version). Their **codebook files** do open, so a

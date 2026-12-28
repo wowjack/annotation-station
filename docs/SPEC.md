@@ -667,7 +667,7 @@ This is no access control: the project's file holds everything, and anyone can t
 AC: with the setting on, nothing but figures, exports and a consensus that I have to decide about
 tells what others said about a unit that I have not coded; once I have coded it, Compare shows all of
 it; figures and exports are the same with the setting on and off (`e2e/test_independent.py`,
-`crates/core/tests/independent.rs`).
+`crates/core/tests/suite/independent.rs`).
 
 ### 4.12 Re-checking
 
@@ -695,7 +695,7 @@ got another name or description by it.
 
 AC: each kind of change makes exactly the units above to re-check, whether I made it, merged it or
 got it by changing to another codebook; **Still right** and coding a unit anew each take it from the
-list; later changes put it there again (`e2e/test_recheck.py`, `crates/core/tests/recheck.rs`).
+list; later changes put it there again (`e2e/test_recheck.py`, `crates/core/tests/suite/recheck.rs`).
 
 ## 5. Codebook
 
@@ -818,7 +818,7 @@ it and when, how many codes it has and who codes with it.
 AC: switching to a copy moves every coding; after a code is deleted in the new codebook, its
 codings wait for review until moved; a locked codebook refuses edits; a merge of two copies has
 both sides' changes and asks about each conflict (`e2e/test_codebooks.py`,
-`crates/core/tests/codebooks.rs`).
+`crates/core/tests/suite/codebooks.rs`).
 
 ### 5.8 Comments on codes
 
@@ -834,7 +834,7 @@ both sides' changes and asks about each conflict (`e2e/test_codebooks.py`,
 
 AC: a comment on a code reaches the others with the next merge, and is there with the code in every
 codebook, after it is deleted, and with its target after it is merged (`e2e/test_code_comments.py`,
-`crates/core/tests/comments.rs`).
+`crates/core/tests/suite/comments.rs`).
 
 ## 6. What the columns are for
 

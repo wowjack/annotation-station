@@ -1,10 +1,7 @@
 //! The import and bundle entry points never panic, whatever the bytes and options
 //! (SECURITY.md §6.4; `crates/core/ARCHITECTURE.md` §2.3).
 
-#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common;
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::{ProjectFile, batch, codebook_file, project};
 use annotation_station_core::import::{Adding, ImportJob};
@@ -163,23 +160,23 @@ fn the_unmutated_workbook_imports() {
 const FILES: [(&str, &[u8]); 5] = [
     (
         "project.json",
-        include_bytes!("fixtures/export/project/project.json"),
+        include_bytes!("../fixtures/export/project/project.json"),
     ),
     (
         "data",
-        include_bytes!("fixtures/export/project/data/d_0000000001.json"),
+        include_bytes!("../fixtures/export/project/data/d_0000000001.json"),
     ),
     (
         "ana-0001.json",
-        include_bytes!("fixtures/export/project/coders/ana-0001.json"),
+        include_bytes!("../fixtures/export/project/coders/ana-0001.json"),
     ),
     (
         "codebook.json",
-        include_bytes!("fixtures/export/expected/codebook.json"),
+        include_bytes!("../fixtures/export/expected/codebook.json"),
     ),
     (
         "project.json with a setup",
-        include_bytes!("fixtures/import/long-csv-basic/expected/project.json"),
+        include_bytes!("../fixtures/import/long-csv-basic/expected/project.json"),
     ),
 ];
 

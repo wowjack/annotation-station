@@ -1,12 +1,10 @@
 //! Views through a session: every filter, pages and neighbors, and the workspace
 //! queries (SPEC §4–§6; `crates/core/ARCHITECTURE.md` §7, §10).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 
+use crate::common;
+use crate::common::{Pool, ask, coder, command, create, entropy, run};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::coder::CoderDoc;
 use annotation_station_core::ids::{CoderId, NodeId, UnitId};
@@ -16,7 +14,6 @@ use annotation_station_core::query::{CompareInfo, Query, QueryResult};
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::{CodesColumn, Layout, Setup};
 use annotation_station_core::view::View;
-use common::{Pool, ask, coder, command, create, entropy, run};
 use serde_json::{Value, json};
 
 fn view(filters: Value) -> View {

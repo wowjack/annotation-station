@@ -8,15 +8,14 @@
 //! runs the ignored test below. Of versions before 3.0 there are only codebook files.
 
 // Test code: a panic is how a check fails.
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
+use crate::common::merging::{assert_nothing, file, incoming};
+use crate::common::pair::{Copies, codes, comment, create, edit, merge, on_node};
+use crate::common::{ask, bundle_at, entropy, view};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
     CodebookRegs, CoderDoc, Comment, LeftOutRegs, NodeRegs, NoticedRegs, UnitRegs,
@@ -29,9 +28,6 @@ use annotation_station_core::options::Options;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use annotation_station_core::setup::{CodesColumn, Setup};
-use common::merging::{assert_nothing, file, incoming};
-use common::pair::{Copies, codes, comment, create, edit, merge, on_node};
-use common::{ask, bundle_at, entropy, view};
 use serde_json::{Value, json};
 use zip::ZipArchive;
 

@@ -1,13 +1,11 @@
 //! Agreement against published values and an independent implementation (R's `irr`; see
 //! `fixtures/agreement/README.md`), and the `agreement` queries (SPEC §8).
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
+use crate::common;
+use crate::common::{create, entropy, run};
 use annotation_station_core::agreement::{
     AgreementInfo, Judged, PairAgreement, Stat, Undefined, cohen, fleiss, krippendorff,
 };
@@ -15,7 +13,6 @@ use annotation_station_core::error::ErrorCode;
 use annotation_station_core::ids::NodeId;
 use annotation_station_core::query::QueryResult;
 use annotation_station_core::session::{Identity, Session};
-use common::{create, entropy, run};
 use serde_json::{Value, json};
 
 fn csv_rows(name: &str) -> Vec<Vec<String>> {

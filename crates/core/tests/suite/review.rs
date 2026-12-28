@@ -1,16 +1,12 @@
 //! What there is to see of a merge before it is finished (SPEC §3.9): the counts, the lists and
 //! the details. `incoming.rs` tests what comes out.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common::merging::leave_everything;
+use crate::common::pair::{Copies, codes, create, edit, on_node};
 use annotation_station_core::incoming::{
     About, Choice, Incoming, Listing, MergeFilter, MergeList, PER_PAGE, Section, Which,
 };
 use annotation_station_core::setup::Setup;
-use common::merging::leave_everything;
-use common::pair::{Copies, codes, create, edit, on_node};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";

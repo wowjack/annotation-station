@@ -1,18 +1,15 @@
 //! Comments on units, codes and groups (SPEC §4.2, §5.8; FORMATS §4.3): threads one level deep,
 //! each coder's in their own file, editable and deletable by their author only.
 
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
-mod common;
-
+use crate::common;
+use crate::common::pair::{Copies, codes, comment, create, merge, on_node};
+use crate::common::{Pool, ask, coder as join, comments, entropy, run, unit};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::coder;
 use annotation_station_core::ids::{CodebookId, CommentId, NodeId};
 use annotation_station_core::incoming::{About, Choice, Incoming, Section, Which};
 use annotation_station_core::query::{Query, QueryResult};
 use annotation_station_core::session::Session;
-use common::pair::{Copies, codes, comment, create, merge, on_node};
-use common::{Pool, ask, coder as join, comments, entropy, run, unit};
 use serde_json::{Value, json};
 
 fn rejected(s: &mut Session, now: u64, json: Value) -> (ErrorCode, String) {

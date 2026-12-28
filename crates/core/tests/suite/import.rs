@@ -11,8 +11,6 @@
 
 // Test code: a panic is how a check fails. (clippy.toml covers `#[test]` functions but
 // not the helpers of an integration test.)
-#![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
-
 use std::fs;
 use std::path::{Path, PathBuf};
 

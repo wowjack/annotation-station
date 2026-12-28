@@ -40,8 +40,8 @@ bench:
 
 # Freeze a project of this version of the formats, and what it opens to (docs/VERSIONING.md)
 freeze-fixture:
-    cargo test -p annotation-station-core --test compat -- --ignored freeze_fixture
-    BLESS=1 cargo test -p annotation-station-core --test compat
+    cargo test -p annotation-station-core --test suite compat::freeze_fixture -- --ignored
+    BLESS=1 cargo test -p annotation-station-core --test suite compat::
 
 # Rerun the agreement fixtures through R's irr package and store its answers beside them
 agreement-reference:
