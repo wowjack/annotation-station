@@ -32,7 +32,10 @@
 			: `Edit ${node?.kind ?? "node"} "${node?.name ?? ""}"`,
 	);
 
+	const ready = $derived(name.trim() !== "");
+
 	function save() {
+		if (!ready) return;
 		const text = name.trim();
 		const ok =
 			mode.kind === "create"
@@ -75,7 +78,17 @@
 			</div>
 			<div class="flex flex-col gap-1.5">
 				<Label for="node-description">Description</Label>
-				<Textarea id="node-description" bind:value={description} rows={3} />
+				<Textarea
+					id="node-description"
+					bind:value={description}
+					rows={3}
+					onkeydown={(e) => {
+						if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+							e.preventDefault();
+							save();
+						}
+					}}
+				/>
 			</div>
 			<fieldset class="flex flex-col gap-1.5">
 				<legend class="text-sm font-medium">Color</legend>
@@ -115,7 +128,7 @@
 				{/if}
 			</fieldset>
 			<div class="flex gap-2">
-				<Button type="submit" disabled={name.trim() === ""}
+				<Button type="submit" disabled={!ready}
 					>{mode.kind === "create" ? "Create" : "Save"}</Button
 				>
 				<Button type="button" variant="ghost" onclick={onClose}>Cancel</Button>

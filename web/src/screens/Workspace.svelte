@@ -399,7 +399,7 @@
 					</div>
 				</main>
 			</Resizable.Pane>
-			<Resizable.Handle withHandle />
+			<Resizable.Handle withHandle title="Width of the units and the codebook" />
 			<Resizable.Pane defaultSize={42} minSize={15}>
 				<CodebookPanel {ws} onLeave={() => (editing = null)} />
 			</Resizable.Pane>

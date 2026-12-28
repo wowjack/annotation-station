@@ -341,6 +341,11 @@ def test_codebook_actions_by_keyboard_and_mouse(page: Page, app_url: str) -> Non
     expect(page.get_by_role("button", name="Color #c01c28")).to_have_attribute(
         "aria-pressed", "true"
     )
+    page.get_by_label("Description").fill("Is worried.")
+    page.keyboard.press("Control+Enter")
+    expect(page.locator("[role=dialog]")).to_have_count(0)
+    node_action(page, "Worry", "Edit…")
+    expect(page.get_by_label("Description")).to_have_value("Is worried.")
     page.keyboard.press("Escape")
     # Two live nodes with one name are both marked.
     add_node(page, "code", "Calm")
