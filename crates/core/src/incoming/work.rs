@@ -164,6 +164,24 @@ impl Ruling {
             since: compared.since,
         }
     }
+
+    /// A change of the work that this is about, which is left out in my copy, or with the other
+    /// one, or not. Whoever did it changed it, unless what is new is this ruling.
+    fn change(
+        &self,
+        about: About,
+        theirs: Decision,
+        since: u64,
+        changed: bool,
+        [was_out, is_out]: [bool; 2],
+    ) -> New {
+        let ruler = self.by.clone().filter(|_| !changed || is_out);
+        New {
+            ruled: ruler.is_some(),
+            why: (was_out && ruler.is_none()).then_some(Why::LeftOutBefore {}),
+            ..New::of(about, Some(ruler.unwrap_or(theirs)), since.max(self.since))
+        }
+    }
 }
 
 pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
@@ -222,7 +240,11 @@ fn whole(coder: &CoderId, basis: &Basis, choices: &Choices, out: &mut Outcome) -
         (Some(new), if all_out { 0 } else { last })
     } else if ruling.news {
         let otherwise = if was_out { last } else { ruling.mine };
-        (Some(New::of(about, ruling.by, since)), otherwise)
+        let new = New {
+            ruled: true,
+            ..New::of(about, ruling.by, since)
+        };
+        (Some(new), otherwise)
     } else if was_out && covered(ruling.mine) < stamps.len() {
         let new = New {
             out: !two.they_know_mine,
@@ -289,6 +311,11 @@ impl Seen {
 
     fn is_nothing(&self) -> bool {
         self.codes.is_none() && !self.flag
+    }
+
+    /// Whether nothing of what was said counts.
+    fn leaves_out(&self, regs: &UnitRegs) -> bool {
+        self.is_nothing() && regs.said().is_some()
     }
 
     /// Whether it shows the same in the end: codes can be merged or deleted.
@@ -429,14 +456,14 @@ fn coding(
             t: written(regs),
             by: coder.clone(),
         };
-        let by = ruling.by.filter(|_| !changed).unwrap_or(theirs);
+        let out_of = [was.leaves_out(before), is.leaves_out(regs)];
         let new = New {
             preset: if regs.said().is_some() {
                 Preset::Take
             } else {
                 Preset::Shown
             },
-            ..New::of(about, Some(by), written(before).max(ruling.since))
+            ..ruling.change(about, theirs, written(before), changed, out_of)
         };
         let fate = out.settle(choices, new);
         let moot = out.absent.contains(unit) || was.shows_like(&is, basis, out);
@@ -459,6 +486,8 @@ struct Own<'a> {
     joined: &'a UnitRegs,
     /// How the copies relate in the codes and in the flag.
     relations: [Relation; 2],
+    /// What I said, unless I decide otherwise.
+    natural: UnitRegs,
     ruling: Ruling,
     was: Seen,
     is: Seen,
@@ -503,6 +532,7 @@ impl<'a> Own<'a> {
             was: Seen::of(mine, ruling.mine.max(all)),
             is: Seen::of(&natural, ruling.natural.max(all)),
             relations: [on_codes, on_flag],
+            natural,
             mine,
             theirs,
             joined,
@@ -524,6 +554,7 @@ fn own_coding(
         theirs,
         joined,
         relations,
+        natural,
         ruling,
         was,
         is,
@@ -535,14 +566,16 @@ fn own_coding(
             t: written(theirs),
             by: me.clone(),
         };
-        let by = ruling.by.filter(|_| !news).unwrap_or(theirs);
         let both = relations.contains(&Relation::Both);
         let about = About::Coding {
             coder: me.clone(),
             unit: unit.clone(),
         };
-        let since = written(mine).max(ruling.since);
-        let new = New::of(about, Some(by), since).asking(both.then_some(Why::BothChanged {}));
+        let out_of = [was.leaves_out(mine), is.leaves_out(&natural)];
+        let mut new = ruling.change(about, theirs, written(mine), news, out_of);
+        if both {
+            new = new.asking(Some(Why::BothChanged {}));
+        }
         let fate = out.settle(choices, new);
         out.moot_if(out.absent.contains(unit) || was.shows_like(&is, basis, out));
         if fate.keeps_out() {
@@ -662,7 +695,8 @@ fn comment(
             t: now.t,
             by: coder.clone(),
         };
-        let by = ruling.by.filter(|_| !changed).unwrap_or(theirs);
+        let was_out = was.is_none() && before.is_some_and(|c| !c.v.deleted);
+        let is_out = is.is_none() && !now.v.deleted;
         // Nobody leaves out what they wrote themselves on another computer.
         let own = changed && basis.me.as_ref() == Some(coder);
         let about = About::Comment {
@@ -675,7 +709,7 @@ fn comment(
             } else {
                 Preset::Take
             },
-            ..New::of(about, Some(by), since.max(ruling.since))
+            ..ruling.change(about, theirs, since, changed, [was_out, is_out])
         };
         let fate = out.settle(choices, new);
         // Those on a deleted code can be read, too: they can say why it was deleted.

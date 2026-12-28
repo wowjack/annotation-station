@@ -340,6 +340,7 @@ impl<'a> Choices<'a> {
             }),
             change: new.about,
             by: new.by,
+            ruled: new.ruled,
             why: new.why,
             moot: false,
         }
@@ -351,6 +352,7 @@ pub(super) struct New {
     pub about: About,
     /// Who made it, and when.
     pub by: Option<Decision>,
+    pub ruled: bool,
     /// When my copy last changed the same thing.
     pub since: u64,
     pub preset: Preset,
@@ -365,6 +367,7 @@ impl New {
         Self {
             about,
             by,
+            ruled: false,
             since,
             preset: Preset::Take,
             out: false,
@@ -459,6 +462,8 @@ pub enum Why {
     OtherDescription { node: NodeId },
     /// Moves or merges of these nodes in my copy cannot hold together with it.
     CannotBothHold { nodes: Vec<NodeId> },
+    /// This work is left out in my copy, and was changed since.
+    LeftOutBefore {},
 }
 
 /// A change that is new in the other copy, and what becomes of it.
@@ -472,6 +477,8 @@ pub struct Change {
     pub change: About,
     /// Who made it, and when.
     pub by: Option<Decision>,
+    /// What is new is that somebody left out a coder's work, or brought it back.
+    pub ruled: bool,
     /// It has to be decided.
     pub ask: bool,
     /// I decided it, alone or with others.

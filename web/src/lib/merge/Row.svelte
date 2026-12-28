@@ -11,7 +11,7 @@
 	import NodeChip from "./NodeChip.svelte";
 	import type { Review } from "./review.svelte";
 	import Value from "./Value.svelte";
-	import { happened, isRuling, makers, OUTCOMES, type Outcome, outcome, title } from "./words";
+	import { happened, makers, OUTCOMES, type Outcome, onLeavingOut, outcome, title } from "./words";
 
 	let { review, item, index }: { review: Review; item: MergeItem; index: number } = $props();
 
@@ -41,8 +41,8 @@
 			...(withheld ? ["withheld"] : []),
 		].join(", "),
 	);
-	/** Whoever made this is not whose codes or comment these are. */
-	const ruled = $derived(item.changes.some(isRuling));
+	/** The codes or the comment alone would not say that it was left out, and whose it is. */
+	const telling = $derived(item.changes.some(onLeavingOut));
 </script>
 
 {#if item.changes.length === 0}
@@ -88,7 +88,7 @@
 				{:else}
 					<span class="truncate font-medium">{title(item)}</span>
 				{/if}
-				{#if !value || ruled}
+				{#if !value || telling}
 					<span class="break-words text-muted-foreground">{news}</span>
 				{/if}
 				{#if value}

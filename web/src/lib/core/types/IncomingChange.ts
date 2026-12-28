@@ -13,6 +13,10 @@ export type IncomingChange = { change: About,
  */
 by: Decision | null, 
 /**
+ * What is new is that somebody left out a coder's work, or brought it back.
+ */
+ruled: boolean, 
+/**
  * It has to be decided.
  */
 ask: boolean, 

@@ -12,4 +12,4 @@ nodes: Array<NodeId>,
 /**
  * How many codings and consensuses used it.
  */
-uses: number, } | { "why": "same_name", nodes: Array<NodeId>, } | { "why": "other_description", node: NodeId, } | { "why": "cannot_both_hold", nodes: Array<NodeId>, };
+uses: number, } | { "why": "same_name", nodes: Array<NodeId>, } | { "why": "other_description", node: NodeId, } | { "why": "cannot_both_hold", nodes: Array<NodeId>, } | { "why": "left_out_before", };

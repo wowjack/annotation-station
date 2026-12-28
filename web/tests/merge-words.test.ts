@@ -78,6 +78,18 @@ class Pair {
 		return id;
 	}
 
+	/** Ana takes in everything from Bo's file. */
+	taken(): this {
+		const zip = this.bo.export(wholeProject()).bytes;
+		const incoming = this.ana.incoming(zip, { acts: [], notes: [] });
+		const { files } = incoming.accept(++now, entropy(++seed));
+		incoming.free();
+		this.ana = Session.open(files, ++now);
+		const who = { kind: "existing", coder: this.id("Ana") } as const;
+		this.ana.setIdentity(who, now, entropy(++seed));
+		return this;
+	}
+
 	/** What is new for Ana in Bo's file, which these are the names in. */
 	news(): MergeItem[] {
 		const zip = this.bo.export(wholeProject()).bytes;
@@ -262,34 +274,26 @@ describe("work", () => {
 
 	it("says what became of codings, flags and comments", () => {
 		const pair = new Pair(JOY);
-		pair.did(pair.bo, [put("r2", ["$Joy"]), say("r2", "Is it?")]);
-		// Ana takes that in, and Bo goes on.
-		const zip = pair.bo.export(wholeProject()).bytes;
-		const incoming = pair.ana.incoming(zip, { acts: [], notes: [] });
-		const { files } = incoming.accept(++now, entropy(++seed));
-		incoming.free();
-		const ana = Session.open(files, ++now);
-		ana.setIdentity({ kind: "existing", coder: pair.id("Ana") }, ++now, entropy(++seed));
-		const after = Object.assign(Object.create(Pair.prototype), pair, { ana }) as Pair;
+		pair.did(pair.bo, [put("r2", ["$Joy"]), say("r2", "Is it?")]).taken();
 		const comment = pair.id("last");
-		after.did(pair.bo, [
+		pair.did(pair.bo, [
 			put("r2", ["$Fear"]),
 			put("r3", ["$Fear"]),
 			{ command: "set_discuss", unit: "r4", on: true },
 			{ command: "edit_comment", comment, text: "Is it, though?" },
 		]);
-		expect(told(after.changes())).toEqual([
+		expect(told(pair.changes())).toEqual([
 			["Codes and flag: changed", "changed"],
 			["Codes and flag: new", "new"],
 			["Codes and flag: new", "new"],
 			["Comment: edited", "edited"],
 		]);
-		const [changed] = after.changes() as [ChangeView];
-		expect(options(changed, after.coders)[1]?.note).toBe(
+		const [changed] = pair.changes() as [ChangeView];
+		expect(options(changed, pair.coders)[1]?.note).toBe(
 			"It will not be shown, counted or exported. You can bring it back later. What was there before does not come back.",
 		);
-		after.did(pair.bo, [put("r2", [], ["$Joy", "$Fear"]), { command: "delete_comment", comment }]);
-		const [away, , , gone] = after.changes() as [ChangeView, ChangeView, ChangeView, ChangeView];
+		pair.did(pair.bo, [put("r2", [], ["$Joy", "$Fear"]), { command: "delete_comment", comment }]);
+		const [away, , , gone] = pair.changes() as [ChangeView, ChangeView, ChangeView, ChangeView];
 		expect(told([away, gone])).toEqual([
 			["Codes and flag: taken away", "taken away"],
 			["Comment: deleted", "deleted"],
@@ -317,6 +321,37 @@ describe("work", () => {
 		expect(told([hidden], hidden.of.coders)).toEqual([
 			["Your comment left out", "your comment left out"],
 		]);
+	});
+
+	it("says what was left out before and changed since", () => {
+		const pair = new Pair(JOY);
+		pair.did(pair.bo, [put("r2", ["$Joy"]), say("r2", "Is it?")]).taken();
+		const comment = pair.id("last");
+		pair.did(pair.ana, [
+			{ command: "leave_out", what: { kind: "codings", coder: "$Bo", units: ["r2"] } },
+			{ command: "leave_out", what: { kind: "comments", coder: "$Bo", comments: ["$last"] } },
+		]);
+		pair.did(pair.bo, [put("r2", ["$Fear"]), { command: "edit_comment", comment, text: "It is" }]);
+		const views = pair.changes();
+		expect(told(views)).toEqual([
+			["Codes and flag: changed since it was left out", "changed since it was left out"],
+			["Comment: edited since it was left out", "edited since it was left out"],
+		]);
+		expect(views.map(reason)).toEqual([null, null]);
+	});
+
+	it("says whether a coder was brought back or did more", () => {
+		const what: Work = { kind: "coder", coder: "$Bo" };
+		const pair = new Pair(JOY);
+		pair.did(pair.bo, [put("r2", ["$Joy"]), { command: "leave_out", what }]).taken();
+		const back = () => pair.news().flatMap((item) => item.changes);
+		pair.did(pair.bo, [put("r3", ["$Joy"])]);
+		expect(told(back())).toEqual([
+			["More work since it was left out", "more work since it was left out"],
+			["Codes and flag: new", "new"],
+		]);
+		pair.did(pair.bo, [{ command: "bring_back", what }]);
+		expect(told(back())[0]).toEqual(["Brought back", "brought back"]);
 	});
 
 	it("says what was agreed on", () => {

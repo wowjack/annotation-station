@@ -105,14 +105,16 @@ export function title({ about, name, node, unit }: MergeItem): string {
 	return name ?? node?.name ?? kind(about);
 }
 
-/** Somebody else decided this about a coder's work, instead of the coder doing it. */
-export const isRuling = ({ change, by }: ChangeView): boolean =>
-	"coder" in change && by !== null && by.by !== change.coder;
+/** This work was left out in my copy, and its coder changed it since. */
+const wasLeftOut = ({ why }: ChangeView): boolean => why?.why === "left_out_before";
+
+/** Leaving out has to do with it, now or before. */
+export const onLeavingOut = (view: ChangeView): boolean => view.ruled || wasLeftOut(view);
 
 /** What happened, in a few words. */
 export function happened(view: ChangeView, coders: Coders): string {
 	const { change, mine, theirs } = view;
-	/** What somebody else decided, and about whose work. */
+	/** What somebody decided, and about whose work. */
 	const ruled = (coder: string, what: string) =>
 		`${coder === coders.me ? "your" : `${coders.name(coder)}'s`} ${what} ${nothing(theirs) ? "left out" : "brought back"}`;
 	switch (change.about) {
@@ -126,7 +128,7 @@ export function happened(view: ChangeView, coders: Coders): string {
 			const their = as("coder", theirs);
 			if (!their) return "";
 			if (!their.counts) return "left out";
-			if (mine !== null) return isRuling(view) ? "brought back" : "more work since you left it out";
+			if (mine !== null) return view.ruled ? "brought back" : "more work since it was left out";
 			const work = [count(their.codings, "coding"), count(their.comments, "comment")];
 			return `new coder: ${work.join(", ")}`;
 		}
@@ -157,15 +159,17 @@ export function happened(view: ChangeView, coders: Coders): string {
 		case "order":
 			return "another order";
 		case "coding":
-			if (isRuling(view)) return ruled(change.coder, "coding");
+			if (view.ruled) return ruled(change.coder, "coding");
 			if (nothing(theirs)) return "taken away";
+			if (wasLeftOut(view)) return "changed since it was left out";
 			return nothing(mine) ? "new" : "changed";
 		case "consensus":
 			return nothing(theirs) ? "cleared" : nothing(mine) ? "new" : "changed";
 		case "comment":
-			if (isRuling(view)) return ruled(change.coder, "comment");
+			if (view.ruled) return ruled(change.coder, "comment");
 			if (nothing(theirs)) return "deleted";
-			return nothing(mine) ? "new" : "edited";
+			if (wasLeftOut(view)) return "edited since it was left out";
+			return mine === null ? "new" : "edited";
 	}
 }
 
@@ -214,12 +218,12 @@ export function heading(view: ChangeView, coders: Coders): string {
 			if (change.part === "deleted" || change.part === "locked") break;
 			return PARTS[change.part];
 		case "coding":
-			if (isRuling(view)) break;
+			if (view.ruled) break;
 			return `Codes and flag: ${text}`;
 		case "consensus":
 			return `Consensus: ${text}`;
 		case "comment":
-			if (isRuling(view)) break;
+			if (view.ruled) break;
 			return `Comment: ${text}`;
 	}
 	return text.charAt(0).toUpperCase() + text.slice(1);
@@ -246,6 +250,9 @@ export function reason({ change, why, theirs, nodes }: ChangeView): string | nul
 			return "Both copies have it, but describe it differently.";
 		case "cannot_both_hold":
 			return `Your copy did something else with ${names}, and the two cannot both hold.`;
+		// What stands above the change says so.
+		case "left_out_before":
+			return null;
 		case "changed_since": {
 			const uses = why.uses > 0 ? `uses it in ${count(why.uses, "coding")}` : "";
 			const went = [names && `changed ${names}`, uses].filter((s) => s !== "").join(" and ");

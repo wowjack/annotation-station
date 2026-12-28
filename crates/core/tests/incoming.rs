@@ -12,7 +12,9 @@ use annotation_station_core::data::Data;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::coder::CoderDoc;
 use annotation_station_core::ids::{CoderId, CommentId, NodeId, ProjectId};
-use annotation_station_core::incoming::{Choice, Decisions, Fate, Incoming, Section, Which};
+use annotation_station_core::incoming::{
+    About, Choice, Decisions, Fate, Incoming, Section, Which, Why,
+};
 use annotation_station_core::model::{MAX_TIME_MS, Reg};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
@@ -348,6 +350,58 @@ fn work_that_somebody_left_out_or_brought_back_comes_in() {
         c.in_step("ana", "bo");
         c.act("bo", &bring_back(what));
         comes_in(&c, &[change]);
+    }
+}
+
+/// Whoever left out some work or brought it back is told from whoever did it, also if both did
+/// something since, and if they are the same person.
+#[test]
+fn leaving_work_out_is_told_from_changing_it() {
+    let edit = |text: &str| json!({"command": "edit_comment", "comment": "$hm", "text": text});
+    for (what, change) in [
+        (
+            json!({"kind": "codings", "coder": "$cy", "units": ["u2"]}),
+            codes("u2", &["$fear"]),
+        ),
+        (
+            json!({"kind": "comments", "coder": "$cy", "comments": ["$hm"]}),
+            edit("Hm?"),
+        ),
+    ] {
+        let mut c = with_cy();
+        c.merge("ana", "bo");
+        c.copy("ana", "dan");
+        c.join("dan", "Dan");
+        let told = |c: &Copies, from: &str, by: &str, ruled: bool, why: Option<Why>| {
+            let taken = c.open("ana", from);
+            let is_work =
+                |about: &About| matches!(about, About::Coding { .. } | About::Comment { .. });
+            let work = taken.changes().find(|c| is_work(&c.change));
+            let work = work.unwrap();
+            assert_eq!(work.by.as_ref().unwrap().by.as_str(), c.id(by));
+            assert_eq!((work.ruled, work.why.clone()), (ruled, why), "{what}");
+        };
+        // Cy changes it, and leaves out what they did themselves.
+        let mut cy = c.clone();
+        cy.act("cy", &change);
+        told(&cy, "cy", "$cy", false, None);
+        let mut cy = c.clone();
+        cy.act("cy", &leave_out(what.clone()));
+        told(&cy, "cy", "$cy", true, None);
+        // Cy changes it, and Dan leaves out what it is then.
+        let mut dan = c.clone();
+        dan.act("cy", &change);
+        dan.merge("dan", "cy");
+        dan.act("dan", &leave_out(what.clone()));
+        told(&dan, "dan", "$dan", true, None);
+        // Ana leaves it out, and Cy, who has taken that, brings it back or changes it.
+        c.act("ana", &leave_out(what.clone()));
+        c.in_step("ana", "cy");
+        let mut back = c.clone();
+        back.act("cy", &bring_back(what.clone()));
+        told(&back, "cy", "$cy", true, None);
+        c.act("cy", &change);
+        told(&c, "cy", "$cy", false, Some(Why::LeftOutBefore {}));
     }
 }
 

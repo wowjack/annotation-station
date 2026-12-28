@@ -419,7 +419,7 @@ impl Incoming {
                 | Why::CannotBothHold { nodes },
             ) => nodes.iter().collect(),
             Some(Why::OtherDescription { node }) => vec![node],
-            Some(Why::BothChanged {}) | None => Vec::new(),
+            Some(Why::BothChanged {} | Why::LeftOutBefore {}) | None => Vec::new(),
         };
         if let Fate::Same { node, .. } = &change.fate
             && !named.contains(&node)
