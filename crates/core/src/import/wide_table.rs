@@ -171,6 +171,7 @@ fn run(tables: &Tables, r: Resolved) -> Result<Imported> {
     Ok(Imported {
         dataset: units.finish(fields, &t.label)?,
         options: r.into_options(),
+        numbered: ids.is_empty(),
         skipped: table::skipped([("empty rows", empty_rows), ("empty answers", empty_answers)]),
         warnings: [t.warnings.clone(), header.warnings].concat(),
     })

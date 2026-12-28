@@ -73,6 +73,7 @@ fn run(tables: &Tables, r: Resolved) -> Result<Imported> {
     Ok(Imported {
         dataset: units.finish(header.names, &t.label)?,
         options: r.into_options(),
+        numbered: ids.is_empty(),
         skipped: table::skipped([("empty rows", empty_rows)]),
         warnings: [t.warnings.clone(), header.warnings].concat(),
     })

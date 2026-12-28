@@ -56,8 +56,7 @@ The project is kept in the browser (§11).
 6. **Name and create.** Enter a project name, then your own name. The project opens, and its
    `.zip` is offered for download.
 
-Import happens once. There is no re-import: a newer source file means a new
-project (the codebook can be carried over, §10).
+Units from other files can be added later (§2.7).
 
 ### 2.2 Common rules for table importers
 
@@ -151,6 +150,39 @@ Only `.xlsx` files are accepted.
 - A source file over 50 MB or producing over 20 000 units is refused with that reason,
   as is one exceeding the other import limits of `FORMATS.md` §1.6.
 - The project's data file records importer, options and source file names.
+
+### 2.7 Adding units later
+
+**Project info → Add units from a file…** reads one more file with the importers above. It starts
+with the importer of the last import and those of its options that fit the new file.
+
+The file is compared with the project before anything is added. Each of its units is one of these:
+
+| Unit of the file | What happens |
+|---|---|
+| **New**: the project does not have it | It is added |
+| **Already there**, with the same values | Nothing |
+| **Left out** by somebody (§3.7) | It stays left out |
+| There **with other values** | I say, for all of them, whether the project keeps its values or gets those of the file. Codings, comments and flags stay either way |
+| Its id is not there, but a unit with **exactly the same values** is | I say, for all of them, whether they are the same units, which are then not added again, or others |
+
+- What the file has no column for stays as it is on the units that are there, and is empty on the new
+  ones. A column that only the file has is empty on units that do not come with it. The app names
+  such columns.
+- Row numbers say nothing about the units of another file. So if no id columns are chosen, the
+  units of a file that is added get ids made from what the file says and their row numbers. Two
+  people who add the same file to their copies get the same units.
+- The app shows how many units there are of each kind, the first 20 new ones, the first 20 whose
+  values are there under another id, and what differs in the first 20 that have other values.
+  Neither question has an answer preset, and nothing is added before both are answered.
+- What is added is one import more, with the file's name, when and by whom. The project as it was
+  is kept (§3.10), so adding units can be undone, which **Project info** offers right after it. The
+  others get the units when they merge my copy (§3.8).
+- Units come after those that are there in source order.
+
+AC: adding a file again finds nothing new in it; two people who add the same file have each unit
+once after merging; units that are there change only if I say so; no coding is lost; the units of a
+file without ids are never taken for others.
 
 ## 3. Opening a project and working together
 
@@ -385,14 +417,15 @@ after the browser was closed; what was merged can be undone, and merged again wi
 
 ### 3.10 Earlier states
 
-- Before a merge, the app keeps the project as it was, for the last ten times. **Merge** lists these
-  states with when they were and what followed.
+- Before a merge, and before units are added from a file (§2.7), the app keeps the project as it
+  was, for the last ten times. **Merge** lists these states with when they were and what followed.
 - **Go back** puts the project back to one of them. What was done since is then gone from it. The
   app asks first, and keeps the state it leaves too, so that going back can be undone.
 - After going back to before the last merge, its file is there to be merged again, with what I
   decided. Files merged before that one have to be chosen again.
 - They are only in this browser and in no file. Removing the project removes them.
-- A merge, like going back, happens completely or not at all, also if the browser closes meanwhile.
+- Merging, adding units and going back happen completely or not at all, also if the browser closes
+  meanwhile.
 
 AC: going back gives exactly the project that was there; a browser closed at any moment of a merge
 leaves the project as it was before or as it is after.
@@ -975,7 +1008,7 @@ Stated so that their absence is a decision, not an oversight.
 
 - Coding spans of text inside a unit (the file format reserves room for it).
 - Undo/redo; per-code keyboard shortcuts.
-- Re-importing or updating a project's data; editing unit text.
+- Editing units in the app. New values come with a file (§2.7).
 - Codes limited to certain questions.
 - Blind coding; assignments; coding rounds; a done-marker.
 - Agreement at group level; pooled κ; set-based α.

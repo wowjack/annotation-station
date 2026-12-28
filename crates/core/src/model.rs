@@ -94,6 +94,17 @@ impl Stamp {
     }
 }
 
+/// The time of what is written now, later than everything seen up to `clock` (FORMATS §1.4).
+pub(crate) fn next_stamp(clock: u64, now_ms: u64) -> Result<u64> {
+    let t = now_ms.max(clock.saturating_add(1));
+    if t > MAX_TIME_MS {
+        return Err(CoreError::invalid_request(
+            "no stamp is left: a file's clock is at the end of time",
+        ));
+    }
+    Ok(t)
+}
+
 /// A register: a value and the stamp of the command that wrote it (FORMATS §1.4).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, bound(deserialize = "T: Deserialize<'de>"))]

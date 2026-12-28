@@ -91,7 +91,7 @@ pub fn panic_for_test() {
     panic!("panic requested by a test");
 }
 
-/// The source file of a new project and what to do with it.
+/// A source file and what to do with it.
 #[wasm_bindgen]
 pub struct ImportJob(import::ImportJob);
 
@@ -153,6 +153,55 @@ impl ImportJob {
                 &request(chosen_json)?,
                 name,
                 &request(setup_json)?,
+                time(now_ms)?,
+                entropy(entropy_bytes)?,
+            )
+            .map_err(error)?;
+        Ok(ProjectFiles(files))
+    }
+
+    /// Those of the answers given for another file that fit this one: JSON `Options`.
+    #[wasm_bindgen(js_name = optionsLike)]
+    pub fn options_like(&self, importer: &str, answers_json: &str) -> Result<String, JsError> {
+        let answers = request(answers_json)?;
+        json(&self.0.options_like(importer, &answers).map_err(error)?)
+    }
+
+    /// What of the file is new to the session's project: JSON `Addition`.
+    pub fn compare(
+        &self,
+        session: &Session,
+        importer: &str,
+        chosen_json: &str,
+    ) -> Result<String, JsError> {
+        let chosen = request(chosen_json)?;
+        json(
+            &self
+                .0
+                .compare(&session.0, importer, &chosen)
+                .map_err(error)?,
+        )
+    }
+
+    /// Every file of the session's project with these units added. `how_json` is an `Adding`. The
+    /// session does not change.
+    #[wasm_bindgen(js_name = addTo)]
+    pub fn add_to(
+        &self,
+        session: &Session,
+        importer: &str,
+        chosen_json: &str,
+        how_json: &str,
+        now_ms: f64,
+        entropy_bytes: &[u8],
+    ) -> Result<ProjectFiles, JsError> {
+        let files = self
+            .0
+            .add_to(
+                &session.0,
+                importer,
+                &request(chosen_json)?,
+                request(how_json)?,
                 time(now_ms)?,
                 entropy(entropy_bytes)?,
             )

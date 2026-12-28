@@ -261,11 +261,15 @@ of a project never have different files for the same batch.
 | `import` | The **import recipe**: which importer, with which options, read which source files. It is provenance; the app never re-runs it. |
 | `import.options` | Every option that has a value, **defaults included** (so the recipe is complete without knowing a given app version's defaults); optional options left unanswered are absent. Text answers are stored without surrounding whitespace. |
 | `import.sources` | One entry per source file (exactly one so far): file name, size in bytes, last modification time in ms since the Unix epoch. All three are required. |
-| `fields` | Every field name, in display order; at least one, each non-empty, no repeats. Every unit in the file has exactly these fields. |
-| `units` | One per line, in the order the importer produced them. |
+| `fields` | Every field name, in display order; at least one, each non-empty, no repeats. Every unit in the file has exactly these fields. If units got other values with a file that did not have all fields of the project, the others come after those of the file, with the values that the units had. |
+| `units` | One per line, in the order the importer produced them. In a batch that was added later, only those that the project did not have, or that got other values with it (`SPEC.md` §2.7). |
 
 - Unit ids are unique within the file. Another batch can have the same ones, for example with
   corrected text; §5.11 says which one counts.
+- If the source file has no ids, a unit is called by its row: `r5`. In a batch that was added later
+  this comes after eight hexadecimal digits of a hash of all fields, ids and values that the
+  importer produced, and `|`: `5f2c9a1e|r5`. So the same file always gives the same ids, and another
+  one gives others.
 - All field values are strings. They are stored exactly as imported and are **never
   transformed afterwards** (this is what will keep character offsets valid when span
   coding is added).

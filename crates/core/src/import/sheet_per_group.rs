@@ -182,6 +182,7 @@ fn run(tables: &Tables, r: Resolved) -> Result<Imported> {
                 .collect::<Vec<_>>()
                 .join(", "),
         )?,
+        numbered: r.list("id_columns").is_empty(),
         options: r.into_options(),
         skipped: table::skipped([("empty rows", empty_rows)]),
         warnings,

@@ -6,6 +6,8 @@
  */
 import init, * as wasm from "./pkg/annotation_station_wasm.js";
 import type { About } from "./types/About";
+import type { Adding } from "./types/Adding";
+import type { Addition } from "./types/Addition";
 import type { Command } from "./types/Command";
 import type { CommentedOn } from "./types/CommentedOn";
 import type { CoreError as CoreErrorData } from "./types/CoreError";
@@ -220,6 +222,34 @@ export class ImportJob {
 		);
 	}
 
+	/** Those of the answers given for another file that can be given for this one, too. */
+	optionsLike(importer: string, answers: Options): Options {
+		return JSON.parse(call(() => this.inner.optionsLike(importer, JSON.stringify(answers))));
+	}
+
+	/** What of the file is new to a project. */
+	compare(session: Session, importer: string, chosen: Options): Addition {
+		const options = JSON.stringify(chosen);
+		return JSON.parse(call(() => this.inner.compare(session.inner, importer, options)));
+	}
+
+	/** Every file of a project with the units added to it. The session stays as it is. */
+	addTo(
+		session: Session,
+		importer: string,
+		chosen: Options,
+		how: Adding,
+		nowMs: number,
+		entropy: Uint8Array,
+	): ProjectFile[] {
+		const options = JSON.stringify(chosen);
+		return call(() =>
+			takeFiles(
+				this.inner.addTo(session.inner, importer, options, JSON.stringify(how), nowMs, entropy),
+			),
+		);
+	}
+
 	free(): void {
 		this.inner.free();
 	}
@@ -229,7 +259,8 @@ type ResultOf<Q extends Query> = Extract<QueryResult, { query: Q["query"] }>;
 
 /** One opened project as seen by one coder (crates/core/ARCHITECTURE.md §5). */
 export class Session {
-	private constructor(private readonly inner: wasm.Session) {}
+	/** `inner` is only for this module. */
+	private constructor(readonly inner: wasm.Session) {}
 
 	/** Opens a project from all of its files; a damaged one refuses the whole project. */
 	static open(files: ProjectFile[], nowMs: number): Session {

@@ -27,7 +27,7 @@ use crate::format::export::Origin;
 use crate::format::project::ProjectJson;
 use crate::ids::{BatchId, CodebookId, CoderId, CommentId, NodeId, UnitId, nth};
 use crate::merge::{CommentedOn, Effective};
-use crate::model::{CopyNumber, MAX_TEXT, MAX_TIME_MS, Stamp, check_text};
+use crate::model::{CopyNumber, MAX_TEXT, Stamp, check_text, next_stamp};
 use crate::project::Project;
 use crate::session::{Session, check_now};
 use crate::setup::Setup;
@@ -361,12 +361,7 @@ impl Incoming {
                 "there is still something to decide",
             ));
         }
-        let t = now_ms.max(self.clock.saturating_add(1));
-        if t > MAX_TIME_MS {
-            return Err(CoreError::invalid_request(
-                "no stamp is left: a file's clock is at the end of time",
-            ));
-        }
+        let t = next_stamp(self.clock, now_ms)?;
         let copies = &self.basis.copies;
         let mut coders = Docs::clone(&copies.joined);
         let mine = coders

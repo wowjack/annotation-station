@@ -4,7 +4,6 @@
 1. Per-code keyboard shortcuts. A personal preference; needs no format change
 1. Agreement at group level; pooled κ; set-based α. Statistics are generic over categories; roll-up already exists for summaries
 1. Project encryption (a key pasted per project). Would wrap the existing documents in a new `format`; storage only sees bytes
-1. Re-import / data updates. Unit ids are stable and chosen from id columns
 1. Folder-of-files importer; other encodings; other layouts. The importer interface
 1. Offline installation (PWA). The app is already static and makes no network requests at run time
 1. A shared folder that delivers files. It would offer teammates' newer files for merging, as opening their `.zip` does

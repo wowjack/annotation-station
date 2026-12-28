@@ -3,9 +3,11 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
+mod common;
+
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::{ProjectFile, batch, codebook_file, project};
-use annotation_station_core::import::ImportJob;
+use annotation_station_core::import::{Adding, ImportJob};
 use annotation_station_core::options::{OptionValue, Options};
 use annotation_station_core::session::Session;
 use proptest::prelude::*;
@@ -17,14 +19,33 @@ const IMPORTERS: [&str; 3] = ["long-table", "wide-table", "sheet-per-group"];
 fn exercise(name: &str, bytes: Vec<u8>, options: &Options) {
     let mut job = ImportJob::new();
     job.add_file(name, bytes, 1).unwrap();
+    let (session, _) = common::coder("Ana", &common::Pool::default(), 1);
     for importer in IMPORTERS {
-        let _ = job.options(importer, options);
+        let form = job.options(importer, options);
+        let like = job.options_like(importer, options);
+        assert_eq!(form.is_ok(), like.is_ok());
         if let Ok(preview) = job.preview(importer, options) {
             let setup = preview.default_setup;
             job.create_project(importer, options, "p", &setup, 1, [7; 16])
                 .unwrap();
+            add(&job, &session, importer, options, preview.total);
         }
     }
+}
+
+/// Adds the units of a file to a project, which then has all of them.
+fn add(job: &ImportJob, s: &Session, importer: &str, options: &Options, total: usize) {
+    let all = Adding {
+        update: true,
+        repeat: true,
+    };
+    let before = job.compare(s, importer, options).unwrap();
+    let of = [before.new, before.same, before.changed, before.repeated];
+    assert_eq!(of.iter().sum::<usize>(), total);
+    let files = job.add_to(s, importer, options, all, 2, [7; 16]).unwrap();
+    let with = Session::open(&files, 2).unwrap();
+    let after = job.compare(&with, importer, options).unwrap();
+    assert_eq!(after.same, total);
 }
 
 fn option_value() -> impl Strategy<Value = OptionValue> {

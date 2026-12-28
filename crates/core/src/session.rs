@@ -15,7 +15,9 @@ use crate::format::ProjectFile;
 use crate::format::coder::{self, CoderDoc};
 use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::{Effective, SetupEntry, StateFlag};
-use crate::model::{CopyNumber, Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, Stamp, check_text};
+use crate::model::{
+    CopyNumber, Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, Stamp, check_text, next_stamp,
+};
 use crate::project::Project;
 use crate::query::{self, Query, QueryResult};
 use crate::setup::Setup;
@@ -167,7 +169,7 @@ impl Session {
                 .ok_or_else(|| {
                     CoreError::invalid_request("no free coder id was found; try again")
                 })?;
-                self.clock = self.next_stamp(now_ms)?;
+                self.clock = next_stamp(self.clock, now_ms)?;
                 let name = Reg::new(self.clock, name);
                 let doc = CoderDoc::new(self.project.info.project.clone(), id.clone(), name);
                 self.project.coders.insert(id.clone(), doc);
@@ -182,16 +184,6 @@ impl Session {
     /// The number of this copy, for [`Identity::Existing`] the next time.
     pub fn copy(&self) -> CopyNumber {
         self.copy
-    }
-
-    fn next_stamp(&self, now_ms: u64) -> Result<u64> {
-        let t = now_ms.max(self.clock.saturating_add(1));
-        if t > MAX_TIME_MS {
-            return Err(CoreError::invalid_request(
-                "no stamp is left: a file's clock is at the end of time",
-            ));
-        }
-        Ok(t)
     }
 
     /// Applies one user action as the current coder, with one stamp.
@@ -219,7 +211,7 @@ impl Session {
         };
         let plan = command::plan(&command, &ctx)?;
         if !plan.writes.is_empty() {
-            let t = self.next_stamp(now_ms)?;
+            let t = next_stamp(self.clock, now_ms)?;
             let mut mine = mine.clone();
             let copy = self.copy;
             command::apply(plan.writes, Stamp { t, copy }, &mut mine);

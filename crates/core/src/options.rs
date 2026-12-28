@@ -131,6 +131,18 @@ pub fn resolve(specs: &[OptionSpec], chosen: &Options) -> Result<Resolved> {
     Ok(Resolved(out))
 }
 
+/// Those of the answers to an earlier form of this kind that can be given again. Where everything
+/// is chosen unless one says otherwise, that is so again, for what there is to choose from now.
+pub fn fitting(specs: &[OptionSpec], answers: &Options) -> Options {
+    let all_by_default = |kind: &OptionKind| matches!(kind, OptionKind::MultiChoice { default, .. } if !default.is_empty());
+    let fits = |key: &str, value: &OptionValue| {
+        let mut specs = specs.iter().filter(|spec| spec.key == key);
+        specs.any(|spec| !all_by_default(&spec.kind) && resolve_one(spec, Some(value)).is_ok())
+    };
+    let answers = answers.iter().filter(|(key, value)| fits(key, value));
+    answers.map(|(k, v)| (k.clone(), v.clone())).collect()
+}
+
 fn resolve_one(spec: &OptionSpec, value: Option<&OptionValue>) -> Result<Option<OptionValue>> {
     let fail = |message: String| Err(CoreError::invalid_request(message).with("option", &spec.key));
     let label = &spec.label;
@@ -310,6 +322,28 @@ mod tests {
             let err = resolve(&specs(), &options).unwrap_err();
             assert_eq!(err.code, ErrorCode::InvalidRequest, "{options:?}");
         }
+    }
+
+    #[test]
+    fn earlier_answers_are_given_again_where_they_fit() {
+        let mut specs = specs();
+        let row = ("row", OptionValue::Integer(3));
+        let ids = ("ids", list(&["b"]));
+        let earlier = chosen(&[
+            row.clone(),
+            ids.clone(),
+            ("questions", list(&["a", "z"])),
+            ("sheet", OptionValue::Text("c".into())),
+            ("nope", OptionValue::Flag(true)),
+        ]);
+        assert_eq!(fitting(&specs, &earlier), chosen(&[row.clone(), ids]));
+        // Where all are chosen to begin with, those that are there now are.
+        for spec in specs.iter_mut().filter(|s| s.key == "ids") {
+            if let OptionKind::MultiChoice { default, .. } = &mut spec.kind {
+                *default = vec!["a".into(), "b".into()];
+            }
+        }
+        assert_eq!(fitting(&specs, &earlier), chosen(&[row]));
     }
 
     #[test]

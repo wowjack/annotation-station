@@ -99,6 +99,7 @@ crates/core/src/
 ├─ diff.rs             what changed between two texts
 ├─ import/
 │  ├─ mod.rs           Importer trait, registry, ImportJob, Preview
+│  ├─ adding.rs        adding the units of a file to a project (§11.5)
 │  ├─ tabular.rs       CSV / TSV / XLSX → raw tables
 │  ├─ table.rs         what the table importers share: headers, row ids, limits, forms
 │  ├─ long_table.rs
@@ -121,8 +122,8 @@ depends on `session`, `view`, `agreement`, `summary`; `project` depends only on 
 `data`; `data` depends on `format::batch` and `merge::winner`; `format::coder` checks a coder's
 file against `data`; `comments` depends on `merge`, and both
 `command` and `query` use it; `export` is like `query` and uses it,
-so that a file holds the figures the screen shows. `import` depends only on `model`,
-`format` and `options`. `options` depends
+so that a file holds the figures the screen shows. The importers depend only on `model`,
+`format` and `options`; `import/adding.rs` also depends on `session`. `options` depends
 only on `error`, so `format` (which records import options) and `setup`
 (renderer options) can use it. `codes_column` depends on `merge` and `setup`; the session adds
 its coder after each rebuild.
@@ -260,7 +261,7 @@ Rules the implementation must keep:
 
 ### 5.3 The WASM surface
 
-`crates/wasm` exports one class and a few free functions. Structured values cross the
+`crates/wasm` exports a few classes and free functions. Structured values cross the
 boundary as **JSON strings**; file contents cross as **byte arrays**.
 
 | Export | Maps to |
@@ -275,6 +276,8 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | importer registry listing |
 | `new ImportJob()`, `.addFile(name, bytes)`, `.options(importer, chosenJson) → string`, `.preview(importer, chosenJson) → string`, `.createProject(importer, chosenJson, name, setupJson, nowMs, entropy) → ProjectFiles` | `import::*` |
+| `.optionsLike(importer, answersJson) → string`, `.compare(session, importer, chosenJson) → string`, `.addTo(session, importer, chosenJson, howJson, nowMs, entropy) → ProjectFiles` | the same job, for units that are added to the session's project (§11.5) |
+| `Incoming.open(session, zip, decisionsJson)`, `.overview(nowMs)`, `.list(filterJson, page)`, `.detail(aboutJson)`, `.decisions()` → string, `.decide(whichJson, choiceJson)`, `.note(onJson, text)`, `.accept(nowMs, entropy) → Merged` (`files() → ProjectFiles`, `coded() → string`) | `incoming::Incoming` (§8.1) |
 | `unpackBundle(bytes) → ProjectFiles` | `export::bundle::unpack`, which checks them all |
 | `new ProjectFiles()`, `.add(path, bytes)`, `.zip() → Uint8Array` | files to open; `export::bundle::pack_as_is`: files as they are, unread, for a project this version cannot open |
 | `diffLines(old, new) → string`, `diffWords(old, new) → string` | `diff::lines`, `diff::words` |
@@ -695,6 +698,7 @@ pub trait Importer: Sync {
 
 pub struct SourceFile<'a> { pub name: &'a str, pub bytes: &'a [u8], pub modified: u64 }
 pub struct Imported { pub dataset: Dataset, pub options: Options /* resolved, recorded */,
+                      pub numbered: bool /* units are only called by their rows */,
                       pub skipped: Vec<Skipped /* reason, count */>, pub warnings: Vec<String> }
 
 // options.rs
@@ -710,6 +714,8 @@ pub enum OptionKind {                                                 // JSON ta
 pub struct Choice { pub value: String, pub label: String }
 pub type Options = BTreeMap<String, OptionValue>;   // Text | List | Integer | Flag (untagged)
 pub fn resolve(specs: &[OptionSpec], chosen: &Options) -> Result<Resolved, CoreError>;
+/// Those of the answers given for another file that can be given here too.
+pub fn fitting(specs: &[OptionSpec], answers: &Options) -> Options;
 ```
 
 Importers return `CoreError` like the rest of the core (code `import_failed`,
@@ -772,6 +778,32 @@ The three v1 importers, their options and exact unit construction are specified 
 
 Nothing in the web app changes: the importer picker, options form and preview are
 generic.
+
+### 11.5 Adding units to a project (`adding.rs`)
+
+SPEC §2.7 says what becomes of each unit of the file. `ImportJob` has three functions for it:
+
+- `options_like(importer, answers)` gives the answers to start the form with: those of an earlier
+  import, without the ones that the form for this file does not accept. A list that has all of them
+  by default, like the sheets of a workbook, starts with all of this file's.
+- `compare(session, importer, chosen)` gives an `Addition`: how many units are what to the project
+  (`Known`), the first of each kind, and which fields only one side has.
+- `add_to(session, importer, chosen, how, now, entropy)` gives every file of the project with one
+  batch more. Like `Incoming::accept`, it leaves the session alone and reads what it made before
+  handing it out: the web app stores the files and opens the project again.
+
+Units are found **by id** first. A unit whose id the project does not have is looked for **by its
+values**, without the empty ones and whatever order the fields are in, among the units that the file
+does not name; also among those left out. Each of those is found once, so three equal rows beside
+two equal units are two repeated ones and a new one.
+
+Units that are only called by their rows (`Imported.numbered`) get a hash of all the importer made
+of the file before their ids (`told_apart`; FORMATS §3), so that row 5 of this file is never taken
+for row 5 of another one.
+
+The new batch is stamped above everything seen, so its versions of units count by themselves
+(FORMATS §5.11). Only where somebody has decided for one version of a unit does `add_to` write that
+this one counts, into the document of whoever adds it.
 
 ## 12. Summaries (`summary.rs`)
 
@@ -936,6 +968,8 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   makes a difference; a copy that has all of mine comes in as it is; and once one of them has
   everybody's files and the others have that one's, all copies are the same. A failure tells what
   everybody did.
+- **Adding units** (`tests/adding.rs`): every row of the table in SPEC §2.7, columns that only one
+  side has, files without ids, two people who add the same file, and limits.
 - **Merging, case by case** (`tests/incoming.rs`): every row of the table in SPEC §3.8, taken in and
   left out, and every way to settle a conflict, with the people and copies of
   `tests/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in

@@ -1,6 +1,7 @@
 //! Importers: how a source file becomes units (`crates/core/ARCHITECTURE.md` §11), and
-//! the import job that turns the result into a new project's files.
+//! the import job that makes a project of them, or adds them to one.
 
+mod adding;
 mod long_table;
 mod sheet_per_group;
 mod table;
@@ -16,9 +17,12 @@ use crate::format::ProjectFile;
 use crate::format::batch::{self, Batch, ImportRecipe, SourceInfo};
 use crate::format::project::{self, MAX_TIME_MS, ProjectJson};
 use crate::ids::{BatchId, ProjectId, other_half};
-use crate::model::Dataset;
-use crate::options::{OptionSpec, Options};
+use crate::model::{Dataset, Unit};
+use crate::options::{OptionSpec, Options, fitting};
+use crate::session::Session;
 use crate::setup::Setup;
+
+pub use adding::{Adding, Addition, ChangedField, ChangedUnit};
 
 /// Size of a source file (FORMATS §1.6): 50 MB, counted as 50 × 2^20 bytes.
 pub const MAX_SOURCE_BYTES: usize = 50 * 1024 * 1024;
@@ -40,6 +44,8 @@ pub struct Imported {
     pub dataset: Dataset,
     /// The options used, defaults included, as recorded in the data file.
     pub options: Options,
+    /// Whether the units are only called by where they are in the file, for want of id columns.
+    pub numbered: bool,
     pub skipped: Vec<Skipped>,
     pub warnings: Vec<String>,
 }
@@ -132,11 +138,20 @@ pub struct Preview {
 #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
 pub struct PreviewUnit {
     pub id: String,
-    /// Aligned with [`Preview::fields`].
+    /// Aligned with the fields of the file.
     pub values: Vec<String>,
 }
 
-/// The source files of a new project and what the user chose to do with them.
+impl PreviewUnit {
+    fn of(unit: &Unit) -> Self {
+        Self {
+            id: unit.id.to_string(),
+            values: unit.values.clone(),
+        }
+    }
+}
+
+/// Source files and what the user chose to do with them.
 #[derive(Debug, Default)]
 pub struct ImportJob {
     files: Vec<OwnedFile>,
@@ -209,21 +224,38 @@ impl ImportJob {
         importer.options(&self.sources(importer)?, chosen)
     }
 
-    pub fn preview(&self, importer: &str, chosen: &Options) -> Result<Preview> {
+    /// Those of the answers given for another file that can be given for these, too.
+    pub fn options_like(&self, importer: &str, answers: &Options) -> Result<Options> {
+        Ok(fitting(&self.options(importer, answers)?, answers))
+    }
+
+    fn import(&self, importer: &str, chosen: &Options) -> Result<Imported> {
         let importer = self::importer(importer)?;
-        let imported = importer.import(&self.sources(importer)?, chosen)?;
+        importer.import(&self.sources(importer)?, chosen)
+    }
+
+    /// Where units come from that were read with these options.
+    fn recipe(&self, importer: &str, options: &Options) -> ImportRecipe {
+        let source = |file: &OwnedFile| SourceInfo {
+            name: file.name.clone(),
+            size: file.bytes.len() as u64,
+            modified: file.modified,
+        };
+        ImportRecipe {
+            importer: importer.to_owned(),
+            options: options.clone(),
+            sources: self.files.iter().map(source).collect(),
+        }
+    }
+
+    pub fn preview(&self, importer: &str, chosen: &Options) -> Result<Preview> {
+        let imported = self.import(importer, chosen)?;
         let dataset = &imported.dataset;
         Ok(Preview {
             default_setup: Setup::default_for(dataset.fields()),
             fields: dataset.fields().to_vec(),
-            units: dataset
-                .units()
-                .iter()
-                .take(PREVIEW_UNITS)
-                .map(|u| PreviewUnit {
-                    id: u.id.to_string(),
-                    values: u.values.clone(),
-                })
+            units: (dataset.units().iter().take(PREVIEW_UNITS))
+                .map(PreviewUnit::of)
                 .collect(),
             total: dataset.len(),
             skipped: imported.skipped,
@@ -249,9 +281,7 @@ impl ImportJob {
                 "the current time is out of range",
             ));
         }
-        let importer_ref = self::importer(importer)?;
-        let sources = self.sources(importer_ref)?;
-        let imported = importer_ref.import(&sources, chosen)?;
+        let imported = self.import(importer, chosen)?;
         setup.validate(imported.dataset.fields())?;
         let project = ProjectJson {
             project: ProjectId::generate(&entropy),
@@ -266,18 +296,7 @@ impl ImportJob {
             id: BatchId::generate(&other_half(&entropy)),
             added: now_ms,
             by: None,
-            import: ImportRecipe {
-                importer: importer.to_owned(),
-                options: imported.options,
-                sources: sources
-                    .iter()
-                    .map(|s| SourceInfo {
-                        name: s.name.to_owned(),
-                        size: s.bytes.len() as u64,
-                        modified: s.modified,
-                    })
-                    .collect(),
-            },
+            import: self.recipe(importer, &imported.options),
             dataset: Arc::new(imported.dataset),
         };
         Ok(vec![
@@ -287,5 +306,38 @@ impl ImportJob {
             },
             batch::file(&batch),
         ])
+    }
+
+    /// The units as they are called when they are added to a project.
+    fn import_more(&self, importer: &str, chosen: &Options) -> Result<Imported> {
+        let mut imported = self.import(importer, chosen)?;
+        if imported.numbered {
+            imported.dataset = adding::told_apart(&imported.dataset)?;
+        }
+        Ok(imported)
+    }
+
+    /// What of the files is new to the session's project (SPEC §2.7).
+    pub fn compare(&self, session: &Session, importer: &str, chosen: &Options) -> Result<Addition> {
+        Ok(adding::preview(
+            session,
+            self.import_more(importer, chosen)?,
+        ))
+    }
+
+    /// Every file of the session's project with these units added by its coder. The session does
+    /// not change.
+    pub fn add_to(
+        &self,
+        session: &Session,
+        importer: &str,
+        chosen: &Options,
+        how: Adding,
+        now_ms: u64,
+        entropy: [u8; 16],
+    ) -> Result<Vec<ProjectFile>> {
+        let imported = self.import_more(importer, chosen)?;
+        let recipe = self.recipe(importer, &imported.options);
+        adding::add(session, &imported, recipe, how, now_ms, &entropy)
     }
 }

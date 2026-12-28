@@ -2,6 +2,6 @@
 
 export type PreviewUnit = { id: string, 
 /**
- * Aligned with [`Preview::fields`].
+ * Aligned with the fields of the file.
  */
 values: Array<string>, };
