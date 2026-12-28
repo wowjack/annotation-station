@@ -14,7 +14,7 @@ use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
-use crate::error::{CoreError, Result};
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::export::{self, Origin};
 use crate::format::{ProjectFile, batch, coder, project};
 use crate::ids::truncate;
@@ -194,10 +194,10 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         }
         declared.push((i, path, entry.size()));
     }
-    check(
-        declared.iter().map(|(_, p, size)| (p.as_str(), *size)),
-        limits,
-    )?;
+    let sizes = declared.iter().map(|(_, p, size)| (p.as_str(), *size));
+    if let Err(e) = check(sizes, limits) {
+        return Err(of_another_version(&mut zip, &declared, limits).unwrap_or(e));
+    }
 
     let mut left = limits.total;
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
@@ -208,21 +208,15 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         } else {
             left
         };
-        let mut out = Vec::new();
-        let entry = zip.by_index(i).map_err(damaged)?;
-        let read = entry
-            .take(limit + 1)
-            .read_to_end(&mut out)
-            .map_err(damaged)? as u64;
-        if read > limit {
+        let Some(bytes) = inflate(&mut zip, i, limit)? else {
             return Err(if is_coder && limit == limits.coder_file {
                 too_big(&path)
             } else {
                 too_big_together()
             });
-        }
-        left -= read;
-        if files.insert(path, out).is_some() {
+        };
+        left -= bytes.len() as u64;
+        if files.insert(path, bytes).is_some() {
             return Err(damaged("two files have the same name"));
         }
     }
@@ -233,10 +227,33 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         .collect())
 }
 
+/// Inflates one file; `None` if it has more than `limit` bytes, whatever the archive claims.
+fn inflate(zip: &mut ZipArchive<Cursor<&[u8]>>, i: usize, limit: u64) -> Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::new();
+    let entry = zip.by_index(i).map_err(damaged)?;
+    let read = entry
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(damaged)? as u64;
+    Ok((read <= limit).then_some(bytes))
+}
+
+/// That a version made the bundle which this one cannot open, if its `project.json` says so. Such a
+/// bundle can have other paths and sizes, and this is why.
+fn of_another_version(
+    zip: &mut ZipArchive<Cursor<&[u8]>>,
+    declared: &[(usize, String, u64)],
+    limits: Limits,
+) -> Option<CoreError> {
+    let (i, path, _) = declared.iter().find(|(_, path, _)| path == project::PATH)?;
+    let bytes = inflate(zip, *i, limits.total).ok()??;
+    let e = project::parse(&bytes).err()?;
+    matches!(e.code, ErrorCode::OlderVersion | ErrorCode::NewerVersion).then(|| e.in_file(path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::ErrorCode;
 
     const SMALL: Limits = Limits {
         coder_file: 1000,

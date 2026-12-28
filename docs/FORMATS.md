@@ -983,7 +983,8 @@ hyphens, and the day where it was made, as `YYYY-MM-DD`. Without `by` it is `<pr
 
 Reading a bundle accepts **only** these paths (anything else is an error), applies the
 limits of §1.6 to the uncompressed sizes, and validates every file. Links, encrypted entries and
-repeated names are errors too. One invalid file refuses the whole bundle.
+repeated names are errors too. One invalid file refuses the whole bundle. If `project.json` is from a
+version that this one cannot open, that is the reason given, also when there are other paths.
 
 So that a project folder zipped by hand opens too, reading one
 

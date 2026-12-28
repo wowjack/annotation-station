@@ -18,7 +18,7 @@ use annotation_station_core::VERSION;
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::export::{ExportRequest, Exported, bundle};
 use annotation_station_core::format::export::{self as export_note, Origin};
-use annotation_station_core::format::{ProjectFile, codebook_file};
+use annotation_station_core::format::{FORMAT_VERSION, ProjectFile, codebook_file};
 use annotation_station_core::ids::{CoderId, ProjectId};
 use annotation_station_core::session::{Identity, Session};
 use calamine::{Data, Reader, Xlsx};
@@ -491,6 +491,40 @@ fn only_the_paths_of_a_project_are_accepted() {
     .unwrap();
     let e = bundle::unpack(&zip.finish().unwrap().into_inner()).unwrap_err();
     assert!(e.message.contains("not a file"), "{}", e.message);
+}
+
+/// It can have other paths, which is not what is wrong with it.
+#[test]
+fn a_bundle_of_another_version_is_refused_for_that() {
+    let project = String::from_utf8(folder()[0].bytes.clone()).unwrap();
+    let ours = format!("\"version\": \"{FORMAT_VERSION}\"");
+    assert!(project.contains(&ours));
+    let refused = |version: &str, around: &str, path: &str| {
+        let project = project.replace(&ours, &format!("\"version\": {version}"));
+        let entries = [
+            (format!("{around}{path}"), "{}"),
+            (format!("{around}project.json"), project.as_str()),
+        ];
+        let entries = entries.each_ref().map(|(p, b)| (p.as_str(), b.as_bytes()));
+        bundle::unpack(&zip(&entries)).unwrap_err()
+    };
+    for around in ["", "study/"] {
+        for (version, path, code, message) in [
+            ("4", "data/units.json", ErrorCode::OlderVersion, "1.x"),
+            ("\"2.0\"", "data/units.json", ErrorCode::OlderVersion, "2.0"),
+            ("\"99.0\"", "media/1.png", ErrorCode::NewerVersion, "99.0"),
+        ] {
+            let e = refused(version, around, path);
+            assert_eq!(e.code, code, "{}", e.message);
+            let message = format!("project.json: saved by Annotation Station {message}");
+            assert!(e.message.starts_with(&message), "{}", e.message);
+        }
+        // Otherwise the path is what is wrong.
+        for version in [format!("\"{FORMAT_VERSION}\""), "true".to_owned()] {
+            let e = refused(&version, around, "data/units.json");
+            assert!(e.message.contains("not part of a project"), "{}", e.message);
+        }
+    }
 }
 
 /// For a project that this version cannot open.
