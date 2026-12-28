@@ -148,7 +148,7 @@ pub fn write(batch: &Batch) -> Vec<u8> {
     }
     struct Fields<'a>(&'a [String], &'a Unit);
     impl Serialize for Fields<'_> {
-        fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
             s.collect_map(self.0.iter().zip(&self.1.values))
         }
     }

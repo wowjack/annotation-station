@@ -88,9 +88,7 @@ const NOTICED: [Part; 5] = [
 ];
 
 /// The comments on each node, no two of one with the same id.
-fn code_comments<'de, D: Deserializer<'de>>(
-    d: D,
-) -> std::result::Result<BTreeMap<NodeId, Comments>, D::Error> {
+fn code_comments<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<NodeId, Comments>, D::Error> {
     #[derive(Deserialize)]
     struct On(#[serde(deserialize_with = "Strict::read")] Comments);
     let on_nodes = unique_map(d)?.into_iter();

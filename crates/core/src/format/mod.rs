@@ -103,7 +103,7 @@ pub(crate) fn parse_versioned<T: DeserializeOwned>(
         fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
             f.write_str("an object")
         }
-        fn visit_map<A: MapAccess<'de>>(self, map: A) -> std::result::Result<T, A::Error> {
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<T, A::Error> {
             T::deserialize(MapAccessDeserializer::new(WithoutHeader(map)))
         }
     }
@@ -124,7 +124,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for WithoutHeader<A> {
     fn next_key_seed<K: DeserializeSeed<'de>>(
         &mut self,
         seed: K,
-    ) -> std::result::Result<Option<K::Value>, A::Error> {
+    ) -> Result<Option<K::Value>, A::Error> {
         while let Some(name) = self.0.next_key::<String>()? {
             if name != "format" && name != "version" {
                 return seed.deserialize(StringDeserializer::new(name)).map(Some);
@@ -134,10 +134,7 @@ impl<'de, A: MapAccess<'de>> MapAccess<'de> for WithoutHeader<A> {
         Ok(None)
     }
 
-    fn next_value_seed<V: DeserializeSeed<'de>>(
-        &mut self,
-        seed: V,
-    ) -> std::result::Result<V::Value, A::Error> {
+    fn next_value_seed<V: DeserializeSeed<'de>>(&mut self, seed: V) -> Result<V::Value, A::Error> {
         self.0.next_value_seed(seed)
     }
 }

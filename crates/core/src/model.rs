@@ -9,7 +9,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::error::{CoreError, Result};
 use crate::format::json::{canonical, exactly};
-use crate::ids::{UnitId, truncate};
+use crate::ids::{UnitId, is_its_text, truncate};
 
 /// Units in a project (FORMATS §1.6).
 pub const MAX_UNITS: usize = 20_000;
@@ -50,7 +50,7 @@ impl CopyNumber {
     }
 
     /// For the member `c` of a register, which is left out for the first copy.
-    fn another<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+    fn another<'de, D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let number = Self::deserialize(d)?;
         if number.is_first() {
             return Err(D::Error::custom("\"c\" is left out for the first copy"));
@@ -61,7 +61,7 @@ impl CopyNumber {
 
 impl TryFrom<u32> for CopyNumber {
     type Error = String;
-    fn try_from(n: u32) -> std::result::Result<Self, String> {
+    fn try_from(n: u32) -> Result<Self, String> {
         if n == 0 || Self::OTHERS.contains(&n) {
             Ok(Self(n))
         } else {
@@ -151,8 +151,7 @@ impl<T> Reg<T> {
 }
 
 /// A color: `#rrggbb` in lowercase hex.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
@@ -178,24 +177,7 @@ impl Color {
     }
 }
 
-impl TryFrom<String> for Color {
-    type Error = CoreError;
-    fn try_from(s: String) -> Result<Self> {
-        Self::parse(&s)
-    }
-}
-
-impl From<Color> for String {
-    fn from(c: Color) -> String {
-        c.0
-    }
-}
-
-impl fmt::Display for Color {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+is_its_text!(Color);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -102,4 +102,4 @@ impl fmt::Display for CoreError {
 
 impl std::error::Error for CoreError {}
 
-pub type Result<T> = std::result::Result<T, CoreError>;
+pub type Result<T, E = CoreError> = std::result::Result<T, E>;

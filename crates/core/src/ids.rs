@@ -1,9 +1,5 @@
 //! Identifiers (FORMATS §1.3).
 
-use std::fmt;
-
-use serde::{Deserialize, Serialize};
-
 use crate::error::{CoreError, Result};
 use crate::model::NodeKind;
 
@@ -44,11 +40,34 @@ fn is_suffix(s: &str) -> bool {
     s.len() == SUFFIX_LEN && s.bytes().all(|b| CROCKFORD.contains(&b))
 }
 
+/// Lets a type with `parse` and `as_str` be read, written and shown as its text.
+macro_rules! is_its_text {
+    ($name:ty) => {
+        impl serde::Serialize for $name {
+            fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+                s.serialize_str(self.as_str())
+            }
+        }
+
+        impl<'de> serde::Deserialize<'de> for $name {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                Self::parse(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str(self.as_str())
+            }
+        }
+    };
+}
+pub(crate) use is_its_text;
+
 macro_rules! prefixed_id {
     ($(#[$doc:meta])* $name:ident, $prefix:literal, $what:literal) => {
         $(#[$doc])*
-        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-        #[serde(try_from = "String", into = "String")]
+        #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
         #[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, export_to = "types.ts", type = "string"))]
         pub struct $name(String);
 
@@ -75,24 +94,7 @@ macro_rules! prefixed_id {
             }
         }
 
-        impl TryFrom<String> for $name {
-            type Error = CoreError;
-            fn try_from(s: String) -> Result<Self> {
-                Self::parse(&s)
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(id: $name) -> String {
-                id.0
-            }
-        }
-
-        impl fmt::Display for $name {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(&self.0)
-            }
-        }
+        is_its_text!($name);
     };
 }
 
@@ -149,8 +151,7 @@ impl CodebookId {
 
 /// A codebook node: a code or a group. The kind is the id's prefix, so it can never
 /// change and two coders can never disagree about it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
@@ -212,18 +213,9 @@ impl PartialOrd for NodeId {
     }
 }
 
-impl TryFrom<String> for NodeId {
-    type Error = CoreError;
-    fn try_from(s: String) -> Result<Self> {
-        Self::parse(&s)
-    }
-}
-
-impl From<NodeId> for String {
-    fn from(id: NodeId) -> String {
-        id.as_str().to_owned()
-    }
-}
+is_its_text!(NodeId);
+is_its_text!(CoderId);
+is_its_text!(UnitId);
 
 impl From<CodeId> for NodeId {
     fn from(c: CodeId) -> Self {
@@ -237,16 +229,9 @@ impl From<GroupId> for NodeId {
     }
 }
 
-impl fmt::Display for NodeId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
 /// A coder: a slug of their name, `-`, and four hex digits (`alex-7f3a`). Identity comes
 /// from the `coder` member of a file, never from its name.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
@@ -338,29 +323,9 @@ pub(crate) fn slug(name: &str, fallback: &str) -> String {
     }
 }
 
-impl TryFrom<String> for CoderId {
-    type Error = CoreError;
-    fn try_from(s: String) -> Result<Self> {
-        Self::parse(&s)
-    }
-}
-
-impl From<CoderId> for String {
-    fn from(id: CoderId) -> String {
-        id.0
-    }
-}
-
-impl fmt::Display for CoderId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
 /// A unit: an opaque string of 1–500 bytes without control characters, chosen by the
 /// importer.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
@@ -391,25 +356,6 @@ impl UnitId {
 
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-}
-
-impl TryFrom<String> for UnitId {
-    type Error = CoreError;
-    fn try_from(s: String) -> Result<Self> {
-        Self::parse(&s)
-    }
-}
-
-impl From<UnitId> for String {
-    fn from(id: UnitId) -> String {
-        id.0
-    }
-}
-
-impl fmt::Display for UnitId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
     }
 }
 

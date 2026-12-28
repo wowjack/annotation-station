@@ -7,12 +7,11 @@ pub mod natural;
 pub mod place;
 
 use std::collections::BTreeSet;
-use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::ids::{CoderId, NodeId, UnitId, truncate};
+use crate::ids::{CoderId, NodeId, UnitId, is_its_text, truncate};
 
 /// Fields to group or to sort by.
 pub const MAX_KEYS: usize = 5;
@@ -91,8 +90,7 @@ pub enum Scope {
 }
 
 /// Whose work a filter looks at. `anyone` is every coder together.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "String")]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 #[cfg_attr(
     feature = "typegen",
     derive(ts_rs::TS),
@@ -105,34 +103,27 @@ pub enum Who {
     Coder(CoderId),
 }
 
-impl TryFrom<String> for Who {
-    type Error = CoreError;
-    fn try_from(s: String) -> Result<Self> {
-        Ok(match s.as_str() {
+impl Who {
+    pub fn parse(s: &str) -> Result<Self> {
+        Ok(match s {
             "me" => Self::Me,
             "anyone" => Self::Anyone,
             "consensus" => Self::Consensus,
             other => Self::Coder(CoderId::parse(other)?),
         })
     }
-}
 
-impl From<Who> for String {
-    fn from(w: Who) -> String {
-        w.to_string()
-    }
-}
-
-impl fmt::Display for Who {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    pub fn as_str(&self) -> &str {
         match self {
-            Self::Me => f.write_str("me"),
-            Self::Anyone => f.write_str("anyone"),
-            Self::Consensus => f.write_str("consensus"),
-            Self::Coder(c) => f.write_str(c.as_str()),
+            Self::Me => "me",
+            Self::Anyone => "anyone",
+            Self::Consensus => "consensus",
+            Self::Coder(coder) => coder.as_str(),
         }
     }
 }
+
+is_its_text!(Who);
 
 /// Refuses a field the project does not have.
 pub(crate) fn check_field(name: &str, fields: &[String]) -> Result<()> {
