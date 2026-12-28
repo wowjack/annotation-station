@@ -433,6 +433,36 @@ def test_a_merge_that_cannot_be_stored_changes_nothing(team: tuple[Page, Page]) 
     assert files(ana) != before
 
 
+def test_a_long_list_of_changes_fits_the_window(team: tuple[Page, Page]) -> None:
+    ana, bo = team
+    add_node(bo, "code", "Relief")
+    apply(bo, "Relief", "r1", "r2", "r,3", "r4", "r5", "r6", "r7")
+    take_up(ana, project_file(bo))
+    changes = ana.get_by_test_id("merge-item")
+    expect(changes).to_have_count(8)
+    longer = "e => e.scrollHeight > e.clientHeight"
+    ana.set_viewport_size({"width": 1280, "height": 570})
+    assert ana.get_by_test_id("merge-list").evaluate(longer)
+    assert not ana.locator("html").evaluate(longer)
+
+    # At 200% zoom on a small screen, the page scrolls, too, so that the bars leave room.
+    ana.set_viewport_size({"width": 680, "height": 330})
+    assert ana.locator("html").evaluate(longer)
+    whole = 0.95  # but for a fraction of a pixel
+    changes.first.focus()
+    for change in changes.all()[1:]:
+        ana.keyboard.press("ArrowDown")
+        expect(change).to_be_focused()
+        expect(change).to_be_in_viewport(ratio=whole)
+    ana.keyboard.press("n")
+    expect(ana.get_by_label("A note for Bo")).to_be_in_viewport(ratio=whole)
+    # Nothing is cut off beside the unit either.
+    screen(ana, "Merge")
+    choose_layout(ana, "focus")
+    steps = ana.get_by_test_id("unit-steps")
+    assert not steps.evaluate("e => e.scrollWidth > e.clientWidth")
+
+
 def test_one_goes_through_what_was_coded_differently(team: tuple[Page, Page]) -> None:
     ana, bo = team
     apply(ana, "Joy", "r6")

@@ -90,7 +90,7 @@
 			>
 				<Card.Root>
 					<Card.Content class="flex flex-col gap-4 pt-4">
-						<div class="flex items-center justify-between gap-2" data-testid="unit-steps">
+						<div class="flex flex-wrap items-center justify-between gap-2" data-testid="unit-steps">
 							<Button
 								variant="outline"
 								size="sm"

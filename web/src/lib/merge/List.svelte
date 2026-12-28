@@ -61,7 +61,11 @@
 			</div>
 		{/if}
 	</div>
-	<ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1" data-testid="merge-list">
+	<!-- Positioned, so that text for screen readers only is inside it and does not lengthen the page. -->
+	<ul
+		class="relative flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1"
+		data-testid="merge-list"
+	>
 		{#each list.items as item, i (JSON.stringify(item.about))}
 			<Row {review} {item} index={i} />
 		{:else}

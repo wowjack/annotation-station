@@ -667,6 +667,10 @@ download, and removing the project deletes them too.
   the code's name.
 - Lists and tables are paginated by the core (`page_size`), so no virtual-scrolling
   library is needed.
+- An open project fills the window: the bars stay, and what is between them scrolls. It is never
+  lower than 28 rem, so in a low window (a small screen at 200% zoom) the page scrolls as a whole.
+  What scrolls and has `sr-only` text in it is `relative`: that text is positioned, and would
+  lengthen the page.
 
 ## 12. Security-relevant rules
 

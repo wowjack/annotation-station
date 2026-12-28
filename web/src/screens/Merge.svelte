@@ -75,10 +75,17 @@
 		onFiles(files);
 	}
 
-	/** Puts the focus on the change that is shown in full. */
+	/** Puts the focus on something, and all of it on the screen, which not every browser does. */
+	function goTo(selector: string) {
+		const element = document.querySelector<HTMLElement>(selector);
+		element?.focus();
+		element?.scrollIntoView({ block: "nearest" });
+	}
+
+	/** Goes to the change that is shown in full. */
 	async function focusRow() {
 		await tick();
-		document.querySelector<HTMLElement>("[data-testid=merge-item][aria-current=true]")?.focus();
+		goTo("[data-testid=merge-item][aria-current=true]");
 	}
 
 	$effect(() => {
@@ -127,7 +134,7 @@
 				void decide("leave");
 				break;
 			case "n":
-				document.getElementById("merge-note")?.focus();
+				goTo("#merge-note");
 				break;
 			case "Escape":
 				// Leaving a field keeps what is written in it.
@@ -250,7 +257,7 @@
 				<Resizable.Pane defaultSize={45} minSize={25}><List {review} /></Resizable.Pane>
 				<Resizable.Handle withHandle title="Width of the changes and the details" />
 				<Resizable.Pane defaultSize={55} minSize={25}>
-					<div class="h-full overflow-y-auto">
+					<div class="relative h-full overflow-y-auto">
 						{#if review.detail}
 							{#key JSON.stringify(review.detail.item.about)}
 								<Details {ws} {review} detail={review.detail} />

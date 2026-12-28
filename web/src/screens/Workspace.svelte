@@ -269,7 +269,8 @@
 	</div>
 {/if}
 
-<div class="flex h-screen flex-col" inert={ws.merge.busy !== null}>
+<!-- In a low window, such as at 200% zoom, the page scrolls, so that the bars leave room for the rest. -->
+<div class="flex h-screen min-h-112 flex-col" inert={ws.merge.busy !== null}>
 	<!-- Its two halves stay on one line each when they do not fit beside each other. -->
 	<header class="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-3 py-2">
 		<div class="flex flex-wrap items-center gap-1.5">
