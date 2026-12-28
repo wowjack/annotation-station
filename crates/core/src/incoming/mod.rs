@@ -157,7 +157,7 @@ impl Basis {
             used_here: work::used(&copies),
             used_there: work::used(&copies.swapped()),
             consensus: books::differing_consensus(&copies),
-            work: work::Differing::of(&copies),
+            work: work::Differing::of(&copies, me.as_ref()),
             units: Vec::new(),
             setup,
             me,

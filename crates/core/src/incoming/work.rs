@@ -23,10 +23,11 @@ pub(super) struct Differing {
 }
 
 impl Differing {
-    pub fn of(copies: &Copies) -> Self {
+    pub fn of(copies: &Copies, me: Option<&CoderId>) -> Self {
         let mut out = Self::default();
         for (coder, doc) in &*copies.joined {
             let mine = copies.mine.get(coder);
+            let own = copies.theirs.get(coder).filter(|_| me == Some(coder));
             let mut stamps: Vec<u64> = doc.units.values().flat_map(UnitRegs::sayings).collect();
             let comments = doc.comments().filter(|(_, c)| !c.v.deleted);
             stamps.extend(comments.map(|(_, c)| c.t));
@@ -58,8 +59,17 @@ impl Differing {
                     } = regs;
                     (codebook.clone(), codes.clone(), discuss.clone())
                 };
-                let before = mine.and_then(|d| d.units.get(unit)).map(said);
-                if units.contains(unit) || before.unwrap_or_default() != said(regs) {
+                let in_copy = |doc: Option<&CoderDoc>| {
+                    let regs = doc.and_then(|d| d.units.get(unit));
+                    regs.map(said).unwrap_or_default()
+                };
+                let before = in_copy(mine);
+                // Of my own work, what is later does not count by itself.
+                let other = own.map(|theirs| in_copy(Some(theirs)));
+                if units.contains(unit)
+                    || before != said(regs)
+                    || other.is_some_and(|other| other != before)
+                {
                     out.codings.push((coder.clone(), unit.clone()));
                 }
             }
@@ -347,8 +357,11 @@ fn coding(
             ..New::of(about, Some(by), written(before).max(ruling.since))
         };
         let fate = out.settle(choices, new);
-        out.moot_if(out.absent.contains(unit) || was.shows_like(&is, basis, out));
-        if fate.keeps_out() {
+        let moot = out.absent.contains(unit) || was.shows_like(&is, basis, out);
+        out.moot_if(moot);
+        // To leave it out can take away what shows in my copy, too. So nothing is left out that
+        // was not to be seen as a change.
+        if fate.keeps_out() && !moot {
             // Everything of it, or if somebody left it out, nothing.
             wanted = if is.is_nothing() {
                 0

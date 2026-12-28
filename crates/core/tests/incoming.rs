@@ -232,6 +232,24 @@ fn a_coding_that_was_left_out_does_not_come_back_as_it_was_before() {
 }
 
 #[test]
+fn a_coding_that_shows_as_before_is_not_left_out_with_the_rest() {
+    let replace =
+        json!({"command": "set_codes", "units": ["u1"], "add": ["$joy"], "remove": ["$fear"]});
+    let bo = [replace, codes("u2", &["$other"]), merge("$fear", "$joy")];
+    let mut c = after(&[], &bo);
+    c.act("ana", &merge("$fear", "$joy"));
+    let mut taken = c.open("ana", "bo");
+    assert_eq!(
+        json!(abouts(taken.changes())),
+        c.fill(&json!([coding("$bo", "u2")]))
+    );
+    leave_everything(&mut taken);
+    c.finish("ana", &taken);
+    let of_bo = seen(c.s("ana"))["work"][c.id("$bo")].clone();
+    assert_eq!(of_bo, json!({"codes on u1": [BOOK, [c.id("$joy")]]}));
+}
+
+#[test]
 fn what_somebody_took_away_is_only_shown() {
     let remove = json!({"command": "set_codes", "units": ["u1"], "remove": ["$fear"]});
     let c = after(&[], &[remove]);
@@ -982,21 +1000,27 @@ fn my_own_work_comes_from_another_computer() {
         "not the same on both",
     );
 
-    // The same unit coded differently on both has to be settled.
+    // The same unit coded differently on both has to be settled, wherever it was done last.
     c.act("ana", &codes("u4", &["$joy"]));
     c.act("desk", &codes("u4", &["$fear"]));
-    for (choice, code) in [("leave", "$joy"), ("take", "$fear")] {
-        let mut c = c.clone();
-        let mut taken = c.open("ana", "desk");
-        let open: Vec<_> = taken.changes().filter(|c| c.is_open()).collect();
-        let u4 = coding("$ana", "u4");
-        assert_eq!(json!(abouts(open.into_iter())), c.fill(&json!([u4])));
-        decide(&mut taken, &c, &u4, json!({"choice": choice}));
-        c.finish("ana", &taken);
-        c.merge("desk", "ana");
-        for copy in ["ana", "desk"] {
-            let work = &seen(c.s(copy))["work"][c.id("$ana")];
-            assert_eq!(work["codes on u4"], json!([c.id("$two"), [c.id(code)]]));
+    for (into, from, kept, other) in [
+        ("ana", "desk", "$joy", "$fear"),
+        ("desk", "ana", "$fear", "$joy"),
+    ] {
+        for (choice, code) in [("leave", kept), ("take", other)] {
+            let mut c = c.clone();
+            let mut taken = c.open(into, from);
+            let open: Vec<_> = taken.changes().filter(|c| c.is_open()).collect();
+            let u4 = coding("$ana", "u4");
+            assert_eq!(json!(abouts(open.into_iter())), c.fill(&json!([u4])));
+            decide(&mut taken, &c, &u4, json!({"choice": choice}));
+            c.finish(into, &taken);
+            assert_nothing(c.open(into, from).changes(), "asked again");
+            c.merge(from, into);
+            for copy in ["ana", "desk"] {
+                let work = &seen(c.s(copy))["work"][c.id("$ana")];
+                assert_eq!(work["codes on u4"], json!([c.id("$two"), [c.id(code)]]));
+            }
         }
     }
 }
