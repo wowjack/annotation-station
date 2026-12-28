@@ -32,6 +32,7 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types` |
+| `just freeze-fixture` | Keep a project of a new version of the formats for `compat.rs` (`docs/VERSIONING.md`) |
 | `just audit` | Known vulnerabilities in the locked Rust and npm dependencies (needs the network) |
 | `just ci` | What the CI workflow runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
 | `just clean` | Remove build outputs and `web/node_modules` |
@@ -70,7 +71,8 @@ git diff crates/core/tests/fixtures
 ```
 
 Exports work the same way with `--test export`: `crates/core/tests/fixtures/export` has a
-project and what it exports to, described in its `README.md`.
+project and what it exports to, described in its `README.md`. So does what is read from the frozen
+projects of released versions (`--test compat`); these themselves are never changed.
 
 **Property tests** (`proptest`) run 256 cases each by default; `just test-deep` runs
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
@@ -85,6 +87,7 @@ The session tests (`crates/core/tests/`):
 | `commands.rs` | Each command's preconditions and effects |
 | `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
 | `export.rs` | Every export against its golden file, the codebook round trip, what a bundle says about itself, crafted bundles |
+| `compat.rs` | A project of every version since 3.0 that changed the formats, as that version wrote it, still opens and says the same |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
@@ -371,6 +374,12 @@ here.
 5. **Project file.** Export → "Project". If Safari unpacks it ("Open safe files after
    downloading"), zip the unpacked folder in the Finder. Both files open in another browser.
 6. **The Export dialog** warns about seven days without use.
-7. **Remove from this browser.** The project is gone after a reload.
-8. **Private window**, in Safari and in Firefox. Either everything above works until the
-   window closes, or the home screen says the browser cannot keep projects.
+7. **Merge.** Code some units in another browser, with a file from Safari, and merge what comes out
+   in Safari. Decide something, choose **Finish later**, reload and open the project: **Merge** goes
+   on where you were. Finish it, reload: the other codes are there. **Undo this merge…** takes them
+   away again.
+8. **Close the tab right after clicking Merge.** The project then opens as it was before the merge or
+   as it is after it.
+9. **Remove from this browser.** The project is gone after a reload.
+10. **Private window**, in Safari and in Firefox. Either everything above works until the
+    window closes, or the home screen says the browser cannot keep projects.

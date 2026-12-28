@@ -1,0 +1,11 @@
+﻿kind,name,group_path,source,scope,units_in_scope,units_coded,total
+group,Strategies,,consensus,all units,7,1,0
+code,Giving up,Strategies,consensus,all units,7,1,0
+code,Debugging,Strategies,consensus,all units,7,1,0
+code,Asking for help,Strategies,consensus,all units,7,1,0
+code,Copying,Strategies,consensus,all units,7,1,0
+group,Affect,,consensus,all units,7,1,1
+code,Enjoyment,Affect,consensus,all units,7,1,1
+code,Frustration,Affect,consensus,all units,7,1,0
+code,Joking,Affect,consensus,all units,7,1,0
+nothing,,,consensus,all units,7,1,0

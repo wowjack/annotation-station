@@ -1,0 +1,21 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_a2s2fc9f9h",
+  "batch": "d_kk833nrz6y",
+  "added": 1796400240073,
+  "by": "ana-63f2",
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["student", "task"]
+    },
+    "sources": [{"name": "pilot.csv", "size": 53, "modified": 1796300000000}]
+  },
+  "fields": ["student", "task", "answer"],
+  "units": [
+    {"id": "P1|loops", "fields": {"student": "P1", "task": "loops", "answer": "test test"}},
+    {"id": "P2|loops", "fields": {"student": "P2", "task": "loops", "answer": "asdf"}}
+  ]
+}

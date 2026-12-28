@@ -1,0 +1,24 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_a2s2fc9f9h",
+  "batch": "d_pwswraqecn",
+  "added": 1796400000000,
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["student", "task"]
+    },
+    "sources": [{"name": "answers.csv", "size": 310, "modified": 1796300000000}]
+  },
+  "fields": ["student", "task", "answer", "suggested"],
+  "units": [
+    {"id": "S1|loops", "fields": {"student": "S1", "task": "loops", "answer": "I kept losing my place, so I printed \"i\" each time.", "suggested": "Debugging"}},
+    {"id": "S2|loops", "fields": {"student": "S2", "task": "loops", "answer": "Für mich war es einfach.", "suggested": ""}},
+    {"id": "S3|loops", "fields": {"student": "S3", "task": "loops", "answer": "I gave up.\nThen I asked a friend.", "suggested": "Asking for help; Giving up"}},
+    {"id": "S1|lists", "fields": {"student": "S1", "task": "lists", "answer": "Appending was fun!", "suggested": "Joy"}},
+    {"id": "S2|lists", "fields": {"student": "S2", "task": "lists", "answer": "=SUM(A1:A3) is what I tried first.", "suggested": ""}},
+    {"id": "S3|lists", "fields": {"student": "S3", "task": "lists", "answer": "", "suggested": "Giving up"}}
+  ]
+}

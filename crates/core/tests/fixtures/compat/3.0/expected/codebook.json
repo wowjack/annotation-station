@@ -1,0 +1,226 @@
+{
+  "codebook": {
+    "id": "b_dtmcpvaqtz",
+    "name": "Version 2"
+  },
+  "locked": false,
+  "merged": [
+    {
+      "comments": 0,
+      "into": {
+        "id": "c_m31psj7xtr",
+        "name": "Frustration"
+      },
+      "node": {
+        "id": "c_kakjfnmb3q",
+        "name": "Unsure"
+      }
+    },
+    {
+      "comments": 0,
+      "into": {
+        "id": "c_se8pvw8n1c",
+        "name": "Asking for help"
+      },
+      "node": {
+        "id": "c_zadzb66ngb",
+        "name": "Asking for help"
+      }
+    }
+  ],
+  "mine": true,
+  "nothing_applies": {},
+  "palette": [
+    "#1c71d8",
+    "#2ec27e",
+    "#e5a50a",
+    "#c64600",
+    "#c01c28",
+    "#813d9c",
+    "#865e3c",
+    "#0e7c86",
+    "#d6336c",
+    "#5e5c64",
+    "#3a944a",
+    "#9a6d00"
+  ],
+  "query": "codebook",
+  "trash": [],
+  "tree": [
+    {
+      "color": "#1c71d8",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 3,
+        "bo-e756": 3,
+        "suggested-0000": 3
+      },
+      "cycle_cancelled": false,
+      "depth": 0,
+      "description": "",
+      "duplicate_name": false,
+      "id": "g_4pfc7pnyv6",
+      "kind": "group",
+      "missing_parent": false,
+      "name": "Strategies",
+      "own_color": "#1c71d8",
+      "parent": null,
+      "unknown": false
+    },
+    {
+      "color": "#1c71d8",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 1,
+        "bo-e756": 1,
+        "suggested-0000": 2
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_wwxg8d3nww",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Giving up",
+      "own_color": null,
+      "parent": "g_4pfc7pnyv6",
+      "unknown": false
+    },
+    {
+      "color": "#1c71d8",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 2,
+        "bo-e756": 1,
+        "suggested-0000": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_5y25hjbf6y",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Debugging",
+      "own_color": null,
+      "parent": "g_4pfc7pnyv6",
+      "unknown": false
+    },
+    {
+      "color": "#1c71d8",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 1,
+        "bo-e756": 1,
+        "suggested-0000": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_se8pvw8n1c",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Asking for help",
+      "own_color": null,
+      "parent": "g_4pfc7pnyv6",
+      "unknown": false
+    },
+    {
+      "color": "#1c71d8",
+      "comments": 2,
+      "counts": {
+        "bo-e756": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_tyjxe4dwzz",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Copying",
+      "own_color": null,
+      "parent": "g_4pfc7pnyv6",
+      "unknown": false
+    },
+    {
+      "color": "#e5a50a",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 4,
+        "bo-e756": 3,
+        "suggested-0000": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 0,
+      "description": "How it felt",
+      "duplicate_name": false,
+      "id": "g_v7ywd1gqey",
+      "kind": "group",
+      "missing_parent": false,
+      "name": "Affect",
+      "own_color": "#e5a50a",
+      "parent": null,
+      "unknown": false
+    },
+    {
+      "color": "#e5a50a",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 2,
+        "bo-e756": 1,
+        "suggested-0000": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_py670f9vwn",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Enjoyment",
+      "own_color": null,
+      "parent": "g_v7ywd1gqey",
+      "unknown": false
+    },
+    {
+      "color": "#e5a50a",
+      "comments": 0,
+      "counts": {
+        "ana-63f2": 2,
+        "bo-e756": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "Blocked by the task, and says so",
+      "duplicate_name": false,
+      "id": "c_m31psj7xtr",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Frustration",
+      "own_color": null,
+      "parent": "g_v7ywd1gqey",
+      "unknown": false
+    },
+    {
+      "color": "#e5a50a",
+      "comments": 0,
+      "counts": {
+        "bo-e756": 1
+      },
+      "cycle_cancelled": false,
+      "depth": 1,
+      "description": "",
+      "duplicate_name": false,
+      "id": "c_pgds904mn0",
+      "kind": "code",
+      "missing_parent": false,
+      "name": "Joking",
+      "own_color": null,
+      "parent": "g_v7ywd1gqey",
+      "unknown": false
+    }
+  ]
+}

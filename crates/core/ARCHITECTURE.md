@@ -1,6 +1,6 @@
 # Core — architecture
 
-> **Status:** everything here is implemented (version 2.0.0).
+> **Status:** everything here is implemented (version 3.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../../ARCHITECTURE.md) first. File
 > formats and merge rules are normative in [`/docs/FORMATS.md`](../../docs/FORMATS.md);
 > user-visible behavior is in [`/docs/SPEC.md`](../../docs/SPEC.md). This document says
@@ -1028,6 +1028,9 @@ Everything here runs with `cargo test` on the native target; no browser is neede
 - **Golden files**: importer fixtures → expected data files; every export → expected
   bytes (for the workbook, the cells read back; `tests/export.rs`); agreement fixtures
   (§9.7).
+- **Frozen projects** (`tests/compat.rs`): a project of every version that changed the formats, as
+  that version wrote it, still opens and says the same (`/docs/VERSIONING.md`). The one of the
+  current version uses every member of every file.
 - **Type generation check**: `just gen` leaves the working tree unchanged.
 
 Property tests run 256 cases in `just test` and 10 000 in `just test-deep`, which `just ci`

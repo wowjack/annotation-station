@@ -1,0 +1,17 @@
+{
+  "format": "annotation-station/codebook",
+  "version": "3.0",
+  "nodes": [
+    {"kind": "group", "name": "Strategies", "description": "", "color": "#1c71d8", "children": [
+      {"kind": "code", "name": "Giving up", "description": "", "color": null},
+      {"kind": "code", "name": "Debugging", "description": "", "color": null},
+      {"kind": "code", "name": "Asking for help", "description": "", "color": null},
+      {"kind": "code", "name": "Copying", "description": "", "color": null}
+    ]},
+    {"kind": "group", "name": "Affect", "description": "How it felt", "color": "#e5a50a", "children": [
+      {"kind": "code", "name": "Enjoyment", "description": "", "color": null},
+      {"kind": "code", "name": "Frustration", "description": "Blocked by the task, and says so", "color": null},
+      {"kind": "code", "name": "Joking", "description": "", "color": null}
+    ]}
+  ]
+}

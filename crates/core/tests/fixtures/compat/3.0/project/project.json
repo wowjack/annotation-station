@@ -1,0 +1,20 @@
+{
+  "format": "annotation-station/project",
+  "version": "3.0",
+  "project": "p_a2s2fc9f9h",
+  "name": "Every feature",
+  "created": 1796400000000,
+  "app": "3.0.0",
+  "setup": {
+    "group_by": ["task"],
+    "order": {"kind": "sorted", "keys": [{"field": "student", "descending": false}]},
+    "show": [
+      {"field": "student", "renderer": "text", "options": {}, "table": true},
+      {"field": "answer", "renderer": "featured", "options": {}, "table": true}
+    ],
+    "codes": {"field": "suggested", "separator": ";", "label": "Suggested", "names": {}},
+    "layout": "list",
+    "page_size": 20,
+    "filters": [{"kind": "coded", "by": "me", "coded": false}]
+  }
+}

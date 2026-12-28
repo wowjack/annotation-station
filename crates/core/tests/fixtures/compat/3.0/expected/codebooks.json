@@ -1,0 +1,109 @@
+{
+  "books": [
+    {
+      "codes": 6,
+      "codings": 0,
+      "deleted": null,
+      "from": [],
+      "id": "b_0000000000",
+      "lock_by": "ana-63f2",
+      "lock_t": 1796400180059,
+      "locked": true,
+      "made_by": null,
+      "made_t": null,
+      "name": "Codebook",
+      "unknown": false,
+      "users": [
+        "cy-ddf1"
+      ]
+    },
+    {
+      "codes": 7,
+      "codings": 14,
+      "deleted": null,
+      "from": [
+        {
+          "id": "b_0000000000",
+          "name": "Codebook"
+        }
+      ],
+      "id": "b_dtmcpvaqtz",
+      "lock_by": null,
+      "lock_t": null,
+      "locked": false,
+      "made_by": "ana-63f2",
+      "made_t": 1796400180058,
+      "name": "Version 2",
+      "unknown": false,
+      "users": [
+        "ana-63f2",
+        "bo-e756"
+      ]
+    },
+    {
+      "codes": 6,
+      "codings": 0,
+      "deleted": null,
+      "from": [
+        {
+          "id": "b_dtmcpvaqtz",
+          "name": "Version 2"
+        }
+      ],
+      "id": "b_sx4tpv3e9j",
+      "lock_by": null,
+      "lock_t": null,
+      "locked": false,
+      "made_by": "ana-63f2",
+      "made_t": 1796400180061,
+      "name": "Draft",
+      "unknown": false,
+      "users": []
+    },
+    {
+      "codes": 7,
+      "codings": 0,
+      "deleted": null,
+      "from": [
+        {
+          "id": "b_dtmcpvaqtz",
+          "name": "Version 2"
+        },
+        {
+          "id": "b_sx4tpv3e9j",
+          "name": "Draft"
+        }
+      ],
+      "id": "b_hgzct6ggc4",
+      "lock_by": null,
+      "lock_t": null,
+      "locked": false,
+      "made_by": "ana-63f2",
+      "made_t": 1796400180063,
+      "name": "Version 3",
+      "unknown": false,
+      "users": []
+    },
+    {
+      "codes": 0,
+      "codings": 0,
+      "deleted": {
+        "by": "ana-63f2",
+        "t": 1796400180065
+      },
+      "from": [],
+      "id": "b_fy268j1272",
+      "lock_by": null,
+      "lock_t": null,
+      "locked": false,
+      "made_by": "ana-63f2",
+      "made_t": 1796400180064,
+      "name": "Scratch",
+      "unknown": false,
+      "users": []
+    }
+  ],
+  "mine": "b_dtmcpvaqtz",
+  "query": "codebooks",
+  "viewing": "b_dtmcpvaqtz"
+}

@@ -4,8 +4,10 @@
 use std::collections::BTreeMap;
 
 use annotation_station_core::data::Data;
+use annotation_station_core::format::ProjectFile;
 use annotation_station_core::ids::NodeId;
 use annotation_station_core::incoming::{Change, Incoming};
+use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
 use serde_json::{Value, json};
 
@@ -21,6 +23,15 @@ pub struct Copies {
 }
 
 impl Copies {
+    /// One copy, in which nobody has said yet who they are.
+    pub fn starting(who: &'static str, first: Session, now: u64) -> Self {
+        Self {
+            of: BTreeMap::from([(who, first)]),
+            names: BTreeMap::new(),
+            now,
+        }
+    }
+
     /// Ana's and Bo's, which say the same. The groups Affect, with Joy and Fear, and Rest, with
     /// Other; on u1, Ana has Joy and Bo has Fear.
     pub fn new() -> Self {
@@ -32,12 +43,7 @@ impl Copies {
             batch(n, &["text", "topic"], rows)
         };
         let project = project_from(vec![rows(1, &["u1", "u2", "u3"]), rows(2, &["u3", "u4"])]);
-        let mut out = Self {
-            of: BTreeMap::new(),
-            names: BTreeMap::new(),
-            now: 100,
-        };
-        out.of.insert("ana", Session::new(project, 1));
+        let mut out = Self::starting("ana", Session::new(project, 1), 100);
         out.join("ana", "Ana");
         for (name, kind, parent) in [
             ("Affect", "group", None),
@@ -139,6 +145,13 @@ impl Copies {
 
     pub fn node(&self, name: &str) -> NodeId {
         NodeId::parse(self.id(name)).unwrap()
+    }
+
+    /// Goes on in a copy with the files that `make` gives for it.
+    pub fn replace(&mut self, who: &str, make: impl FnOnce(&Session, u64) -> Vec<ProjectFile>) {
+        let now = self.later();
+        let s = self.of.get_mut(who).unwrap();
+        *s = opened(Project::read(&make(s, now)).unwrap(), s, now);
     }
 
     /// Runs a command, or adds units. `as` names what it creates.

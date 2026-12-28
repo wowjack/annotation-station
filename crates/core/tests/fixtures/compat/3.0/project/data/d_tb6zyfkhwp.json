@@ -1,0 +1,22 @@
+{
+  "format": "annotation-station/data",
+  "version": "3.0",
+  "project": "p_a2s2fc9f9h",
+  "batch": "d_tb6zyfkhwp",
+  "added": 1796400240072,
+  "by": "ana-63f2",
+  "import": {
+    "importer": "long-table",
+    "options": {
+      "header_row": 1,
+      "id_columns": ["student", "task"]
+    },
+    "sources": [{"name": "more.csv", "size": 134, "modified": 1796300000000}]
+  },
+  "fields": ["student", "task", "answer", "year", "suggested"],
+  "units": [
+    {"id": "S2|loops", "fields": {"student": "S2", "task": "loops", "answer": "For me it was easy.", "year": "2", "suggested": ""}},
+    {"id": "S4|loops", "fields": {"student": "S4", "task": "loops", "answer": "The error message told me.", "year": "1", "suggested": ""}},
+    {"id": "S4|lists", "fields": {"student": "S4", "task": "lists", "answer": "I copied it from the slides.", "year": "1", "suggested": ""}}
+  ]
+}

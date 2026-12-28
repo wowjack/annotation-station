@@ -1,0 +1,11 @@
+{
+"format": "annotation-station/coder",
+"version": "3.0",
+"project": "p_a2s2fc9f9h",
+"coder": "cy-ddf1",
+"name": {"t":1796400000012,"v":"Cy"},
+"units": {
+"S1|loops": {"codebook":{"t":1796400000013,"v":"b_0000000000"},"codes":{"t":1796400000013,"v":["c_g31pbwcfb0"]},"comments":{"m_zc5ac2pas0":{"t":1796400000014,"v":{"posted":1796400000014,"text":"Just a test"}}}}
+},
+"codebooks": {}
+}

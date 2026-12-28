@@ -1,0 +1,190 @@
+{
+  "app": "3.0.0",
+  "batches": [
+    {
+      "added": 1796400000000,
+      "by": null,
+      "id": "d_pwswraqecn",
+      "import": {
+        "importer": "long-table",
+        "options": {
+          "header_row": 1,
+          "id_columns": [
+            "student",
+            "task"
+          ]
+        },
+        "sources": [
+          {
+            "modified": 1796300000000,
+            "name": "answers.csv",
+            "size": 310
+          }
+        ]
+      },
+      "left_out": null,
+      "units": 6
+    },
+    {
+      "added": 1796400240072,
+      "by": "ana-63f2",
+      "id": "d_tb6zyfkhwp",
+      "import": {
+        "importer": "long-table",
+        "options": {
+          "header_row": 1,
+          "id_columns": [
+            "student",
+            "task"
+          ]
+        },
+        "sources": [
+          {
+            "modified": 1796300000000,
+            "name": "more.csv",
+            "size": 134
+          }
+        ]
+      },
+      "left_out": null,
+      "units": 3
+    },
+    {
+      "added": 1796400240073,
+      "by": "ana-63f2",
+      "id": "d_kk833nrz6y",
+      "import": {
+        "importer": "long-table",
+        "options": {
+          "header_row": 1,
+          "id_columns": [
+            "student",
+            "task"
+          ]
+        },
+        "sources": [
+          {
+            "modified": 1796300000000,
+            "name": "pilot.csv",
+            "size": 53
+          }
+        ]
+      },
+      "left_out": {
+        "by": "ana-63f2",
+        "t": 1796400240074
+      },
+      "units": 2
+    }
+  ],
+  "codebook": {
+    "id": "b_dtmcpvaqtz",
+    "name": "Version 2"
+  },
+  "coders": [
+    {
+      "column": null,
+      "id": "ana-63f2",
+      "left_out": 0,
+      "name": "Ana",
+      "units_coded": 5,
+      "uses": "b_dtmcpvaqtz"
+    },
+    {
+      "column": null,
+      "id": "bo-e756",
+      "left_out": 1,
+      "name": "Bo",
+      "units_coded": 5,
+      "uses": "b_dtmcpvaqtz"
+    },
+    {
+      "column": null,
+      "id": "cy-ddf1",
+      "left_out": 1,
+      "name": "Cy",
+      "units_coded": 0,
+      "uses": "b_0000000000"
+    },
+    {
+      "column": "suggested",
+      "id": "suggested-0000",
+      "left_out": 0,
+      "name": "Suggested",
+      "units_coded": 4,
+      "uses": "b_dtmcpvaqtz"
+    }
+  ],
+  "codes": 7,
+  "created": 1796400000000,
+  "elsewhere": 0,
+  "fields": [
+    "student",
+    "task",
+    "answer",
+    "suggested",
+    "year"
+  ],
+  "flags": [],
+  "independent": true,
+  "independent_decided": {
+    "by": "ana-63f2",
+    "t": 1796400000002
+  },
+  "me": "ana-63f2",
+  "my_codebook": "b_dtmcpvaqtz",
+  "name": "Every feature",
+  "outdated": 0,
+  "project": "p_a2s2fc9f9h",
+  "query": "project",
+  "setup": {
+    "codes": {
+      "codebook": "b_dtmcpvaqtz",
+      "field": "suggested",
+      "label": "Suggested",
+      "names": {
+        "Joy": "c_py670f9vwn"
+      },
+      "separator": ";"
+    },
+    "filters": [
+      {
+        "kind": "disagreement"
+      }
+    ],
+    "group_by": [
+      "task"
+    ],
+    "layout": "list",
+    "order": {
+      "keys": [
+        {
+          "descending": false,
+          "field": "student"
+        }
+      ],
+      "kind": "sorted"
+    },
+    "page_size": 20,
+    "show": [
+      {
+        "field": "student",
+        "options": {},
+        "renderer": "text",
+        "table": true
+      },
+      {
+        "field": "answer",
+        "options": {},
+        "renderer": "featured",
+        "table": true
+      }
+    ]
+  },
+  "setup_by": "ana-63f2",
+  "setup_t": 1796400180067,
+  "to_recheck": 5,
+  "units": 7,
+  "units_coded": 7,
+  "unmatched_codes": []
+}

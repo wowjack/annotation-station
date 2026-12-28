@@ -1,0 +1,290 @@
+{
+  "in_scope": 7,
+  "page": 0,
+  "pages": 1,
+  "query": "compare",
+  "total": 5,
+  "unanimous": 0,
+  "unanimous_replacing": 0,
+  "units": [
+    {
+      "disagreement": true,
+      "unit": {
+        "codes": {
+          "ana-63f2": [
+            "c_5y25hjbf6y",
+            "c_m31psj7xtr"
+          ],
+          "bo-e756": [
+            "c_m31psj7xtr"
+          ],
+          "suggested-0000": [
+            "c_5y25hjbf6y"
+          ]
+        },
+        "comments": [
+          {
+            "about": null,
+            "coder": "bo-e756",
+            "deleted": false,
+            "edited": 1796400060028,
+            "id": "m_nvjwp8n70f",
+            "left_out": false,
+            "posted": 1796400060024,
+            "reply_to": null,
+            "text": "Is this [[Frustration]]?"
+          },
+          {
+            "about": null,
+            "coder": "ana-63f2",
+            "deleted": false,
+            "edited": null,
+            "id": "m_y530bq9j9x",
+            "left_out": false,
+            "posted": 1796400180049,
+            "reply_to": "m_nvjwp8n70f",
+            "text": "Yes: \"I kept losing my place\"."
+          }
+        ],
+        "consensus": null,
+        "discuss": [],
+        "fields": {
+          "answer": "I kept losing my place, so I printed \"i\" each time.",
+          "student": "S1",
+          "suggested": "Debugging",
+          "task": "loops",
+          "year": ""
+        },
+        "group": [],
+        "id": "S1|loops",
+        "left_out": null,
+        "next": {
+          "fields": {
+            "answer": "For me it was easy.",
+            "student": "S2",
+            "suggested": "",
+            "task": "loops",
+            "year": "2"
+          },
+          "id": "S2|loops"
+        },
+        "position": 0,
+        "prev": null,
+        "recheck": null,
+        "withheld": null
+      }
+    },
+    {
+      "disagreement": false,
+      "unit": {
+        "codes": {
+          "ana-63f2": [
+            "c_py670f9vwn"
+          ]
+        },
+        "comments": [],
+        "consensus": null,
+        "discuss": [],
+        "fields": {
+          "answer": "For me it was easy.",
+          "student": "S2",
+          "suggested": "",
+          "task": "loops",
+          "year": "2"
+        },
+        "group": [],
+        "id": "S2|loops",
+        "left_out": null,
+        "next": {
+          "fields": {
+            "answer": "I gave up.\nThen I asked a friend.",
+            "student": "S3",
+            "suggested": "Asking for help; Giving up",
+            "task": "loops",
+            "year": ""
+          },
+          "id": "S3|loops"
+        },
+        "position": 1,
+        "prev": {
+          "fields": {
+            "answer": "I kept losing my place, so I printed \"i\" each time.",
+            "student": "S1",
+            "suggested": "Debugging",
+            "task": "loops",
+            "year": ""
+          },
+          "id": "S1|loops"
+        },
+        "recheck": null,
+        "withheld": null
+      }
+    },
+    {
+      "disagreement": true,
+      "unit": {
+        "codes": {
+          "ana-63f2": [
+            "c_m31psj7xtr",
+            "c_se8pvw8n1c",
+            "c_wwxg8d3nww"
+          ],
+          "bo-e756": [
+            "c_se8pvw8n1c",
+            "c_wwxg8d3nww"
+          ],
+          "suggested-0000": [
+            "c_se8pvw8n1c",
+            "c_wwxg8d3nww"
+          ]
+        },
+        "comments": [],
+        "consensus": null,
+        "discuss": [],
+        "fields": {
+          "answer": "I gave up.\nThen I asked a friend.",
+          "student": "S3",
+          "suggested": "Asking for help; Giving up",
+          "task": "loops",
+          "year": ""
+        },
+        "group": [],
+        "id": "S3|loops",
+        "left_out": null,
+        "next": {
+          "fields": {
+            "answer": "Appending was fun!",
+            "student": "S1",
+            "suggested": "Joy",
+            "task": "lists",
+            "year": ""
+          },
+          "id": "S1|lists"
+        },
+        "position": 2,
+        "prev": {
+          "fields": {
+            "answer": "For me it was easy.",
+            "student": "S2",
+            "suggested": "",
+            "task": "loops",
+            "year": "2"
+          },
+          "id": "S2|loops"
+        },
+        "recheck": null,
+        "withheld": null
+      }
+    },
+    {
+      "disagreement": false,
+      "unit": {
+        "codes": {
+          "ana-63f2": [
+            "c_py670f9vwn"
+          ],
+          "bo-e756": [
+            "c_py670f9vwn"
+          ],
+          "suggested-0000": [
+            "c_py670f9vwn"
+          ]
+        },
+        "comments": [],
+        "consensus": {
+          "by": "ana-63f2",
+          "codes": [
+            "c_py670f9vwn"
+          ],
+          "t": 1796400180066
+        },
+        "discuss": [
+          "bo-e756"
+        ],
+        "fields": {
+          "answer": "Appending was fun!",
+          "student": "S1",
+          "suggested": "Joy",
+          "task": "lists",
+          "year": ""
+        },
+        "group": [],
+        "id": "S1|lists",
+        "left_out": null,
+        "next": {
+          "fields": {
+            "answer": "=SUM(A1:A3) is what I tried first.",
+            "student": "S2",
+            "suggested": "",
+            "task": "lists",
+            "year": ""
+          },
+          "id": "S2|lists"
+        },
+        "position": 3,
+        "prev": {
+          "fields": {
+            "answer": "I gave up.\nThen I asked a friend.",
+            "student": "S3",
+            "suggested": "Asking for help; Giving up",
+            "task": "loops",
+            "year": ""
+          },
+          "id": "S3|loops"
+        },
+        "recheck": null,
+        "withheld": null
+      }
+    },
+    {
+      "disagreement": true,
+      "unit": {
+        "codes": {
+          "ana-63f2": [
+            "c_5y25hjbf6y"
+          ],
+          "bo-e756": [
+            "c_tyjxe4dwzz"
+          ]
+        },
+        "comments": [],
+        "consensus": null,
+        "discuss": [],
+        "fields": {
+          "answer": "=SUM(A1:A3) is what I tried first.",
+          "student": "S2",
+          "suggested": "",
+          "task": "lists",
+          "year": ""
+        },
+        "group": [],
+        "id": "S2|lists",
+        "left_out": null,
+        "next": {
+          "fields": {
+            "answer": "",
+            "student": "S3",
+            "suggested": "Giving up",
+            "task": "lists",
+            "year": ""
+          },
+          "id": "S3|lists"
+        },
+        "position": 4,
+        "prev": {
+          "fields": {
+            "answer": "Appending was fun!",
+            "student": "S1",
+            "suggested": "Joy",
+            "task": "lists",
+            "year": ""
+          },
+          "id": "S1|lists"
+        },
+        "recheck": null,
+        "withheld": null
+      }
+    }
+  ],
+  "withheld": 2
+}

@@ -1,0 +1,92 @@
+{
+  "entries": [
+    {
+      "decided": {
+        "by": "ana-63f2",
+        "t": 1796400240078
+      },
+      "what": {
+        "coder": "cy-ddf1",
+        "comments": 1,
+        "kind": "coder",
+        "units": 1
+      }
+    },
+    {
+      "decided": {
+        "by": "ana-63f2",
+        "t": 1796400240076
+      },
+      "what": {
+        "kind": "units",
+        "units": [
+          {
+            "fields": {
+              "answer": "I copied it from the slides.",
+              "student": "S4",
+              "suggested": "",
+              "task": "lists",
+              "year": "1"
+            },
+            "id": "S4|lists"
+          }
+        ]
+      }
+    },
+    {
+      "decided": {
+        "by": "ana-63f2",
+        "t": 1796400240074
+      },
+      "what": {
+        "batch": "d_kk833nrz6y",
+        "kind": "batch",
+        "units": 2
+      }
+    },
+    {
+      "decided": {
+        "by": "ana-63f2",
+        "t": 1796400120048
+      },
+      "what": {
+        "coder": "bo-e756",
+        "kind": "codings",
+        "units": [
+          {
+            "codebook": {
+              "id": "b_0000000000",
+              "name": "Codebook"
+            },
+            "codes": null,
+            "flagged": false,
+            "unit": "S2|loops",
+            "withheld": false
+          }
+        ]
+      }
+    },
+    {
+      "decided": {
+        "by": "ana-63f2",
+        "t": 1796400120048
+      },
+      "what": {
+        "coder": "bo-e756",
+        "comments": [
+          {
+            "id": "m_b2gyk3y1yn",
+            "node": null,
+            "on": {
+              "kind": "unit",
+              "unit": "S3|loops"
+            },
+            "text": "Not about the loop at all."
+          }
+        ],
+        "kind": "comments"
+      }
+    }
+  ],
+  "query": "left_out"
+}

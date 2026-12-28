@@ -14,11 +14,13 @@ Projects live on in `.zip` files and in each browser's storage, long after the v
 them. So:
 
 1. **Every version from 3.0 on opens projects made by every version from 3.0 on** that came before
-   it, by converting them. A project from 3.0 opens in 7.3.
+   it, by converting them. A project from 3.0 opens in 7.3. A project of each version that changed
+   the formats is kept as that version wrote it (`crates/core/tests/fixtures/compat/`), and
+   `crates/core/tests/compat.rs` checks that it opens and still says the same.
 2. **Projects made before 3.0 do not open.** They were made while the app was still finding its
    shape. The app says so, and lets people download the files as they are; the version that made
-   them can still be run from this repository. Their **codebook files** do open, so a codebook can
-   be carried over.
+   them [can still be run](#running-an-older-version). Their **codebook files** do open, so a
+   codebook can be carried over.
 3. **No version opens a project from a newer version.** It refuses with "reload the page".
 4. **A file that cannot be read is never written over.**
 
@@ -52,8 +54,14 @@ project files like any other.
 3. From 3.0 on: convert files of every earlier version, one step per version, before they are
    parsed. There is no such code yet, because there is nothing to convert yet.
 4. Update `FORMATS.md`.
+5. `just freeze-fixture` writes a project of the new version, and what it opens to. It is the end of
+   the small study in `compat.rs`, which has to use every part of the formats: that test does not
+   compile until a new part is accounted for, and fails while the study does not use it. The frozen
+   projects of earlier versions are never changed. If what is read from one changes (`expected/`),
+   that is what everybody with a project of that version will see.
 
-`cargo test` fails while the format version's major is not the app's.
+`cargo test` fails while the format version's major is not the app's, and while no project of the
+format version is frozen.
 
 ## Releasing
 
@@ -62,3 +70,16 @@ project files like any other.
 3. If a format changed, follow the steps above.
 4. Add the release to `CHANGELOG.md`.
 5. `just ci`, then push to `main`.
+6. Tag it, so that it can be run later: `git tag v3.0.0 && git push origin v3.0.0`.
+
+## Running an older version
+
+```sh
+git worktree add ../annotation-station-1.0.0 v1.0.0
+cd ../annotation-station-1.0.0
+nix develop --command just dev
+```
+
+A browser keeps projects for each site apart, so this version does not see those of the published
+app. There, **Download** on the home screen saves a project of an older version as it is. Open that
+file in the older version.

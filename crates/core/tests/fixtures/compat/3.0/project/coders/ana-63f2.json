@@ -1,0 +1,143 @@
+{
+"format": "annotation-station/coder",
+"version": "3.0",
+"project": "p_a2s2fc9f9h",
+"coder": "ana-63f2",
+"name": {"t":1796400000001,"v":"Ana"},
+"uses": {"t":1796400180060,"v":"b_dtmcpvaqtz"},
+"copies": {
+"0": 1796400240078,
+"379606328": 1796400180070
+},
+"units": {
+"S1|lists": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060032},"codes":{"t":1796400180060,"v":["c_py670f9vwn"]}},
+"S1|loops": {"checked":{"t":1796400180051,"v":true},"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"codes":{"t":1796400180060,"v":["c_5y25hjbf6y","c_m31psj7xtr"]},"comments":{"m_y530bq9j9x":{"t":1796400180049,"v":{"posted":1796400180049,"reply_to":"m_nvjwp8n70f","text":"Yes: \"I kept losing my place\"."}}}},
+"S2|lists": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060033},"codes":{"t":1796400180060,"v":["c_5y25hjbf6y"]}},
+"S2|loops": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060030},"codes":{"t":1796400180060,"v":["c_py670f9vwn"]},"noticed":{"t":1796400240072,"v":"d_tb6zyfkhwp"}},
+"S3|lists": {"comments":{"m_nkmj25kxpt":{"c":379606328,"t":1796400180070,"v":{"posted":1796400180070,"text":"They left it empty."}}},"discuss":{"c":379606328,"t":1796400180069,"v":true}},
+"S3|loops": {"codebook":{"t":1796400180060,"v":"b_dtmcpvaqtz"},"coded":{"t":1796400180060,"v":1796400060035},"codes":{"t":1796400180060,"v":["c_m31psj7xtr","c_se8pvw8n1c","c_wwxg8d3nww"]}}
+},
+"code_comments": {
+"c_tyjxe4dwzz": {"m_ajvbbhpq61":{"t":1796400180050,"v":{"posted":1796400180050,"text":"Only if they say so."}}}
+},
+"noticed": {
+"c_5y25hjbf6y": {"made":{"t":1796400000008,"v":1796400000008}},
+"c_g31pbwcfb0": {"deleted":{"t":1796400120048,"v":1796400120045},"made":{"t":1796400000010,"v":1796400000010}},
+"c_kakjfnmb3q": {"made":{"t":1796400000006,"v":1796400000006},"merged_into":{"t":1796400120048,"v":1796400120043}},
+"c_m31psj7xtr": {"description":{"t":1796400120048,"v":1796400120039},"made":{"t":1796400000005,"v":1796400000005}},
+"c_pgds904mn0": {"made":{"t":1796400180062,"v":1796400180062}},
+"c_py670f9vwn": {"made":{"t":1796400000004,"v":1796400000004},"name":{"t":1796400120048,"v":1796400120040}},
+"c_se8pvw8n1c": {"made":{"t":1796400120048,"v":1796400060034}},
+"c_tyjxe4dwzz": {"made":{"t":1796400120048,"v":1796400120038}},
+"c_wwxg8d3nww": {"made":{"t":1796400000009,"v":1796400000009}},
+"c_zadzb66ngb": {"made":{"t":1796400060034,"v":1796400060034}}
+},
+"setup": {"t":1796400180067,"v":{"codes":{"codebook":"b_dtmcpvaqtz","field":"suggested","label":"Suggested","names":{"Joy":"c_py670f9vwn"},"separator":";"},"filters":[{"kind":"disagreement"}],"group_by":["task"],"layout":"list","order":{"keys":[{"descending":false,"field":"student"}],"kind":"sorted"},"page_size":20,"show":[{"field":"student","options":{},"renderer":"text","table":true},{"field":"answer","options":{},"renderer":"featured","table":true}]}},
+"independent": {"t":1796400000002,"v":true},
+"rows": {
+"S4|lists": {"t":1796400240076,"v":{"batch":"d_tb6zyfkhwp","counts":false}},
+"S4|loops": {"t":1796400240077,"v":{"batch":"d_tb6zyfkhwp","counts":true}}
+},
+"batches": {
+"d_kk833nrz6y": {"t":1796400240074,"v":false}
+},
+"left_out": {
+"bo-e756": {
+"units": {
+"S2|loops": {"t":1796400120048,"v":1796400060018}
+},
+"comments": {
+"m_b2gyk3y1yn": {"t":1796400120048,"v":1796400060026}
+}
+},
+"cy-ddf1": {
+"all": {"t":1796400240078,"v":1796400000014}
+}
+},
+"codebooks": {
+"b_0000000000": {
+"locked": {"t":1796400180059,"v":true},
+"nodes": {
+"c_5y25hjbf6y": {"made":{"t":1796400000008,"v":"ana-63f2"},"name":{"t":1796400000008,"v":"Debugging"},"parent":{"t":1796400000008,"v":"g_4pfc7pnyv6"}},
+"c_g31pbwcfb0": {"color":{"t":1796400000010,"v":"#2ec27e"},"made":{"t":1796400000010,"v":"ana-63f2"},"name":{"t":1796400000010,"v":"Other"},"parent":{"t":1796400000010,"v":null}},
+"c_kakjfnmb3q": {"made":{"t":1796400000006,"v":"ana-63f2"},"name":{"t":1796400000006,"v":"Unsure"},"parent":{"t":1796400000006,"v":"g_v7ywd1gqey"}},
+"c_m31psj7xtr": {"color":{"t":1796400180053,"v":null},"made":{"t":1796400000005,"v":"ana-63f2"},"name":{"t":1796400000005,"v":"Frustration"},"parent":{"t":1796400000005,"v":"g_v7ywd1gqey"}},
+"c_py670f9vwn": {"made":{"t":1796400000004,"v":"ana-63f2"},"name":{"t":1796400000004,"v":"Joy"},"parent":{"t":1796400000004,"v":"g_v7ywd1gqey"}},
+"c_wwxg8d3nww": {"made":{"t":1796400000009,"v":"ana-63f2"},"name":{"t":1796400000009,"v":"Giving up"},"parent":{"t":1796400000009,"v":"g_4pfc7pnyv6"}},
+"c_zadzb66ngb": {"made":{"t":1796400060034,"v":"ana-63f2"},"merged_into":{"t":1796400120048,"v":"c_se8pvw8n1c"},"name":{"t":1796400060034,"v":"Asking for help"},"parent":{"t":1796400060034,"v":"g_4pfc7pnyv6"}},
+"g_4pfc7pnyv6": {"color":{"t":1796400000007,"v":"#1c71d8"},"made":{"t":1796400000007,"v":"ana-63f2"},"name":{"t":1796400000007,"v":"Strategies"},"parent":{"t":1796400000007,"v":null}},
+"g_v7ywd1gqey": {"color":{"t":1796400000003,"v":"#e5a50a"},"description":{"t":1796400000003,"v":"How it felt"},"made":{"t":1796400000003,"v":"ana-63f2"},"name":{"t":1796400000003,"v":"Affect"},"parent":{"t":1796400000003,"v":null}}
+},
+"consensus": {
+"S1|loops": {"t":1796400180054,"v":["c_m31psj7xtr"]},
+"S2|loops": {"t":1796400180055,"v":[]},
+"S3|loops": {"t":1796400180057,"v":null}
+}
+},
+"b_dtmcpvaqtz": {
+"name": {"t":1796400180058,"v":"Version 2"},
+"from": {"t":1796400180058,"v":["b_0000000000"]},
+"root_children": {"t":1796400120042,"v":["g_4pfc7pnyv6","g_v7ywd1gqey","c_g31pbwcfb0"]},
+"nodes": {
+"c_5y25hjbf6y": {"made":{"t":1796400000008,"v":"ana-63f2"},"name":{"t":1796400000008,"v":"Debugging"},"parent":{"t":1796400000008,"v":"g_4pfc7pnyv6"}},
+"c_kakjfnmb3q": {"made":{"t":1796400000006,"v":"ana-63f2"},"merged_into":{"t":1796400120043,"v":"c_m31psj7xtr"},"name":{"t":1796400000006,"v":"Unsure"},"parent":{"t":1796400000006,"v":"g_v7ywd1gqey"}},
+"c_m31psj7xtr": {"color":{"t":1796400180053,"v":null},"description":{"t":1796400120039,"v":"Blocked by the task, and says so"},"made":{"t":1796400000005,"v":"ana-63f2"},"name":{"t":1796400000005,"v":"Frustration"},"parent":{"t":1796400000005,"v":"g_v7ywd1gqey"}},
+"c_pgds904mn0": {"made":{"t":1796400180062,"v":"ana-63f2"},"name":{"t":1796400180062,"v":"Joking"},"parent":{"t":1796400180062,"v":"g_v7ywd1gqey"}},
+"c_py670f9vwn": {"made":{"t":1796400000004,"v":"ana-63f2"},"name":{"t":1796400120040,"v":"Enjoyment"},"parent":{"t":1796400000004,"v":"g_v7ywd1gqey"}},
+"c_se8pvw8n1c": {"made":{"t":1796400120036,"v":"bo-e756"},"name":{"t":1796400120036,"v":"Asking for help"},"parent":{"t":1796400120036,"v":"g_4pfc7pnyv6"}},
+"c_tyjxe4dwzz": {"made":{"t":1796400120038,"v":"bo-e756"},"name":{"t":1796400120038,"v":"Copying"},"parent":{"t":1796400120038,"v":"g_4pfc7pnyv6"}},
+"c_wwxg8d3nww": {"made":{"t":1796400000009,"v":"ana-63f2"},"name":{"t":1796400000009,"v":"Giving up"},"parent":{"t":1796400000009,"v":"g_4pfc7pnyv6"}},
+"c_zadzb66ngb": {"made":{"t":1796400060034,"v":"ana-63f2"},"merged_into":{"t":1796400120048,"v":"c_se8pvw8n1c"},"name":{"t":1796400060034,"v":"Asking for help"},"parent":{"t":1796400060034,"v":"g_4pfc7pnyv6"}},
+"g_4pfc7pnyv6": {"children":{"t":1796400120044,"v":["c_wwxg8d3nww","c_5y25hjbf6y","c_se8pvw8n1c","c_tyjxe4dwzz"]},"color":{"t":1796400000007,"v":"#1c71d8"},"made":{"t":1796400000007,"v":"ana-63f2"},"name":{"t":1796400000007,"v":"Strategies"},"parent":{"t":1796400000007,"v":null}},
+"g_v7ywd1gqey": {"color":{"t":1796400000003,"v":"#e5a50a"},"description":{"t":1796400000003,"v":"How it felt"},"made":{"t":1796400000003,"v":"ana-63f2"},"name":{"t":1796400000003,"v":"Affect"},"parent":{"t":1796400000003,"v":null}}
+},
+"consensus": {
+"S1|lists": {"t":1796400180066,"v":["c_py670f9vwn"]}
+}
+},
+"b_fy268j1272": {
+"name": {"t":1796400180064,"v":"Scratch"},
+"from": {"t":1796400180064,"v":[]},
+"deleted": {"t":1796400180065,"v":true},
+"nodes": {},
+"consensus": {}
+},
+"b_hgzct6ggc4": {
+"name": {"t":1796400180063,"v":"Version 3"},
+"from": {"t":1796400180063,"v":["b_dtmcpvaqtz","b_sx4tpv3e9j"]},
+"root_children": {"t":1796400120042,"v":["g_4pfc7pnyv6","g_v7ywd1gqey","c_g31pbwcfb0"]},
+"nodes": {
+"c_5y25hjbf6y": {"made":{"t":1796400000008,"v":"ana-63f2"},"name":{"t":1796400000008,"v":"Debugging"},"parent":{"t":1796400000008,"v":"g_4pfc7pnyv6"}},
+"c_kakjfnmb3q": {"made":{"t":1796400000006,"v":"ana-63f2"},"merged_into":{"t":1796400120043,"v":"c_m31psj7xtr"},"name":{"t":1796400000006,"v":"Unsure"},"parent":{"t":1796400000006,"v":"g_v7ywd1gqey"}},
+"c_m31psj7xtr": {"color":{"t":1796400180053,"v":null},"description":{"t":1796400120039,"v":"Blocked by the task, and says so"},"made":{"t":1796400000005,"v":"ana-63f2"},"name":{"t":1796400000005,"v":"Frustration"},"parent":{"t":1796400000005,"v":"g_v7ywd1gqey"}},
+"c_pgds904mn0": {"made":{"t":1796400180062,"v":"ana-63f2"},"name":{"t":1796400180062,"v":"Joking"},"parent":{"t":1796400180062,"v":"g_v7ywd1gqey"}},
+"c_py670f9vwn": {"made":{"t":1796400000004,"v":"ana-63f2"},"name":{"t":1796400120040,"v":"Enjoyment"},"parent":{"t":1796400000004,"v":"g_v7ywd1gqey"}},
+"c_se8pvw8n1c": {"made":{"t":1796400120036,"v":"bo-e756"},"name":{"t":1796400120036,"v":"Asking for help"},"parent":{"t":1796400120036,"v":"g_4pfc7pnyv6"}},
+"c_tyjxe4dwzz": {"made":{"t":1796400120038,"v":"bo-e756"},"name":{"t":1796400120038,"v":"Copying"},"parent":{"t":1796400120038,"v":"g_4pfc7pnyv6"}},
+"c_wwxg8d3nww": {"made":{"t":1796400000009,"v":"ana-63f2"},"name":{"t":1796400000009,"v":"Giving up"},"parent":{"t":1796400000009,"v":"g_4pfc7pnyv6"}},
+"c_zadzb66ngb": {"made":{"t":1796400060034,"v":"ana-63f2"},"merged_into":{"t":1796400120048,"v":"c_se8pvw8n1c"},"name":{"t":1796400060034,"v":"Asking for help"},"parent":{"t":1796400060034,"v":"g_4pfc7pnyv6"}},
+"g_4pfc7pnyv6": {"children":{"t":1796400120044,"v":["c_wwxg8d3nww","c_5y25hjbf6y","c_se8pvw8n1c","c_tyjxe4dwzz"]},"color":{"t":1796400000007,"v":"#1c71d8"},"made":{"t":1796400000007,"v":"ana-63f2"},"name":{"t":1796400000007,"v":"Strategies"},"parent":{"t":1796400000007,"v":null}},
+"g_v7ywd1gqey": {"color":{"t":1796400000003,"v":"#e5a50a"},"description":{"t":1796400000003,"v":"How it felt"},"made":{"t":1796400000003,"v":"ana-63f2"},"name":{"t":1796400000003,"v":"Affect"},"parent":{"t":1796400000003,"v":null}}
+},
+"consensus": {}
+},
+"b_sx4tpv3e9j": {
+"name": {"t":1796400180061,"v":"Draft"},
+"from": {"t":1796400180061,"v":["b_dtmcpvaqtz"]},
+"root_children": {"t":1796400120042,"v":["g_4pfc7pnyv6","g_v7ywd1gqey","c_g31pbwcfb0"]},
+"nodes": {
+"c_5y25hjbf6y": {"made":{"t":1796400000008,"v":"ana-63f2"},"name":{"t":1796400000008,"v":"Debugging"},"parent":{"t":1796400000008,"v":"g_4pfc7pnyv6"}},
+"c_kakjfnmb3q": {"made":{"t":1796400000006,"v":"ana-63f2"},"merged_into":{"t":1796400120043,"v":"c_m31psj7xtr"},"name":{"t":1796400000006,"v":"Unsure"},"parent":{"t":1796400000006,"v":"g_v7ywd1gqey"}},
+"c_m31psj7xtr": {"color":{"t":1796400180053,"v":null},"description":{"t":1796400120039,"v":"Blocked by the task, and says so"},"made":{"t":1796400000005,"v":"ana-63f2"},"name":{"t":1796400000005,"v":"Frustration"},"parent":{"t":1796400000005,"v":"g_v7ywd1gqey"}},
+"c_py670f9vwn": {"made":{"t":1796400000004,"v":"ana-63f2"},"name":{"t":1796400120040,"v":"Enjoyment"},"parent":{"t":1796400000004,"v":"g_v7ywd1gqey"}},
+"c_se8pvw8n1c": {"made":{"t":1796400120036,"v":"bo-e756"},"name":{"t":1796400120036,"v":"Asking for help"},"parent":{"t":1796400120036,"v":"g_4pfc7pnyv6"}},
+"c_tyjxe4dwzz": {"made":{"t":1796400120038,"v":"bo-e756"},"name":{"t":1796400120038,"v":"Copying"},"parent":{"t":1796400120038,"v":"g_4pfc7pnyv6"}},
+"c_wwxg8d3nww": {"made":{"t":1796400000009,"v":"ana-63f2"},"name":{"t":1796400000009,"v":"Giving up"},"parent":{"t":1796400000009,"v":"g_4pfc7pnyv6"}},
+"c_zadzb66ngb": {"made":{"t":1796400060034,"v":"ana-63f2"},"merged_into":{"t":1796400120048,"v":"c_se8pvw8n1c"},"name":{"t":1796400060034,"v":"Asking for help"},"parent":{"t":1796400060034,"v":"g_4pfc7pnyv6"}},
+"g_4pfc7pnyv6": {"children":{"t":1796400120044,"v":["c_wwxg8d3nww","c_5y25hjbf6y","c_se8pvw8n1c","c_tyjxe4dwzz"]},"color":{"t":1796400000007,"v":"#1c71d8"},"made":{"t":1796400000007,"v":"ana-63f2"},"name":{"t":1796400000007,"v":"Strategies"},"parent":{"t":1796400000007,"v":null}},
+"g_v7ywd1gqey": {"color":{"t":1796400000003,"v":"#e5a50a"},"description":{"t":1796400000003,"v":"How it felt"},"made":{"t":1796400000003,"v":"ana-63f2"},"name":{"t":1796400000003,"v":"Affect"},"parent":{"t":1796400000003,"v":null}}
+},
+"consensus": {}
+}
+}
+}

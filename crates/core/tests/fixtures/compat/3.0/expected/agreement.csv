@@ -1,0 +1,12 @@
+﻿row,code,group_path,scope,coders,units_in_scope,units_excluded_one_coder,units_excluded_no_coder,percent_agreement,pa_comparisons,cohen_kappa,cohen_pairs,fleiss_kappa,fleiss_units,krippendorff_alpha,alpha_units
+code,Giving up,Strategies,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,1,10,1,3,1,3,1,4
+code,Debugging,Strategies,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.7,10,0.3333333333333333,3,0.35714285714285715,3,0.16666666666666663,4
+code,Asking for help,Strategies,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,1,10,1,3,1,3,1,4
+code,Copying,Strategies,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.9,10,0,1,,3,0,4
+code,Enjoyment,Affect,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,1,10,1,3,1,3,1,4
+code,Frustration,Affect,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.6,10,0.16666666666666666,3,0,3,0.16666666666666663,4
+code,Joking,Affect,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,1,10,,0,,3,,4
+mean,,,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.8857142857142856,,0.5833333333333333,,0.6714285714285715,,0.5555555555555555,
+min,,,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.6,,0,,0,,0,
+max,,,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,1,,1,,1,,1,
+exact_set,,,all units,ana-63f2;bo-e756;suggested-0000,7,3,0,0.4,10,,,,,,
