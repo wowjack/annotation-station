@@ -133,7 +133,7 @@
 		<p class="text-sm" data-testid="agreement-header">
 			{count(info.in_scope, "unit")}: {info.in_scope - info.one_coder - info.no_coder} compared,
 			{info.one_coder}
-			left out because only one of these coders coded them, {info.no_coder} coded by none of them.
+			not, because only one of these coders coded them, {info.no_coder} coded by none of them.
 		</p>
 		<LeftOutNote {ws} {scope} coders={chosen} onShow={onShowLeftOut} />
 		<p class="text-sm" data-testid="exact-set">

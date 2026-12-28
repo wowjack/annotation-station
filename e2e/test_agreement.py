@@ -141,7 +141,7 @@ def test_the_figures_shown_equal_an_independent_implementation(project: Page) ->
 def header(page: Page, units: list[dict], raters: list[str]) -> None:
     coded = Counter(min(2, sum(bool(codes(r, u)) for r in raters)) for u in units)
     expect(page.get_by_test_id("agreement-header")).to_contain_text(
-        f"{len(units)} units: {coded[2]} compared, {coded[1]} left out because only one of these"
+        f"{len(units)} units: {coded[2]} compared, {coded[1]} not, because only one of these"
         f" coders coded them, {coded[0]} coded by none of them."
     )
     n = page.get_by_test_id("agreement-row").first.get_by_test_id("krippendorff")

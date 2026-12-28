@@ -50,7 +50,7 @@
 			<Dialog.Title>Export</Dialog.Title>
 			<Dialog.Description>
 				The project file holds everything. The others hold what counts now: merged codes as the code
-				they were merged into, deleted codes left out. They all contain study data: keep them safe.
+				they were merged into, and no deleted codes. They all contain study data: keep them safe.
 				{#if ws.info.independent}
 					<span data-testid="everybodys"
 						>They have everybody's codes, also on units that you have not coded yet.</span
