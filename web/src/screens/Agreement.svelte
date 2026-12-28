@@ -6,7 +6,6 @@
 	import type { AgreementInfo } from "$lib/core/types/AgreementInfo";
 	import type { CodeAgreement } from "$lib/core/types/CodeAgreement";
 	import type { OverallAgreement } from "$lib/core/types/OverallAgreement";
-	import type { Scope } from "$lib/core/types/Scope";
 	import type { Spread } from "$lib/core/types/Spread";
 	import type { Stat } from "$lib/core/types/Stat";
 	import type { Undefined } from "$lib/core/types/Undefined";
@@ -16,11 +15,11 @@
 	import CodeChip from "$lib/workspace/components/CodeChip.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
-	import type { WorkspaceState } from "$lib/workspace/state.svelte";
+	import type { ScopeKind, WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws, onShowLeftOut }: { ws: WorkspaceState; onShowLeftOut: () => void } = $props();
 
-	let scopeKind = $state<Scope["kind"]>("all");
+	let scopeKind = $state<ScopeKind>("all");
 	/** The coders ticked by hand; until then, everyone who coded a unit in scope. */
 	let chosen = $state<string[] | null>(null);
 	/** The code whose pairs of coders are shown. */

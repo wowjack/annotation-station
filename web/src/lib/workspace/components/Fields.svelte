@@ -6,7 +6,23 @@
 	import type { WorkspaceState } from "../state.svelte";
 	import Field from "./Field.svelte";
 
-	let { ws, unit }: { ws: WorkspaceState; unit: PageUnit } = $props();
+	let {
+		ws,
+		unit,
+		alone = false,
+	}: {
+		ws: WorkspaceState;
+		unit: Pick<PageUnit, "id" | "fields" | "prev" | "next">;
+		/** The unit is not among those walked through: nothing is searched for or beside it. */
+		alone?: boolean;
+	} = $props();
+
+	/** What is compared with the unit before is shown whole if that is not known. */
+	const fields = $derived(
+		ws.setup.show.map((f) =>
+			alone && f.renderer === "diff-prev" ? { ...f, renderer: "code" } : f,
+		),
+	);
 
 	const SHORT = 40;
 	const short = (shown: ShownField) => {
@@ -16,10 +32,10 @@
 </script>
 
 <div class="flex flex-wrap gap-x-8 gap-y-2">
-	{#each ws.setup.show as shown, i (i)}
+	{#each fields as shown, i (i)}
 		<div class={short(shown) ? "" : "w-full"}>
 			<div class="text-xs font-medium text-muted-foreground">{shown.field}</div>
-			<Field {unit} {shown} search={ws.walk.search || null} codes={ws.codeLookup} />
+			<Field {unit} {shown} search={alone ? null : ws.walk.search || null} codes={ws.codeLookup} />
 		</div>
 	{/each}
 </div>

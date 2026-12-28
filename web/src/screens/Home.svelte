@@ -7,12 +7,21 @@
 	import { Button } from "$lib/components/ui/button";
 	import { coreVersion } from "$lib/core";
 	import { messageOf } from "$lib/errors";
-	import { importProject, type OpenedProject } from "$lib/session/projects";
+	import { importProject, type OpenedProject, type ToMerge } from "$lib/session/projects";
 	import { canKeepProjects } from "$lib/storage/capabilities";
 	import BrowserProjects from "./BrowserProjects.svelte";
 
-	let { onOpened, onNew }: { onOpened: (project: OpenedProject) => void; onNew: () => void } =
-		$props();
+	let {
+		problem,
+		onOpened,
+		onNew,
+	}: {
+		/** Why the project that was open is not any more. */
+		problem?: string;
+		/** `toMerge` is the file it was opened with, if the project was in this browser already. */
+		onOpened: (project: OpenedProject, toMerge?: ToMerge | null) => void;
+		onNew: () => void;
+	} = $props();
 
 	/** Whether the browser can keep projects; `null` until it has said so. */
 	let keeps = $state<boolean | null>(null);
@@ -43,9 +52,7 @@
 		if (!file) return;
 		void attempt(async () => {
 			const { project, merge } = await importProject(file);
-			if (merge === null) return onOpened(project);
-			await project.close();
-			throw new Error("This project is already in this browser. Nothing was changed.");
+			onOpened(project, merge);
 		});
 	}
 </script>
@@ -85,10 +92,10 @@
 		</div>
 	{/if}
 
-	{#if error}
+	{#if error ?? problem}
 		<Alert.Root variant="destructive" role="alert">
 			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{error}</Alert.Description>
+			<Alert.Description>{error ?? problem}</Alert.Description>
 		</Alert.Root>
 	{/if}
 

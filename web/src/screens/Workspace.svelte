@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { onMount, untrack } from "svelte";
 	// The workspace (SPEC §4): top bar, the unit area and the codebook panel side by side,
 	// the bar for finding one's way below them, and the keyboard map of §4.6.
 	import Banners from "$lib/components/Banners.svelte";
@@ -8,7 +8,10 @@
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Resizable from "$lib/components/ui/resizable";
+	import { messageOf } from "$lib/errors";
+	import { dialogOpen, isForField } from "$lib/keys";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import type { OpenedProject, ToMerge } from "$lib/session/projects";
 	import type { SaveStatus } from "$lib/session/saver";
 	import CodebookPanel from "$lib/workspace/components/CodebookPanel.svelte";
 	import CodePicker from "$lib/workspace/components/CodePicker.svelte";
@@ -19,35 +22,52 @@
 	import Agreement from "./Agreement.svelte";
 	import Codebooks from "./Codebooks.svelte";
 	import Compare from "./Compare.svelte";
+	import Merge from "./Merge.svelte";
 	import ProjectInfo from "./ProjectInfo.svelte";
 	import Summary from "./Summary.svelte";
 
 	let {
 		app,
 		created = false,
+		merging = false,
+		toMerge = null,
 		onSwitch,
 		onClose,
+		onReplaced,
+		onLost,
 	}: {
 		app: AppSession;
 		/** The project was just made. */
 		created?: boolean;
+		/** Starts with the merge viewer. */
+		merging?: boolean;
+		/** A project file to merge right away. */
+		toMerge?: ToMerge | null;
 		onSwitch: () => void;
 		onClose: () => void;
+		/** The project was merged or put back. This session is over; it goes on in that one. */
+		onReplaced: (project: OpenedProject) => void;
+		/** The same, but the project has to be opened again. */
+		onLost: (why: string) => void;
 	} = $props();
 
 	// Made once per open project: `App` makes this screen anew for another one.
 	const ws = untrack(() => new WorkspaceState(app));
-	type Panel = "compare" | "agreement" | "summary" | "codebooks" | "info";
+	type Panel = "merge" | "compare" | "agreement" | "summary" | "codebooks" | "info";
 	/** What takes the place of the unit area. */
 	const panels: { id: Panel; label: string }[] = [
+		{ id: "merge", label: "Merge" },
 		{ id: "compare", label: "Compare" },
 		{ id: "agreement", label: "Agreement" },
 		{ id: "summary", label: "Summary" },
 		{ id: "codebooks", label: "Codebooks" },
 	];
-	let shown = $state<"units" | Panel>("units");
+	let shown = $state<"units" | Panel>(untrack(() => (merging || toMerge ? "merge" : "units")));
+	/** Compare starts with what the last merge brought in. */
+	let afterMerge = $state(false);
 	const toggleShown = (screen: Panel) => {
 		shown = shown === screen ? "units" : screen;
+		afterMerge = false;
 		// Choosing among the codebooks ends changing one that is not mine.
 		if (screen === "codebooks") editing = null;
 	};
@@ -68,7 +88,8 @@
 	const me = $derived(info.coders.find((c) => c.id === app.coderId));
 	const STATUS: Record<SaveStatus, string> = {
 		saved: "Saved",
-		unsaved: "Unsaved changes",
+		// Saving begins right away.
+		unsaved: "Saving…",
 		saving: "Saving…",
 		not_saved: "Not saved",
 	};
@@ -77,6 +98,40 @@
 		// Remember the place for the next time this project opens here.
 		ws.remember();
 	});
+
+	onMount(() => {
+		if (toMerge) void ws.merge.choose(toMerge);
+		return () => ws.merge.end();
+	});
+
+	/** A file is dragged over the window. */
+	let dropping = $state(false);
+
+	/** Takes up a project file, to go through what is new in it (SPEC §3.9). */
+	function takeUp(files: File[]) {
+		const [file, ...more] = files;
+		if (!file) return;
+		shown = "merge";
+		if (more.length > 0) ws.merge.error = "Merge one project file at a time.";
+		else void ws.merge.choose(file);
+	}
+
+	/** Otherwise the browser would leave the app and show the file. */
+	function dragged(e: DragEvent): File[] | null {
+		if (!e.dataTransfer?.types.includes("Files")) return null;
+		e.preventDefault();
+		return [...e.dataTransfer.files];
+	}
+
+	/** Runs what puts other files in the place of the project's, and goes on in what comes out. */
+	async function replace(work: () => Promise<OpenedProject | null>) {
+		try {
+			const project = await work();
+			if (project) onReplaced(project);
+		} catch (e) {
+			onLost(messageOf(e));
+		}
+	}
 
 	/** The single unit `n` and `f` act on: the shown unit in focus, else the active one. */
 	function current(): string | null {
@@ -113,22 +168,14 @@
 
 	function keydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || shown !== "units") return;
-		const target = e.target instanceof HTMLElement ? e.target : null;
-		// One can go on with the keys after ticking a unit.
-		const typing =
-			target?.closest("input:not([type='checkbox']), textarea, select, [contenteditable='true']") !=
-			null;
-		// Dialogs stay in the page while they animate closed; only open ones count.
-		const dialogOpen =
-			document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
 		if (e.key === "Escape") {
-			if (!dialogOpen && (target === searchBox || ws.walk.search)) {
+			if (!dialogOpen() && (e.target === searchBox || ws.walk.search)) {
 				ws.walk.setSearch("");
 				searchBox?.blur();
 			}
 			return;
 		}
-		if (typing || dialogOpen) return;
+		if (dialogOpen() || isForField(e)) return;
 		const focus = ws.walk.layout === "focus";
 		switch (e.key) {
 			case "ArrowRight":
@@ -182,54 +229,96 @@
 	}
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window
+	onkeydown={keydown}
+	ondragover={(e) => (dropping = dragged(e) !== null)}
+	ondragleave={(e) => {
+		if (e.relatedTarget === null) dropping = false;
+	}}
+	ondrop={(e) => {
+		dropping = false;
+		takeUp(dragged(e) ?? []);
+	}}
+/>
 
-<div class="flex h-screen flex-col">
-	<header class="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-		<h1 class="font-semibold" data-testid="project-name">{info.name}</h1>
-		{#each panels as panel (panel.id)}
-			<Button
-				variant={shown === panel.id ? "secondary" : "ghost"}
-				size="sm"
-				onclick={() => toggleShown(panel.id)}
-				aria-pressed={shown === panel.id}
-				>{panel.label}</Button
+{#if ws.merge.busy || dropping}
+	<div class="fixed inset-0 z-50 grid place-items-center bg-background/80">
+		<p class="rounded-lg border bg-popover px-4 py-3" role="status">
+			{ws.merge.busy ?? "Drop a project file to merge it"}
+		</p>
+	</div>
+{/if}
+
+<div class="flex h-screen flex-col" inert={ws.merge.busy !== null}>
+	<!-- Its two halves stay on one line each when they do not fit beside each other. -->
+	<header class="flex flex-wrap items-center gap-x-1.5 gap-y-2 border-b px-3 py-2">
+		<div class="flex flex-wrap items-center gap-1.5">
+			<h1 class="font-semibold" data-testid="project-name">{info.name}</h1>
+			{#each panels as panel (panel.id)}
+				<Button
+					variant={shown === panel.id ? "secondary" : "ghost"}
+					size="sm"
+					onclick={() => toggleShown(panel.id)}
+					aria-pressed={shown === panel.id}
+				>
+					{panel.label}
+					{#if panel.id === "merge" && ws.merge.unfinished}
+						<span
+							class="size-2 rounded-full bg-amber-500"
+							role="img"
+							aria-label="(not finished)"
+							title="You have not finished a merge"
+							data-testid="merge-unfinished"
+						></span>
+					{/if}
+				</Button>
+			{/each}
+		</div>
+		<div class="ml-auto flex flex-wrap items-center justify-end gap-1.5">
+			<!-- As wide whatever it says: otherwise the bar wraps, and the page jumps, at some widths. -->
+			<span
+				class={[
+					"min-w-20 text-right text-sm",
+					app.save.status === "not_saved"
+						? "font-medium text-destructive"
+						: "text-muted-foreground",
+				]}
+				role="status"
+				data-testid="save-status"
 			>
-		{/each}
-		<!-- As wide whatever it says: otherwise the bar wraps, and the page jumps, at some widths. -->
-		<span
-			class={[
-				"ml-auto min-w-32 text-right text-sm",
-				app.save.status === "not_saved" ? "font-medium text-destructive" : "text-muted-foreground",
-			]}
-			role="status"
-			data-testid="save-status"
-		>
-			{STATUS[app.save.status]}
-		</span>
-		<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
-		<Button variant="outline" size="sm" onclick={onSwitch}>Switch coder</Button>
-		<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>
-			Export
-			{#if app.undownloaded}
-				<span
-					class="size-2 rounded-full bg-amber-500"
-					role="img"
-					aria-label="(you have changes that are not downloaded)"
-					title="You have changes that are not downloaded"
-					data-testid="undownloaded"
-				></span>
-			{/if}
-		</Button>
-		<Button
-			variant={shown === "info" ? "secondary" : "ghost"}
-			size="sm"
-			onclick={() => toggleShown("info")}
-			aria-pressed={shown === "info"}
-			>Project info</Button
-		>
-		<Button variant="ghost" size="sm" onclick={onClose}>Close project</Button>
-		<Settings />
+				{STATUS[app.save.status]}
+			</span>
+			<span class="text-sm" data-testid="current-coder">{me?.name ?? app.coderId}</span>
+			<Button
+				variant="outline"
+				size="sm"
+				aria-label="Switch coder"
+				title="Let another coder go on in this browser"
+				onclick={onSwitch}
+				>Switch</Button
+			>
+			<Button variant="ghost" size="sm" onclick={() => (exporting = true)}>
+				Export
+				{#if app.undownloaded}
+					<span
+						class="size-2 rounded-full bg-amber-500"
+						role="img"
+						aria-label="(you have changes that are not downloaded)"
+						title="You have changes that are not downloaded"
+						data-testid="undownloaded"
+					></span>
+				{/if}
+			</Button>
+			<Button
+				variant={shown === "info" ? "secondary" : "ghost"}
+				size="sm"
+				onclick={() => toggleShown("info")}
+				aria-pressed={shown === "info"}
+				>Project info</Button
+			>
+			<Button variant="ghost" size="sm" onclick={onClose}>Close project</Button>
+			<Settings />
+		</div>
 	</header>
 
 	<div class="flex flex-col gap-2 px-3 pt-2 empty:hidden">
@@ -246,9 +335,22 @@
 
 	{#if shown === "info"}
 		<main class="mx-auto w-full max-w-5xl overflow-y-auto p-4"><ProjectInfo {app} {ws} /></main>
+	{:else if shown === "merge"}
+		<main class="min-h-0 flex-1 overflow-y-auto">
+			<Merge
+				{ws}
+				onFiles={takeUp}
+				onReplaced={replace}
+				onLater={() => (shown = "units")}
+				onGoThrough={() => {
+					afterMerge = true;
+					shown = "compare";
+				}}
+			/>
+		</main>
 	{:else if shown === "compare"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
-			<Compare {ws} onShowLeftOut={() => (shown = "info")} />
+			<Compare {ws} {afterMerge} onShowLeftOut={() => (shown = "info")} />
 		</main>
 	{:else if shown === "agreement"}
 		<main class="min-h-0 flex-1 overflow-y-auto p-3">
@@ -283,7 +385,7 @@
 			</Resizable.Pane>
 		</Resizable.PaneGroup>
 	{/if}
-	{#if shown !== "info" && shown !== "codebooks"}
+	{#if !["info", "codebooks", "merge"].includes(shown)}
 		<NavigationBar {ws} walking={shown === "units"} bind:searchBox />
 	{/if}
 

@@ -5,6 +5,7 @@
 	import * as Table from "$lib/components/ui/table";
 	import { coreVersion } from "$lib/core";
 	import type { AppSession } from "$lib/session/app-session.svelte";
+	import { SETUP_PARTS, setupInWords } from "$lib/setup-words";
 	import { count, moment } from "$lib/text";
 	import LeaveOut from "$lib/workspace/components/LeaveOut.svelte";
 	import LeftOutList from "$lib/workspace/components/LeftOutList.svelte";
@@ -16,22 +17,13 @@
 	const setup = $derived(info.setup);
 	let editing = $state(false);
 
-	const order = $derived(
-		setup.order.kind === "sorted"
-			? setup.order.keys.map((k) => `${k.field}${k.descending ? " (descending)" : ""}`).join(", ")
-			: setup.order.kind === "shuffled"
-				? "shuffled"
-				: "as imported",
-	);
-
-	const LAYOUTS = { focus: "one at a time", list: "a list", table: "a table" };
-	/** The layout and the filters everybody starts with, in words. */
-	const startsWith = $derived.by(() => {
-		const filters = setup.filters ?? [];
-		if (filters.length === 0) return `${LAYOUTS[setup.layout]}, every unit`;
-		const view = { ...ws.walk.everything, filters };
-		const words = app.query({ query: "page", view, page: 0 }).filters.join("; ");
-		return `${LAYOUTS[setup.layout]}, units where: ${words}`;
+	/** The parts of the setup that are the same for everybody, not only at the start. */
+	const FOR_ALL = ["group_by", "order", "show", "codes"] as const;
+	/** The filters everybody starts with, in words. */
+	const filters = $derived.by(() => {
+		if (!setup.filters?.length) return [];
+		const view = { ...ws.walk.everything, filters: setup.filters };
+		return app.query({ query: "page", view, page: 0 }).filters;
 	});
 
 	const counting = $derived(info.batches.filter((batch) => batch.left_out === null));
@@ -97,11 +89,13 @@
 			</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-1 text-sm" data-testid="setup">
-			<p>Group by: {setup.group_by.join(", then ") || "nothing"}</p>
-			<p>Order: {order}</p>
-			<p>Shown: {setup.show.map((f) => f.field).join(", ")}</p>
-			<p>Codes: {setup.codes ? `${setup.codes.field}, as "${setup.codes.label}"` : "none"}</p>
-			<p>Everybody starts with: {startsWith}</p>
+			{#each FOR_ALL as part (part)}
+				<p>{SETUP_PARTS[part]}: {setupInWords(part, setup, [])}</p>
+			{/each}
+			<p>
+				Everybody starts with: {setupInWords("layout", setup, [])},
+				{setupInWords("filters", setup, filters)}
+			</p>
 			{#if info.unmatched_codes.length > 0}
 				<div class="flex flex-col items-start gap-1 text-warning" data-testid="unmatched">
 					<p>In the data, but no code is called that: {info.unmatched_codes.join(", ")}.</p>

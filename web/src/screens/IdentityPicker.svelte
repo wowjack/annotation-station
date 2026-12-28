@@ -15,10 +15,16 @@
 
 	let {
 		project,
+		toMerge,
 		onChosen,
 		onCancel,
-	}: { project: OpenedProject; onChosen: (app: AppSession) => void; onCancel: () => void } =
-		$props();
+	}: {
+		project: OpenedProject;
+		/** The name of the file that it was opened with, which will be merged into it. */
+		toMerge?: string;
+		onChosen: (app: AppSession) => void;
+		onCancel: () => void;
+	} = $props();
 
 	// A coder whose codes are a column of the data has no file to write to.
 	const coders = $derived(
@@ -59,6 +65,14 @@
 			<Card.Description>{project.name}</Card.Description>
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-4">
+			{#if toMerge}
+				<Alert.Root data-testid="will-merge">
+					<Alert.Description>
+						You already have this project in this browser. Next you see what is new in {toMerge},
+						and decide what to take into your copy.
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
 			<fieldset class="flex flex-col gap-2" aria-label="Coder">
 				{#each coders as coder (coder.id)}
 					<label class="flex items-center gap-3">

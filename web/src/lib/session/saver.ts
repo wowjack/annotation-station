@@ -1,6 +1,7 @@
 /**
- * Saves my coder file after every change (web/ARCHITECTURE.md §5.2). It can write nothing
- * else: all it is given is a function that writes that file as it is at that moment.
+ * Saves a file after every change to it (web/ARCHITECTURE.md §5.2): my coder file, or what I
+ * decide about a merge. It can write nothing else: all it is given is a function that writes
+ * that file as it is at that moment.
  */
 import { messageOf } from "$lib/errors";
 

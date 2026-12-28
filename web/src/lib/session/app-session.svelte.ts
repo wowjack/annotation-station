@@ -27,9 +27,12 @@ export class AppSession {
 	viewing = $state<string | null>(null);
 
 	private readonly saver: Saver;
+	/** Mine first, then whatever else is saved like my work. */
+	private readonly savers: Saver[] = [];
 	/** Ends when the project is closed. */
 	private readonly ended = new AbortController();
-	private commands = 0;
+	/** How often I have changed the project since it was opened. */
+	changes = 0;
 	/** Nothing may change while other files are put in the place of the project's. */
 	private replacing = false;
 
@@ -38,8 +41,8 @@ export class AppSession {
 		readonly coderId: string,
 	) {
 		this.revision = project.session.revision();
-		// All that is ever written while a project is open: my own file.
-		this.saver = new Saver(
+		// All of the project that is ever written while it is open: my own file.
+		this.saver = this.saves(
 			async () => {
 				const mine = project.session.ownFile();
 				await project.store.write(mine.path, mine.bytes);
@@ -48,6 +51,13 @@ export class AppSession {
 				this.save = state;
 			},
 		);
+	}
+
+	/** Has something saved whenever my work is: after it changed, and before the project closes. */
+	saves(write: () => Promise<void>, onChange: (state: SaveState) => void): Saver {
+		const saver = new Saver(write, onChange);
+		this.savers.push(saver);
+		return saver;
 	}
 
 	/** Says who "I" am in a project, for as long as it is open. */
@@ -71,7 +81,7 @@ export class AppSession {
 	}
 
 	private changed(): void {
-		this.commands += 1;
+		this.changes += 1;
 		this.revision = this.project.session.revision();
 		this.undownloaded = true;
 		this.saver.changed();
@@ -127,15 +137,15 @@ export class AppSession {
 	downloadProject(): void {
 		const { session, projectId } = this.project;
 		this.download(wholeProject());
-		const { commands } = this;
+		const { changes } = this;
 		void recordDownloaded(projectId, session.files()).then(() => {
-			if (this.commands === commands) this.undownloaded = false;
+			if (this.changes === changes) this.undownloaded = false;
 		});
 	}
 
-	/** Resolves when my work is saved, or could not be. */
-	flush(): Promise<void> {
-		return this.saver.flush();
+	/** Resolves when my work, and what is saved with it, is saved or could not be. */
+	async flush(): Promise<void> {
+		await Promise.all(this.savers.map((saver) => saver.flush()));
 	}
 
 	/**
@@ -187,7 +197,7 @@ export class AppSession {
 
 	/** Writes nothing more: the project is closed, or the core stopped. */
 	halt(): void {
-		this.saver.stop();
+		for (const saver of this.savers) saver.stop();
 		this.ended.abort();
 	}
 }

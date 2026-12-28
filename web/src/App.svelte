@@ -1,8 +1,9 @@
 <script lang="ts">
 	// Screen switching (web/ARCHITECTURE.md §7) and the fatal stop (§5.4).
 	import { onFatal } from "$lib/core";
-	import type { AppSession } from "$lib/session/app-session.svelte";
-	import { type OpenedProject, openProject } from "$lib/session/projects";
+	import { messageOf } from "$lib/errors";
+	import { AppSession } from "$lib/session/app-session.svelte";
+	import { type OpenedProject, openProject, type ToMerge } from "$lib/session/projects";
 	import Fatal from "./screens/Fatal.svelte";
 	import Home from "./screens/Home.svelte";
 	import IdentityPicker from "./screens/IdentityPicker.svelte";
@@ -10,10 +11,16 @@
 	import Workspace from "./screens/Workspace.svelte";
 
 	type Screen =
-		| { name: "home" }
+		| { name: "home"; problem?: string }
 		| { name: "new" }
-		| { name: "identity"; project: OpenedProject }
-		| { name: "workspace"; app: AppSession; created?: boolean };
+		| { name: "identity"; project: OpenedProject; toMerge: ToMerge | null }
+		| {
+				name: "workspace";
+				app: AppSession;
+				created?: boolean;
+				merging?: boolean;
+				toMerge?: ToMerge | null;
+		  };
 
 	let current = $state.raw<Screen>({ name: "home" });
 	let fatal = $state<string | null>(null);
@@ -35,7 +42,25 @@
 
 	async function switchCoder(app: AppSession) {
 		const { projectId } = app.project;
-		if (await leave(app)) current = { name: "identity", project: await openProject(projectId) };
+		if (!(await leave(app))) return;
+		current = { name: "identity", project: await openProject(projectId), toMerge: null };
+	}
+
+	/** Goes on in a project that was merged or put back, as whoever did that. */
+	async function goOn(coder: string, project: OpenedProject) {
+		const { coders } = project.session.query({ query: "project" });
+		if (!coders.some((c) => c.id === coder)) {
+			// They came to the project later than the state it was put back to.
+			current = { name: "identity", project, toMerge: null };
+			return;
+		}
+		try {
+			const app = await AppSession.begin(project, { kind: "existing", coder });
+			current = { name: "workspace", app, merging: true };
+		} catch (e) {
+			await project.close();
+			current = { name: "home", problem: messageOf(e) };
+		}
 	}
 
 	async function close(app: AppSession) {
@@ -47,7 +72,8 @@
 	<Fatal message={fatal} />
 {:else if current.name === "home"}
 	<Home
-		onOpened={(project) => (current = { name: "identity", project })}
+		problem={current.problem}
+		onOpened={(project, toMerge = null) => (current = { name: "identity", project, toMerge })}
 		onNew={() => (current = { name: "new" })}
 	/>
 {:else if current.name === "new"}
@@ -56,10 +82,11 @@
 		onCancel={() => (current = { name: "home" })}
 	/>
 {:else if current.name === "identity"}
-	{@const project = current.project}
+	{@const { project, toMerge } = current}
 	<IdentityPicker
 		{project}
-		onChosen={(app) => (current = { name: "workspace", app })}
+		toMerge={toMerge?.name}
+		onChosen={(app) => (current = { name: "workspace", app, toMerge })}
 		onCancel={async () => {
 			await project.close();
 			current = { name: "home" };
@@ -71,8 +98,12 @@
 		<Workspace
 			{app}
 			created={current.created}
+			merging={current.merging}
+			toMerge={current.toMerge}
 			onSwitch={() => switchCoder(app)}
 			onClose={() => close(app)}
+			onReplaced={(project) => goOn(app.coderId, project)}
+			onLost={(problem) => (current = { name: "home", problem })}
 		/>
 	{/key}
 {/if}

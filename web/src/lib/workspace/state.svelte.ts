@@ -19,6 +19,7 @@ import type { ShownField } from "$lib/core/types/ShownField";
 import type { TreeNode } from "$lib/core/types/TreeNode";
 import type { Work } from "$lib/core/types/Work";
 import { messageOf } from "$lib/errors";
+import { MergeState } from "$lib/merge/state.svelte";
 import type { CodeLookup } from "$lib/renderers/references";
 import type { AppSession } from "$lib/session/app-session.svelte";
 import { remember, remembered } from "./remembered";
@@ -29,6 +30,9 @@ export interface Column {
 	id: string;
 	name: string;
 }
+
+/** Which units a screen works on (SPEC §7.1): a scope of the core, or those of the last merge. */
+export type ScopeKind = Scope["kind"] | "merged";
 
 /** The key of the consensus among coders: no coder id can be this (FORMATS §1.3). */
 export const CONSENSUS = "consensus";
@@ -56,6 +60,10 @@ export class WorkspaceState {
 	/** What the project says its columns are for. */
 	readonly setup: Setup;
 	readonly walk: Walk;
+	/** The project file I am merging, or merged last. */
+	readonly merge: MergeState;
+	/** The units that codes came in on with it, those that count. */
+	readonly merged: string[];
 	readonly codebook: CodebookInfo;
 	/** Every codebook of the project, oldest first. */
 	readonly books: BookInfo[];
@@ -134,6 +142,13 @@ export class WorkspaceState {
 		const last = remembered(app.project.projectId);
 		this.sideBySideChoice = last.sideBySide;
 		this.walk = new Walk(app, () => this.setup, last);
+		this.merge = new MergeState(app);
+		this.merged = $derived.by(() => {
+			const coded = this.merge.stored?.done?.coded ?? [];
+			if (coded.length === 0) return [];
+			const all = new Set(app.query({ query: "select", view: this.walk.everything }).units);
+			return coded.filter((unit) => all.has(unit));
+		});
 	}
 
 	/** Whether the codebook shows everyone side by side: by default, once there are others. */
@@ -164,10 +179,11 @@ export class WorkspaceState {
 		return sources.map((s) => s.name).join(", ");
 	}
 
-	/** The units a screen works on: all, those shown, or the selected ones. */
-	scope(kind: Scope["kind"]): Scope {
+	/** The units a screen works on. */
+	scope(kind: ScopeKind): Scope {
 		if (kind === "view") return { kind, view: this.walk.view };
-		return kind === "units" ? { kind, ids: [...this.selection] } : { kind };
+		if (kind === "units") return { kind, ids: [...this.selection] };
+		return kind === "merged" ? { kind: "units", ids: this.merged } : { kind };
 	}
 
 	/** Who set a consensus, and when. */

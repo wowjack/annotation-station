@@ -93,7 +93,16 @@ web/
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
    │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
+   │  ├─ merge/                    merging a project file (§7.1)
+   │  │  ├─ state.svelte.ts        MergeState: choosing, finishing and undoing a merge
+   │  │  ├─ review.svelte.ts       Review: what is new in the file, and what I decide
+   │  │  ├─ stored.ts              MergeStore: the file and the decisions, kept for later (§5.6)
+   │  │  ├─ words.ts               every change, conflict and choice in words
+   │  │  └─ …                      Kinds, List (Row), Details (Settle, SettleNew, Change,
+   │  │                            Value, Marked, NodeChip), LastMerge, EarlierStates
    │  ├─ new-project/              the wizard's parts: Source (state), PreviewTable
+   │  ├─ setup-words.ts            what the columns are for, in words
+   │  ├─ keys.ts                   whether a key is for the screen or for a field or dialog
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and which kind it is
    │  ├─ text.ts                   counts and times in words
@@ -101,8 +110,8 @@ web/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      OptionsForm, Banners, ProjectCard, Settings
    └─ screens/
-      Home  NewProject  IdentityPicker  Workspace  Compare  Agreement  Summary  Codebooks
-      ProjectInfo  Fatal
+      Home  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement  Summary
+      Codebooks  ProjectInfo  Fatal
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -190,8 +199,10 @@ in this browser for the first time), the core draws a new number.
 
 ### 5.2 Saving
 
-`saver.ts` decides when my coder file is written. It gets one function that writes that file and
-nothing else, so what runs in the background is *incapable* of writing any other file.
+`saver.ts` decides when something is written that changes while I work. A saver gets one function
+that writes its file and nothing else, so what runs in the background is *incapable* of writing any
+other. There are two: one for my coder file, and one for what I decide about a merge (§5.6), which
+`AppSession.saves` makes, so that both are saved before the project closes and stop together.
 
 | Trigger | Delay |
 |---|---|
@@ -204,8 +215,8 @@ next write; writes never overlap. A coder who joins is saved before the workspac
 
 ### 5.3 Status and failures
 
-The top bar shows one of: **Saved**, **Saving…**, **Unsaved changes**, **Not saved**. Problems that
-need attention are persistent banners, not transient toasts.
+The top bar shows one of: **Saved**, **Saving…**, **Not saved**. Problems that need attention are
+persistent banners, not transient toasts.
 
 | Situation | Behavior |
 |---|---|
@@ -249,6 +260,22 @@ present state with `keepEarlier` (`earlier.ts`: the last ten, each a `.zip` and 
 followed), and ends. `returnTo` does the same with the files of an earlier state. It also forgets
 which copies are the ones here (`forgetCopies`): others can have what this copy did after that state,
 so whoever goes on does it in another copy of theirs (`docs/FORMATS.md` §1.4).
+
+### 5.6 The file being merged
+
+`MergeStore` (`merge/stored.ts`) keeps one file per project and coder, so that a merge can be
+finished later and done again after it was undone:
+
+```
+merges/<project id>/<coder id>/theirs.zip    the file as it was chosen
+merges/<project id>/<coder id>/merge.json    { file, decisions, done }
+```
+
+`decisions` is what the core gives out (`Incoming.decisions()`), and the core checks it when it gets
+it back. `done` is `null` until the merge is finished, and then what there is to say about it: which
+earlier state is the one before it, how many changes came in, and the units that codes came in on.
+Another file takes the place of the one before. A merge that cannot be read is named, and can be
+discarded; the project does not depend on it.
 
 ## 6. Reactive state
 
@@ -340,6 +367,7 @@ it is not as expected, so no version of the app breaks on what another stored
 | NewProject | Wizard: source file → importer → options → preview → what the columns are for (`SetupForm`) → names | `importers`, `ImportJob.*` |
 | IdentityPicker | "Who are you?" | `Project`, `setIdentity` |
 | Workspace | Walk through units and code them; edit the codebook; leave units out | `Page`, `Values`, `Locate`, `Select`, `Selection`, `Impact`, `Codebook`, coding and codebook commands, `ImportCodebook`, `LeaveOut` |
+| Merge | Take in a project file: go through what is new, decide, merge; undo that or go back to an earlier state (§7.1) | `Incoming.*`, `Compare` |
 | SetupEditor (side sheet over ProjectInfo) | Change what the columns are for, with the wizard's `SetupForm` | `PutSetup` |
 | Compare | See everyone's codes side by side; set the consensus; leave out a coding | `Compare`, `SetConsensus`, `AcceptCoder`, `AcceptUnanimous`, `LeaveOut` |
 | Agreement | Run agreement statistics on a scope | `Agreement`, `AgreementPairs`, `export` |
@@ -348,9 +376,9 @@ it is not as expected, so no version of the app breaks on what another stored
 | ExportDialog (dialog over the workspace) | Download codes, workbook, codebook, project bundle | `export` |
 | ProjectInfo | Coders, what the columns are for, names in the data without a code, what is left out and bringing it back, where the units come from | `Project`, `CreateNode`, `LeftOut`, `LeaveOut`, `BringBack` |
 
-**Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place of the unit area inside `Workspace.svelte`
-(its `shown` state), under the same top bar, so the filters, page, search and selection are
-still there on return.
+**Merge**, **Compare**, **Agreement**, **Summary**, **Codebooks** and **ProjectInfo** take the place
+of the unit area inside `Workspace.svelte` (its `shown` state), under the same top bar, so the
+filters, page, search and selection are still there on return.
 
 **Which codebook is viewed** is decided in `Workspace.svelte` alone. Compare, Agreement and
 Summary have a `CodebookPicker` (shown once there are several codebooks) that calls
@@ -363,10 +391,12 @@ adds the "Another codebook" filter. Compare's own choices (scope, what to show, 
 closed. Agreement and Summary send the same request to `query` and to `export`, so a
 downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
 URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
-keyboard map is off while any of these screens is shown. The first three choose
-their units with the same `ScopePicker`, which `WorkspaceState.scope()` turns into a
-core scope. Agreement and Summary only format what their queries return; Agreement asks
-for the pairs behind a mean κ when they are opened. Agreement and Compare say with `LeftOutNote`
+keyboard map is off while any of these screens is shown; Merge has one of its own. Compare,
+Agreement and Summary choose their units with the same `ScopePicker`, which `WorkspaceState.scope()`
+turns into a core scope. The units of the last merge are the `done.coded` of §5.6 without those that
+do not count any more, since the core refuses a scope with units it does not have. Agreement and
+Summary only format what their queries return; Agreement asks for the pairs behind a mean κ when they
+are opened. Agreement and Compare say with `LeftOutNote`
 (`LeftOutIn`) whose codings in their scope are left out. Every row of Compare
 comes from one `Compare` query and every button is one command. Editing a consensus
 sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
@@ -375,8 +405,30 @@ focused button, focus moves to the row that takes its place. The code picker is 
 `CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
 toggle of either does.
 
-Screen switching between the others is a `$state` value in `App.svelte`. Layout and interaction details are
-in `SPEC.md` §4–§9.
+Screen switching between the others is a `$state` value in `App.svelte`. It also carries what a
+screen has to pass on: the file that a project in this browser was opened with, through the identity
+picker to the workspace, which then takes it up; and that a workspace starts with the merge viewer,
+after a merge or going back. Layout and interaction details are in `SPEC.md` §3–§9.
+
+### 7.1 Merging
+
+What is new, what conflicts, what is proposed and what comes out is all the core's
+(`crates/core/ARCHITECTURE.md` §8). The web app asks, shows and passes on.
+
+- `MergeState` (`WorkspaceState.merge`, one per open project) holds what is kept in this browser
+  (§5.6) and the `Review` of it. Everything it does runs one after the other (`next`), so that a file
+  that is chosen while another one is read cannot mix with it. `look` runs whenever the screen opens:
+  it compares the file with my copy again, but only if I have changed something since.
+- `Review` wraps one `Incoming` and must be freed. Its `overview`, `list` and `detail` are queries as
+  in §6.1, with a revision of its own that each decision raises. What it keeps itself is the place:
+  which list, page and change. A decision can take a change out of the list, for example the name of
+  a code whose deletion is taken in; the one now in its place is shown then.
+- `finish` gives the files that come out to `AppSession.replace` (§5.5) and resolves to the project
+  opened anew. `App.svelte` begins a new session with it, as the same coder. So what is on the
+  screen afterwards was read from storage, and is what the next opening will show.
+- `words.ts` is the only place that says what a change is. The components decide nothing by it.
+- Files come in through the screen's file input, or are dropped anywhere on the workspace. The window
+  prevents what the browser would do with a dropped file: leave the app to show it.
 
 ## 8. Renderers (plugin point)
 
@@ -623,6 +675,7 @@ Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
   the file being merged.
 - The saver with fake timers: delays, changes during a write, retry after a failed write.
 - The core wrapper: error conversion, fatal handling.
+- What the merge viewer says (`merge-words.test.ts`), for changes the core found between two copies.
 - Renderer registry: unique ids, valid option specs.
 - The default Trusted Types policy: passes paneforge's cursor rules and nothing else.
 
@@ -647,7 +700,9 @@ Scenarios:
 - compare and consensus; everybody starting one at a time with the disagreements, as a project
   can say (`test_starting_filters.py`); agreement numbers equal the fixtures;
   every export equals its golden file (via Playwright's download API);
-- projects as files, and projects in the browser (`test_project_file.py`).
+- projects as files, and projects in the browser (`test_project_file.py`);
+- merging: with two clicks, with conflicts by keyboard, finished later, undone, refused, dropped,
+  when storage fails (`test_merge.py`); a whole study by three people (`test_study.py`).
 
 All of it runs in Chromium, Firefox and WebKit; WebKit on a stand-in for OPFS (§10).
 

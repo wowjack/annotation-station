@@ -33,7 +33,7 @@ results.
 | **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
 | **Renderer** | A module that draws one field of one unit (`text`, `code`, `diff-prev`). |
-| **Scope** | A set of units an analysis runs on: all units, the units shown, or a selection. |
+| **Scope** | A set of units an analysis runs on: all units, the units shown, a selection, or those coded in the last merge. |
 
 ## 2. Importing data
 
@@ -186,7 +186,7 @@ be downloaded and removed.
 
 - There is no save button. Changes are saved to your coder file, in the browser, half a second
   after you stop making them and at most two seconds after the first.
-- The top bar shows **Saved**, **Saving…**, **Unsaved changes** or **Not saved**.
+- The top bar shows **Saved**, **Saving…** or **Not saved**.
 - If the browser cannot store a change, a banner says so at once, with the reason, and offers
   the download of the project, which has the change. Saving is tried again every few seconds.
 - Closing the tab asks for confirmation while there are changes that are not saved or not
@@ -352,7 +352,9 @@ others and these have merged it.
   What has to be decided stays so. **To decide** has them for just that. **Unlike mine** has none:
   leaving out whoever disagrees would make agreement look better than it is.
 - A conflict shows the values to choose from. Nothing is preset.
-- A new code or group also has **Same as…**, which lists mine, the likely ones first.
+- A new code or group comes in as one of its own, is **the same as one of yours**, chosen from a
+  list with the likely ones first, or is left out. **Take in** takes it as it is proposed: one that
+  is preset to be the same stays that, with the file's description if both have one.
 - A **note** can be added to whatever is about a unit, a code or a group. It becomes a comment of
   mine there when I merge, so whoever made the change reads why.
 
@@ -363,6 +365,7 @@ others and these have merged it.
 | `t` | Take in |
 | `l` | Leave out |
 | `n` | Write a note |
+| `Esc` | Back to the list, for example from a note |
 | `u` | Next change that has to be decided |
 
 **Finishing**
@@ -386,7 +389,8 @@ after the browser was closed; what was merged can be undone, and merged again wi
   states with when they were and what followed.
 - **Go back** puts the project back to one of them. What was done since is then gone from it. The
   app asks first, and keeps the state it leaves too, so that going back can be undone.
-- After going back to before a merge, its file is there to be merged again, with what I decided.
+- After going back to before the last merge, its file is there to be merged again, with what I
+  decided. Files merged before that one have to be chosen again.
 - They are only in this browser and in no file. Removing the project removes them.
 - A merge, like going back, happens completely or not at all, also if the browser closes meanwhile.
 
@@ -833,10 +837,10 @@ version) is shown this way too.
 
 ### 7.1 Compare
 
-A table of units for a scope (all units, the units shown, or the current selection):
-the fields the setup shows in tables, one column per coder with their coding, and
-the consensus column. Rows where coders differ are marked. Show: **all**,
-**disagreements** (as defined by the `disagreement` filter), or **unresolved** (no
+A table of units for a scope (all units, the units shown, the current selection, or the units that
+codes came in on in my last merge, as far as they count): the fields the setup shows in tables, one
+column per coder with their coding, and the consensus column. Rows where coders differ are marked.
+Show: **all**, **disagreements** (as defined by the `disagreement` filter), or **unresolved** (no
 consensus).
 
 ### 7.2 Consensus
@@ -867,8 +871,7 @@ A tool the team runs whenever it wants; nothing is stored.
 
 ### 8.1 Inputs
 
-- **Scope**: all units, the units shown (§4.8), or the current
-  selection.
+- **Scope**: as in Compare (§7.1).
 - **Coders**: any two or more; default is everyone who has coded at least one unit in
   scope.
 
@@ -911,7 +914,7 @@ between codings that were not necessarily made independently.
 
 ## 9. Summaries
 
-- Choose a **source** (one coder, or the consensus), a **scope**, and optionally a
+- Choose a **source** (one coder, or the consensus), a **scope** (§7.1), and optionally a
   **field** to break down by.
 - A table in codebook order, indented by depth: for each code, the number of units in
   scope carrying it; for each group, the number carrying any code beneath it (a unit

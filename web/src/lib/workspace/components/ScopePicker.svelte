@@ -1,13 +1,12 @@
 <script lang="ts">
 	// Which units a screen works on (SPEC §7.1, §8.1, §9).
-	import type { Scope } from "$lib/core/types/Scope";
-	import type { WorkspaceState } from "../state.svelte";
+	import type { ScopeKind, WorkspaceState } from "../state.svelte";
 
 	let {
 		ws,
 		kind = $bindable(),
 		onChange,
-	}: { ws: WorkspaceState; kind: Scope["kind"]; onChange?: () => void } = $props();
+	}: { ws: WorkspaceState; kind: ScopeKind; onChange?: () => void } = $props();
 </script>
 
 <div class="flex items-center gap-1.5">
@@ -18,5 +17,8 @@
 		<option value="units" disabled={ws.selection.size === 0}>
 			Selected units ({ws.selection.size})
 		</option>
+		{#if ws.merged.length > 0}
+			<option value="merged">Units coded in the last merge ({ws.merged.length})</option>
+		{/if}
 	</select>
 </div>

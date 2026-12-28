@@ -1,14 +1,13 @@
 <script lang="ts">
 	// Everyone's codes side by side, and the consensus (SPEC §7). Rows and counts come from
 	// the `compare` query; nothing here writes to anybody's own coding.
-	import { tick } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { Badge } from "$lib/components/ui/badge";
 	import { Button } from "$lib/components/ui/button";
 	import * as Dialog from "$lib/components/ui/dialog";
 	import * as Table from "$lib/components/ui/table";
 	import type { Command } from "$lib/core/types/Command";
 	import type { CompareInfo } from "$lib/core/types/CompareInfo";
-	import type { Scope } from "$lib/core/types/Scope";
 	import type { Show } from "$lib/core/types/Show";
 	import { messageOf } from "$lib/errors";
 	import { count } from "$lib/text";
@@ -18,12 +17,21 @@
 	import Field from "$lib/workspace/components/Field.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
-	import type { Nothing, WorkspaceState } from "$lib/workspace/state.svelte";
+	import type { Nothing, ScopeKind, WorkspaceState } from "$lib/workspace/state.svelte";
 
-	let { ws, onShowLeftOut }: { ws: WorkspaceState; onShowLeftOut: () => void } = $props();
+	let {
+		ws,
+		afterMerge = false,
+		onShowLeftOut,
+	}: {
+		ws: WorkspaceState;
+		/** Starts with what is coded differently since the last merge. */
+		afterMerge?: boolean;
+		onShowLeftOut: () => void;
+	} = $props();
 
-	let scopeKind = $state<Scope["kind"]>("all");
-	let show = $state<Show>("all");
+	let scopeKind = $state<ScopeKind>(untrack(() => (afterMerge ? "merged" : "all")));
+	let show = $state<Show>(untrack(() => (afterMerge ? "disagreements" : "all")));
 	let page = $state(0);
 	let confirming = $state(false);
 	let accepted = $state<number | null>(null);

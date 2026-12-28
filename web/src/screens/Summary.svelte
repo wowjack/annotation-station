@@ -2,16 +2,15 @@
 	// How many units carry each code (SPEC §9), for one coder or the consensus.
 	import { Button } from "$lib/components/ui/button";
 	import * as Table from "$lib/components/ui/table";
-	import type { Scope } from "$lib/core/types/Scope";
 	import type { SummaryInfo } from "$lib/core/types/SummaryInfo";
 	import { messageOf } from "$lib/errors";
 	import CodebookPicker from "$lib/workspace/components/CodebookPicker.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
-	import type { WorkspaceState } from "$lib/workspace/state.svelte";
+	import type { ScopeKind, WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws, fields }: { ws: WorkspaceState; fields: string[] } = $props();
 
-	let scopeKind = $state<Scope["kind"]>("all");
+	let scopeKind = $state<ScopeKind>("all");
 	let source = $state("me");
 	let byField = $state("");
 

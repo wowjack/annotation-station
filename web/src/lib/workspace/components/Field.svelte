@@ -10,7 +10,12 @@
 		shown,
 		search,
 		codes = noCodes,
-	}: { unit: PageUnit; shown: ShownField; search: string | null; codes?: CodeLookup } = $props();
+	}: {
+		unit: Pick<PageUnit, "id" | "fields" | "prev" | "next">;
+		shown: ShownField;
+		search: string | null;
+		codes?: CodeLookup;
+	} = $props();
 	const r = $derived(rendererFor(shown.renderer));
 </script>
 
