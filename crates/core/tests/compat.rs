@@ -5,7 +5,7 @@
 //! what this build makes of them. Run with `BLESS=1` to rewrite it; read the diff before committing.
 //!
 //! A release that changes the formats adds a project of its own with `just freeze-fixture`, which
-//! runs the ignored test below.
+//! runs the ignored test below. Of versions before 3.0 there are only codebook files.
 
 // Test code: a panic is how a check fails.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -21,7 +21,7 @@ use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
     CodebookRegs, CoderDoc, Comment, LeftOutRegs, NodeRegs, NoticedRegs, UnitRegs,
 };
-use annotation_station_core::format::{FORMAT_VERSION, ProjectFile};
+use annotation_station_core::format::{FORMAT_VERSION, ProjectFile, codebook_file};
 use annotation_station_core::ids::CodebookId;
 use annotation_station_core::import::{Adding, ImportJob};
 use annotation_station_core::incoming::{Incoming, Which};
@@ -76,7 +76,7 @@ fn frozen() -> Vec<(String, Vec<ProjectFile>)> {
     let mut versions: Vec<PathBuf> = fs::read_dir(fixtures())
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .filter(|path| path.is_dir())
+        .filter(|path| path.join("project").is_dir())
         .collect();
     versions.sort();
     let of = |dir: PathBuf| {
@@ -177,6 +177,22 @@ fn every_released_version_still_opens() {
         assert_nothing(incoming(&s, &file(&s)).changes(), &version);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
+}
+
+/// Projects from before 3.0 do not open, but their codebooks can be taken along.
+#[test]
+fn codebook_files_from_before_3_0_open() {
+    for (version, header) in [("1.0", "1"), ("2.0", "\"2.0\"")] {
+        let path = fixtures().join(version).join("codebook.json");
+        let then = fs::read_to_string(path).unwrap();
+        let nodes = codebook_file::parse(then.as_bytes()).unwrap();
+        assert_eq!(nodes.len(), 8, "{version}");
+        let now = String::from_utf8(codebook_file::write(&nodes).unwrap()).unwrap();
+        let header = format!("\"version\": {header}");
+        let replaced = then.replace(&header, &format!("\"version\": \"{FORMAT_VERSION}\""));
+        assert_ne!(replaced, then, "{version}");
+        assert_eq!(now, replaced, "{version}");
+    }
 }
 
 /// The checklist of `docs/VERSIONING.md`: a release that changes the formats freezes a project.
