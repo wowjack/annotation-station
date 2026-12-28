@@ -251,6 +251,8 @@ be downloaded and removed.
 
 ### 3.6 Projects from another version
 
+- A project made by an **older** version opens as it is. Only a new major version may need it to be
+  ported first, with the tool that comes with that version (`VERSIONING.md`).
 - A project made by a **newer** version is refused with "reload the page".
 - A project in the browser that cannot be opened, for that reason or because it is damaged, is still
   listed, and says why. It can be downloaded as it is and removed.

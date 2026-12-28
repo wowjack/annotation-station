@@ -1,23 +1,13 @@
 # Versions
 
-Annotation Station's version is `MAJOR.MINOR.PATCH` ([semantic versioning](https://semver.org)),
-kept in two places that must agree: `version` in `[workspace.package]` of `Cargo.toml` and in
+Annotation Station follows [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The version
+is kept in two places that must agree: `version` in `[workspace.package]` of `Cargo.toml` and in
 `web/package.json` (a core unit test and a web unit test check this). Home and Project info show it.
 
-Every push to `main` is deployed, and a reload always fetches the newest app, so everyone who
-reloads works with the same version. A version number says what a project made by one version can
-expect from another.
-
-## What a project can expect
-
-Projects live on in `.zip` files and in each browser's storage, long after the version that made
-them. So:
-
-1. **Every version opens projects made by every version before it**, by converting them. A project
-   from 1.0 opens in 7.3. A project of each version that changed the formats is kept as that version wrote it (`crates/core/tests/fixtures/compat/`), and
-   `crates/core/tests/suite/compat.rs` checks that it opens and still says the same.
-2. **No version opens a project from a newer version.** It refuses with "reload the page".
-3. **A file that cannot be read is never written over.**
+Every push to `main` is deployed, and a reload always fetches the newest app, so everyone who reloads
+works with the same version. What a version number tells is what a release means for the projects
+that people have. These live on in `.zip` files and in each browser's storage, long after the version
+that made them.
 
 ## What each kind of release may change
 
@@ -25,29 +15,48 @@ The **format version** (`FORMATS.md` §1.2) is `"MAJOR.MINOR"`, written in every
 that last changed any file format. It is never above the app's version, and its major is always
 the app's major.
 
-| Release | Files | An older app | This app on older files |
-|---|---|---|---|
-| Patch (`1.0.0` → `1.0.1`) | No change: the format version stays. Bug fixes only | Opens everything this one writes | Opens them as they are |
-| Minor (`1.0` → `1.1`) | May add to the formats. The format version becomes `1.1` | Of the same major: refuses files this one wrote, "reload the page" | Converts them without a word. **Nothing may be lost or mean something else** |
-| Major (`1.x` → `2.0`) | May change the formats in any way. The format version becomes `2.0` | Refuses files this one wrote | Converts them, and says what it changed or dropped before anyone works in the project |
+| Release | File formats | Projects from before |
+|---|---|---|
+| Patch (`1.0.0` → `1.0.1`) | Stay as they are. Bug fixes only | Open |
+| Minor (`1.0` → `1.1`) | May get additions. The format version becomes `1.1` | Open as they are |
+| Major (`1.x` → `2.0`) | May change in any way. The format version becomes `2.0` | Have to be ported, with [the tool that comes with the release](#breaking-changes-come-with-a-tool) |
 
-So a change needs a major version if it drops something a project holds, changes what something
-already in a project means, or changes something an older version of the same major would read
-wrongly rather than refuse. Adding something is a minor version, and so is everything a
-conversion can carry over completely.
+A change is **breaking**, and needs a major version, if a project made before it would no longer open,
+would lose something, or would come to say something else.
+
+Whatever the release:
+
+- No version opens a project from a newer version. It refuses with "reload the page".
+- A file that cannot be read is never written over, and can be downloaded as it is.
+
+A project of each version that changed the formats is kept as that version wrote it
+(`crates/core/tests/fixtures/compat/`), and `crates/core/tests/suite/compat.rs` checks that it opens and
+still says the same.
 
 Data that is **not** in project files (in the browser's `localStorage`: the last coder, the place,
 the layout, panel sizes, the theme, download digests) is disposable. Reading it checks every value
 and falls back to the default on anything unexpected, so a new version never breaks on it. A key
-whose meaning changes gets a new name rather than a conversion. Projects kept in the browser are
-project files like any other.
+whose meaning changes gets a new name. Projects kept in the browser are project files like any other.
+
+## Breaking changes come with a tool
+
+No major version is released without a tool that ports projects to it. The tool
+
+- makes a new project out of an old one, and leaves the old one as it is;
+- takes projects of every earlier version, going from each major version to the next;
+- says what it changed, and what it could not carry over;
+- is tested with the frozen projects of the earlier versions: `compat.rs` ports them, then checks them
+  like any other.
+
+The app refuses projects of an earlier major version and says where the tool is. Those kept in the
+browser stay listed and can be downloaded, so that the tool can have them.
 
 ## Changing a file format
 
 1. Change the parser and writer (`crates/core/src/format/`).
 2. Raise `FORMAT_VERSION` (`crates/core/src/format/version.rs`) to the release's `MAJOR.MINOR`.
-3. Convert files of every earlier version, one step per version, before they are
-   parsed. There is no such code yet, because there is nothing to convert yet.
+3. Something added has to be optional, and a file without it has to mean what it meant before.
+   Anything else is a breaking change, and needs the tool.
 4. Update `FORMATS.md`.
 5. `just freeze-fixture` writes a project of the new version, and what it opens to. It is the end of
    the small study in `compat.rs`, which has to use every part of the formats: that test does not
@@ -55,8 +64,8 @@ project files like any other.
    projects of earlier versions are never changed. If what is read from one changes (`expected/`),
    that is what everybody with a project of that version will see.
 
-`cargo test` fails while the format version's major is not the app's, and while no project of the
-format version is frozen.
+`cargo test` fails while the format version's major is not the app's, while no project of the format
+version is frozen, and while a frozen project does not open or says something else.
 
 ## Releasing
 
@@ -65,4 +74,4 @@ format version is frozen.
 3. If a format changed, follow the steps above.
 4. Add the release to `CHANGELOG.md`.
 5. `just ci`, then push to `main`.
-6. Tag it: `git tag v1.0.0 && git push origin v1.0.0`.
+6. Tag it: `git tag v1.2.3 && git push origin v1.2.3`.

@@ -1,4 +1,5 @@
-//! Projects made by released versions still open, and say the same (`docs/VERSIONING.md`).
+//! Projects made by released versions still open, and say the same (`docs/VERSIONING.md`). After a
+//! breaking change, those of earlier versions have to go through the tool that ports them first.
 //!
 //! `tests/fixtures/compat/<version>/project` holds the files of a project as that version wrote
 //! them. **They are never edited**: they stand for what people have on their disks. `expected/` is

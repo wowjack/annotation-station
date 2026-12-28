@@ -202,7 +202,8 @@ applies; a unit without an entry is not coded, or has no consensus.
 `FORMAT_VERSION` is what this build writes (FORMATS §1.2); a unit test holds it to the app's
 version (`docs/VERSIONING.md`). `format::parse_versioned` checks the header before anything else:
 a file from a newer version is refused with a code of its own. An older one is parsed straight into
-the current shape, so a version that changes a shape has to see to the files that have the old one.
+the current shape, so whatever a version adds has to be optional. Any other change of a shape is a
+breaking one, and needs a tool that ports older projects.
 
 ## 5. Session
 

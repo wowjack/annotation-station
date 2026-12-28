@@ -443,6 +443,9 @@ Text stays readable whatever you choose. The settings are yours, in this browser
 
 ### After the app is updated
 
+Your projects keep opening. Only a version with a new first number, such as 2.0.0 after 1.4.0, may be
+unable to open them as they are. It then comes with a tool that brings them over.
+
 A project saved by a **newer** version than yours does not open: reload the page.
 
 ## What it does not do
