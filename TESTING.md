@@ -88,10 +88,28 @@ The session tests (`crates/core/tests/`):
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
 | `codebooks.rs` | Several codebooks: copies, switching and what waits for review, locking, what changed, merging |
 | `left_out.rs` | Leaving out each kind of work and data, what the list of it says, and bringing it back |
+| `incoming.rs` | Merging another copy, case by case: what is new, taken in and left out, every kind of conflict, codes made twice, locks, two computers of one person, files that are refused |
+| `simulation.rs` | Several people who work, merge each other's files and decide, all by chance |
 
 `tests/common/mod.rs` has the helpers: a four-unit project, a `Pool` that has everybody's
 last file (`sync` gives it mine and gets theirs), `coder(…)` to join as a new coder, and `run(…)`
-to execute a command written as JSON.
+to execute a command written as JSON. Beside it, `random.rs` makes commands by chance, `merging.rs`
+merges, decides by chance and compares what people see, and `pair.rs` has Ana and Bo, whose copies
+are changed and merged in the tests of `incoming.rs`:
+
+```rust
+let mut c = Copies::new();                            // both have the codes Joy, Fear and Other
+c.act("bo", &edit("$joy", "name", "Delight"));        // `$joy` stands for its id
+let taken = c.open("ana", "bo");                      // Ana opens Bo's file to merge it
+c.finish("ana", &taken);
+```
+
+A test of merging that fails says what everybody did up to then. To see how often each kind of
+change comes up in the simulation:
+
+```sh
+cargo test --release -p annotation-station-core --test simulation statistics -- --ignored --nocapture
+```
 
 **Benchmark.** `just bench` builds `crates/bench` for WASM in release mode and times it
 under Node against `crates/core/ARCHITECTURE.md` §18; it exits non-zero if a budget is
@@ -112,7 +130,7 @@ core panic is handled; release builds never include it.
 | `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
-| `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, what counts as downloaded, removing it |
+| `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, which of a coder's copies it is, what counts as downloaded, removing it |
 | `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
@@ -263,6 +281,8 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | A change that cannot be stored | `saver.test.ts`, `test_projects.py::test_changes_that_cannot_be_saved_can_be_downloaded` |
 | | A second tab | `projects.test.ts`, `test_projects.py::test_a_project_is_open_in_one_tab_at_a_time` |
 | §3.7 | What is left out is nowhere to be seen, and comes back as it was | `left_out.rs`, `properties.rs`, `test_left_out.py` |
+| §3.8 | Every kind of change, taken in and left out; conflicts | `incoming.rs` |
+| | Taking in everything, or nothing; copies merged in any order agree | `simulation.rs`, `properties.rs` |
 | §4.7 | Keyboard alone | `test_workspace.py::test_a_unit_can_be_coded_…_by_keyboard` |
 | | 200 units, one save | `test_workspace.py::test_applying_a_code_to_200_selected_units_is_one_save` |
 | | Nothing applies | `test_workspace.py::test_saying_that_nothing_applies`, `test_compare.py::test_agreeing_that_nothing_applies`, `commands.rs::nothing_applies`, `views.rs::nothing_applies_is_a_coding_like_any_other`, `agreement.rs::nothing_applies_counts_as_no_code`, `summary.rs`, `export.rs` |

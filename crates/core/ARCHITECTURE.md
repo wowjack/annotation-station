@@ -58,6 +58,16 @@ crates/core/src/
 │  ├─ mod.rs           Effective: the effective state, and what can be asked of it
 │  ├─ build.rs         making it from coder documents, one function per rule of FORMATS §5
 │  └─ winner.rs        which of several coders' registers counts
+├─ incoming/           taking in another copy of the project (§8.1)
+│  ├─ mod.rs           Incoming: what is new in it, by what I decide, and what comes out
+│  ├─ registers.rs     what two copies know of each other, register by register
+│  ├─ decisions.rs     what a change is about, what was decided about it, what becomes of it
+│  ├─ settings.rs      what the columns are for, independent coding
+│  ├─ units.rs         imports and units
+│  ├─ books.rs         codebooks as a whole, and what was agreed on with them
+│  ├─ reading.rs       one codebook as both copies have it
+│  ├─ nodes.rs         its codes and groups: changes that depend on each other, those made twice
+│  └─ work.rs          coders, their codings, flags and comments
 ├─ codebooks.rs        moving codes between codebooks, what changed, merging two codebooks
 ├─ project.rs          Project: every file of a project, read and written as a whole
 ├─ session.rs          Session: a project opened by one coder: identity, clock, revision
@@ -100,7 +110,7 @@ crates/bench/           a synthetic project at the design target, timed in WASM 
 
 Dependency direction is one way: `format` and `model` know nothing of `session`;
 `merge` depends on `format`; `codebooks` depends on `merge`; `session` depends on `merge` and
-`command`; `query`
+`command`; `incoming` depends on all of these, and nothing in the core on it; `query`
 depends on `session`, `view`, `agreement`, `summary`; `project` depends only on `format` and
 `data`; `data` depends on `format::batch` and `merge::winner`; `format::coder` checks a coder's
 file against `data`; `comments` depends on `merge`, and both
@@ -114,7 +124,8 @@ its coder after each rebuild.
 ## 4. Core data types
 
 ```rust
-pub struct Reg<T> { pub t: u64, pub v: T }                    // FORMATS §1.4
+pub struct Reg<T> { pub c: CopyNumber, pub t: u64, pub v: T }  // FORMATS §1.4
+pub struct Stamp  { pub t: u64, pub copy: CopyNumber }         // when, and in which of my copies
 
 pub struct Unit    { pub id: UnitId, pub values: Vec<String> } // aligned with Dataset::fields
 pub struct Dataset { pub fields: Vec<String>, pub units: Vec<Unit> /* + id → index */ }
@@ -128,6 +139,7 @@ pub type Coding = Option<CodeSet>;
 
 pub struct CoderDoc {                                          // one coder file, FORMATS §4
     pub project: ProjectId, pub coder: CoderId, pub name: Reg<String>,
+    pub copies: BTreeMap<CopyNumber, u64>,                     // what it has from each of their copies
     // Personal: the codebook I code with, my work on units, my comments on codes, and when
     // merges brought me changes.
     pub uses: Option<Reg<CodebookId>>,
@@ -204,6 +216,9 @@ impl Session {
     /// name and entropy, and checked against known coder ids). Once per session.
     pub fn set_identity(&mut self, who: Identity, now_ms: u64, entropy: [u8; 16])
         -> Result<CoderId, CoreError>;
+    /// Which of my copies of the project this is: 0 for a new coder; the number given with an
+    /// existing one, or a new one if there was none.
+    pub fn copy(&self) -> CopyNumber;
 
     /// Apply one user action as the current coder. One stamp per call.
     pub fn execute(&mut self, command: Command, now_ms: u64, entropy: [u8; 16])
@@ -245,7 +260,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | Export | Maps to |
 |---|---|
 | `Session.open(files: ProjectFiles, nowMs)` | `Session::open` |
-| `session.setIdentity(json, nowMs, entropy) → string` | `set_identity` |
+| `session.setIdentity(json, nowMs, entropy) → string`, `session.copyNumber() → number` | `set_identity`, `copy` |
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
 | `session.ownFile() → ProjectFiles` (none before an identity is chosen), `session.revision() → number` | same |
@@ -400,7 +415,7 @@ coding one does not take it away (SPEC §4.9). They keep their place in the orde
 The rules are FORMATS §5. Implementation notes:
 
 - `join(a, b)` over two documents of one coder is a field-wise maximum by
-  `(t, canonical bytes of v)`.
+  `(t, c, canonical bytes of v)`.
 - Shared winners are a single pass over all coders' documents keeping the maximum by
   `(t, coder id)`: the session joins every coder's documents first, so the coder id is
   unique and values never have to break a tie across coders.
@@ -432,6 +447,57 @@ The rules are FORMATS §5. Implementation notes:
 - `codebooks.rs` works on two such states: `translate` (a coding into another codebook),
   `compare` (what changed), and `parted` + `merge` (three-way merge without a stored base: a
   register stamped after the histories parted is a change, because copies keep stamps).
+
+### 8.1 Taking in another copy (`incoming/`)
+
+What is asked is SPEC §3.8, and what is written FORMATS §5.14.
+
+```rust
+impl Incoming {
+    /// Compares a project `.zip` with the session's project, which stays as it is. `decisions` are
+    /// those made earlier about the same file.
+    pub fn open(session: &Session, zip: &[u8], decisions: Decisions) -> Result<Incoming, CoreError>;
+    /// Who made the file and when, if it says so.
+    pub fn origin(&self) -> Option<&Origin>;
+
+    /// Every change that is new and makes a difference, and what becomes of it.
+    pub fn changes(&self) -> impl Iterator<Item = &Change>;
+    /// How many changes of my copy the other one does not know of.
+    pub fn unseen(&self) -> usize;
+
+    /// Decides about one change or about several at once; `None` takes decisions back.
+    pub fn decide(&mut self, which: Which, choice: Option<Choice>);
+    /// Says something about a unit, code or group: a comment of mine once it is merged.
+    pub fn note(&mut self, on: CommentedOn, text: String) -> Result<(), CoreError>;
+    pub fn decisions(&self) -> &Decisions;
+
+    /// My copy with everything from the other one and my decisions. Refused while a change that has
+    /// to be decided is not.
+    pub fn accept(&self, now_ms: u64, entropy: [u8; 16]) -> Result<Merged, CoreError>;
+}
+```
+
+- **Prepared once** (`Basis`): the documents of both copies joined, each codebook as it reads in
+  either, and where the copies differ at all. **Worked out anew after every decision** (`Outcome`):
+  what becomes of each change, and what has to be written for that. So nothing in between can be
+  out of date.
+- `registers.rs` is the only place that says what a copy knows. `Two` is a shared register in both
+  copies, typed by its value; `Relation` says who changed it.
+- Settings and units go first, then codebooks, then consensus and people's work, because what
+  becomes of the first can take away what the later ones are about. A change that then makes no
+  difference is `moot` and not in `changes()`.
+- Changes within one codebook depend on each other: moves and merges of both copies can close a
+  circle, and a new node can be the same as one of mine. `nodes.rs` goes through all of them in
+  rounds until everything fits, at most 50 times. After that it breaks what circles are left, which
+  only contradictory decisions leave.
+- A locked codebook reads differently from an unlocked one, so there is a `Reading` of each, as far
+  as either can come out.
+- **A decision** is kept with the latest stamp that my copy had. If I change the same thing later,
+  before I merge, the decision does not count any more. Of two decisions about a change, the later
+  one counts, be it about this one alone or about several.
+- `unseen` is the same comparison seen from the other copy, with nothing decided.
+- `accept` writes to my document only, everything with one stamp, and hands nothing out that could
+  not be read again.
 
 ## 9. Agreement statistics (`agreement.rs`)
 
@@ -832,7 +898,20 @@ Everything here runs with `cargo test` on the native target; no browser is neede
     back to it; after `MergeNode`, only what was in the merged group shows elsewhere.
   - for any state, the exported codebook imported into an empty project exports to the same
     bytes, and the unpacked bundle has the same effective state;
-  - `bundle::unpack` refuses arbitrary and mutated archives without panicking.
+  - `bundle::unpack` refuses arbitrary and mutated archives without panicking;
+  - any two copies of a project can be merged whatever is decided; the same file then has nothing
+    new, and whoever made it can take in what comes out and gets the same; no decisions, however
+    damaged, make it panic.
+- **Simulation** (`tests/simulation.rs`): three people, one of them on two computers, work, add
+  units and merge each other's files by chance, deciding by chance. A file that was merged has
+  nothing new; whoever leaves everything out sees what they saw before; whatever there is to decide
+  makes a difference; a copy that has all of mine comes in as it is; and once one of them has
+  everybody's files and the others have that one's, all copies are the same. A failure tells what
+  everybody did.
+- **Merging, case by case** (`tests/incoming.rs`): every row of the table in SPEC §3.8, taken in and
+  left out, and every way to settle a conflict, with the people and copies of
+  `tests/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in
+  turn, and checks that it is then new in the other copy, or silent for a stated reason.
 - **Worked cases**: every row of FORMATS §5.8 (`tests/worked_cases.rs`), with sessions that pass
   their work around through a `Pool` (`tests/common/mod.rs`).
 - **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
@@ -857,6 +936,7 @@ release WASM build under Node by `just bench` (`crates/bench`):
 | `Page` query | < 5 ms |
 | `own_file` | < 30 ms |
 | `Agreement` over all units | < 100 ms |
+| `Incoming::decide`: what follows from one more decision | < 100 ms |
 
 If the rebuild misses its budget, the first response is to move the WASM instance into a
 Web Worker (the API is already message-shaped), not to make the merge incremental.
@@ -879,5 +959,7 @@ M7**: `Agreement` over all units and all five coders, 16 ms against its budget o
 `Summary` with a breakdown by field, 4.1 ms. **Measured in M10**:
 the `Codebook` query, which reruns after every change, went from 19 ms to 4 ms by looking up
 the groups above a code once per code instead of once per coding (`Effective::tally`); a
-property test holds its counts equal to those of `Summary`. `just bench` is not part of
+property test holds its counts equal to those of `Summary`. **Measured for 3.0**: a file with all
+that four other coders did, 19 899 changes, takes 102 ms to open for merging, 20 ms for each
+decision and 83 ms to merge. `just bench` is not part of
 `just ci`, because timing on shared CI machines is too noisy for a pass/fail gate.

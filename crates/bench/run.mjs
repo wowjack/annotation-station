@@ -9,6 +9,7 @@ const [units, coders, nodes] = [5000, 5, 300];
 let t = performance.now();
 const bench = new Bench(units, coders, nodes);
 console.log(`setup: ${units} units × ${coders} coders, ${nodes} nodes (${(performance.now() - t).toFixed(0)} ms; its files are ${(bench.files_size() / 1024).toFixed(0)} KB)`);
+console.log(`merge: ${bench.merge_open()} changes`);
 
 function time(label, budget, fn, runs = 30) {
   for (let i = 0; i < 3; i++) fn();
@@ -41,5 +42,8 @@ const ok = [
   time("Export: codes.csv", null, () => bench.export("codes")),
   time("Export: annotations.xlsx", null, () => bench.export("workbook")),
   time("Export: project bundle", null, () => bench.export("bundle")),
+  time("Merge: open a file with what all others did", null, () => bench.merge_open(), 10),
+  time("Merge: decide about one change", 100, () => bench.merge_decide()),
+  time("Merge: finish", null, () => bench.merge_accept(), 10),
 ].every(Boolean);
 process.exit(ok ? 0 : 1);

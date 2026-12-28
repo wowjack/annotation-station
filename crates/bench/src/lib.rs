@@ -12,6 +12,7 @@ use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
     BatchId, CodeId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId,
 };
+use annotation_station_core::incoming::{Choice, Decisions, Incoming, Which};
 use annotation_station_core::model::{Dataset, Reg, Unit};
 use annotation_station_core::project::Project;
 use annotation_station_core::query::Query;
@@ -52,6 +53,41 @@ pub struct Bench {
     files: Vec<ProjectFile>,
     session: Session,
     step: u64,
+    /// My copy before the others had coded anything, and a file with all they did.
+    merge: (Session, Vec<u8>),
+    incoming: Incoming,
+}
+
+/// What is there to merge if everybody first worked on their own: `project` without the codings
+/// of the others in my copy, and with 60 codes renamed and 20 added by the next coder in theirs,
+/// 30 of which I have renamed too.
+fn to_merge(project: &Project, t: u64, rng: &mut Rng) -> Result<(Session, Vec<u8>), JsError> {
+    let mut coders = project.coders.keys().cloned();
+    let mut work = |project: Project, first: usize, new: usize| -> Result<Session, JsError> {
+        let mut s = Session::new(project, t);
+        let coder = coders.next().ok_or_else(|| JsError::new("no coders"))?;
+        let who = Identity::Existing { coder, copy: None };
+        s.set_identity(who, t, rng.bytes()).map_err(err)?;
+        let codes: Vec<NodeId> = s.effective().displayed();
+        let renamed = codes.into_iter().skip(first).take(60);
+        let renamed = renamed.map(|id| serde_json::json!({"command": "edit_node", "id": id, "name": format!("Called by {first}")}));
+        let new = (0..new).map(|n| serde_json::json!({"command": "create_node", "kind": "code", "name": format!("New {n}")}));
+        for command in renamed.chain(new) {
+            let command = serde_json::from_value(command).map_err(err)?;
+            s.execute(command, t, rng.bytes()).map_err(err)?;
+        }
+        Ok(s)
+    };
+    let mut before = project.clone();
+    for doc in before.coders.values_mut().skip(1) {
+        doc.units.clear();
+    }
+    let mine = work(before, 0, 0)?;
+    let theirs = work(project.clone(), 30, 20)?;
+    let request = serde_json::json!({"export": "bundle", "exported_ms": t, "date": "2026-12-04"});
+    let request = serde_json::from_value(request).map_err(err)?;
+    let file = theirs.export(&request).map_err(err)?;
+    Ok((mine, file.bytes))
 }
 
 #[wasm_bindgen]
@@ -197,26 +233,67 @@ impl Bench {
             }
             docs.push(doc);
         }
-        let coders = docs.iter().map(|d| (d.coder.clone(), d.clone())).collect();
-        let files = Project {
+        let project = Project {
             info,
             data: Data::new(vec![batch]).map_err(err)?,
-            coders,
-        }
-        .files();
+            coders: docs.into_iter().map(|d| (d.coder.clone(), d)).collect(),
+        };
+        let merge = to_merge(&project, t, &mut rng)?;
+        let incoming = Incoming::open(&merge.0, &merge.1, Decisions::default()).map_err(err)?;
+        let files = project.files();
         let mut session = Session::open(&files, t).map_err(err)?;
         let first = coder_ids
             .first()
             .cloned()
             .ok_or_else(|| JsError::new("no coders"))?;
-        session
-            .set_identity(Identity::Existing { coder: first, copy: None }, t, rng.bytes())
-            .map_err(err)?;
+        let who = Identity::Existing {
+            coder: first,
+            copy: None,
+        };
+        session.set_identity(who, t, rng.bytes()).map_err(err)?;
         Ok(Bench {
             files,
             session,
             step: t,
+            merge,
+            incoming,
         })
+    }
+
+    /// Opens somebody's file to merge it. Returns how much there is in it to look at.
+    pub fn merge_open(&mut self) -> Result<usize, JsError> {
+        let (mine, file) = &self.merge;
+        self.incoming = Incoming::open(mine, file, Decisions::default()).map_err(err)?;
+        Ok(self.incoming.changes().count())
+    }
+
+    /// Decides about one change, and finds out what follows for all of them.
+    pub fn merge_decide(&mut self) -> Result<usize, JsError> {
+        self.step += 1;
+        let open = self.incoming.changes().find(|c| c.is_open());
+        let change = open.or_else(|| self.incoming.changes().next());
+        let change = change.ok_or_else(|| JsError::new("nothing is new"))?;
+        let choice = if self.step.is_multiple_of(2) {
+            Choice::Take {}
+        } else {
+            Choice::Leave {}
+        };
+        let which = Which::One {
+            change: change.change.clone(),
+        };
+        self.incoming.decide(which, Some(choice));
+        Ok(self.incoming.changes().count())
+    }
+
+    /// Finishes the merge. Returns how many files the project then has.
+    pub fn merge_accept(&mut self) -> Result<usize, JsError> {
+        let everything = Which::All {
+            section: None,
+            by: None,
+        };
+        self.incoming.decide(everything, Some(Choice::Take {}));
+        let merged = self.incoming.accept(self.step, [1; 16]).map_err(err)?;
+        Ok(merged.project.files().len())
     }
 
     /// One command (a comment): plan, apply, and a full rebuild of the effective state.
