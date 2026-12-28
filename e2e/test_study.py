@@ -12,6 +12,7 @@ from helpers import (
     add_node,
     apply,
     bring_in,
+    code,
     create_project,
     finish_merge,
     introduce,
@@ -68,6 +69,18 @@ def test_three_people_code_apart_and_get_the_same_results(
     for name, times in {"Annoyance": 1, "Relief": 1, "relief": 0, "Boredom": 1}.items():
         expect(node(ana, name)).to_have_count(times)
 
+    # With the new codes in mind, Ana goes through her units again.
+    ana.get_by_role("button", name="What changed…").click()
+    ana.get_by_role("button", name="Go through the units").click()
+    assert shown_units(ana) == ["r2", "r3", "r4"]
+    ana.keyboard.press("s")
+    ana.keyboard.press("ArrowDown")
+    ana.keyboard.press("s")
+    ana.keyboard.press("ArrowDown")
+    code(ana, "Relief").click()
+    expect(ana.get_by_test_id("recheck-count")).to_have_count(0)
+    ana.get_by_role("button", name="Show all").click()
+
     # The others take over what Ana made of it.
     for browser in (bo, cy):
         merge(browser, ana, "came in.")
@@ -97,6 +110,7 @@ def test_three_people_code_apart_and_get_the_same_results(
     rows = csv.DictReader(io.StringIO(made["codes.csv"].decode("utf-8-sig")))
     assert {(row["unit_id"], row["coder"].split("-")[0], row["code"]) for row in rows} == {
         *((unit, "ana", "Annoyance") for unit in ["r2", "r3", "r4"]),
+        ("r4", "ana", "Relief"),
         *((unit, "bo", "Annoyance") for unit in ["r2", "r3"]),
         ("r5", "bo", "Relief"),
         ("r2", "cy", "Annoyance"),

@@ -13,11 +13,13 @@ import time
 import tomllib
 import urllib.request
 from collections.abc import Callable, Iterator
+from contextlib import suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import Browser, BrowserContext, Page
+from playwright.sync_api import Error as PlaywrightError
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
@@ -86,6 +88,19 @@ def pytest_configure_node(node) -> None:
 def pytest_unconfigure(config: pytest.Config) -> None:
     if SERVED in config.stash:
         _stop(config.stash[SERVED][0])
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Reports what the pages said when a test failed, which can be more than it asked for."""
+    report = yield
+    context = getattr(item, "funcargs", {}).get("context")
+    if report.when == "call" and report.failed and context is not None:
+        for page in [page for context in context.browser.contexts for page in context.pages]:
+            with suppress(PlaywrightError):
+                text = page.locator("body").inner_text(timeout=1_000)
+                report.sections.append((f"Text of the page {page.url}", text))
+    return report
 
 
 @pytest.fixture(scope="session")
