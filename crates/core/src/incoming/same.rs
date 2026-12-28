@@ -9,6 +9,7 @@ use serde::Serialize;
 use super::Basis;
 use super::reading::has;
 use super::registers::{Docs, Two};
+use crate::format::coder::Part;
 use crate::ids::{CodebookId, CoderId, NodeId, UnitId};
 use crate::merge::{Effective, coding_codebook};
 use crate::setup::name_key;
@@ -54,7 +55,7 @@ pub(super) fn find(basis: &Basis) -> BTreeMap<(CodebookId, NodeId), Vec<Likely>>
         // Whoever knew of mine and made another one meant another one.
         let unknown = |id: &NodeId| {
             let two = Two::of(&basis.copies, |d| {
-                d.codebooks.get(book)?.nodes.get(id)?.name.as_ref()
+                d.codebooks.get(book)?.nodes.get(id)?.0.get(&Part::Name)
             });
             !two.they_know_mine
         };

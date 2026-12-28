@@ -3,8 +3,8 @@
 
 use serde::Deserialize;
 
-use super::json::{present, push_string};
-use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
+use super::json::{Layout, Strict, file};
+use super::{OLDEST_PROJECT, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{CoderId, ProjectId};
 use crate::model::MAX_TIME_MS;
@@ -13,10 +13,12 @@ use crate::model::MAX_TIME_MS;
 pub const PATH: &str = "export.json";
 
 /// Who made a copy of a project, and when.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Origin {
     pub project: ProjectId,
     /// `None` if nobody had said who they are.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub by: Option<CoderId>,
     /// ms since the Unix epoch, by the clock of the computer it was made on.
     pub exported: u64,
@@ -24,56 +26,28 @@ pub struct Origin {
     pub app: String,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Raw {
-    #[allow(dead_code)] // checked by `check_header`
-    format: String,
-    #[serde(rename = "version")]
-    _version: serde::de::IgnoredAny,
-    project: ProjectId,
-    #[serde(default, deserialize_with = "present")]
-    by: Option<CoderId>,
-    exported: u64,
-    app: String,
-}
-
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<Origin> {
-    let raw: Raw = parse_versioned(bytes, "export", OLDEST_PROJECT)?;
-    if !(1..=MAX_TIME_MS).contains(&raw.exported) {
+    let origin: Origin = parse_versioned(bytes, "export", OLDEST_PROJECT)?;
+    if !(1..=MAX_TIME_MS).contains(&origin.exported) {
         return Err(CoreError::invalid_file(format!(
             "\"exported\" must be a time between 1 and {MAX_TIME_MS} ms"
         )));
     }
-    if raw.app.is_empty() {
+    if origin.app.is_empty() {
         return Err(CoreError::invalid_file("\"app\" must not be empty"));
     }
-    Ok(Origin {
-        project: raw.project,
-        by: raw.by,
-        exported: raw.exported,
-        app: raw.app,
-    })
+    Ok(origin)
 }
 
 /// The file's bytes, one member per line.
 pub fn write(origin: &Origin) -> Vec<u8> {
-    let mut out = format!(
-        "{{\n  \"format\": \"annotation-station/export\",\n  \"version\": \"{FORMAT_VERSION}\",\n  \"project\": "
-    );
-    push_string(&mut out, origin.project.as_str());
-    if let Some(by) = &origin.by {
-        out.push_str(",\n  \"by\": ");
-        push_string(&mut out, by.as_str());
-    }
-    out.push_str(&format!(
-        ",\n  \"exported\": {},\n  \"app\": ",
-        origin.exported
-    ));
-    push_string(&mut out, &origin.app);
-    out.push_str("\n}\n");
-    out.into_bytes()
+    file("export", Layout::Indented, |file| {
+        file.member("project", &origin.project);
+        file.some("by", &origin.by);
+        file.member("exported", &origin.exported);
+        file.member("app", &origin.app);
+    })
 }
 
 #[cfg(test)]

@@ -1,12 +1,14 @@
 //! Codebook files (FORMATS §7): a codebook's structure, names, descriptions and colors,
-//! for carrying into another project. Nodes are kept as a flat list, parents before
-//! children, so nothing here recurses except the JSON parser, which limits its own depth.
+//! for carrying into another project. Nodes are kept as a flat list, parents before children.
 
-use serde::Deserialize;
+use std::iter::Peekable;
+use std::slice::Iter;
+
+use serde::{Deserialize, Serialize};
 
 use super::coder::MAX_NODES;
-use super::json::{exactly, present, push_string};
-use super::{FORMAT_VERSION, FormatVersion, parse_versioned};
+use super::json::{Layout, Lines, Strict, exactly, file};
+use super::{FormatVersion, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::model::{Color, MAX_NODE_NAME, MAX_TEXT, NodeKind, check_text};
 
@@ -20,9 +22,10 @@ pub const MAX_FILE_BYTES: usize = 5 * 1024 * 1024;
 pub const MAX_DEPTH: usize = 50;
 
 /// One node, in depth-first order.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileNode {
     /// The number of groups above it.
+    #[serde(skip)]
     pub depth: usize,
     pub kind: NodeKind,
     pub name: String,
@@ -34,10 +37,6 @@ pub struct FileNode {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Raw {
-    #[allow(dead_code)] // checked by `check_header`
-    format: String,
-    #[serde(rename = "version")]
-    _version: serde::de::IgnoredAny,
     nodes: Vec<RawNode>,
 }
 
@@ -50,7 +49,7 @@ struct RawNode {
     #[serde(deserialize_with = "exactly")]
     color: Option<Color>,
     /// Groups have it, codes do not.
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "Strict::read")]
     children: Option<Vec<RawNode>>,
 }
 
@@ -78,37 +77,24 @@ fn check_shape(nodes: &[FileNode]) -> Result<()> {
     Ok(())
 }
 
-/// Strict parse.
-pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
-    check_size(bytes.len())?;
-    let raw: Raw = parse_versioned(bytes, "codebook", OLDEST)?;
-    let mut out = Vec::new();
-    // The lists being read, outermost first.
-    let mut open = vec![raw.nodes.into_iter()];
-    while let Some(list) = open.last_mut() {
-        let Some(node) = list.next() else {
-            open.pop();
-            continue;
-        };
-        let depth = open.len() - 1;
+/// Puts the nodes at `depth` in a list with what is in them. The JSON parser limits how deep that is.
+fn read_nodes(nodes: Vec<RawNode>, depth: usize, out: &mut Vec<FileNode>) -> Result<()> {
+    let refuse = |why: String| Err(CoreError::invalid_file(why));
+    for node in nodes {
+        let RawNode { kind, name, .. } = &node;
         let invalid = |e: CoreError| CoreError::invalid_file(e.message);
-        check_text("A name", &node.name, 1, MAX_NODE_NAME, false).map_err(invalid)?;
+        check_text("A name", name, 1, MAX_NODE_NAME, false).map_err(invalid)?;
         check_text("A description", &node.description, 0, MAX_TEXT, true).map_err(invalid)?;
-        match (node.kind, node.children) {
-            (NodeKind::Group, Some(children)) => open.push(children.into_iter()),
-            (NodeKind::Code, None) => {}
+        match (kind, &node.children) {
             (NodeKind::Group, None) => {
-                return Err(CoreError::invalid_file(format!(
-                    "the group {:?} has no \"children\"",
-                    node.name
-                )));
+                return refuse(format!("the group {name:?} has no \"children\""));
             }
             (NodeKind::Code, Some(_)) => {
-                return Err(CoreError::invalid_file(format!(
-                    "the code {:?} has \"children\"; only groups do",
-                    node.name
-                )));
+                return refuse(format!(
+                    "the code {name:?} has \"children\"; only groups do"
+                ));
             }
+            _ => {}
         }
         out.push(FileNode {
             depth,
@@ -117,71 +103,43 @@ pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
             description: node.description,
             color: node.color,
         });
+        read_nodes(node.children.unwrap_or_default(), depth + 1, out)?;
     }
-    check_shape(&out)?;
-    Ok(out)
+    Ok(())
 }
 
-/// Closes the lists of children deeper than `depth`, innermost first.
-fn close(out: &mut String, open: &mut usize, depth: usize) {
-    while *open > depth {
-        out.push('\n');
-        out.push_str(&"  ".repeat(*open + 1));
-        out.push_str("]}");
-        *open -= 1;
-    }
+/// Strict parse.
+pub fn parse(bytes: &[u8]) -> Result<Vec<FileNode>> {
+    check_size(bytes.len())?;
+    let raw: Raw = parse_versioned(bytes, "codebook", OLDEST)?;
+    let mut out = Vec::new();
+    read_nodes(raw.nodes, 0, &mut out)?;
+    check_shape(&out)?;
+    Ok(out)
 }
 
 /// The file's bytes: one node per line, children indented (FORMATS §7). Fails if
 /// [`parse`] would refuse them.
 pub fn write(nodes: &[FileNode]) -> Result<Vec<u8>> {
     check_shape(nodes)?;
-    let mut out = String::new();
-    out.push_str("{\n  \"format\": \"annotation-station/codebook\",\n");
-    out.push_str(&format!(
-        "  \"version\": \"{FORMAT_VERSION}\",\n  \"nodes\": ["
-    ));
-    // How many lists of children are open.
-    let mut open = 0;
-    let mut previous: Option<&FileNode> = None;
-    for (i, node) in nodes.iter().enumerate() {
-        close(&mut out, &mut open, node.depth);
-        if previous.is_some_and(|p| p.depth >= node.depth) {
-            out.push(',');
-        }
-        out.push('\n');
-        out.push_str(&"  ".repeat(node.depth + 2));
-        out.push_str(match node.kind {
-            NodeKind::Group => "{\"kind\": \"group\", \"name\": ",
-            NodeKind::Code => "{\"kind\": \"code\", \"name\": ",
-        });
-        push_string(&mut out, &node.name);
-        out.push_str(", \"description\": ");
-        push_string(&mut out, &node.description);
-        out.push_str(", \"color\": ");
-        match &node.color {
-            Some(c) => push_string(&mut out, c.as_str()),
-            None => out.push_str("null"),
-        }
-        let has_children = nodes.get(i + 1).is_some_and(|n| n.depth > node.depth);
-        match node.kind {
-            NodeKind::Code => out.push('}'),
-            NodeKind::Group if !has_children => out.push_str(", \"children\": []}"),
-            NodeKind::Group => {
-                out.push_str(", \"children\": [");
-                open += 1;
-            }
-        }
-        previous = Some(node);
-    }
-    close(&mut out, &mut open, 0);
-    out.push_str(if nodes.is_empty() {
-        "]\n}\n"
-    } else {
-        "\n  ]\n}\n"
+    let bytes = file("codebook", Layout::Indented, |file| {
+        let mut nodes = nodes.iter().peekable();
+        file.list("nodes", |top| write_nodes(top, 0, &mut nodes));
     });
-    check_size(out.len())?;
-    Ok(out.into_bytes())
+    check_size(bytes.len())?;
+    Ok(bytes)
+}
+
+/// Writes the nodes that come next and are at `depth`, with what is in them.
+fn write_nodes(lines: &mut Lines, depth: usize, nodes: &mut Peekable<Iter<FileNode>>) {
+    while let Some(node) = nodes.next_if(|node| node.depth == depth) {
+        match node.kind {
+            NodeKind::Code => lines.item(node),
+            NodeKind::Group => lines.item_with(node, "children", |children| {
+                write_nodes(children, depth + 1, nodes);
+            }),
+        }
+    }
 }
 
 #[cfg(test)]

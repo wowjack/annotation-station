@@ -8,7 +8,7 @@ use crate::error::{CoreError, Result};
 use crate::format::batch::Batch;
 use crate::format::coder::{CoderDoc, RowVersion};
 use crate::ids::{BatchId, UnitId};
-use crate::merge::winner::{Offer, Win, Won};
+use crate::merge::winner::{Won, winners};
 use crate::model::{Dataset, Unit, check_size};
 
 /// Data files in a project (FORMATS §1.6).
@@ -34,26 +34,9 @@ pub struct Rulings {
 
 impl Rulings {
     pub fn of(docs: &[&CoderDoc]) -> Self {
-        let mut units: BTreeMap<&UnitId, Option<Win<RowVersion>>> = BTreeMap::new();
-        let mut batches: BTreeMap<&BatchId, Option<Win<bool>>> = BTreeMap::new();
-        for doc in docs {
-            let offer = Offer::of(&doc.coder);
-            for (id, reg) in &doc.rows {
-                offer.to(units.entry(id).or_default(), Some(reg));
-            }
-            for (id, reg) in &doc.batches {
-                offer.to(batches.entry(id).or_default(), Some(reg));
-            }
-        }
-        fn own<K: Ord + Clone, T: Clone>(
-            wins: BTreeMap<&K, Option<Win<T>>>,
-        ) -> BTreeMap<K, Won<T>> {
-            let own = |(id, win): (&K, Option<Win<T>>)| Some((id.clone(), win?.won()));
-            wins.into_iter().filter_map(own).collect()
-        }
         Self {
-            units: own(units),
-            batches: own(batches),
+            units: winners(docs, |doc| Some(&doc.rows)),
+            batches: winners(docs, |doc| Some(&doc.batches)),
         }
     }
 

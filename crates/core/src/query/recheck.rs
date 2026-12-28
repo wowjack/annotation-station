@@ -4,11 +4,11 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::format::coder::CodebookRegs;
+use crate::format::coder::{CodebookRegs, Said};
 use crate::ids::{BatchId, CodeId, CoderId, NodeId, UnitId};
 use crate::merge::{Effective, NodeRef};
 use crate::model::Color;
-use crate::recheck::{CodeChange, Learned, News};
+use crate::recheck::{self, CodeChange, Learned, News, is_change};
 use crate::session::Session;
 
 /// What I learned of about a code, which is called and described as it is now.
@@ -73,10 +73,7 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
     let node = eff.node(&id);
     let merged = learned.change == CodeChange::Merged;
     let into = merged.then(|| eff.node(eff.followed(&id))).flatten();
-    let regs = eff.regs.get(&id);
-    let t = regs
-        .and_then(|regs| learned.change.stamp(regs))
-        .unwrap_or(learned.t);
+    let t = recheck::stamp(eff, &learned.code, learned.change).unwrap_or(learned.t);
     CodeNews {
         change: learned.change,
         code: learned.code.clone(),
@@ -100,13 +97,16 @@ fn who_did(
     change: CodeChange,
     t: u64,
 ) -> Option<CoderId> {
-    if change == CodeChange::Added {
-        return eff.regs.get(id)?.made.as_ref().map(|made| made.v.clone());
+    if let Said::Made(coder) = &eff.regs.get(id)?.get(&change.part())?.v {
+        return Some(coder.clone());
     }
     let wrote = |book: &CodebookRegs| {
         let copied = book.from.as_ref().is_some_and(|from| t < from.t);
-        let says = book.nodes.get(id).and_then(|regs| change.stamp(regs));
-        !copied && says == Some(t)
+        let said = book
+            .nodes
+            .get(id)
+            .and_then(|regs| regs.0.get(&change.part()));
+        !copied && said.is_some_and(|reg| reg.t == t && is_change(&reg.v))
     };
     // Of equal stamps, that of the last coder counts.
     let docs = || session.project().coders.values().rev();

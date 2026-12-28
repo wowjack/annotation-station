@@ -16,12 +16,11 @@ use crate::common::random::{
     setup_with,
 };
 use crate::common::{Pool, UNITS, batch_id, entropy, project_id, registers};
-use annotation_station_core::codebooks::Part;
 use annotation_station_core::command::{Command, Work};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
     self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, LeftOutRegs, NodeRegs,
-    NoticedRegs, RowVersion, UnitRegs,
+    Part, RowVersion, Said, UnitRegs,
 };
 use annotation_station_core::ids::{BatchId, CodeId, CoderId, CommentId, NodeId, UnitId};
 use annotation_station_core::incoming::{
@@ -89,30 +88,19 @@ fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
     } else {
         GROUPS..GROUPS + CODES
     };
-    (
-        prop::option::of(reg((0..CODERS.len()).prop_map(coder_id))),
-        prop::option::of(reg(text())),
-        prop::option::of(reg(text())),
-        prop::option::of(reg(color())),
-        prop::option::of(reg(prop::option::of((0..GROUPS).prop_map(group)))),
-        prop::option::of(reg(any::<bool>())),
-        prop::option::of(reg(prop::option::of(into.prop_map(node)))),
-        prop::option::of(reg(node_list())),
-    )
-        .prop_map(
-            move |(made, name, description, color, parent, deleted, merged_into, children)| {
-                NodeRegs {
-                    made,
-                    name,
-                    description,
-                    color,
-                    parent,
-                    deleted,
-                    merged_into,
-                    children: children.filter(|_| is_group),
-                }
-            },
-        )
+    let said = prop_oneof![
+        (0..CODERS.len()).prop_map(|c| Said::Made(coder_id(c))),
+        text().prop_map(Said::Name),
+        text().prop_map(Said::Description),
+        color().prop_map(Said::Color),
+        prop::option::of((0..GROUPS).prop_map(group)).prop_map(Said::Parent),
+        any::<bool>().prop_map(Said::Deleted),
+        prop::option::of(into.prop_map(node)).prop_map(Said::MergedInto),
+        node_list().prop_map(Said::Children),
+    ];
+    let regs = prop::collection::vec(reg(said), 0..12);
+    let of_kind = move |reg: &Reg<Said>| is_group || !matches!(reg.v, Said::Children(_));
+    regs.prop_map(move |regs| regs.into_iter().filter(of_kind).collect())
 }
 
 fn setup() -> impl Strategy<Value = Setup> {
@@ -173,17 +161,15 @@ fn noticed_at() -> impl Strategy<Value = Reg<u64>> {
     (1u64..30).prop_flat_map(|t| (1..=t).prop_map(move |v| Reg::new(t, v)))
 }
 
-fn noticed() -> impl Strategy<Value = NoticedRegs> {
-    let stamp = || prop::option::of(noticed_at());
-    (stamp(), stamp(), stamp(), stamp(), stamp()).prop_map(
-        |(deleted, description, made, merged_into, name)| NoticedRegs {
-            deleted,
-            description,
-            made,
-            merged_into,
-            name,
-        },
-    )
+fn noticed() -> impl Strategy<Value = BTreeMap<Part, Reg<u64>>> {
+    let part = prop::sample::select(vec![
+        Part::Deleted,
+        Part::Description,
+        Part::Made,
+        Part::MergedInto,
+        Part::Name,
+    ]);
+    prop::collection::btree_map(part, noticed_at(), 0..5)
 }
 
 /// A codebook's registers.
@@ -705,21 +691,11 @@ fn copy(docs: &[&CoderDoc]) -> Vec<CoderDoc> {
             continue;
         };
         for regs in docs.iter_mut().filter_map(|d| d.codebooks.get_mut(&book)) {
-            fn cut<T>(reg: &mut Option<Reg<T>>, until: u64) {
-                *reg = reg.take().filter(|r| r.t <= until);
-            }
-            cut(&mut regs.root_children, until);
+            regs.root_children.take_if(|order| order.t > until);
             for node in regs.nodes.values_mut() {
-                cut(&mut node.children, until);
-                cut(&mut node.color, until);
-                cut(&mut node.deleted, until);
-                cut(&mut node.description, until);
-                cut(&mut node.made, until);
-                cut(&mut node.merged_into, until);
-                cut(&mut node.name, until);
-                cut(&mut node.parent, until);
+                node.0.retain(|_, reg| reg.t <= until);
             }
-            regs.nodes.retain(|_, node| !node.is_empty());
+            regs.nodes.retain(|_, node| !node.0.is_empty());
         }
     }
     docs
@@ -888,7 +864,7 @@ proptest! {
 
         // One row per code of every coding and consensus, or one where nothing applies.
         let eff = s.effective();
-        let sets = eff.coders.values().flat_map(|c| c.codes.values()).chain(eff.consensus.values().map(|c| &c.codes));
+        let sets = eff.coders.values().flat_map(|c| c.codes.values()).chain(eff.consensus.values().map(|c| &c.v));
         let applied: usize = sets.map(|codes| codes.len().max(1)).sum();
         let rows = csv::ReaderBuilder::new().from_reader(&export(&s, "codes")[..]).into_records().map(Result::unwrap).count();
         prop_assert_eq!(rows, applied);
@@ -993,8 +969,8 @@ proptest! {
                             let sets: Vec<_> = old.coders.values().filter_map(|c| c.codes.get(&u)).collect();
                             let agreed = sets.len() >= 2 && sets.iter().all(|x| *x == sets[0]);
                             let agreed = agreed && !old.withholds(&u, s.identity());
-                            let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.codes) };
-                            prop_assert_eq!(eff.consensus.get(&u).map(|c| &c.codes), expected, "{}", u);
+                            let expected = if agreed { Some(sets[0]) } else { old.consensus.get(&u).map(|c| &c.v) };
+                            prop_assert_eq!(eff.consensus.get(&u).map(|c| &c.v), expected, "{}", u);
                         }
                     }
                 }

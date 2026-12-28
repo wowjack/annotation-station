@@ -4,14 +4,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
-use super::json::{present, push_string, push_string_list, unique_map};
-use super::{FORMAT_VERSION, OLDEST_PROJECT, ProjectFile, parse_versioned};
+use super::json::{Layout, Strict, file as lines};
+use super::{OLDEST_PROJECT, ProjectFile, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{BatchId, CoderId, ProjectId, UnitId, truncate};
 use crate::model::{Dataset, MAX_TIME_MS, Unit, check_fields};
-use crate::options::{OptionValue, Options};
+use crate::options::Options;
 
 /// A parsed `data/<batch-id>.json`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,7 +33,7 @@ pub struct Batch {
 pub struct ImportRecipe {
     pub importer: String,
     /// Every option with a value, defaults included.
-    #[serde(deserialize_with = "unique_map")]
+    #[serde(deserialize_with = "Strict::read")]
     pub options: Options,
     pub sources: Vec<SourceInfo>,
 }
@@ -51,14 +51,10 @@ pub struct SourceInfo {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Raw {
-    #[allow(dead_code)] // checked by `check_header`
-    format: String,
-    #[serde(rename = "version")]
-    _version: serde::de::IgnoredAny,
     project: ProjectId,
     batch: BatchId,
     added: u64,
-    #[serde(default, deserialize_with = "present")]
+    #[serde(default, deserialize_with = "Strict::read")]
     by: Option<CoderId>,
     import: ImportRecipe,
     fields: Vec<String>,
@@ -69,7 +65,7 @@ struct Raw {
 #[serde(deny_unknown_fields)]
 struct RawUnit {
     id: UnitId,
-    #[serde(deserialize_with = "unique_map")]
+    #[serde(deserialize_with = "Strict::read")]
     fields: BTreeMap<String, String>,
 }
 
@@ -145,93 +141,47 @@ pub fn parse(bytes: &[u8]) -> Result<Batch> {
 /// The file's bytes: objects one member per line, lists on one line, one unit per line with its
 /// values in the order of `fields` (FORMATS §3).
 pub fn write(batch: &Batch) -> Vec<u8> {
-    let Batch {
-        project,
-        id,
-        added,
-        by,
-        import,
-        dataset,
-    } = batch;
-    let mut out = String::new();
-    out.push_str("{\n  \"format\": \"annotation-station/data\",\n");
-    out.push_str(&format!("  \"version\": \"{FORMAT_VERSION}\",\n"));
-    out.push_str("  \"project\": ");
-    push_string(&mut out, project.as_str());
-    out.push_str(",\n  \"batch\": ");
-    push_string(&mut out, id.as_str());
-    out.push_str(&format!(",\n  \"added\": {added}"));
-    if let Some(by) = by {
-        out.push_str(",\n  \"by\": ");
-        push_string(&mut out, by.as_str());
+    #[derive(Serialize)]
+    struct Row<'a> {
+        id: &'a UnitId,
+        fields: Fields<'a>,
     }
-    push_import(&mut out, import);
-    out.push_str(",\n  \"fields\": ");
-    push_string_list(&mut out, dataset.fields());
-    out.push_str(",\n  \"units\": [");
-    for (i, unit) in dataset.units().iter().enumerate() {
-        out.push_str(if i == 0 { "\n" } else { ",\n" });
-        out.push_str("    {\"id\": ");
-        push_string(&mut out, unit.id.as_str());
-        out.push_str(", \"fields\": {");
-        for (j, (field, value)) in dataset.fields().iter().zip(&unit.values).enumerate() {
-            if j > 0 {
-                out.push_str(", ");
-            }
-            push_string(&mut out, field);
-            out.push_str(": ");
-            push_string(&mut out, value);
+    struct Fields<'a>(&'a [String], &'a Unit);
+    impl Serialize for Fields<'_> {
+        fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+            s.collect_map(self.0.iter().zip(&self.1.values))
         }
-        out.push_str("}}");
     }
-    out.push_str(if dataset.is_empty() {
-        "]\n}\n"
-    } else {
-        "\n  ]\n}\n"
-    });
-    out.into_bytes()
-}
 
-fn push_import(out: &mut String, import: &ImportRecipe) {
-    let ImportRecipe {
-        importer,
-        options,
-        sources,
-    } = import;
-    out.push_str(",\n  \"import\": {\n    \"importer\": ");
-    push_string(out, importer);
-    out.push_str(",\n    \"options\": {");
-    for (i, (key, value)) in options.iter().enumerate() {
-        out.push_str(if i == 0 { "\n      " } else { ",\n      " });
-        push_string(out, key);
-        out.push_str(": ");
-        match value {
-            OptionValue::Text(s) => push_string(out, s),
-            OptionValue::List(l) => push_string_list(out, l),
-            OptionValue::Integer(n) => out.push_str(&n.to_string()),
-            OptionValue::Flag(b) => out.push_str(if *b { "true" } else { "false" }),
-        }
-    }
-    out.push_str(if options.is_empty() { "}" } else { "\n    }" });
-    out.push_str(",\n    \"sources\": [");
-    for (i, s) in sources.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        out.push_str("{\"name\": ");
-        push_string(out, &s.name);
-        out.push_str(&format!(
-            ", \"size\": {}, \"modified\": {}}}",
-            s.size, s.modified
-        ));
-    }
-    out.push_str("]\n  }");
+    let (dataset, import) = (&batch.dataset, &batch.import);
+    lines("data", Layout::Indented, |file| {
+        file.member("project", &batch.project);
+        file.member("batch", &batch.id);
+        file.member("added", &batch.added);
+        file.some("by", &batch.by);
+        file.object("import", |lines| {
+            lines.member("importer", &import.importer);
+            lines.map("options", &import.options);
+            lines.member("sources", &import.sources);
+        });
+        file.member("fields", &dataset.fields());
+        file.list("units", |rows| {
+            for unit in dataset.units() {
+                let fields = Fields(dataset.fields(), unit);
+                rows.item(&Row {
+                    id: &unit.id,
+                    fields,
+                });
+            }
+        });
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::error::ErrorCode;
+    use crate::options::OptionValue;
     use proptest::prelude::*;
 
     /// FORMATS §3, verbatim.

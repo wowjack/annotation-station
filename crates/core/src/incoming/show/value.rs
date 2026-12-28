@@ -6,8 +6,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::Chip;
-use crate::codebooks::Part;
-use crate::format::coder::{CoderDoc, UnitRegs};
+use crate::format::coder::{CoderDoc, Part, Said as Say, UnitRegs};
 use crate::ids::{BatchId, CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
 use crate::incoming::Incoming;
 use crate::incoming::books::Differing;
@@ -274,30 +273,28 @@ impl Incoming {
             return NOTHING;
         };
         let name = |group: &GroupId| self.chip(book, &NodeId::Group(group.clone())).name;
-        let value = |values: Values, state: Option<&Effective>| match part {
-            Part::Name => Value::Text { text: values.name },
-            Part::Description => Value::Text {
-                text: values.description,
-            },
-            Part::Color => Value::Color {
-                color: values.color,
-            },
-            Part::Parent => Value::Place {
-                groups: match state.filter(|state| state.is_live(id)) {
-                    Some(state) => groups(state, id),
-                    None => values.parent.iter().map(name).collect(),
+        let value = |values: Values, state: Option<&Effective>| {
+            Some(match values.get(part)?.clone() {
+                Say::Name(text) | Say::Description(text) => Value::Text { text },
+                Say::Color(color) => Value::Color { color },
+                Say::Parent(group) => Value::Place {
+                    groups: match state.filter(|state| state.is_live(id)) {
+                        Some(state) => groups(state, id),
+                        None => group.iter().map(name).collect(),
+                    },
                 },
-            },
-            Part::MergedInto => Value::Node {
-                node: values.merged_into.map(|into| self.chip(book, &into)),
-            },
-            Part::Deleted => Value::On { on: values.deleted },
+                Say::MergedInto(into) => Value::Node {
+                    node: into.map(|into| self.chip(book, &into)),
+                },
+                Say::Deleted(on) => Value::On { on },
+                Say::Children(_) | Say::Made(_) => return None,
+            })
         };
         let (here, there) = (&reading.here, &reading.there);
         [
-            Some(value(reading.before(id), None)),
-            Some(value(Values::of(here, id), Some(here))),
-            Some(value(Values::of(there, id), Some(there))),
+            value(reading.before(id), None),
+            value(Values::of(here, id), Some(here)),
+            value(Values::of(there, id), Some(there)),
         ]
     }
 

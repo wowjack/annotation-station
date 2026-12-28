@@ -14,7 +14,7 @@ use crate::export::{self, ExportRequest, Exported};
 use crate::format::ProjectFile;
 use crate::format::coder::{self, CoderDoc};
 use crate::ids::{CodebookId, CoderId, UnitId};
-use crate::merge::{Effective, SetupEntry, StateFlag};
+use crate::merge::{Effective, StateFlag, Won};
 use crate::model::{
     CopyNumber, Dataset, MAX_CODER_NAME, MAX_TIME_MS, Reg, Stamp, check_text, next_stamp,
 };
@@ -298,9 +298,9 @@ impl Session {
     }
 
     /// What the columns are for, and the entry that says so if a coder saved it.
-    pub fn setup(&self) -> (&Setup, Option<&SetupEntry>) {
+    pub fn setup(&self) -> (&Setup, Option<&Won<Setup>>) {
         let saved = self.effective.setup.as_ref();
-        (saved.map_or(&self.setup, |e| &e.setup), saved)
+        (saved.map_or(&self.setup, |won| &won.v), saved)
     }
 
     /// The highest stamp seen or issued.
@@ -348,7 +348,7 @@ impl Session {
     /// The effective state seen through `codebook`, computed afresh.
     pub fn effective_of(&self, codebook: &CodebookId) -> Effective {
         let mut effective = Effective::build(&self.documents(), codebook, &self.absent);
-        let setup = effective.setup.as_ref().map_or(&self.setup, |e| &e.setup);
+        let setup = effective.setup.as_ref().map_or(&self.setup, |won| &won.v);
         if let Some(column) = setup.codes.clone() {
             codes_column::add(&column, &self.dataset, &mut effective);
         }

@@ -314,8 +314,8 @@ pub(super) fn codebook(session: &Session) -> CodebookInfo {
         .trash
         .iter()
         .map(|e| TrashEntry {
-            stamp: e.stamp,
-            by: e.coder.clone(),
+            stamp: e.decided.t,
+            by: e.decided.by.clone(),
             node: node_ref(eff, &e.top),
             others: e.nodes.len().saturating_sub(1),
             comments: comments_on(eff, &e.top).count(),
@@ -366,8 +366,8 @@ pub(super) fn books(session: &Session) -> CodebooksInfo {
             id: b.id.clone(),
             name: b.name.clone(),
             from: b.from.iter().map(|f| book_ref(eff, f)).collect(),
-            made_t: b.made.as_ref().map(|m| m.0),
-            made_by: b.made.as_ref().map(|m| m.1.clone()),
+            made_t: b.made.as_ref().map(|m| m.t),
+            made_by: b.made.as_ref().map(|m| m.by.clone()),
             locked: b.locked(),
             lock_t: b.lock.as_ref().map(|l| l.t),
             lock_by: b.lock.as_ref().map(|l| l.by.clone()),
@@ -462,7 +462,7 @@ pub(super) fn impact(session: &Session, id: &NodeId) -> Result<ImpactInfo> {
     let consensus = eff
         .consensus
         .values()
-        .filter(|c| c.codes.iter().any(|x| targets.contains(x)))
+        .filter(|c| c.v.iter().any(|x| targets.contains(x)))
         .count();
     Ok(ImpactInfo {
         codes: targets.len() + merged,

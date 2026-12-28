@@ -182,7 +182,7 @@ pub(super) fn accept_unanimous(scope: &Scope, ctx: &Context, p: &mut Plan) -> Re
 
 /// Plans `codes` as the consensus of a unit, or none for `None`, unless that already is so.
 fn agree(eff: &Effective, unit: &UnitId, codes: Option<&BTreeSet<CodeId>>, p: &mut Plan) {
-    if eff.consensus.get(unit).map(|c| &c.codes) != codes {
+    if eff.consensus.get(unit).map(|c| &c.v) != codes {
         let coding = codes.cloned().map(CodeSet);
         p.book(BookWrite::Consensus(unit.clone(), coding));
         p.affected += 1;

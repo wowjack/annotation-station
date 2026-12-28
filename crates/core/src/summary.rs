@@ -45,7 +45,7 @@ fn layer<'a>(
 ) -> Result<BTreeMap<&'a UnitId, &'a BTreeSet<CodeId>>> {
     let eff: &'a Effective = ctx.effective;
     match source {
-        Who::Consensus => Ok(eff.consensus.iter().map(|(u, c)| (u, &c.codes)).collect()),
+        Who::Consensus => Ok(eff.consensus.iter().map(|(u, c)| (u, &c.v)).collect()),
         Who::Anyone => Err(CoreError::invalid_request(
             "a summary is of one coder or the consensus",
         )),

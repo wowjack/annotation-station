@@ -922,12 +922,7 @@ fn agreed(s: &Session) -> BTreeMap<String, Vec<String>> {
     s.effective()
         .consensus
         .iter()
-        .map(|(u, c)| {
-            (
-                u.to_string(),
-                c.codes.iter().map(ToString::to_string).collect(),
-            )
-        })
+        .map(|(u, c)| (u.to_string(), c.v.iter().map(ToString::to_string).collect()))
         .collect()
 }
 

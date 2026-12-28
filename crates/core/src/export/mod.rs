@@ -202,7 +202,7 @@ fn code_rows(session: &Session) -> Vec<Row<'_>> {
             .coders
             .iter()
             .filter_map(|(coder, state)| Some((coder.as_str(), state.codes.get(id)?)));
-        let agreed = eff.consensus.get(id).map(|c| ("consensus", &c.codes));
+        let agreed = eff.consensus.get(id).map(|c| ("consensus", &c.v));
         for (coder, codes) in coded.chain(agreed) {
             if codes.is_empty() {
                 // Nothing applies.

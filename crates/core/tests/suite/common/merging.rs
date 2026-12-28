@@ -222,7 +222,7 @@ pub fn seen(s: &Session) -> Value {
             });
         }
         for (unit, agreed) in &eff.consensus {
-            seen["consensus"][unit.as_str()] = json!(agreed.codes);
+            seen["consensus"][unit.as_str()] = json!(agreed.v);
         }
         for (coder, state) in &eff.coders {
             for (unit, codes) in &state.codes {
@@ -513,7 +513,7 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
             continue;
         }
         let agreed = eff.consensus.get(unit).filter(|_| !withheld);
-        let agreed = agreed.map(|c| c.codes.clone());
+        let agreed = agreed.map(|c| c.v.clone());
         let shown = detail.consensus.as_ref();
         let shown = shown.and_then(|chips| codes_of(chips, eff));
         assert_eq!(shown, agreed, "{}", told(&format!("agreed on {unit}")));

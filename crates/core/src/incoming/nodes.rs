@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::decisions::{About, Change, Choices, Decisions, Fate, New, Preset, Why};
-use super::reading::{Clashing, Reading, Used, Values, has, link, since};
+use super::reading::{Clashing, PARTS, Reading, Used, Values, has, link, since};
 use super::registers::{Docs, Relation};
-use crate::codebooks::Part;
-use crate::command::{self, BookWrite, NodeWrite, Write};
+use crate::command::{self, BookWrite, Write};
+use crate::format::coder::{Part, Said};
 use crate::ids::{CoderId, NodeId};
 use crate::merge::{Decision, Effective, StateFlag};
 use crate::model::{CopyNumber, NodeKind, Stamp};
@@ -308,7 +308,7 @@ impl<'a> Round<'a> {
                     let twins = self.twins.get(node);
                     !live(node) || twins.is_some_and(|t| t.description.is_some())
                 }
-                Part::Name | Part::Color => !live(node),
+                _ => !live(node),
             },
             About::Order { group, .. } => {
                 // Only what both have there and is there in the end has an order to speak of.
@@ -355,11 +355,8 @@ impl<'a> Round<'a> {
                 .filter(|id| has(&r.here, id) && !deleted(&r.here, id));
             let news = |id: &&NodeId| r.compare(id, Part::Deleted).relation.is_news();
             let nodes: Vec<&NodeId> = nodes.filter(news).collect();
-            let by = Decision {
-                t: d.stamp,
-                by: d.coder.clone(),
-            };
-            self.deletion(&d.top, &nodes, Some(by), self.since(&nodes, true));
+            let by = Some(d.decided.clone());
+            self.deletion(&d.top, &nodes, by, self.since(&nodes, true));
         }
         for d in &r.here.trash {
             let nodes = d
@@ -475,10 +472,13 @@ impl<'a> Round<'a> {
                     (Preset::Ask, Some(Why::SameName { nodes }))
                 }
             };
-            let made = there.regs.get(&id).and_then(|regs| regs.made.as_ref());
-            let by = made.map(|made| Decision {
-                t: made.t,
-                by: made.v.clone(),
+            let made = there.regs.get(&id).and_then(|regs| regs.get(&Part::Made));
+            let by = made.and_then(|made| match &made.v {
+                Said::Made(by) => Some(Decision {
+                    t: made.t,
+                    by: by.clone(),
+                }),
+                _ => None,
             });
             let about = About::NewNode {
                 codebook: r.book.clone(),
@@ -542,65 +542,47 @@ impl<'a> Round<'a> {
             return Some(self.known(id, mine, theirs));
         }
         has(there, id).then(|| {
-            let values = Values::of(there, id);
-            let stays_out = self.fates.get(id) == Some(&Fate::Leave {});
-            Values {
-                deleted: values.deleted || stays_out || self.fit.buried.contains(id),
-                ..values
+            let mut values = Values::of(there, id);
+            if self.fates.get(id) == Some(&Fate::Leave {}) || self.fit.buried.contains(id) {
+                values.put(Said::Deleted(true));
             }
+            values
         })
     }
 
     /// What a node of my copy is to be.
     fn known(&mut self, id: &NodeId, mine: Values, theirs: Values) -> Values {
-        let (name, description) = (
-            self.part(id, Part::Name, mine.name, theirs.name, Some),
-            self.part(
-                id,
-                Part::Description,
-                mine.description,
-                theirs.description,
-                Some,
-            ),
-        );
-        let cannot = |_| None;
-        let into = (mine.merged_into, theirs.merged_into);
-        Values {
-            name,
-            description,
-            color: self.part(id, Part::Color, mine.color, theirs.color, |_| None),
-            parent: self.part(id, Part::Parent, mine.parent, theirs.parent, |_| None),
-            merged_into: self.part(id, Part::MergedInto, into.0, into.1, cannot),
-            deleted: self.deleted.get(id).copied().unwrap_or(mine.deleted),
+        let mut wanted = mine.clone();
+        for part in PARTS.into_iter().filter(|part| *part != Part::Deleted) {
+            if mine.get(part) != theirs.get(part)
+                && let Some(said) = self.part(id, part, &theirs)
+            {
+                wanted.put(said);
+            }
         }
+        if let Some(deleted) = self.deleted.get(id) {
+            wanted.put(Said::Deleted(*deleted));
+        }
+        wanted
     }
 
-    /// What a part of such a node is to be. `written` makes one of a text, if it can be one.
-    fn part<T: PartialEq>(
-        &mut self,
-        id: &NodeId,
-        part: Part,
-        mine: T,
-        theirs: T,
-        written: impl Fn(String) -> Option<T>,
-    ) -> T {
-        if mine == theirs {
-            return mine;
-        }
+    /// What a part of such a node that is not the same in both copies is to be instead of what it is
+    /// in mine.
+    fn part(&mut self, id: &NodeId, part: Part, theirs: &Values) -> Option<Said> {
+        let theirs = || theirs.get(part).cloned();
         let (r, key) = (self.r, (id.clone(), part));
         let compared = r.compare(id, part);
         if !compared.relation.is_news() {
-            let gives_way = self.fit.given_up.contains(&key);
-            return if gives_way { theirs } else { mine };
+            return self.fit.given_up.contains(&key).then(theirs).flatten();
         }
         let parent = |state: &'a Effective| state.node(id).and_then(|n| n.parent.as_ref());
         if part == Part::Parent && parent(&r.here) == parent(&r.there) {
             // It is where it was. Only its group was merged into another, or is not any more.
             if compared.relation == Relation::Both || self.fit.stay.contains(id) {
-                return mine;
+                return None;
             }
             self.unmoved.push(id.clone());
-            return theirs;
+            return theirs();
         }
         let is_link = matches!(part, Part::Parent | Part::MergedInto);
         let into = is_link.then(|| link(&r.there, id, part)).flatten();
@@ -616,10 +598,11 @@ impl<'a> Round<'a> {
             out: r.closed || stays_out,
             ..New::of(self.about(id, part), compared.by, compared.since).asking(why)
         });
-        match fate {
-            Fate::Take {} => theirs,
-            Fate::Write { text } => written(text).unwrap_or(mine),
-            _ => mine,
+        match (fate, part) {
+            (Fate::Take {}, _) => theirs(),
+            (Fate::Write { text }, Part::Name) => Some(Said::Name(text)),
+            (Fate::Write { text }, Part::Description) => Some(Said::Description(text)),
+            _ => None,
         }
     }
 
@@ -628,9 +611,9 @@ impl<'a> Round<'a> {
     fn unite(&self, wanted: &mut BTreeMap<&NodeId, Option<Values>>) {
         for (mine, twins) in &self.twins {
             let all: Vec<&NodeId> = twins.others.iter().chain([&twins.stays]).collect();
-            let described = |id: &NodeId| {
-                let values = wanted.get(id)?.as_ref()?;
-                Some(values.description.clone()).filter(|text| !text.is_empty())
+            let described = |id: &NodeId| match wanted.get(id)?.as_ref()?.get(Part::Description) {
+                Some(Said::Description(text)) if !text.is_empty() => Some(text.clone()),
+                _ => None,
             };
             let first = described(mine).or_else(|| all.iter().find_map(|id| described(id)));
             let description = twins.description.clone().or(first).unwrap_or_default();
@@ -641,17 +624,19 @@ impl<'a> Round<'a> {
                 let Some(Some(values)) = wanted.get_mut(*id) else {
                     continue;
                 };
-                values.deleted = false;
-                values.merged_into = Some(twins.stays.clone());
+                values.put(Said::Deleted(false));
+                values.put(Said::MergedInto(Some(twins.stays.clone())));
             }
-            let elsewhere = mine.merged_into.clone().filter(|into| !all.contains(&into));
             if let Some(stays) = wanted.get_mut(&twins.stays) {
-                *stays = Some(Values {
-                    description,
-                    merged_into: elsewhere,
-                    deleted: false,
-                    ..mine
-                });
+                let mut values = mine;
+                values.put(Said::Description(description));
+                values.put(Said::Deleted(false));
+                if let Some(Said::MergedInto(Some(into))) = values.get(Part::MergedInto)
+                    && all.contains(&into)
+                {
+                    values.put(Said::MergedInto(None));
+                }
+                *stays = Some(values);
             }
         }
     }
@@ -659,36 +644,15 @@ impl<'a> Round<'a> {
     /// Writes what is needed for a node to be so, or not to be there.
     fn want(&mut self, id: &NodeId, wanted: Option<Values>) {
         let together = Values::of(&self.r.together, id);
-        let mut put = |needed: bool, write: NodeWrite| {
-            if needed {
-                self.writes.push(BookWrite::Node(id.clone(), write));
-            }
-        };
-        let Some(wanted) = wanted else {
+        let wanted = wanted.unwrap_or_else(|| {
             // It was made after the codebook was locked.
-            put(!together.deleted, NodeWrite::Deleted(true));
-            return;
-        };
-        let Values {
-            name,
-            description,
-            color,
-            parent,
-            merged_into,
-            deleted,
-        } = wanted;
-        put(name != together.name, NodeWrite::Name(name));
-        put(
-            description != together.description,
-            NodeWrite::Description(description),
-        );
-        put(color != together.color, NodeWrite::Color(color));
-        put(parent != together.parent, NodeWrite::Parent(parent));
-        put(
-            merged_into != together.merged_into,
-            NodeWrite::MergedInto(merged_into),
-        );
-        put(deleted != together.deleted, NodeWrite::Deleted(deleted));
+            let mut gone = together.clone();
+            gone.put(Said::Deleted(true));
+            gone
+        });
+        let needed = wanted.unlike(&together).cloned();
+        self.writes
+            .extend(needed.map(|said| BookWrite::Node(id.clone(), said)));
     }
 
     /// What the copies show in a group, or at the top level, in the order it is to have.
@@ -762,10 +726,9 @@ impl<'a> Round<'a> {
             let circle = state.cycle_of(node, merges);
             let mut circle = circle.into_iter().map(|n| &n.id);
             let node = circle.find(|id| gave_way(id)).unwrap_or(node);
-            let nowhere = if merges {
-                NodeWrite::MergedInto(None)
-            } else {
-                NodeWrite::Parent(None)
+            let nowhere = match merges {
+                true => Said::MergedInto(None),
+                false => Said::Parent(None),
             };
             self.writes.push(BookWrite::Node(node.clone(), nowhere));
         }
@@ -791,7 +754,7 @@ impl<'a> Round<'a> {
             });
             let order: Vec<NodeId> = order.cloned().collect();
             self.writes.push(match group {
-                Some(id) => BookWrite::Node(id.clone(), NodeWrite::Children(order)),
+                Some(id) => BookWrite::Node(id.clone(), Said::Children(order)),
                 None => BookWrite::RootChildren(order),
             });
         }

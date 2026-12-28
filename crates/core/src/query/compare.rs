@@ -92,7 +92,7 @@ pub(super) fn compare(
         }
         let current = eff.consensus.get(&unit.id);
         if let Some(set) = eff.unanimous(&unit.id)
-            && current.is_none_or(|c| &c.codes != set)
+            && current.is_none_or(|c| &c.v != set)
         {
             unanimous += 1;
             unanimous_replacing += usize::from(current.is_some());

@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::data::{Data, Rulings};
 use crate::format::batch::Batch;
-use crate::format::coder::{CoderDoc, Coding, NodeRegs, NoticedRegs, UnitRegs};
+use crate::format::coder::{CoderDoc, Coding, Part, Said, UnitRegs};
 use crate::ids::{BatchId, CodeId, NodeId, UnitId};
 use crate::merge::{CoderState, Effective, coding_codebook};
 use crate::model::{Dataset, Reg};
@@ -25,42 +25,22 @@ pub enum CodeChange {
 }
 
 impl CodeChange {
-    /// When a coder learned of it, and of which register.
-    fn noticed(self, regs: &NoticedRegs) -> Option<&Reg<u64>> {
+    /// The register that says so.
+    pub fn part(self) -> Part {
         match self {
-            Self::Added => regs.made.as_ref(),
-            Self::Described => regs.description.as_ref(),
-            Self::Renamed => regs.name.as_ref(),
-            Self::Merged => regs.merged_into.as_ref(),
-            Self::Deleted => regs.deleted.as_ref(),
+            Self::Added => Part::Made,
+            Self::Described => Part::Description,
+            Self::Renamed => Part::Name,
+            Self::Merged => Part::MergedInto,
+            Self::Deleted => Part::Deleted,
         }
     }
+}
 
-    pub(crate) fn notice(self, regs: &mut NoticedRegs, reg: Reg<u64>) {
-        let slot = match self {
-            Self::Added => &mut regs.made,
-            Self::Described => &mut regs.description,
-            Self::Renamed => &mut regs.name,
-            Self::Merged => &mut regs.merged_into,
-            Self::Deleted => &mut regs.deleted,
-        };
-        *slot = Some(reg);
-    }
-
-    /// The stamp of the register that says so, if one does.
-    pub fn stamp(self, regs: &NodeRegs) -> Option<u64> {
-        match self {
-            Self::Added => regs.made.as_ref().map(|r| r.t),
-            Self::Described => regs.description.as_ref().map(|r| r.t),
-            Self::Renamed => regs.name.as_ref().map(|r| r.t),
-            Self::Merged => regs
-                .merged_into
-                .as_ref()
-                .filter(|r| r.v.is_some())
-                .map(|r| r.t),
-            Self::Deleted => regs.deleted.as_ref().filter(|r| r.v).map(|r| r.t),
-        }
-    }
+/// Whether what a register says makes a code another one than it was, unlike that it is not merged or
+/// not deleted any more.
+pub fn is_change(said: &Said) -> bool {
+    !matches!(said, Said::MergedInto(None) | Said::Deleted(false))
 }
 
 /// A change of a code that a coder learned of.
@@ -170,12 +150,15 @@ fn live(eff: &Effective) -> BTreeSet<CodeId> {
 }
 
 /// The stamp of the register of a code that says so, if one does.
-fn stamp(eff: &Effective, code: &CodeId, change: CodeChange) -> Option<u64> {
-    change.stamp(eff.regs.get(&NodeId::Code(code.clone()))?)
+pub fn stamp(eff: &Effective, code: &CodeId, change: CodeChange) -> Option<u64> {
+    let said = eff.regs.get(&NodeId::Code(code.clone()))?;
+    let won = said.get(&change.part())?;
+    is_change(&won.v).then_some(won.t)
 }
 
+/// When a coder learned of a change of a code, and of which register.
 fn noticed<'a>(mine: &'a CoderDoc, code: &CodeId, change: CodeChange) -> Option<&'a Reg<u64>> {
-    change.noticed(mine.noticed.get(code)?)
+    mine.noticed.get(code)?.get(&change.part())
 }
 
 /// The units that a coder has coded and that have other values now, with the batches that have
@@ -351,30 +334,5 @@ impl<'a> News<'a> {
             seen.is_some_and(|(_, since)| self.is_any(unit, since))
         });
         concerned.cloned().collect()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const CHANGES: [CodeChange; 5] = [
-        CodeChange::Added,
-        CodeChange::Described,
-        CodeChange::Renamed,
-        CodeChange::Merged,
-        CodeChange::Deleted,
-    ];
-
-    #[test]
-    fn every_register_of_what_was_noticed_is_a_change_of_its_own() {
-        for change in CHANGES {
-            let mut regs = NoticedRegs::default();
-            change.notice(&mut regs, Reg::new(2, 1));
-            for other in CHANGES {
-                let there = other.noticed(&regs).is_some();
-                assert_eq!(there, other == change, "{change:?} {other:?}");
-            }
-        }
     }
 }

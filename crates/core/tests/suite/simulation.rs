@@ -11,7 +11,7 @@ use crate::common::merging::{
 use crate::common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
 use crate::common::{batch, entropy};
 use annotation_station_core::data::Data;
-use annotation_station_core::format::coder::{CodebookRegs, NodeRegs};
+use annotation_station_core::format::coder::{CodebookRegs, Said};
 use annotation_station_core::ids::{CodebookId, CoderId};
 use annotation_station_core::incoming::{About, Choice, Fate, Which, Why};
 use annotation_station_core::model::Reg;
@@ -70,13 +70,9 @@ fn codebook(by: &CoderId) -> CodebookRegs {
             4.. => Some(group((i - 4) / 2)),
             _ => None,
         };
-        let regs = NodeRegs {
-            made: Some(Reg::new(10, by.clone())),
-            name: Some(Reg::new(10, format!("Node {i}"))),
-            parent: Some(Reg::new(10, parent)),
-            ..NodeRegs::default()
-        };
-        (id, regs)
+        let name = Said::Name(format!("Node {i}"));
+        let said = [Said::Made(by.clone()), name, Said::Parent(parent)];
+        (id, said.map(|v| Reg::new(10, v)).into_iter().collect())
     };
     CodebookRegs {
         nodes: all_nodes().into_iter().enumerate().map(node).collect(),

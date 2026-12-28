@@ -2,8 +2,8 @@
 
 use serde::Deserialize;
 
-use super::json::{present, push_string, spaced};
-use super::{FORMAT_VERSION, OLDEST_PROJECT, parse_versioned};
+use super::json::{Layout, Strict, file};
+use super::{OLDEST_PROJECT, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::ProjectId;
 use crate::setup::Setup;
@@ -17,7 +17,8 @@ pub const PATH: &str = "project.json";
 pub const MAX_NAME_CHARS: usize = 200;
 
 /// A parsed `project.json`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ProjectJson {
     pub project: ProjectId,
     pub name: String,
@@ -27,22 +28,8 @@ pub struct ProjectJson {
     pub app: String,
     /// What each column of the data is for. Coders change it in their own files. `None`
     /// if the file does not say.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub setup: Option<Setup>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Raw {
-    #[allow(dead_code)] // checked by `check_header`
-    format: String,
-    #[serde(rename = "version")]
-    _version: serde::de::IgnoredAny,
-    project: ProjectId,
-    name: String,
-    created: u64,
-    app: String,
-    #[serde(default, deserialize_with = "present")]
-    setup: Option<Setup>,
 }
 
 impl ProjectJson {
@@ -85,14 +72,7 @@ pub fn check_name(name: &str) -> Result<()> {
 
 /// Strict parse.
 pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
-    let raw: Raw = parse_versioned(bytes, "project", OLDEST_PROJECT)?;
-    let project = ProjectJson {
-        project: raw.project,
-        name: raw.name,
-        created: raw.created,
-        app: raw.app,
-        setup: raw.setup,
-    };
+    let project: ProjectJson = parse_versioned(bytes, "project", OLDEST_PROJECT)?;
     project.validate()?;
     Ok(project)
 }
@@ -100,52 +80,26 @@ pub fn parse(bytes: &[u8]) -> Result<ProjectJson> {
 /// The file's bytes: objects one member per line; lists and the parts of the setup on one line
 /// (FORMATS §2).
 pub fn write(p: &ProjectJson) -> Vec<u8> {
-    let mut out = String::new();
-    out.push_str("{\n  \"format\": \"annotation-station/project\",\n");
-    out.push_str(&format!("  \"version\": \"{FORMAT_VERSION}\",\n"));
-    out.push_str("  \"project\": ");
-    push_string(&mut out, p.project.as_str());
-    out.push_str(",\n  \"name\": ");
-    push_string(&mut out, &p.name);
-    out.push_str(&format!(",\n  \"created\": {},\n  \"app\": ", p.created));
-    push_string(&mut out, &p.app);
-    if let Some(setup) = &p.setup {
-        push_setup(&mut out, setup);
-    }
-    out.push_str("\n}\n");
-    out.into_bytes()
-}
-
-fn push_setup(out: &mut String, setup: &Setup) {
-    let Setup {
-        group_by,
-        order,
-        show,
-        codes,
-        layout,
-        page_size,
-        filters,
-    } = setup;
-    let show: Vec<String> = show
-        .iter()
-        .map(|f| format!("      {}", spaced(f)))
-        .collect();
-    out.push_str(&format!(
-        ",\n  \"setup\": {{\n    \"group_by\": {},\n    \"order\": {},\n    \"show\": [\n{}\n    ],\n",
-        spaced(group_by),
-        spaced(order),
-        show.join(",\n")
-    ));
-    out.push_str(&format!(
-        "    \"codes\": {},\n    \"layout\": {},\n    \"page_size\": {}",
-        spaced(codes),
-        spaced(layout),
-        spaced(page_size)
-    ));
-    if !filters.is_empty() {
-        out.push_str(&format!(",\n    \"filters\": {}", spaced(filters)));
-    }
-    out.push_str("\n  }");
+    file("project", Layout::Indented, |file| {
+        file.member("project", &p.project);
+        file.member("name", &p.name);
+        file.member("created", &p.created);
+        file.member("app", &p.app);
+        let Some(setup) = &p.setup else { return };
+        file.object("setup", |lines| {
+            lines.member("group_by", &setup.group_by);
+            lines.member("order", &setup.order);
+            lines.list("show", |shown| {
+                setup.show.iter().for_each(|field| shown.item(field));
+            });
+            lines.member("codes", &setup.codes);
+            lines.member("layout", &setup.layout);
+            lines.member("page_size", &setup.page_size);
+            if !setup.filters.is_empty() {
+                lines.member("filters", &setup.filters);
+            }
+        });
+    })
 }
 
 #[cfg(test)]

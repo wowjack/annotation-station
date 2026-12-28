@@ -7,9 +7,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::format::coder::NodeRegs;
+use crate::format::coder::{Part, Said};
 use crate::ids::{CodeId, CodebookId, GroupId, NodeId};
-use crate::merge::{Book, Effective};
+use crate::merge::{Book, Effective, Won};
 use crate::model::{Color, Reg};
 
 /// What becomes of codes written with one codebook in another.
@@ -70,22 +70,6 @@ pub fn parted(books: &BTreeMap<CodebookId, Book>, a: &CodebookId, b: &CodebookId
         .map(|id| books.get(id).map_or(0, Book::made_at))
         .min()
         .unwrap_or(0)
-}
-
-/// A part of a node that can differ between two codebooks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum Part {
-    Name,
-    Description,
-    Color,
-    /// Where it is.
-    Parent,
-    /// What it is merged into.
-    MergedInto,
-    /// Whether it is there at all.
-    Deleted,
 }
 
 // ---------------------------------------------------------------------------------------
@@ -302,10 +286,10 @@ pub struct MergeChoice {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Merged {
     /// Registers of every node of the result, with the stamps they had.
-    pub nodes: BTreeMap<NodeId, NodeRegs>,
+    pub nodes: BTreeMap<NodeId, NodeSays>,
     pub root_order: Option<Reg<Vec<NodeId>>>,
     /// Texts chosen for conflicts, to be written with the merge's own stamp.
-    pub texts: Vec<(NodeId, Part, String)>,
+    pub texts: Vec<(NodeId, Said)>,
     /// Conflicts nobody chose for yet.
     pub conflicts: Vec<Conflict>,
     /// Nodes taken from only one side: added there, or deleted on the other.
@@ -316,33 +300,14 @@ pub struct Merged {
     pub changed_b: usize,
 }
 
-/// One part of a node in one codebook: its value as canonical JSON, and its stamp (0 if
-/// nobody wrote it).
-fn part_of(regs: &NodeRegs, part: Part) -> (String, u64) {
-    fn reg<T: Serialize>(r: &Option<Reg<T>>, default: &str) -> (String, u64) {
-        r.as_ref().map_or_else(
-            || (default.to_owned(), 0),
-            |r| (serde_json::to_string(&r.v).unwrap_or_default(), r.t),
-        )
-    }
-    match part {
-        Part::Name => reg(&regs.name, "\"(unnamed)\""),
-        Part::Description => reg(&regs.description, "\"\""),
-        Part::Color => reg(&regs.color, "null"),
-        Part::Parent => reg(&regs.parent, "null"),
-        Part::MergedInto => reg(&regs.merged_into, "null"),
-        Part::Deleted => reg(&regs.deleted, "false"),
-    }
-}
+/// What a codebook says about a node.
+pub type NodeSays = BTreeMap<Part, Won<Said>>;
 
-fn set_part(into: &mut NodeRegs, from: &NodeRegs, part: Part) {
-    match part {
-        Part::Name => into.name = from.name.clone(),
-        Part::Description => into.description = from.description.clone(),
-        Part::Color => into.color = from.color.clone(),
-        Part::Parent => into.parent = from.parent.clone(),
-        Part::MergedInto => into.merged_into = from.merged_into.clone(),
-        Part::Deleted => into.deleted = from.deleted.clone(),
+/// One part of a node in one codebook, and its stamp (0 if nobody wrote it).
+fn part_of(says: &NodeSays, part: Part) -> (Option<Said>, u64) {
+    match says.get(&part) {
+        Some(won) => (Some(won.v.clone()), won.t),
+        None => (Said::unsaid(part), 0),
     }
 }
 
@@ -355,58 +320,50 @@ const PARTS: [Part; 5] = [
 ];
 
 /// A part in words, for choosing between two.
-fn words(eff: &Effective, regs: &NodeRegs, part: Part) -> String {
-    match part {
-        Part::Name => regs.name.as_ref().map_or_else(String::new, |r| r.v.clone()),
-        Part::Description => (regs.description.as_ref()).map_or_else(String::new, |r| r.v.clone()),
-        Part::Color => (regs.color.as_ref())
-            .and_then(|r| r.v.as_ref())
-            .map_or_else(|| "inherited".to_owned(), |c| c.as_str().to_owned()),
-        Part::Parent => match regs.parent.as_ref().and_then(|r| r.v.clone()) {
-            Some(g) => format!("in \"{}\"", group_name(eff, &Some(g)).unwrap_or_default()),
-            None => "at the top level".to_owned(),
-        },
-        Part::MergedInto => match regs.merged_into.as_ref().and_then(|r| r.v.as_ref()) {
-            Some(into) => format!("merged into \"{}\"", name_of(eff, into)),
-            None => "not merged".to_owned(),
-        },
-        Part::Deleted => "deleted".to_owned(),
+fn words(eff: &Effective, says: &NodeSays, part: Part) -> String {
+    match part_of(says, part).0 {
+        Some(Said::Name(text) | Said::Description(text)) => text,
+        Some(Said::Color(Some(color))) => color.to_string(),
+        Some(Said::Color(None)) => "inherited".to_owned(),
+        Some(Said::Parent(Some(group))) => {
+            format!(
+                "in \"{}\"",
+                group_name(eff, &Some(group)).unwrap_or_default()
+            )
+        }
+        Some(Said::Parent(None)) => "at the top level".to_owned(),
+        Some(Said::MergedInto(Some(into))) => format!("merged into \"{}\"", name_of(eff, &into)),
+        Some(Said::MergedInto(None)) => "not merged".to_owned(),
+        _ => "deleted".to_owned(),
     }
 }
 
 /// Whether a node is in a codebook's registers and not deleted.
-fn kept(regs: Option<&NodeRegs>) -> bool {
-    regs.is_some_and(|r| !r.deleted.as_ref().is_some_and(|d| d.v))
+fn kept(says: Option<&NodeSays>) -> bool {
+    says.is_some_and(|says| part_of(says, Part::Deleted).0 != Some(Said::Deleted(true)))
 }
 
 /// Whether any part of a node, or its being deleted or restored, was written after `since`.
-fn changed(regs: &NodeRegs, since: u64) -> bool {
-    PARTS
-        .iter()
-        .chain([&Part::Deleted])
-        .any(|p| part_of(regs, *p).1 > since)
+fn changed(says: &NodeSays, since: u64) -> bool {
+    let mut parts = PARTS.iter().chain([&Part::Deleted]);
+    parts.any(|part| part_of(says, *part).1 > since)
 }
 
 /// Whether the side with registers `gone` (`None`: it never had the node) took away a node
 /// the other side has as `there`, after the histories parted. A side that never had it
 /// removed it if the node was made before that: it was deleted before that side was copied.
-fn removed(gone: Option<&NodeRegs>, there: &NodeRegs, since: u64) -> bool {
+fn removed(gone: Option<&NodeSays>, there: &NodeSays, since: u64) -> bool {
     match gone {
-        Some(r) => r.deleted.as_ref().is_some_and(|d| d.v && d.t > since),
-        None => there.made.as_ref().is_some_and(|m| m.t <= since),
+        Some(says) => !kept(Some(says)) && part_of(says, Part::Deleted).1 > since,
+        None => there.get(&Part::Made).is_some_and(|made| made.t <= since),
     }
 }
 
 /// An order of children: the side that changed it since the histories parted, else `a`'s.
-fn later_order(
-    a: Option<&Reg<Vec<NodeId>>>,
-    b: Option<&Reg<Vec<NodeId>>>,
-    since: u64,
-) -> Option<Reg<Vec<NodeId>>> {
+fn later_order<T: Clone>(a: Option<&T>, b: Option<&T>, t: fn(&T) -> u64, since: u64) -> Option<T> {
     match (a, b) {
-        (Some(p), Some(q)) if q.t > since && p.t <= since => Some(q.clone()),
-        (Some(p), _) => Some(p.clone()),
-        (None, q) => q.cloned(),
+        (Some(p), Some(q)) if t(q) > since && t(p) <= since => Some(q.clone()),
+        (a, b) => a.or(b).cloned(),
     }
 }
 
@@ -449,13 +406,7 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
     for id in ids {
         let (x, y) = (a.regs.get(id), b.regs.get(id));
         let conflict = |part: Part, out: &mut Merged| {
-            let name = |eff: &Effective, r: Option<&NodeRegs>| {
-                r.and_then(|r| r.name.as_ref())
-                    .map(|n| n.v.clone())
-                    .or_else(|| eff.node(id).map(|n| n.name.clone()))
-                    .unwrap_or_default()
-            };
-            let say = |eff: &Effective, r: Option<&NodeRegs>| match r {
+            let say = |eff: &Effective, r: Option<&NodeSays>| match r {
                 Some(r) if kept(Some(r)) && part == Part::Deleted => "kept, and changed".to_owned(),
                 Some(r) if kept(Some(r)) => words(eff, r, part),
                 _ => "deleted".to_owned(),
@@ -463,8 +414,8 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
             out.conflicts.push(Conflict {
                 node: id.clone(),
                 part,
-                name_a: name(a, x),
-                name_b: name(b, y),
+                name_a: name_of(a, id),
+                name_b: name_of(b, id),
                 a: say(a, x),
                 b: say(b, y),
             });
@@ -496,7 +447,7 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                     }
                 }
                 let mut regs = regs.clone();
-                regs.deleted = None;
+                regs.remove(&Part::Deleted);
                 out.nodes.insert(id.clone(), regs);
                 if in_a {
                     out.only_a += 1;
@@ -507,10 +458,11 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
             }
         }
         let (Some(x), Some(y)) = (x, y) else { continue };
-        let mut regs = NodeRegs {
-            made: x.made.clone().or_else(|| y.made.clone()),
-            ..NodeRegs::default()
+        let mut regs = NodeSays::new();
+        let mut take = |won: Option<&Won<Said>>| {
+            regs.extend(won.map(|won| (won.v.part(), won.clone())));
         };
+        take(x.get(&Part::Made).or_else(|| y.get(&Part::Made)));
         for part in PARTS {
             let ((va, ta), (vb, tb)) = (part_of(x, part), part_of(y, part));
             let side = if va == vb {
@@ -529,7 +481,14 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                         Some((Take::A, _)) => Some(true),
                         Some((Take::B, _)) => Some(false),
                         Some((Take::Text, text)) => {
-                            out.texts.push((id.clone(), part, (*text).to_owned()));
+                            let text = (*text).to_owned();
+                            out.texts.push((
+                                id.clone(),
+                                match part {
+                                    Part::Name => Said::Name(text),
+                                    _ => Said::Description(text),
+                                },
+                            ));
                             Some(ta >= tb)
                         }
                         None => {
@@ -540,28 +499,31 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                 }
             };
             if let Some(from_a) = side {
-                set_part(&mut regs, if from_a { x } else { y }, part);
+                take(if from_a { x } else { y }.get(&part));
             }
         }
         // Order is never a conflict: the side that changed it, else the first.
-        regs.children = later_order(x.children.as_ref(), y.children.as_ref(), since);
+        let order = |says: &'_ NodeSays| says.get(&Part::Children).cloned();
+        take(later_order(order(x).as_ref(), order(y).as_ref(), |won| won.t, since).as_ref());
         out.nodes.insert(id.clone(), regs);
     }
-    out.root_order = later_order(a.root_order.as_ref(), b.root_order.as_ref(), since);
+    out.root_order = later_order(
+        a.root_order.as_ref(),
+        b.root_order.as_ref(),
+        |reg| reg.t,
+        since,
+    );
     // A node can only be in a group of the result, and merged into a node of it.
     let present: BTreeSet<NodeId> = out.nodes.keys().cloned().collect();
-    for regs in out.nodes.values_mut() {
-        if let Some(r) = regs.parent.as_mut()
-            && r.v
-                .as_ref()
-                .is_some_and(|g| !present.contains(&NodeId::Group(g.clone())))
-        {
-            r.v = None;
-        }
-        if let Some(r) = regs.merged_into.as_mut()
-            && r.v.as_ref().is_some_and(|into| !present.contains(into))
-        {
-            r.v = None;
+    for won in out.nodes.values_mut().flat_map(BTreeMap::values_mut) {
+        match &mut won.v {
+            Said::Parent(group) => {
+                group.take_if(|group| !present.contains(&NodeId::Group(group.clone())));
+            }
+            Said::MergedInto(into) => {
+                into.take_if(|into| !present.contains(into));
+            }
+            _ => {}
         }
     }
     Ok(out)

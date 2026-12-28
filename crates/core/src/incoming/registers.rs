@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::error::Result;
 use crate::format::coder::{self, CoderDoc};
 use crate::ids::CoderId;
-use crate::merge::winner::{Offer, Win};
+use crate::merge::winner::{Win, winner};
 use crate::model::{CopyNumber, Reg};
 
 pub(super) type Docs = BTreeMap<CoderId, CoderDoc>;
@@ -128,18 +128,6 @@ fn knows<T: Serialize + PartialEq>(
     own == entry || (own.counts_over(entry) && until.is_some_and(|until| entry.t <= *until))
 }
 
-/// The register that counts in a copy.
-pub(super) fn winner<'a, T>(
-    docs: &'a Docs,
-    reg: impl Fn(&'a CoderDoc) -> Option<&'a Reg<T>>,
-) -> Option<Win<'a, T>> {
-    let mut win = None;
-    for doc in docs.values() {
-        Offer::of(&doc.coder).to(&mut win, reg(doc));
-    }
-    win
-}
-
 /// How the other copy relates to mine in one thing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Relation {
@@ -196,20 +184,15 @@ impl<'a, T: Serialize + PartialEq> Two<'a, T> {
         let of = |docs: &'a Docs, coder: &CoderId| docs.get(coder).and_then(&reg);
         let i_know = |coder| copies.i_know(coder, of(mine, coder), of(theirs, coder));
         let they_know = |coder| copies.they_know(coder, of(mine, coder), of(theirs, coder));
-        let mut before = None;
-        for coder in mine.keys() {
-            let known = if i_know(coder) {
-                of(theirs, coder)
-            } else {
-                of(mine, coder).filter(|_| they_know(coder))
-            };
-            Offer::of(coder).to(&mut before, known);
-        }
-        let (m, t) = (winner(mine, &reg), winner(theirs, &reg));
+        let before = winner(mine.values(), |doc| match &doc.coder {
+            coder if i_know(coder) => of(theirs, coder),
+            coder => of(mine, coder).filter(|_| they_know(coder)),
+        });
+        let (m, t) = (winner(mine.values(), &reg), winner(theirs.values(), &reg));
         Self {
-            i_know_theirs: t.as_ref().is_none_or(|w| i_know(w.by)),
-            they_know_mine: m.as_ref().is_none_or(|w| they_know(w.by)),
-            joined: winner(&copies.joined, &reg),
+            i_know_theirs: t.as_ref().is_none_or(|w| i_know(&w.by)),
+            they_know_mine: m.as_ref().is_none_or(|w| they_know(&w.by)),
+            joined: winner(copies.joined.values(), &reg),
             mine: m,
             theirs: t,
             before,

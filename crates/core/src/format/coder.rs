@@ -2,416 +2,102 @@
 //! §4.4, the canonical writer of §1.5, and the join of §5.2.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt;
+use std::fmt::Display;
 
-use serde::de::IgnoredAny;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use super::json::{canonical, present, push_string, unique_map};
-use super::{FORMAT_VERSION, OLDEST_PROJECT, ProjectFile, parse_versioned};
+use super::json::{self, Layout, Lines, Strict, unique_map};
+use super::registers::Registers;
+use super::{OLDEST_PROJECT, ProjectFile, parse_versioned};
 use crate::data::Data;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::ids::{
-    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, ProjectId, UnitId, truncate,
+    BatchId, CodeId, CodebookId, CoderId, CommentId, NodeId, ProjectId, UnitId, truncate,
 };
 use crate::model::{
-    Color, CopyNumber, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, Stamp, check_text,
+    CopyNumber, MAX_CODER_NAME, MAX_NODE_NAME, MAX_TEXT, MAX_TIME_MS, Reg, Stamp, check_text,
 };
 use crate::setup::Setup;
+
+pub use super::registers::{
+    CodeSet, CodebookRegs, Coding, Comment, CommentedOn, LeftOutRegs, NodeRegs, Part, RowVersion,
+    Said, UnitRegs,
+};
 
 /// Coder file size (FORMATS §1.6): 20 MB, counted as 20 × 2^20 bytes.
 pub const MAX_FILE_BYTES: usize = 20 * 1024 * 1024;
 /// Nodes in a codebook (FORMATS §1.6).
 pub const MAX_NODES: usize = 10_000;
 
-/// A set of codes, sorted. A code listed twice in a file is an error, not merged.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export, as = "Vec<CodeId>"))]
-pub struct CodeSet(pub BTreeSet<CodeId>);
-
-impl<'de> Deserialize<'de> for CodeSet {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
-        let list = Vec::<CodeId>::deserialize(d)?;
-        let len = list.len();
-        let set: BTreeSet<CodeId> = list.into_iter().collect();
-        if set.len() != len {
-            return Err(serde::de::Error::custom("a code appears twice in a set"));
-        }
-        Ok(Self(set))
-    }
-}
-
-/// What a coder or the team says about a unit: its codes, none of them if nothing applies, or
-/// `None` if they do not say anything (any more).
-pub type Coding = Option<CodeSet>;
-
-/// One comment, by the coder whose file holds it (FORMATS §4.2).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Comment {
-    /// What it says; `""` once deleted.
-    pub text: String,
-    /// The comment whose thread it answers; never a reply itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply_to: Option<CommentId>,
-    /// The stamp of its first version, which edits keep.
-    pub posted: u64,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub deleted: bool,
-}
-
-/// What a comment is about.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-#[cfg_attr(feature = "typegen", derive(ts_rs::TS), ts(export))]
-pub enum CommentedOn {
-    Unit { unit: UnitId },
-    Node { node: NodeId },
-}
-
-/// A coder's personal registers for one unit.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct UnitRegs {
-    /// They looked at their coding again and found it right, unless that is taken back.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub checked: Option<Reg<bool>>,
-    /// The codebook `codes` was written with; the original one if absent.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub codebook: Option<Reg<CodebookId>>,
-    /// When they had last looked at the unit, if they only carried `codes` over to another codebook
-    /// with the same stamp.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub coded: Option<Reg<u64>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub codes: Option<Reg<Coding>>,
-    #[serde(
-        default,
-        skip_serializing_if = "BTreeMap::is_empty",
-        deserialize_with = "unique_map"
-    )]
-    pub comments: BTreeMap<CommentId, Reg<Comment>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub discuss: Option<Reg<bool>>,
-    /// As which batch has it they learned that the unit is.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub noticed: Option<Reg<BatchId>>,
-}
-
-impl UnitRegs {
-    /// The stamps of the codes and of the flag, as far as they say anything.
-    pub fn sayings(&self) -> impl Iterator<Item = u64> {
-        let codes = self.codes.as_ref().filter(|c| c.v.is_some()).map(|c| c.t);
-        let flag = self.discuss.as_ref().filter(|d| d.v).map(|d| d.t);
-        codes.into_iter().chain(flag)
-    }
-
-    /// The stamp of whichever of them is later.
-    pub fn said(&self) -> Option<u64> {
-        self.sayings().max()
-    }
-}
-
-/// When a coder learned of a change of a code (FORMATS §4.2): for each of its registers, a
-/// register of the stamp it had.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NoticedRegs {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub deleted: Option<Reg<u64>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub description: Option<Reg<u64>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub made: Option<Reg<u64>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub merged_into: Option<Reg<u64>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub name: Option<Reg<u64>>,
-}
-
-/// How a unit counts (FORMATS §5.11).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RowVersion {
-    /// The batch whose version it is.
-    pub batch: BatchId,
-    /// `false` leaves it out.
-    pub counts: bool,
-}
-
-/// What of one coder's work is left out (FORMATS §5.12): up to which stamp, or 0 for nothing.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LeftOutRegs {
-    /// Everything they did.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub all: Option<Reg<u64>>,
-    /// Their codes and flag on a unit.
-    #[serde(default, deserialize_with = "unique_map")]
-    pub units: BTreeMap<UnitId, Reg<u64>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    pub comments: BTreeMap<CommentId, Reg<u64>>,
-}
-
-/// The registers of one codebook node this coder wrote (FORMATS §4.3).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct NodeRegs {
-    /// Groups only.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub children: Option<Reg<Vec<NodeId>>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub color: Option<Reg<Option<Color>>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub deleted: Option<Reg<bool>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub description: Option<Reg<String>>,
-    /// Who made it. Written once; its stamp is when that was.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub made: Option<Reg<CoderId>>,
-    /// A node of the same kind.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub merged_into: Option<Reg<Option<NodeId>>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub name: Option<Reg<String>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub parent: Option<Reg<Option<GroupId>>>,
-}
-
-impl NodeRegs {
-    /// Whether this coder wrote any register of the node.
-    pub fn is_empty(&self) -> bool {
-        self == &Self::default()
-    }
-
-    /// The same, as written in this copy of the project. The stamps stay.
-    #[must_use]
-    pub fn written_in(self, c: CopyNumber) -> Self {
-        fn reg<T>(reg: Option<Reg<T>>, c: CopyNumber) -> Option<Reg<T>> {
-            reg.map(|r| Reg { c, ..r })
-        }
-        let Self {
-            children,
-            color,
-            deleted,
-            description,
-            made,
-            merged_into,
-            name,
-            parent,
-        } = self;
-        Self {
-            children: reg(children, c),
-            color: reg(color, c),
-            deleted: reg(deleted, c),
-            description: reg(description, c),
-            made: reg(made, c),
-            merged_into: reg(merged_into, c),
-            name: reg(name, c),
-            parent: reg(parent, c),
-        }
-    }
-}
-
-/// The shared registers of one codebook this coder wrote (FORMATS §4.6).
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CodebookRegs {
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub name: Option<Reg<String>>,
-    /// The codebooks it was made from: none (empty), one (a copy) or two (a merge). Written
-    /// once, when it is made; its stamp is when that was.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub from: Option<Reg<Vec<CodebookId>>>,
-    /// Never on the original codebook.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub deleted: Option<Reg<bool>>,
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub locked: Option<Reg<bool>>,
-    /// Order of the top-level nodes.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        deserialize_with = "present"
-    )]
-    pub root_children: Option<Reg<Vec<NodeId>>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    pub nodes: BTreeMap<NodeId, NodeRegs>,
-    /// What the team agreed on for a unit; `None` means cleared.
-    #[serde(default, deserialize_with = "unique_map")]
-    pub consensus: BTreeMap<UnitId, Reg<Coding>>,
-}
-
-impl CodebookRegs {
-    pub fn is_empty(&self) -> bool {
-        self == &Self::default()
-    }
-}
-
 /// One coder file: this coder's latest write to every register they ever wrote.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct CoderDoc {
     pub project: ProjectId,
     pub coder: CoderId,
     pub name: Reg<String>,
     /// Personal: the codebook this coder codes with; the original one if absent.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub uses: Option<Reg<CodebookId>>,
     /// Up to which stamp this version of the document has what they did in each of their copies of
     /// the project. Empty as long as there is only one: then it has all of it up to its last stamp.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub copies: BTreeMap<CopyNumber, u64>,
     /// Personal: this coder's work on each unit.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub units: BTreeMap<UnitId, UnitRegs>,
     /// Personal: their comments on codes and groups.
-    pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
-    /// Personal: when they learned of changes of codes.
+    #[serde(default, deserialize_with = "code_comments")]
+    pub code_comments: BTreeMap<NodeId, Comments>,
+    /// Personal: when they learned of changes of codes: for each of its registers, a register of
+    /// the stamp it had.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub noticed: BTreeMap<CodeId, NoticedRegs>,
     /// Shared: what the columns of the data are for.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub setup: Option<Reg<Setup>>,
     /// Shared: whether units are coded independently.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub independent: Option<Reg<bool>>,
     /// Shared: which version of a unit counts, if it does.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub rows: BTreeMap<UnitId, Reg<RowVersion>>,
     /// Shared: `false` leaves the batch out.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub batches: BTreeMap<BatchId, Reg<bool>>,
     /// Shared: what is left out of each coder's work.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub left_out: BTreeMap<CoderId, LeftOutRegs>,
     /// Shared: the codebooks this coder made or changed.
+    #[serde(default, deserialize_with = "Strict::read")]
     pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Raw {
-    #[allow(dead_code)] // checked by `check_header`
-    format: String,
-    #[serde(rename = "version")]
-    _version: IgnoredAny,
-    project: ProjectId,
-    coder: CoderId,
-    name: Reg<String>,
-    #[serde(default, deserialize_with = "present")]
-    uses: Option<Reg<CodebookId>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    copies: BTreeMap<CopyNumber, u64>,
-    #[serde(default, deserialize_with = "unique_map")]
-    units: BTreeMap<UnitId, UnitRegs>,
-    #[serde(default, deserialize_with = "unique_map")]
-    code_comments: BTreeMap<NodeId, Comments>,
-    #[serde(default, deserialize_with = "unique_map")]
-    noticed: BTreeMap<CodeId, NoticedRegs>,
-    #[serde(default, deserialize_with = "present")]
-    setup: Option<Reg<Setup>>,
-    #[serde(default, deserialize_with = "present")]
-    independent: Option<Reg<bool>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    rows: BTreeMap<UnitId, Reg<RowVersion>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    batches: BTreeMap<BatchId, Reg<bool>>,
-    #[serde(default, deserialize_with = "unique_map")]
-    left_out: BTreeMap<CoderId, LeftOutRegs>,
-    #[serde(default, deserialize_with = "unique_map")]
-    codebooks: BTreeMap<CodebookId, CodebookRegs>,
-}
+/// The comments on one thing.
+pub type Comments = BTreeMap<CommentId, Reg<Comment>>;
 
-/// The comments on one code or group, no two with the same id.
-#[derive(Deserialize)]
-struct Comments(#[serde(deserialize_with = "unique_map")] BTreeMap<CommentId, Reg<Comment>>);
+/// When a coder learned of a change of a code: for each of its registers that can be news, a register
+/// of the stamp it had.
+pub type NoticedRegs = BTreeMap<Part, Reg<u64>>;
+const NOTICED: [Part; 5] = [
+    Part::Deleted,
+    Part::Description,
+    Part::Made,
+    Part::MergedInto,
+    Part::Name,
+];
+
+/// The comments on each node, no two of one with the same id.
+fn code_comments<'de, D: Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<BTreeMap<NodeId, Comments>, D::Error> {
+    #[derive(Deserialize)]
+    struct On(#[serde(deserialize_with = "Strict::read")] Comments);
+    let on_nodes = unique_map(d)?.into_iter();
+    Ok(on_nodes
+        .map(|(node, On(comments))| (node, comments))
+        .collect())
+}
 
 impl CoderDoc {
     /// A document with nothing but the coder's name.
@@ -444,7 +130,7 @@ impl CoderDoc {
     /// The highest stamp in the document.
     pub fn max_stamp(&self) -> u64 {
         let mut max = 0;
-        each_stamp(self, &mut |_, at| max = max.max(at.t));
+        self.stamps(&"", &mut |_, at| max = max.max(at.t));
         max
     }
 
@@ -472,9 +158,7 @@ impl CoderDoc {
     }
 
     /// The same by what they are on.
-    pub fn comments_on(
-        &self,
-    ) -> impl Iterator<Item = (CommentedOn, &BTreeMap<CommentId, Reg<Comment>>)> {
+    pub fn comments_on(&self) -> impl Iterator<Item = (CommentedOn, &Comments)> {
         let on_units = (self.units.iter())
             .map(|(unit, regs)| (CommentedOn::Unit { unit: unit.clone() }, &regs.comments));
         let on_nodes = (self.code_comments.iter())
@@ -489,135 +173,43 @@ impl CoderDoc {
     }
 }
 
-/// Calls `see` with every stamp in the document and what it is on. Takes everything apart, so
-/// that no register can be forgotten.
-fn each_stamp(doc: &CoderDoc, see: &mut dyn FnMut(fmt::Arguments, Stamp)) {
-    fn t<T>(reg: &Option<Reg<T>>) -> Option<Stamp> {
-        reg.as_ref().map(Reg::stamp)
-    }
-    let mut all = |what: fmt::Arguments, stamps: &[Option<Stamp>]| {
-        stamps.iter().flatten().for_each(|at| see(what, *at));
-    };
-    let CoderDoc {
-        project: _,
-        coder: _,
-        name,
-        uses,
-        copies,
-        units,
-        code_comments: _,
-        noticed,
-        setup,
-        independent,
-        rows,
-        batches,
-        left_out,
-        codebooks,
-    } = doc;
-    all(format_args!("the name"), &[Some(name.stamp())]);
-    all(format_args!("\"uses\""), &[t(uses)]);
-    for (copy, t) in copies {
-        let at = Stamp { t: *t, copy: *copy };
-        all(format_args!("copy {copy}"), &[Some(at)]);
-    }
-    all(format_args!("\"setup\""), &[t(setup)]);
-    all(format_args!("\"independent\""), &[t(independent)]);
-    for (id, regs) in units {
-        let UnitRegs {
-            checked,
-            codebook,
-            coded,
-            codes,
-            comments: _,
-            discuss,
-            noticed,
-        } = regs;
-        let stamps = [
-            t(checked),
-            t(codebook),
-            t(coded),
-            t(codes),
-            t(discuss),
-            t(noticed),
-        ];
-        all(format_args!("unit {:?}", truncate(id.as_str())), &stamps);
-    }
-    for (id, comment) in doc.comments() {
-        all(format_args!("comment {id}"), &[Some(comment.stamp())]);
-    }
-    for (id, regs) in noticed {
-        let NoticedRegs {
-            deleted,
-            description,
-            made,
-            merged_into,
-            name,
-        } = regs;
-        let stamps = [t(deleted), t(description), t(made), t(merged_into), t(name)];
-        all(format_args!("\"noticed\" of code {id}"), &stamps);
-    }
-    for (id, reg) in rows {
-        let what = truncate(id.as_str());
-        all(
-            format_args!("\"rows\" of unit {what:?}"),
-            &[Some(reg.stamp())],
-        );
-    }
-    for (id, reg) in batches {
-        all(format_args!("batch {id}"), &[Some(reg.stamp())]);
-    }
-    for (coder, regs) in left_out {
-        let LeftOutRegs {
-            all: everything,
-            units,
-            comments,
-        } = regs;
-        let stamps = (units.values().chain(comments.values())).map(|r| Some(r.stamp()));
-        let stamps: Vec<_> = stamps.chain([t(everything)]).collect();
-        all(format_args!("\"left_out\" of {coder}"), &stamps);
-    }
-    for (book, regs) in codebooks {
-        let CodebookRegs {
-            name,
-            from,
-            deleted,
-            locked,
-            root_children,
-            nodes,
-            consensus,
-        } = regs;
-        let stamps = [t(name), t(from), t(deleted), t(locked), t(root_children)];
-        all(format_args!("codebook {book}"), &stamps);
-        for (id, regs) in nodes {
-            let NodeRegs {
-                children,
-                color,
-                deleted,
-                description,
-                made,
-                merged_into,
-                name,
-                parent,
-            } = regs;
-            let stamps = [
-                t(children),
-                t(color),
-                t(deleted),
-                t(description),
-                t(made),
-                t(merged_into),
-                t(name),
-                t(parent),
-            ];
-            all(format_args!("node {id} of codebook {book}"), &stamps);
+impl Registers for CoderDoc {
+    fn join(&mut self, other: &Self) {
+        if !self.copies.is_empty() || !other.copies.is_empty() {
+            self.copies = self.known();
+            for (copy, t) in other.known() {
+                let until = self.copies.entry(copy).or_default();
+                *until = t.max(*until);
+            }
         }
-        for (id, reg) in consensus {
-            let what = truncate(id.as_str());
-            all(
-                format_args!("the consensus for {what:?} in codebook {book}"),
-                &[Some(reg.stamp())],
-            );
+        self.name.join(&other.name);
+        self.uses.join(&other.uses);
+        self.units.join(&other.units);
+        self.code_comments.join(&other.code_comments);
+        self.noticed.join(&other.noticed);
+        self.setup.join(&other.setup);
+        self.independent.join(&other.independent);
+        self.rows.join(&other.rows);
+        self.batches.join(&other.batches);
+        self.left_out.join(&other.left_out);
+        self.codebooks.join(&other.codebooks);
+    }
+
+    fn stamps(&self, _: &dyn Display, see: &mut dyn FnMut(&dyn Display, Stamp)) {
+        for (copy, t) in &self.copies {
+            see(&format_args!("copy {copy}"), Stamp { t: *t, copy: *copy });
         }
+        self.name.stamps(&"name", see);
+        self.uses.stamps(&"uses", see);
+        self.units.stamps(&"units", see);
+        self.code_comments.stamps(&"code_comments", see);
+        self.noticed.stamps(&"noticed", see);
+        self.setup.stamps(&"setup", see);
+        self.independent.stamps(&"independent", see);
+        self.rows.stamps(&"rows", see);
+        self.batches.stamps(&"batches", see);
+        self.left_out.stamps(&"left_out", see);
+        self.codebooks.stamps(&"codebooks", see);
     }
 }
 
@@ -664,30 +256,13 @@ pub fn parse(bytes: &[u8], project: &ProjectId, data: &Data) -> Result<CoderDoc>
             bytes.len()
         )));
     }
-    let raw: Raw = parse_versioned(bytes, "coder", OLDEST_PROJECT)?;
-    if &raw.project != project {
+    let doc: CoderDoc = parse_versioned(bytes, "coder", OLDEST_PROJECT)?;
+    if &doc.project != project {
         return Err(CoreError::new(
             ErrorCode::WrongProject,
-            format!("the file belongs to project {}, not {project}", raw.project),
+            format!("the file belongs to project {}, not {project}", doc.project),
         ));
     }
-    let on_nodes = raw.code_comments.into_iter();
-    let doc = CoderDoc {
-        project: raw.project,
-        coder: raw.coder,
-        name: raw.name,
-        uses: raw.uses,
-        copies: raw.copies,
-        units: raw.units,
-        code_comments: on_nodes.map(|(id, Comments(on))| (id, on)).collect(),
-        noticed: raw.noticed,
-        setup: raw.setup,
-        independent: raw.independent,
-        rows: raw.rows,
-        batches: raw.batches,
-        left_out: raw.left_out,
-        codebooks: raw.codebooks,
-    };
     validate(&doc, data).map_err(|e| CoreError::invalid_file(e.message))?;
     Ok(doc)
 }
@@ -711,13 +286,18 @@ fn validate(doc: &CoderDoc, data: &Data) -> Result<()> {
     check_text("the coder name", &doc.name.v, 1, MAX_CODER_NAME, false)?;
     let mut wrong = None;
     let known = doc.known();
-    each_stamp(doc, &mut |what, Stamp { t, copy }| {
+    doc.stamps(&"", &mut |place, Stamp { t, copy }| {
+        let what = || truncate(&place.to_string());
         if wrong.is_some() {
         } else if !(1..=MAX_TIME_MS).contains(&t) {
-            wrong = Some(format!("{what} has the stamp {t}, outside 1–{MAX_TIME_MS}"));
+            wrong = Some(format!(
+                "{} has the stamp {t}, outside 1–{MAX_TIME_MS}",
+                what()
+            ));
         } else if known.get(&copy).is_none_or(|until| t > *until) {
             wrong = Some(format!(
-                "{what} has the stamp {t} of the copy {copy}, which \"copies\" does not cover"
+                "{} has the stamp {t} of the copy {copy}, which \"copies\" does not cover",
+                what()
             ));
         }
     });
@@ -739,19 +319,13 @@ fn validate(doc: &CoderDoc, data: &Data) -> Result<()> {
             .map_err(|e| CoreError::invalid_file(format!("\"setup\": {}", e.message)))?;
     }
     for (id, regs) in &doc.noticed {
-        let NoticedRegs {
-            deleted,
-            description,
-            made,
-            merged_into,
-            name,
-        } = regs;
-        let regs = [deleted, description, merged_into, name].into_iter();
-        let made = made.iter().filter(|r| r.v != 0);
-        if (regs.flatten().chain(made)).any(|r| !(1..=r.t).contains(&r.v)) {
-            return Err(CoreError::invalid_file(format!(
-                "\"noticed\" of code {id} names a stamp later than its own"
-            )));
+        for (part, reg) in regs {
+            let least = u64::from(*part != Part::Made);
+            if !NOTICED.contains(part) || !(least..=reg.t).contains(&reg.v) {
+                return Err(CoreError::invalid_file(format!(
+                    "\"noticed\" of code {id} names a stamp later than its own, or none"
+                )));
+            }
         }
     }
     for (coder, regs) in &doc.left_out {
@@ -853,26 +427,39 @@ fn validate_codebook(id: &CodebookId, regs: &CodebookRegs) -> Result<()> {
     }
     for (id, node) in &regs.nodes {
         let what = format!("node {id} of {of}");
-        if let (NodeId::Code(_), Some(_)) = (id, &node.children) {
-            return bad(format!("{what} is a code but has \"children\""));
-        }
-        if let Some(Some(into)) = node.merged_into.as_ref().map(|r| &r.v)
-            && into.kind() != id.kind()
-        {
-            return bad(format!(
-                "{what} is merged into {into}, which is not of the same kind"
-            ));
-        }
-        if node.children.as_ref().is_some_and(|r| repeats(&r.v)) {
-            return bad(format!("\"children\" of {what} lists a node twice"));
-        }
-        if let Some(name) = &node.name {
-            let what = format!("the name of {what}");
-            check_text(&what, &name.v, 1, MAX_NODE_NAME, false)?;
-        }
-        if let Some(description) = &node.description {
-            let what = format!("the description of {what}");
-            check_text(&what, &description.v, 0, MAX_TEXT, true)?;
+        for Reg { v, .. } in node.0.values() {
+            match v {
+                Said::Children(_) if id.as_code().is_some() => {
+                    return bad(format!("{what} is a code but has \"children\""));
+                }
+                Said::Children(order) if repeats(order) => {
+                    return bad(format!("\"children\" of {what} lists a node twice"));
+                }
+                Said::MergedInto(Some(into)) if into.kind() != id.kind() => {
+                    return bad(format!(
+                        "{what} is merged into {into}, which is not of the same kind"
+                    ));
+                }
+                Said::Name(name) => {
+                    check_text(
+                        &format!("the name of {what}"),
+                        name,
+                        1,
+                        MAX_NODE_NAME,
+                        false,
+                    )?;
+                }
+                Said::Description(text) => {
+                    check_text(
+                        &format!("the description of {what}"),
+                        text,
+                        0,
+                        MAX_TEXT,
+                        true,
+                    )?;
+                }
+                _ => {}
+            }
         }
     }
     Ok(())
@@ -886,138 +473,49 @@ fn repeats<T: Ord>(ids: &[T]) -> bool {
 /// line in the order of §4.1, each map entry on its own line, everything else compact with object
 /// members in byte order.
 pub fn write(doc: &CoderDoc) -> Vec<u8> {
-    let nodes: usize = doc.codebooks.values().map(|b| b.nodes.len()).sum();
-    let mut out = String::with_capacity(64 * (doc.units.len() + nodes + 8));
-    lines(&mut out, |file| {
-        file.text("format", "annotation-station/coder");
-        file.text("version", &FORMAT_VERSION.to_string());
-        file.text("project", doc.project.as_str());
-        file.text("coder", doc.coder.as_str());
-        file.reg("name", Some(&doc.name));
-        file.reg("uses", doc.uses.as_ref());
-        file.some("copies", &doc.copies, u64::to_string);
-        file.map("units", &doc.units, canonical);
-        file.some("code_comments", &doc.code_comments, canonical);
-        file.some("noticed", &doc.noticed, canonical);
-        file.reg("setup", doc.setup.as_ref());
-        file.reg("independent", doc.independent.as_ref());
-        file.some("rows", &doc.rows, canonical);
-        file.some("batches", &doc.batches, canonical);
-        file.some("left_out", &doc.left_out, |regs| {
-            let mut out = String::new();
-            lines(&mut out, |entry| {
-                entry.reg("all", regs.all.as_ref());
-                entry.some("units", &regs.units, canonical);
-                entry.some("comments", &regs.comments, canonical);
-            });
-            out
-        });
-        file.map("codebooks", &doc.codebooks, |book| {
-            let mut out = String::new();
-            lines(&mut out, |entry| {
-                entry.reg("name", book.name.as_ref());
-                entry.reg("from", book.from.as_ref());
-                entry.reg("deleted", book.deleted.as_ref());
-                entry.reg("locked", book.locked.as_ref());
-                entry.reg("root_children", book.root_children.as_ref());
-                entry.map("nodes", &book.nodes, canonical);
-                entry.map("consensus", &book.consensus, canonical);
-            });
-            out
-        });
-    });
-    out.push('\n');
-    out.into_bytes()
-}
-
-/// Writes an object with each member on its own line, or `{}` if it has none.
-fn lines(out: &mut String, members: impl FnOnce(&mut Lines)) {
-    out.push('{');
-    let mut lines = Lines { out, any: false };
-    members(&mut lines);
-    let end = if lines.any { "\n}" } else { "}" };
-    out.push_str(end);
-}
-
-struct Lines<'a> {
-    out: &'a mut String,
-    any: bool,
-}
-
-impl Lines<'_> {
-    fn member(&mut self, name: &str, value: &str) {
-        self.out.push_str(if self.any { ",\n" } else { "\n" });
-        self.any = true;
-        push_string(self.out, name);
-        self.out.push_str(": ");
-        self.out.push_str(value);
-    }
-
-    fn text(&mut self, name: &str, value: &str) {
-        self.member(name, &canonical(&value));
-    }
-
-    /// A register, if there is one.
-    fn reg<T: Serialize>(&mut self, name: &str, reg: Option<&Reg<T>>) {
-        if let Some(reg) = reg {
-            self.member(name, &canonical(reg));
+    fn some<K: Display, V: Serialize>(lines: &mut Lines, name: &str, map: &BTreeMap<K, V>) {
+        if !map.is_empty() {
+            lines.map(name, map);
         }
     }
-
-    fn map<K: fmt::Display, V>(
-        &mut self,
-        name: &str,
-        map: &BTreeMap<K, V>,
-        value: impl Fn(&V) -> String,
-    ) {
-        let mut entries = String::new();
-        lines(&mut entries, |lines| {
-            for (key, v) in map {
-                lines.member(&key.to_string(), &value(v));
+    json::file("coder", Layout::Canonical, |file| {
+        file.member("project", &doc.project);
+        file.member("coder", &doc.coder);
+        file.member("name", &doc.name);
+        file.some("uses", &doc.uses);
+        some(file, "copies", &doc.copies);
+        file.map("units", &doc.units);
+        some(file, "code_comments", &doc.code_comments);
+        some(file, "noticed", &doc.noticed);
+        file.some("setup", &doc.setup);
+        file.some("independent", &doc.independent);
+        some(file, "rows", &doc.rows);
+        some(file, "batches", &doc.batches);
+        if !doc.left_out.is_empty() {
+            file.object("left_out", |coders| {
+                for (coder, regs) in &doc.left_out {
+                    coders.object(coder.as_str(), |lines| {
+                        lines.some("all", &regs.all);
+                        some(lines, "units", &regs.units);
+                        some(lines, "comments", &regs.comments);
+                    });
+                }
+            });
+        }
+        file.object("codebooks", |books| {
+            for (id, book) in &doc.codebooks {
+                books.object(id.as_str(), |lines| {
+                    lines.some("name", &book.name);
+                    lines.some("from", &book.from);
+                    lines.some("deleted", &book.deleted);
+                    lines.some("locked", &book.locked);
+                    lines.some("root_children", &book.root_children);
+                    lines.map("nodes", &book.nodes);
+                    lines.map("consensus", &book.consensus);
+                });
             }
         });
-        self.member(name, &entries);
-    }
-
-    /// A map, unless it is empty.
-    fn some<K: fmt::Display, V>(
-        &mut self,
-        name: &str,
-        map: &BTreeMap<K, V>,
-        value: impl Fn(&V) -> String,
-    ) {
-        if !map.is_empty() {
-            self.map(name, map, value);
-        }
-    }
-}
-
-fn later<T: Serialize + Clone>(a: &Reg<T>, b: &Reg<T>) -> Reg<T> {
-    if a.counts_over(b) { a } else { b }.clone()
-}
-
-fn join_opt<T: Serialize + Clone>(a: &Option<Reg<T>>, b: &Option<Reg<T>>) -> Option<Reg<T>> {
-    match (a, b) {
-        (Some(a), Some(b)) => Some(later(a, b)),
-        (Some(r), None) | (None, Some(r)) => Some(r.clone()),
-        (None, None) => None,
-    }
-}
-
-fn join_maps<K: Ord + Clone, V: Clone>(
-    a: &BTreeMap<K, V>,
-    b: &BTreeMap<K, V>,
-    join: impl Fn(&V, &V) -> V,
-) -> BTreeMap<K, V> {
-    let mut out = a.clone();
-    for (k, v) in b {
-        let joined = match out.get(k) {
-            Some(mine) => join(mine, v),
-            None => v.clone(),
-        };
-        out.insert(k.clone(), joined);
-    }
-    out
+    })
 }
 
 /// Two documents of the same project and coder combined: for every register, the entry
@@ -1028,64 +526,9 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
             "only documents of the same project and coder can be joined",
         ));
     }
-    let nodes = |x: &NodeRegs, y: &NodeRegs| NodeRegs {
-        children: join_opt(&x.children, &y.children),
-        color: join_opt(&x.color, &y.color),
-        deleted: join_opt(&x.deleted, &y.deleted),
-        description: join_opt(&x.description, &y.description),
-        made: join_opt(&x.made, &y.made),
-        merged_into: join_opt(&x.merged_into, &y.merged_into),
-        name: join_opt(&x.name, &y.name),
-        parent: join_opt(&x.parent, &y.parent),
-    };
-    let comments = |x: &BTreeMap<_, _>, y: &BTreeMap<_, _>| join_maps(x, y, later);
-    let copies = if a.copies.is_empty() && b.copies.is_empty() {
-        BTreeMap::new()
-    } else {
-        join_maps(&a.known(), &b.known(), |x, y| *x.max(y))
-    };
-    Ok(CoderDoc {
-        project: a.project.clone(),
-        coder: a.coder.clone(),
-        name: later(&a.name, &b.name),
-        uses: join_opt(&a.uses, &b.uses),
-        copies,
-        units: join_maps(&a.units, &b.units, |x, y| UnitRegs {
-            checked: join_opt(&x.checked, &y.checked),
-            codebook: join_opt(&x.codebook, &y.codebook),
-            coded: join_opt(&x.coded, &y.coded),
-            codes: join_opt(&x.codes, &y.codes),
-            comments: comments(&x.comments, &y.comments),
-            discuss: join_opt(&x.discuss, &y.discuss),
-            noticed: join_opt(&x.noticed, &y.noticed),
-        }),
-        code_comments: join_maps(&a.code_comments, &b.code_comments, comments),
-        noticed: join_maps(&a.noticed, &b.noticed, |x, y| NoticedRegs {
-            deleted: join_opt(&x.deleted, &y.deleted),
-            description: join_opt(&x.description, &y.description),
-            made: join_opt(&x.made, &y.made),
-            merged_into: join_opt(&x.merged_into, &y.merged_into),
-            name: join_opt(&x.name, &y.name),
-        }),
-        setup: join_opt(&a.setup, &b.setup),
-        independent: join_opt(&a.independent, &b.independent),
-        rows: join_maps(&a.rows, &b.rows, later),
-        batches: join_maps(&a.batches, &b.batches, later),
-        left_out: join_maps(&a.left_out, &b.left_out, |x, y| LeftOutRegs {
-            all: join_opt(&x.all, &y.all),
-            units: join_maps(&x.units, &y.units, later),
-            comments: join_maps(&x.comments, &y.comments, later),
-        }),
-        codebooks: join_maps(&a.codebooks, &b.codebooks, |x, y| CodebookRegs {
-            name: join_opt(&x.name, &y.name),
-            from: join_opt(&x.from, &y.from),
-            deleted: join_opt(&x.deleted, &y.deleted),
-            locked: join_opt(&x.locked, &y.locked),
-            root_children: join_opt(&x.root_children, &y.root_children),
-            nodes: join_maps(&x.nodes, &y.nodes, nodes),
-            consensus: join_maps(&x.consensus, &y.consensus, later),
-        }),
-    })
+    let mut both = a.clone();
+    Registers::join(&mut both, b);
+    Ok(both)
 }
 
 #[cfg(test)]
@@ -1227,9 +670,8 @@ pub(crate) mod tests {
         assert!(books().any(|b| b.deleted.is_some()) && books().any(|b| b.locked.is_some()));
         assert!(books().any(|b| b.from.is_some()) && books().any(|b| b.name.is_some()));
         let nodes = || books().flat_map(|b| b.nodes.values());
-        assert!(nodes().any(|n| n.children.is_some()) && nodes().any(|n| n.color.is_some()));
-        assert!(nodes().any(|n| n.deleted.is_some()) && nodes().any(|n| n.description.is_some()));
-        assert!(nodes().any(|n| n.merged_into.is_some()) && nodes().any(|n| n.made.is_some()));
+        let there = |part: &Part| nodes().any(|n| n.0.contains_key(part));
+        assert!(Part::ALL.iter().all(there));
     }
 
     #[test]
@@ -1271,7 +713,7 @@ pub(crate) mod tests {
             (
                 r#""281637405": 1796400912345"#,
                 r#""281637405": 1796400912344"#,
-                "comment m_5k2m9x1qab has the stamp 1796400912345 of the copy 281637405, which \"copies\" does not cover",
+                "comments m_5k2m9x1qab has the stamp 1796400912345 of the copy 281637405, which \"copies\" does not cover",
             ),
             (
                 r#""0": 1796401300000"#,
@@ -1353,7 +795,7 @@ pub(crate) mod tests {
             (
                 r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
                 r#"{"color":{"t":1796401200000,"v":1796400700000}}"#,
-                "unknown field `color`",
+                "names a stamp later than its own, or none",
             ),
             (
                 r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
@@ -1413,7 +855,7 @@ pub(crate) mod tests {
             (
                 r#""all": {"t":1796400970000,"v":0}"#,
                 r#""all": {"t":0,"v":0}"#,
-                "\"left_out\" of bo-91be has the stamp 0",
+                "left_out bo-91be all has the stamp 0",
             ),
             (
                 r#""b_9m1q4f8k2x": {"#,

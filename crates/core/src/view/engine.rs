@@ -99,7 +99,7 @@ fn any_coding(
             .coders
             .values()
             .any(|s| s.codes.get(unit).is_some_and(&test)),
-        Who::Consensus => eff.consensus.get(unit).is_some_and(|c| test(&c.codes)),
+        Who::Consensus => eff.consensus.get(unit).is_some_and(|c| test(&c.v)),
         Who::Me | Who::Coder(_) => eff
             .coders
             .get(who_coder(ctx.me, by)?)?

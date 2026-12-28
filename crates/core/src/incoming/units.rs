@@ -64,7 +64,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
     for unit in &basis.units {
         let two = Two::of(&basis.copies, |d| d.rows.get(unit));
         if let Some(both) = &two.before {
-            before.units.insert(unit.clone(), both.won());
+            before.units.insert(unit.clone(), both.clone().cloned());
         }
         let version = |rulings: &Rulings| data.version(unit, rulings);
         let (m, t) = (version(&mine), version(&theirs));

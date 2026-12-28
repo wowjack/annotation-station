@@ -4,12 +4,17 @@ pub mod batch;
 pub mod codebook_file;
 pub mod coder;
 pub mod export;
+pub mod json;
 pub mod project;
+mod registers;
 pub mod version;
 
-pub mod json;
+use std::fmt;
+use std::marker::PhantomData;
 
 use serde::Deserialize;
+use serde::de::value::{MapAccessDeserializer, StringDeserializer};
+use serde::de::{DeserializeOwned, DeserializeSeed, IgnoredAny, MapAccess, Visitor};
 
 use crate::error::{CoreError, ErrorCode, Result};
 
@@ -85,15 +90,56 @@ pub(crate) fn check_header(bytes: &[u8], kind: &str, oldest: FormatVersion) -> R
     }
 }
 
-/// Parses `bytes` as `T`, the shape of a kind of file, after the header check. Errors are
-/// `invalid_file`, `newer_version` or `older_version`.
-pub(crate) fn parse_versioned<T: serde::de::DeserializeOwned>(
+/// Parses `bytes` as `T`, which has the members of a kind of file but those of the header, after
+/// checking that. Errors are `invalid_file`, `newer_version` or `older_version`.
+pub(crate) fn parse_versioned<T: DeserializeOwned>(
     bytes: &[u8],
     kind: &str,
     oldest: FormatVersion,
 ) -> Result<T> {
+    struct Whole<T>(PhantomData<T>);
+    impl<'de, T: Deserialize<'de>> Visitor<'de> for Whole<T> {
+        type Value = T;
+        fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("an object")
+        }
+        fn visit_map<A: MapAccess<'de>>(self, map: A) -> std::result::Result<T, A::Error> {
+            T::deserialize(MapAccessDeserializer::new(WithoutHeader(map)))
+        }
+    }
+
     check_header(bytes, kind, oldest)?;
-    serde_json::from_slice(bytes).map_err(|e| CoreError::invalid_file(e.to_string()))
+    let mut json = serde_json::Deserializer::from_slice(bytes);
+    let value = serde::Deserializer::deserialize_map(&mut json, Whole(PhantomData));
+    let read = value.and_then(|value| json.end().map(|()| value));
+    read.map_err(|e| CoreError::invalid_file(e.to_string()))
+}
+
+/// The members of a file without `format` and `version`, which [`check_header`] sees to.
+struct WithoutHeader<A>(A);
+
+impl<'de, A: MapAccess<'de>> MapAccess<'de> for WithoutHeader<A> {
+    type Error = A::Error;
+
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> std::result::Result<Option<K::Value>, A::Error> {
+        while let Some(name) = self.0.next_key::<String>()? {
+            if name != "format" && name != "version" {
+                return seed.deserialize(StringDeserializer::new(name)).map(Some);
+            }
+            self.0.next_value::<IgnoredAny>()?;
+        }
+        Ok(None)
+    }
+
+    fn next_value_seed<V: DeserializeSeed<'de>>(
+        &mut self,
+        seed: V,
+    ) -> std::result::Result<V::Value, A::Error> {
+        self.0.next_value_seed(seed)
+    }
 }
 
 #[cfg(test)]

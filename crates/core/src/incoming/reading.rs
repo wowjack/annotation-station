@@ -6,12 +6,11 @@ use serde::Serialize;
 
 use super::decisions::Why;
 use super::registers::{Copies, Docs, Relation, Two};
-use crate::codebooks::Part;
-use crate::format::coder::{CodebookRegs, CoderDoc, NodeRegs};
-use crate::ids::{CodeId, CodebookId, GroupId, NodeId};
+use crate::format::coder::{CodebookRegs, CoderDoc, NodeRegs, Part, Said};
+use crate::ids::{CodeId, CodebookId, NodeId};
 use crate::merge::winner::Win;
-use crate::merge::{Decision, Effective, UNNAMED};
-use crate::model::{Color, Reg};
+use crate::merge::{Decision, Effective};
+use crate::model::Reg;
 
 /// What one copy did with codes and codebooks that the other does not know of.
 #[derive(Debug, Default)]
@@ -52,58 +51,12 @@ pub(super) struct Reading {
 
 pub(super) type Clashing = BTreeMap<(NodeId, Part), Vec<NodeId>>;
 
-/// What a node is: the values of its registers. The order of what is in it is dealt with on its
-/// own, and who made it never changes.
+/// What a node is, whether somebody said so or nobody said anything else. The order of what is in it
+/// is dealt with on its own, and who made it never changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Values {
-    pub name: String,
-    pub description: String,
-    pub color: Option<Color>,
-    pub parent: Option<GroupId>,
-    pub merged_into: Option<NodeId>,
-    pub deleted: bool,
-}
+pub(super) struct Values(BTreeMap<Part, Said>);
 
-impl Values {
-    /// In a copy that has it; otherwise as if nobody had written anything about it.
-    pub fn of(state: &Effective, id: &NodeId) -> Self {
-        fn value<T: Clone>(reg: Option<&Reg<T>>) -> Option<T> {
-            reg.map(|r| r.v.clone())
-        }
-        let regs = state.regs.get(id);
-        let NodeRegs {
-            children: _,
-            color,
-            deleted,
-            description,
-            made: _,
-            merged_into,
-            name,
-            parent,
-        } = regs.unwrap_or(&NOTHING);
-        Self {
-            name: value(name.as_ref()).unwrap_or_else(|| UNNAMED.to_owned()),
-            description: value(description.as_ref()).unwrap_or_default(),
-            color: value(color.as_ref()).unwrap_or_default(),
-            parent: value(parent.as_ref()).unwrap_or_default(),
-            merged_into: value(merged_into.as_ref()).unwrap_or_default(),
-            deleted: value(deleted.as_ref()).unwrap_or_default(),
-        }
-    }
-
-    fn differs_in(&self, other: &Self, part: Part) -> bool {
-        match part {
-            Part::Name => self.name != other.name,
-            Part::Description => self.description != other.description,
-            Part::Color => self.color != other.color,
-            Part::Parent => self.parent != other.parent,
-            Part::MergedInto => self.merged_into != other.merged_into,
-            Part::Deleted => self.deleted != other.deleted,
-        }
-    }
-}
-
-const PARTS: [Part; 6] = [
+pub(super) const PARTS: [Part; 6] = [
     Part::Name,
     Part::Description,
     Part::Color,
@@ -112,16 +65,36 @@ const PARTS: [Part; 6] = [
     Part::Deleted,
 ];
 
-const NOTHING: NodeRegs = NodeRegs {
-    children: None,
-    color: None,
-    deleted: None,
-    description: None,
-    made: None,
-    merged_into: None,
-    name: None,
-    parent: None,
-};
+impl Values {
+    fn new(said: impl Fn(Part) -> Option<Said>) -> Self {
+        let value = |part| Some((part, said(part).or_else(|| Said::unsaid(part))?));
+        Self(PARTS.into_iter().filter_map(value).collect())
+    }
+
+    /// In a copy that has it; otherwise as if nobody had written anything about it.
+    pub fn of(state: &Effective, id: &NodeId) -> Self {
+        let regs = state.regs.get(id);
+        Self::new(|part| Some(regs?.get(&part)?.v.clone()))
+    }
+
+    pub fn get(&self, part: Part) -> Option<&Said> {
+        self.0.get(&part)
+    }
+
+    pub fn put(&mut self, said: Said) {
+        self.0.insert(said.part(), said);
+    }
+
+    pub fn deleted(&self) -> bool {
+        self.get(Part::Deleted) == Some(&Said::Deleted(true))
+    }
+
+    /// What is not so in the other ones.
+    pub fn unlike<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a Said> {
+        let mine = self.0.values();
+        mine.filter(|said| other.get(said.part()) != Some(said))
+    }
+}
 
 /// How the copies relate in one part of a node.
 pub(super) struct Compared {
@@ -201,14 +174,14 @@ impl Reading {
             let now = state(&shape(mine, no_limit));
             for id in now.regs.keys() {
                 let values = Values::of(&now, id);
-                if !values.deleted && values != Values::of(&reading.here, id) {
+                if !values.deleted() && values != Values::of(&reading.here, id) {
                     reading.set_back.insert(id.clone());
                 }
             }
             reading.known = reading.set_back.iter().all(|id| {
                 let (now, then) = (Values::of(&now, id), Values::of(&reading.here, id));
-                let mut changed = PARTS.iter().filter(|part| now.differs_in(&then, **part));
-                changed.all(|part| compare(copies, book, id, *part).they_know_mine)
+                let mut changed = now.unlike(&then).map(Said::part);
+                changed.all(|part| compare(copies, book, id, part).they_know_mine)
             });
         }
         Some(reading)
@@ -221,36 +194,23 @@ impl Reading {
 
     /// What both copies said last of a node.
     pub fn before(&self, id: &NodeId) -> Values {
-        fn last<'a, T: Serialize + PartialEq + Clone>(
-            reading: &'a Reading,
-            id: &NodeId,
-            get: fn(&'a NodeRegs) -> Option<&'a Reg<T>>,
-        ) -> Option<T> {
-            let two = two(&reading.copies, (&reading.book, id), get);
-            two.before.map(|w| w.v.clone())
-        }
-        Values {
-            name: last(self, id, |r| r.name.as_ref()).unwrap_or_else(|| UNNAMED.to_owned()),
-            description: last(self, id, |r| r.description.as_ref()).unwrap_or_default(),
-            color: last(self, id, |r| r.color.as_ref()).unwrap_or_default(),
-            parent: last(self, id, |r| r.parent.as_ref()).unwrap_or_default(),
-            merged_into: last(self, id, |r| r.merged_into.as_ref()).unwrap_or_default(),
-            deleted: last(self, id, |r| r.deleted.as_ref()).unwrap_or_default(),
-        }
+        let two = |part| two(&self.copies, &self.book, id, part);
+        Values::new(|part| Some(two(part).before?.v.clone()))
     }
 
     /// The same for the order in which both show what is in a group, or at the top level. It
     /// follows from what was written about it, and from when each thing was put there.
     pub fn compare_order(&self, group: Option<&NodeId>) -> Compared {
         let book = &self.book;
-        let two = Two::of(&self.copies, |d| {
-            let regs = d.codebooks.get(book)?;
-            match group {
-                Some(id) => regs.nodes.get(id)?.children.as_ref(),
-                None => regs.root_children.as_ref(),
-            }
-        });
-        let mut out = Compared::new(&two, |_| ());
+        let mut out = match group {
+            Some(id) => Compared::new(&two(&self.copies, book, id, Part::Children), |_| ()),
+            None => Compared::new(
+                &Two::of(&self.copies, |d| {
+                    d.codebooks.get(book)?.root_children.as_ref()
+                }),
+                |_| (),
+            ),
+        };
         let shown = |state: &Effective, other: &Effective| -> Vec<NodeId> {
             let inside =
                 |state: &Effective| state.children(group.and_then(NodeId::as_group)).to_vec();
@@ -265,7 +225,7 @@ impl Reading {
         if mine == theirs {
             return out;
         }
-        let mut i_know = two.i_know_theirs;
+        let mut i_know = out.i_know_theirs;
         out.by = out.by.filter(|_| !i_know);
         for id in &mine {
             let put = compare(&self.copies, book, id, Part::Parent);
@@ -316,42 +276,16 @@ impl Reading {
 }
 
 /// One register of a node in both copies.
-fn two<'a, T: Serialize + PartialEq>(
-    copies: &'a Copies,
-    (book, id): (&CodebookId, &NodeId),
-    get: fn(&'a NodeRegs) -> Option<&'a Reg<T>>,
-) -> Two<'a, T> {
-    Two::of(copies, |d| get(d.codebooks.get(book)?.nodes.get(id)?))
+fn two<'a>(copies: &'a Copies, book: &CodebookId, id: &NodeId, part: Part) -> Two<'a, Said> {
+    Two::of(copies, |d| {
+        d.codebooks.get(book)?.nodes.get(id)?.0.get(&part)
+    })
 }
 
 fn compare(copies: &Copies, book: &CodebookId, id: &NodeId, part: Part) -> Compared {
-    let at = (book, id);
-    match part {
-        Part::Name => {
-            let two = two(copies, at, |r| r.name.as_ref());
-            Compared::new(&two, |v| v.map_or(UNNAMED, String::as_str))
-        }
-        Part::Description => {
-            let two = two(copies, at, |r| r.description.as_ref());
-            Compared::new(&two, |v| v.map_or("", String::as_str))
-        }
-        Part::Color => {
-            let two = two(copies, at, |r| r.color.as_ref());
-            Compared::new(&two, |v| v.and_then(Option::as_ref))
-        }
-        Part::Parent => {
-            let two = two(copies, at, |r| r.parent.as_ref());
-            Compared::new(&two, |v| v.and_then(Option::as_ref))
-        }
-        Part::MergedInto => {
-            let two = two(copies, at, |r| r.merged_into.as_ref());
-            Compared::new(&two, |v| v.and_then(Option::as_ref))
-        }
-        Part::Deleted => {
-            let two = two(copies, at, |r| r.deleted.as_ref());
-            Compared::new(&two, |v| v.is_some_and(|v| *v))
-        }
-    }
+    let unsaid = Said::unsaid(part);
+    let two = two(copies, book, id, part);
+    Compared::new(&two, |said| said.or(unsaid.as_ref()))
 }
 
 /// Whether anybody wrote anything about a node, as far as `state` goes.
@@ -380,50 +314,26 @@ pub(super) fn lock_in<'a>(doc: &'a CoderDoc, book: &CodebookId) -> Option<&'a Re
 /// The documents with nothing but the nodes of a codebook and their order, as written no later than
 /// `until`. What a coder wrote later is as they had written it in `instead`.
 fn shape(docs: &Docs, book: &CodebookId, until: u64, instead: Option<&Docs>) -> Docs {
-    fn early<T: Clone>(
-        reg: &Option<Reg<T>>,
-        instead: Option<&Option<Reg<T>>>,
-        until: u64,
-    ) -> Option<Reg<T>> {
-        let counts = |r: &&Reg<T>| r.t <= until;
-        let reg = reg.as_ref()?;
-        let instead = || instead?.as_ref().filter(counts);
-        Some(reg).filter(counts).or_else(instead).cloned()
+    fn early<T: Clone>(reg: &Reg<T>, instead: Option<&Reg<T>>, until: u64) -> Option<Reg<T>> {
+        let mut versions = [Some(reg), instead].into_iter().flatten();
+        versions.find(|reg| reg.t <= until).cloned()
     }
-    let node = |regs: &NodeRegs, other: Option<&NodeRegs>| {
-        let NodeRegs {
-            children,
-            color,
-            deleted,
-            description,
-            made,
-            merged_into,
-            name,
-            parent,
-        } = regs;
-        NodeRegs {
-            children: early(children, other.map(|o| &o.children), until),
-            color: early(color, other.map(|o| &o.color), until),
-            deleted: early(deleted, other.map(|o| &o.deleted), until),
-            description: early(description, other.map(|o| &o.description), until),
-            made: early(made, other.map(|o| &o.made), until),
-            merged_into: early(merged_into, other.map(|o| &o.merged_into), until),
-            name: early(name, other.map(|o| &o.name), until),
-            parent: early(parent, other.map(|o| &o.parent), until),
-        }
-    };
     let shaped = docs.iter().map(|(id, doc)| {
         let mut out = CoderDoc::new(doc.project.clone(), id.clone(), doc.name.clone());
         let other = instead.and_then(|docs| docs.get(id)?.codebooks.get(book));
         if let Some(regs) = doc.codebooks.get(book) {
             let nodes = regs.nodes.iter().map(|(id, regs)| {
                 let other = other.and_then(|o| o.nodes.get(id));
-                (id.clone(), node(regs, other))
+                let instead = |part| other.and_then(|o| o.0.get(part));
+                let regs = regs.0.iter();
+                let regs = regs.filter_map(|(part, reg)| early(reg, instead(part), until));
+                (id.clone(), regs.collect::<NodeRegs>())
             });
-            let order = other.map(|o| &o.root_children);
+            let order = regs.root_children.as_ref();
+            let instead = other.and_then(|o| o.root_children.as_ref());
             let regs = CodebookRegs {
-                nodes: nodes.filter(|(_, regs)| !regs.is_empty()).collect(),
-                root_children: early(&regs.root_children, order, until),
+                nodes: nodes.filter(|(_, regs)| !regs.0.is_empty()).collect(),
+                root_children: order.and_then(|order| early(order, instead, until)),
                 ..CodebookRegs::default()
             };
             out.codebooks.insert(book.clone(), regs);

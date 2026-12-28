@@ -188,7 +188,7 @@ pub(super) fn page_unit(
         consensus: (eff.consensus.get(id))
             .filter(|_| whose == Whose::Everyones)
             .map(|c| ConsensusInfo {
-                codes: c.codes.iter().cloned().collect(),
+                codes: c.v.iter().cloned().collect(),
                 by: c.by.clone(),
                 t: c.t,
             }),

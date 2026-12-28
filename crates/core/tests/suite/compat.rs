@@ -18,7 +18,7 @@ use crate::common::pair::{Copies, codes, comment, create, edit, merge, on_node};
 use crate::common::{ask, bundle_at, entropy, view};
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
-    CodebookRegs, CoderDoc, Comment, LeftOutRegs, NodeRegs, NoticedRegs, UnitRegs,
+    CodebookRegs, CoderDoc, Comment, LeftOutRegs, Part, Said, UnitRegs,
 };
 use annotation_station_core::format::{FORMAT_VERSION, ProjectFile, codebook_file};
 use annotation_station_core::ids::CodebookId;
@@ -224,9 +224,9 @@ fn freeze_fixture() {
 
 /// The parts of the formats that a project does not use. A new part does not compile here until it
 /// is among them, which is when to add it to `study`.
-fn missing(project: &Project) -> Vec<&'static str> {
-    let mut used: BTreeMap<&'static str, bool> = BTreeMap::new();
-    let mut uses = |what, is: bool| *used.entry(what).or_default() |= is;
+fn missing(project: &Project) -> Vec<String> {
+    let mut used: BTreeMap<String, bool> = BTreeMap::new();
+    let mut uses = |what: &str, is: bool| *used.entry(what.to_owned()).or_default() |= is;
     let changed = project.coders.values().filter_map(|doc| doc.setup.as_ref());
     for setup in project.info.setup.iter().chain(changed.map(|reg| &reg.v)) {
         let Setup {
@@ -322,18 +322,15 @@ fn missing(project: &Project) -> Vec<&'static str> {
             uses("units.noticed", noticed.is_some());
         }
         for regs in noticed.values() {
-            let NoticedRegs {
-                deleted,
-                description,
-                made,
-                merged_into,
-                name,
-            } = regs;
-            uses("noticed.deleted", deleted.is_some());
-            uses("noticed.description", description.is_some());
-            uses("noticed.made", made.is_some());
-            uses("noticed.merged_into", merged_into.is_some());
-            uses("noticed.name", name.is_some());
+            for change in [
+                Part::Deleted,
+                Part::Description,
+                Part::Made,
+                Part::MergedInto,
+                Part::Name,
+            ] {
+                uses(&format!("noticed.{change}"), regs.contains_key(&change));
+            }
         }
         for LeftOutRegs {
             all,
@@ -376,31 +373,13 @@ fn missing(project: &Project) -> Vec<&'static str> {
                 uses("a consensus taken back", reg.v.is_none());
             }
             for regs in nodes.values() {
-                let NodeRegs {
-                    children,
-                    color,
-                    deleted,
-                    description,
-                    made,
-                    merged_into,
-                    name,
-                    parent,
-                } = regs;
-                uses("nodes.children", children.is_some());
-                uses(
-                    "nodes.color",
-                    color.as_ref().is_some_and(|reg| reg.v.is_some()),
-                );
-                uses(
-                    "a color inherited again",
-                    color.as_ref().is_some_and(|reg| reg.v.is_none()),
-                );
-                uses("nodes.deleted", deleted.is_some());
-                uses("nodes.description", description.is_some());
-                uses("nodes.made", made.is_some());
-                uses("nodes.merged_into", merged_into.is_some());
-                uses("nodes.name", name.is_some());
-                uses("nodes.parent", parent.is_some());
+                for part in Part::ALL {
+                    uses(&format!("nodes.{part}"), regs.0.contains_key(&part));
+                }
+                let color = regs.0.get(&Part::Color);
+                let inherits = color.map(|reg| reg.v == Said::Color(None));
+                uses("a color of its own", inherits == Some(false));
+                uses("a color inherited again", inherits == Some(true));
             }
         }
     }

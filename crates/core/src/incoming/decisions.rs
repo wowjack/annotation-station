@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::codebooks::Part;
 use crate::format::coder::CommentedOn;
+use crate::format::coder::Part;
 use crate::ids::{BatchId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::merge::Decision;
 use crate::model::{MAX_NODE_NAME, MAX_TEXT, check_text};

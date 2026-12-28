@@ -4,52 +4,15 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::marker::PhantomData;
 
-use serde::Deserialize;
 use serde::de::{Deserializer, Error, MapAccess, Visitor};
+use serde::{Deserialize, Serialize};
 
-/// Appends `s` as a JSON string literal, escaped exactly as `serde_json` does.
-pub(crate) fn push_string(out: &mut String, s: &str) {
-    out.push('"');
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{08}' => out.push_str("\\b"),
-            '\u{0c}' => out.push_str("\\f"),
-            c if u32::from(c) < 0x20 => out.push_str(&format!("\\u{:04x}", u32::from(c))),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-}
-
-/// `["a", "b"]`
-pub(crate) fn push_string_list(out: &mut String, items: &[String]) {
-    out.push('[');
-    for (i, item) in items.iter().enumerate() {
-        if i > 0 {
-            out.push_str(", ");
-        }
-        push_string(out, item);
-    }
-    out.push(']');
-}
+use super::FORMAT_VERSION;
 
 /// For `deserialize_with` on a required field: unlike the derived behavior for `Option`
 /// fields, a missing member is an error.
 pub(crate) fn exactly<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<T, D::Error> {
     T::deserialize(d)
-}
-
-/// For `#[serde(default, deserialize_with = "present")]` on an optional member: absent is
-/// `None`, but an explicit `null` is an error rather than `None`.
-pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
-    d: D,
-) -> Result<Option<T>, D::Error> {
-    T::deserialize(d).map(Some)
 }
 
 /// For an `Option<Option<T>>` request member with `#[serde(default)]`: absent is `None`
@@ -60,56 +23,17 @@ pub(crate) fn double_option<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     Option::<T>::deserialize(d).map(Some)
 }
 
-/// Appends the canonical form of a JSON value: no insignificant whitespace, object
-/// members in byte order of their keys (FORMATS §1.5), whatever the map type.
-pub(crate) fn push_canonical(out: &mut String, value: &serde_json::Value) {
-    use serde_json::Value;
-    match value {
-        Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
-        Value::Number(n) => out.push_str(&n.to_string()),
-        Value::String(s) => push_string(out, s),
-        Value::Array(items) => {
-            out.push('[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                push_canonical(out, item);
-            }
-            out.push(']');
-        }
-        Value::Object(map) => {
-            let mut entries: Vec<(&String, &Value)> = map.iter().collect();
-            entries.sort_by(|a, b| a.0.as_bytes().cmp(b.0.as_bytes()));
-            out.push('{');
-            for (i, (key, item)) in entries.into_iter().enumerate() {
-                if i > 0 {
-                    out.push(',');
-                }
-                push_string(out, key);
-                out.push(':');
-                push_canonical(out, item);
-            }
-            out.push('}');
-        }
-    }
-}
-
-/// The canonical bytes of a value (FORMATS §1.5).
-pub fn canonical<T: serde::Serialize>(value: &T) -> String {
-    let mut out = String::new();
+/// The canonical bytes of a value (FORMATS §1.5): no insignificant whitespace, object members in
+/// byte order of their keys.
+pub fn canonical<T: Serialize>(value: &T) -> String {
     // Serializing the core's own types to a JSON value cannot fail: every map key is a
     // string and no type has a fallible `Serialize`.
-    if let Ok(v) = serde_json::to_value(value) {
-        push_canonical(&mut out, &v);
-    }
-    out
+    serde_json::to_value(value).unwrap_or_default().to_string()
 }
 
 /// JSON on one line with `", "` and `": "` separators and members in the order of their
 /// type, for files that people read.
-pub(crate) fn spaced<T: serde::Serialize>(value: &T) -> String {
+pub(crate) fn spaced<T: Serialize>(value: &T) -> String {
     use std::io::{self, Write};
 
     struct Spaced;
@@ -138,6 +62,166 @@ pub(crate) fn spaced<T: serde::Serialize>(value: &T) -> String {
     // Cannot fail, as in `canonical`; writing to memory cannot either.
     let _ = value.serialize(&mut serializer);
     String::from_utf8_lossy(&out).into_owned()
+}
+
+/// How the members of a file are written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Layout {
+    /// Values in canonical form, and nothing indented (FORMATS §1.5).
+    Canonical,
+    /// For people to read.
+    Indented,
+}
+
+/// Writes the members of an object or the items of a list, each on a line of its own.
+pub(crate) struct Lines<'a> {
+    out: &'a mut String,
+    layout: Layout,
+    depth: usize,
+    any: bool,
+}
+
+impl Lines<'_> {
+    /// Writes what `lines` does between these two, on the lines after `open`. If that is nothing,
+    /// `close` comes right after it.
+    fn within(&mut self, open: char, close: char, lines: impl FnOnce(&mut Lines)) {
+        self.out.push(open);
+        let mut inner = Lines {
+            out: self.out,
+            depth: self.depth + 1,
+            any: false,
+            ..*self
+        };
+        lines(&mut inner);
+        if inner.any {
+            self.new_line();
+        }
+        self.out.push(close);
+    }
+
+    fn new_line(&mut self) {
+        self.out.push('\n');
+        if self.layout == Layout::Indented {
+            self.out.push_str(&"  ".repeat(self.depth));
+        }
+    }
+
+    fn next(&mut self) {
+        if std::mem::replace(&mut self.any, true) {
+            self.out.push(',');
+        }
+        self.new_line();
+    }
+
+    fn name(&mut self, name: &str) {
+        self.next();
+        self.out.push_str(&canonical(&name));
+        self.out.push_str(": ");
+    }
+
+    /// An item of a list.
+    pub fn item(&mut self, value: &impl Serialize) {
+        self.next();
+        self.value(value);
+    }
+
+    /// An item that is an object on one line, but for its last member: a list with its items on the
+    /// lines that follow.
+    pub fn item_with(
+        &mut self,
+        object: &impl Serialize,
+        name: &str,
+        items: impl FnOnce(&mut Lines),
+    ) {
+        self.item(object);
+        self.out.pop();
+        self.out.push_str(&format!(", {}: ", canonical(&name)));
+        self.within('[', ']', items);
+        self.out.push('}');
+    }
+
+    fn value(&mut self, value: &impl Serialize) {
+        self.out.push_str(&match self.layout {
+            Layout::Canonical => canonical(value),
+            Layout::Indented => spaced(value),
+        });
+    }
+
+    pub fn member(&mut self, name: &str, value: &impl Serialize) {
+        self.name(name);
+        self.value(value);
+    }
+
+    /// A member that is left out if there is nothing to say.
+    pub fn some(&mut self, name: &str, value: &Option<impl Serialize>) {
+        if let Some(value) = value {
+            self.member(name, value);
+        }
+    }
+
+    /// A member that is an object with its own members on the lines that follow.
+    pub fn object(&mut self, name: &str, members: impl FnOnce(&mut Lines)) {
+        self.name(name);
+        self.within('{', '}', members);
+    }
+
+    /// The same for a map: each entry is a member.
+    pub fn map<K: fmt::Display, V: Serialize>(&mut self, name: &str, map: &BTreeMap<K, V>) {
+        self.object(name, |entries| {
+            for (key, value) in map {
+                entries.member(&key.to_string(), value);
+            }
+        });
+    }
+
+    /// A member that is a list with its items on the lines that follow.
+    pub fn list(&mut self, name: &str, items: impl FnOnce(&mut Lines)) {
+        self.name(name);
+        self.within('[', ']', items);
+    }
+}
+
+/// The bytes of a file of this kind: what every file starts with, and then its members.
+pub(crate) fn file(kind: &str, layout: Layout, members: impl FnOnce(&mut Lines)) -> Vec<u8> {
+    let mut out = String::new();
+    let mut whole = Lines {
+        out: &mut out,
+        layout,
+        depth: 0,
+        any: false,
+    };
+    whole.within('{', '}', |file| {
+        file.member("format", &format!("annotation-station/{kind}"));
+        file.member("version", &FORMAT_VERSION.to_string());
+        members(file);
+    });
+    out.push('\n');
+    out.into_bytes()
+}
+
+/// For `skip_serializing_if`.
+pub(crate) fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
+/// For `#[serde(default, deserialize_with = "Strict::read")]` on a member that can be absent: unlike
+/// what is derived, `null` is an error, and so is a key that is there twice.
+pub(crate) trait Strict<'de>: Sized {
+    fn read<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error>;
+}
+
+impl<'de, T: Deserialize<'de>> Strict<'de> for Option<T> {
+    fn read<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        T::deserialize(d).map(Some)
+    }
+}
+
+impl<'de, K: Deserialize<'de> + Ord + fmt::Display, V: Deserialize<'de>> Strict<'de>
+    for BTreeMap<K, V>
+{
+    fn read<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        unique_map(d)
+    }
 }
 
 /// Deserializes a JSON object into a map, rejecting repeated keys (which `serde_json`
@@ -182,23 +266,13 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use proptest::prelude::*;
 
-    proptest! {
-        #[test]
-        fn strings_are_escaped_like_serde_json(s in any::<String>()) {
-            let mut ours = String::new();
-            push_string(&mut ours, &s);
-            prop_assert_eq!(ours, serde_json::to_string(&s).unwrap());
-        }
-    }
-
+    /// What `serde_json` does as long as no dependency turns on its feature `preserve_order`.
     #[test]
-    fn control_characters_are_escaped_like_serde_json() {
-        let s: String = (0u32..0x80).filter_map(char::from_u32).collect();
-        let mut ours = String::new();
-        push_string(&mut ours, &s);
-        assert_eq!(ours, serde_json::to_string(&s).unwrap());
+    fn members_are_in_byte_order_in_canonical_form() {
+        let value = serde_json::json!({"b": 1, "a": {"é": "\n", "Z": [true, null]}, "B": 1.5});
+        let bytes = r#"{"B":1.5,"a":{"Z":[true,null],"é":"\n"},"b":1}"#;
+        assert_eq!(canonical(&value), bytes);
     }
 
     #[test]

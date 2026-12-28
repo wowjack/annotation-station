@@ -8,7 +8,7 @@ use annotation_station_core::data::Data;
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::batch::{Batch, ImportRecipe, SourceInfo};
 use annotation_station_core::format::coder::{
-    CodeSet, CoderDoc, Comment, CommentedOn, NodeRegs, UnitRegs,
+    CodeSet, CoderDoc, Comment, CommentedOn, Said, UnitRegs,
 };
 use annotation_station_core::format::project::ProjectJson;
 use annotation_station_core::ids::{
@@ -178,11 +178,10 @@ impl Bench {
                         .nodes
                         .insert(
                             NodeId::Group(g.clone()),
-                            NodeRegs {
-                                name: Some(Reg::new(stamp(), format!("Group {gi}"))),
-                                parent: Some(Reg::new(stamp(), parent)),
-                                ..NodeRegs::default()
-                            },
+                            [Said::Name(format!("Group {gi}")), Said::Parent(parent)]
+                                .map(|said| Reg::new(stamp(), said))
+                                .into_iter()
+                                .collect(),
                         );
                 }
                 for (ki, c) in codes.iter().enumerate() {
@@ -193,11 +192,10 @@ impl Bench {
                         .nodes
                         .insert(
                             NodeId::Code(c.clone()),
-                            NodeRegs {
-                                name: Some(Reg::new(stamp(), format!("Code {ki}"))),
-                                parent: Some(Reg::new(stamp(), parent)),
-                                ..NodeRegs::default()
-                            },
+                            [Said::Name(format!("Code {ki}")), Said::Parent(parent)]
+                                .map(|said| Reg::new(stamp(), said))
+                                .into_iter()
+                                .collect(),
                         );
                 }
             }

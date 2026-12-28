@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::codes_column::ColumnState;
 use crate::error::{CoreError, Result};
-use crate::format::coder::{CoderDoc, Coding, Comment, NodeRegs, UnitRegs};
+use crate::format::coder::{CoderDoc, Coding, Comment, Part, Said, UnitRegs};
 use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId};
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
@@ -56,16 +56,16 @@ pub struct Effective {
     /// Accepted merge links (rule 6), between nodes of the same kind.
     pub merged: BTreeMap<NodeId, NodeId>,
     /// The setup a coder saved last; `None` if the project's own one counts.
-    pub setup: Option<SetupEntry>,
+    pub setup: Option<Won<Setup>>,
     /// Whether units are coded independently, if a coder said so.
     pub independent: Option<Won<bool>>,
     /// The codes column, once added (`codes_column`).
     pub column: Option<ColumnState>,
-    /// The consensus of every unit that has one.
-    pub consensus: BTreeMap<UnitId, ConsensusEntry>,
+    /// The consensus of every unit that has one: no codes if the team agreed that nothing applies.
+    pub consensus: BTreeMap<UnitId, Won<BTreeSet<CodeId>>>,
     pub flags: Vec<StateFlag>,
-    /// The winning registers of every node that has one, for copying and merging codebooks.
-    pub regs: BTreeMap<NodeId, NodeRegs>,
+    /// The winning registers of every node that has one.
+    pub regs: BTreeMap<NodeId, BTreeMap<Part, Won<Said>>>,
     /// The winning `root_children` register.
     pub root_order: Option<Reg<Vec<NodeId>>>,
 }
@@ -78,7 +78,7 @@ pub struct Book {
     /// What it was made from.
     pub from: Vec<CodebookId>,
     /// When and by whom it was made; `None` for the original codebook.
-    pub made: Option<(u64, CoderId)>,
+    pub made: Option<Decision>,
     /// The winning `locked` register.
     pub lock: Option<Won<bool>>,
     /// The winning `deleted` register.
@@ -98,7 +98,7 @@ impl Book {
 
     /// When it was made: 0 for the original codebook.
     pub fn made_at(&self) -> u64 {
-        self.made.as_ref().map_or(0, |m| m.0)
+        self.made.as_ref().map_or(0, |made| made.t)
     }
 }
 
@@ -179,7 +179,7 @@ pub struct Node {
     pub color: Option<Color>,
     pub deleted: bool,
     /// Stamp and author of the winning `deleted` register, when deleted.
-    pub deletion: Option<(u64, CoderId)>,
+    pub deletion: Option<Decision>,
     /// The accepted merge link (rule 6), to a node of the same kind.
     pub merged_into: Option<NodeId>,
     /// Neither deleted nor merged into another node (rule 7).
@@ -217,27 +217,11 @@ impl From<&Node> for NodeRef {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SetupEntry {
-    pub setup: Setup,
-    pub by: CoderId,
-    pub t: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ConsensusEntry {
-    /// None of them if the team agreed that nothing applies.
-    pub codes: BTreeSet<CodeId>,
-    pub by: CoderId,
-    pub t: u64,
-}
-
-/// A deleted node and all that was deleted along with it: with the same `(stamp, coder)`, and
-/// inside it or merged into it.
+/// A deleted node and all that was deleted along with it: by the same decision, and inside it or
+/// merged into it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deletion {
-    pub stamp: u64,
-    pub coder: CoderId,
+    pub decided: Decision,
     /// The node that the others went with.
     pub top: NodeId,
     /// All of them, `top` too.

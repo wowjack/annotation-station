@@ -15,17 +15,17 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::codebooks::MergeChoice;
+use crate::codebooks::{MergeChoice, NodeSays};
 use crate::data::Rulings;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{
-    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, NodeRegs, RowVersion,
+    CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, RowVersion, Said,
 };
 use crate::format::json::{double_option, exactly};
 use crate::ids::{
     BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
 };
-use crate::merge::{Effective, coding_codebook};
+use crate::merge::{Effective, Won, coding_codebook};
 use crate::model::{Color, Dataset, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
 use crate::project::Project;
 use crate::recheck::{self, CodeChange, News, Says};
@@ -284,24 +284,10 @@ pub enum BookWrite {
     Locked(bool),
     RootChildren(Vec<NodeId>),
     Consensus(UnitId, Coding),
-    Node(NodeId, NodeWrite),
+    Node(NodeId, Said),
     /// Registers copied from another codebook, with the stamps they had there.
-    Copy(NodeId, Box<NodeRegs>),
+    Copy(NodeId, NodeSays),
     CopyRootChildren(Reg<Vec<NodeId>>),
-}
-
-/// One register of a node to write.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NodeWrite {
-    /// I made it.
-    Made,
-    Name(String),
-    Description(String),
-    Color(Option<Color>),
-    Parent(Option<GroupId>),
-    Deleted(bool),
-    MergedInto(Option<NodeId>),
-    Children(Vec<NodeId>),
 }
 
 /// What a command will do.
@@ -321,8 +307,8 @@ impl Plan {
         self.writes.push(Write::Book(self.codebook.clone(), write));
     }
 
-    fn node(&mut self, id: &NodeId, write: NodeWrite) {
-        self.book(BookWrite::Node(id.clone(), write));
+    fn node(&mut self, id: &NodeId, says: Said) {
+        self.book(BookWrite::Node(id.clone(), says));
     }
 
     /// I know of a change of a code as I make it, but it is news about what I coded before.
@@ -590,8 +576,11 @@ pub fn apply(writes: Vec<Write>, at: Stamp, doc: &mut CoderDoc) {
                 doc.units.entry(unit).or_default().noticed = Some(at.reg(batch));
             }
             Write::Noticed(code, change, of) => {
-                let regs = doc.noticed.entry(code).or_default();
-                change.notice(regs, at.reg(of.unwrap_or(at.t)));
+                let of = at.reg(of.unwrap_or(at.t));
+                doc.noticed
+                    .entry(code)
+                    .or_default()
+                    .insert(change.part(), of);
             }
             Write::NewComment(on, id, text, reply_to) => {
                 let comment = Comment {
@@ -632,7 +621,7 @@ pub fn apply(writes: Vec<Write>, at: Stamp, doc: &mut CoderDoc) {
             }
             Write::Book(id, write) => {
                 let book = doc.codebooks.entry(id).or_default();
-                apply_to_book(write, at, &doc.coder, book);
+                apply_to_book(write, at, book);
             }
         }
     }
@@ -645,7 +634,7 @@ fn comments_on(doc: &mut CoderDoc, on: CommentedOn) -> &mut BTreeMap<CommentId, 
     }
 }
 
-fn apply_to_book(write: BookWrite, at: Stamp, me: &CoderId, book: &mut CodebookRegs) {
+fn apply_to_book(write: BookWrite, at: Stamp, book: &mut CodebookRegs) {
     match write {
         BookWrite::Name(name) => book.name = Some(at.reg(name)),
         BookWrite::From(from) => book.from = Some(at.reg(from)),
@@ -656,7 +645,13 @@ fn apply_to_book(write: BookWrite, at: Stamp, me: &CoderId, book: &mut CodebookR
             book.consensus.insert(unit, at.reg(coding));
         }
         BookWrite::Copy(id, regs) => {
-            book.nodes.insert(id, regs.written_in(at.copy));
+            let copied = |won: Won<Said>| Reg {
+                c: at.copy,
+                t: won.t,
+                v: won.v,
+            };
+            book.nodes
+                .insert(id, regs.into_values().map(copied).collect());
         }
         BookWrite::CopyRootChildren(order) => {
             book.root_children = Some(Reg {
@@ -664,18 +659,6 @@ fn apply_to_book(write: BookWrite, at: Stamp, me: &CoderId, book: &mut CodebookR
                 ..order
             });
         }
-        BookWrite::Node(id, write) => {
-            let node = book.nodes.entry(id).or_default();
-            match write {
-                NodeWrite::Made => node.made = Some(at.reg(me.clone())),
-                NodeWrite::Name(name) => node.name = Some(at.reg(name)),
-                NodeWrite::Description(text) => node.description = Some(at.reg(text)),
-                NodeWrite::Color(color) => node.color = Some(at.reg(color)),
-                NodeWrite::Parent(group) => node.parent = Some(at.reg(group)),
-                NodeWrite::Deleted(on) => node.deleted = Some(at.reg(on)),
-                NodeWrite::MergedInto(into) => node.merged_into = Some(at.reg(into)),
-                NodeWrite::Children(order) => node.children = Some(at.reg(order)),
-            }
-        }
+        BookWrite::Node(id, says) => book.nodes.entry(id).or_default().put(at.reg(says)),
     }
 }

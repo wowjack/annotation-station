@@ -11,7 +11,7 @@ use crate::command::{BookWrite, Write};
 use crate::format::coder::{CodebookRegs, Coding};
 use crate::ids::{CodebookId, CoderId, UnitId};
 use crate::merge::winner::Win;
-use crate::merge::{Decision, Effective, default_name};
+use crate::merge::{Effective, default_name};
 
 /// A codebook in which the copies differ, other than in what was agreed on.
 pub(super) enum Differing {
@@ -36,7 +36,7 @@ impl Differing {
                 ..regs.clone()
             };
             of.map(|(id, regs)| (id.clone(), but_agreed(regs)))
-                .filter(|(_, regs)| !regs.is_empty())
+                .filter(|(_, regs)| regs != &CodebookRegs::default())
                 .collect()
         };
         let (mine, theirs) = (regs(&copies.mine), regs(&copies.theirs));
@@ -78,11 +78,10 @@ fn new(book: &CodebookId, basis: &Basis, choices: &Choices, out: &mut Outcome) {
     if info.deleted() {
         return; // it comes in as one of the deleted ones
     }
-    let by = info.made.clone().map(|(t, by)| Decision { t, by });
     let about = About::NewCodebook {
         codebook: book.clone(),
     };
-    if out.settle(choices, New::of(about, by, 0)) == (Fate::Leave {}) {
+    if out.settle(choices, New::of(about, info.made.clone(), 0)) == (Fate::Leave {}) {
         out.deleted_books.insert(book.clone());
         out.book(book, BookWrite::Deleted(true));
     }

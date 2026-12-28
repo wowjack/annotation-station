@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{BookWrite, Context, NodeWrite, Plan, Write, fresh, unlocked};
-use crate::codebooks::{self, MergeChoice, Part};
+use super::{BookWrite, Context, Plan, Write, fresh, unlocked};
+use crate::codebooks::{self, MergeChoice};
 use crate::error::{CoreError, Result};
-use crate::format::coder::CodeSet;
+use crate::format::coder::{CodeSet, Part, Said};
 use crate::ids::{CodebookId, NodeId};
 use crate::merge::Effective;
 use crate::model::{MAX_NODE_NAME, check_text};
@@ -37,15 +37,15 @@ fn copy(from: &Effective, p: &mut Plan) {
     let kept = |id: &NodeId| from.node(id).is_some_and(|n| !n.deleted && !n.placeholder);
     for (id, regs) in from.regs.iter().filter(|(id, _)| kept(id)) {
         let mut regs = regs.clone();
-        regs.deleted = None;
-        p.book(BookWrite::Copy(id.clone(), Box::new(regs)));
+        regs.remove(&Part::Deleted);
+        p.book(BookWrite::Copy(id.clone(), regs));
         // A node whose parent is not copied, or does not count, is put where it is shown.
         let Some(node) = from.node(id) else { continue };
         if let Some(Some(group)) = &node.parent_value {
             let written = NodeId::Group(group.clone());
             let counts = from.followed(&written).as_group() == node.parent.as_ref();
             if !counts || !kept(&written) {
-                p.node(id, NodeWrite::Parent(node.displayed_parent.clone()));
+                p.node(id, Said::Parent(node.displayed_parent.clone()));
             }
         }
     }
@@ -168,17 +168,13 @@ pub(super) fn merge(
     p.book(BookWrite::Name(name.to_owned()));
     p.book(BookWrite::From(vec![a.clone(), b.clone()]));
     for (node, regs) in merged.nodes {
-        p.book(BookWrite::Copy(node, Box::new(regs)));
+        p.book(BookWrite::Copy(node, regs));
     }
     if let Some(order) = merged.root_order {
         p.book(BookWrite::CopyRootChildren(order));
     }
-    for (node, part, text) in merged.texts {
-        let write = match part {
-            Part::Name => NodeWrite::Name(text),
-            _ => NodeWrite::Description(text),
-        };
-        p.node(&node, write);
+    for (node, text) in merged.texts {
+        p.node(&node, text);
     }
     p.created.push(id.to_string());
     p.affected = 1;

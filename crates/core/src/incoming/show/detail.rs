@@ -6,8 +6,8 @@ use serde::Serialize;
 
 use super::value::groups;
 use super::{Chip, MergeItem, Row, UnitLabel};
-use crate::codebooks::Part;
 use crate::comments::{CommentInfo, Comments, Entry};
+use crate::format::coder::Part;
 use crate::format::coder::{CoderDoc, Comment, CommentedOn};
 use crate::ids::{CodebookId, CoderId, CommentId, NodeId, UnitId};
 use crate::incoming::Incoming;

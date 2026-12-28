@@ -1,39 +1,14 @@
 //! Which of several coders' registers counts (FORMATS §5.3): the one with the highest stamp, and
 //! among equal stamps the one of the coder with the highest id.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use super::Decision;
+use crate::format::coder::CoderDoc;
 use crate::ids::CoderId;
 use crate::model::Reg;
 
-/// The register that counts: its stamp, author and value.
-#[derive(Debug)]
-pub(crate) struct Win<'a, T> {
-    pub t: u64,
-    pub by: &'a CoderId,
-    pub v: &'a T,
-}
-
-impl<T> Win<'_, T> {
-    pub fn decided(&self) -> Decision {
-        Decision {
-            t: self.t,
-            by: self.by.clone(),
-        }
-    }
-
-    pub fn won(&self) -> Won<T>
-    where
-        T: Clone,
-    {
-        Won {
-            t: self.t,
-            by: self.by.clone(),
-            v: self.v.clone(),
-        }
-    }
-}
-
-/// The same, on its own: what somebody decided for everybody, and when.
+/// What somebody decided for everybody, and when: the register that counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Won<T> {
     pub t: u64,
@@ -41,43 +16,53 @@ pub struct Won<T> {
     pub v: T,
 }
 
+/// The same with the value where it is in the document.
+pub(crate) type Win<'a, T> = Won<&'a T>;
+
 impl<T> Won<T> {
     pub fn decided(&self) -> Decision {
-        Decision {
-            t: self.t,
-            by: self.by.clone(),
-        }
+        let (t, by) = (self.t, self.by.clone());
+        Decision { t, by }
     }
 }
 
-/// One coder's registers, without what they wrote after `until`.
-pub(crate) struct Offer<'a> {
-    coder: &'a CoderId,
-    until: u64,
+impl<T: Clone> Won<&T> {
+    pub fn cloned(self) -> Won<T> {
+        let Self { t, by, v } = self;
+        let v = v.clone();
+        Won { t, by, v }
+    }
 }
 
-impl<'a> Offer<'a> {
-    pub fn of(coder: &'a CoderId) -> Self {
-        Self::until(coder, u64::MAX)
-    }
+/// The one that counts of a register, which every document has at the same place.
+pub(crate) fn winner<'a, T>(
+    docs: impl IntoIterator<Item = &'a CoderDoc>,
+    reg: impl Fn(&'a CoderDoc) -> Option<&'a Reg<T>>,
+) -> Option<Win<'a, T>> {
+    let regs = docs
+        .into_iter()
+        .filter_map(|doc| Some((&doc.coder, reg(doc)?)));
+    let (by, reg) = regs.max_by_key(|(by, reg)| (reg.t, *by))?;
+    Some(Won {
+        t: reg.t,
+        by: by.clone(),
+        v: &reg.v,
+    })
+}
 
-    pub fn until(coder: &'a CoderId, until: u64) -> Self {
-        Self { coder, until }
-    }
-
-    /// Keeps the register with the highest `(t, coder id)`. Documents have distinct coders, so
-    /// the value never has to break a tie.
-    pub fn to<T>(&self, slot: &mut Option<Win<'a, T>>, reg: Option<&'a Reg<T>>) {
-        if let Some(r) = reg.filter(|r| r.t <= self.until)
-            && slot
-                .as_ref()
-                .is_none_or(|w| (r.t, self.coder) > (w.t, w.by))
-        {
-            *slot = Some(Win {
-                t: r.t,
-                by: self.coder,
-                v: &r.v,
-            });
-        }
-    }
+/// The same for each entry of a map of registers.
+pub(crate) fn winners<'a, K: Clone + Ord + 'a, T: Clone + 'a>(
+    docs: &[&'a CoderDoc],
+    map: impl Fn(&'a CoderDoc) -> Option<&'a BTreeMap<K, Reg<T>>>,
+) -> BTreeMap<K, Won<T>> {
+    let maps = docs.iter().filter_map(|doc| map(doc));
+    let keys: BTreeSet<&K> = maps.flat_map(BTreeMap::keys).collect();
+    let docs = || docs.iter().copied();
+    let won = |key: &K| {
+        Some((
+            key.clone(),
+            winner(docs(), |doc| map(doc)?.get(key))?.cloned(),
+        ))
+    };
+    keys.into_iter().filter_map(won).collect()
 }

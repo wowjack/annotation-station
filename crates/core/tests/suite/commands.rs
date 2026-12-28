@@ -6,6 +6,7 @@ use crate::common;
 use crate::common::{Pool, coder, command, create, entropy, run, unit};
 use annotation_station_core::command::Command;
 use annotation_station_core::error::ErrorCode;
+use annotation_station_core::format::coder::Said;
 use annotation_station_core::ids::{CodeId, NodeId};
 use annotation_station_core::model::{CopyNumber, Reg};
 use annotation_station_core::session::{Identity, Session};
@@ -371,7 +372,7 @@ fn what_one_stamp_deleted_comes_back_node_by_node() {
     let doc = project.coders.get_mut(&me).unwrap();
     let nodes = &mut doc.codebooks.values_mut().next().unwrap().nodes;
     for node in nodes.values_mut() {
-        node.deleted = Some(Reg::new(300, true));
+        node.put(Reg::new(300, Said::Deleted(true)));
     }
     let links = [
         (&into_other, &other),
@@ -379,7 +380,8 @@ fn what_one_stamp_deleted_comes_back_node_by_node() {
         (&circle[1], &circle[0]),
     ];
     for (from, into) in links {
-        nodes.get_mut(from).unwrap().merged_into = Some(Reg::new(250, Some(into.clone())));
+        let into = Said::MergedInto(Some(into.clone()));
+        nodes.get_mut(from).unwrap().put(Reg::new(250, into));
     }
     let mut s = Session::new(project, 400);
     s.set_identity(
@@ -644,10 +646,7 @@ fn consensus() {
         json!({"command": "set_consensus", "units": ["u1", "u2"], "codes": [joy]}),
     );
     let eff = s.effective();
-    assert_eq!(
-        eff.consensus[&unit("u1")].codes.iter().next(),
-        joy.as_code()
-    );
+    assert_eq!(eff.consensus[&unit("u1")].v.iter().next(), joy.as_code());
     assert_eq!(
         codes(&s, "u1"),
         vec![fear.as_code().unwrap().clone()],
@@ -666,7 +665,7 @@ fn consensus() {
         203,
         json!({"command": "set_consensus", "units": ["u1"], "codes": []}),
     );
-    assert!(s.effective().consensus[&unit("u1")].codes.is_empty());
+    assert!(s.effective().consensus[&unit("u1")].v.is_empty());
     assert_eq!(
         rejected(&mut s, json!({"command": "set_consensus", "units": ["u1"]})),
         ErrorCode::InvalidRequest

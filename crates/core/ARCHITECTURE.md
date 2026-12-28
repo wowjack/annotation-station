@@ -45,7 +45,8 @@ crates/core/src/
 ├─ format/
 │  ├─ mod.rs           format/version check, strict parsing of the current version, ProjectFile
 │  ├─ version.rs       FormatVersion, FORMAT_VERSION (§4.1)
-│  ├─ json.rs          string escaping, maps that reject repeated keys
+│  ├─ json.rs          how a file is laid out, maps that reject repeated keys
+│  ├─ registers.rs     what a coder's file is made of: reading, joining and going through registers
 │  ├─ project.rs       project.json        (strict parse, write)
 │  ├─ batch.rs         data/<batch>.json   (strict parse, write)
 │  ├─ coder.rs         coder file          (strict parse + validation, canonical writer, join)
@@ -157,7 +158,7 @@ pub struct CoderDoc {                                          // one coder file
     pub uses: Option<Reg<CodebookId>>,
     pub units: BTreeMap<UnitId, UnitRegs>,
     pub code_comments: BTreeMap<NodeId, BTreeMap<CommentId, Reg<Comment>>>,
-    pub noticed: BTreeMap<NodeId, NoticedRegs>,
+    pub noticed: BTreeMap<CodeId, BTreeMap<Part, Reg<u64>>>,
     // Shared, about the project: the last writer of each counts for everybody.
     pub setup: Option<Reg<Setup>>,
     pub independent: Option<Reg<bool>>,
@@ -167,8 +168,9 @@ pub struct CoderDoc {                                          // one coder file
     // Shared, about codebooks.
     pub codebooks: BTreeMap<CodebookId, CodebookRegs>,
 }
-// UnitRegs, NoticedRegs, LeftOutRegs, CodebookRegs and NodeRegs hold the registers of FORMATS §4
-// under the same names, each as an `Option<Reg<…>>` or a map of `Reg<…>`.
+// UnitRegs, LeftOutRegs and CodebookRegs hold the registers of FORMATS §4 under the same names,
+// each as an `Option<Reg<…>>` or a map of `Reg<…>`. NodeRegs is a map from `Part`, the name of the
+// register, to a register of what it says, a `Said`.
 
 pub struct Effective {                                         // FORMATS §5, rebuilt on every change
     pub codebook: CodebookId,                                  // the codebook it is seen through
@@ -180,19 +182,19 @@ pub struct Effective {                                         // FORMATS §5, r
     pub resolved: BTreeMap<CodeId, Option<CodeId>>,            // what each code counts as
     pub trash: Vec<Deletion>,                                  // deleted nodes, each with what went with it
     pub merged: BTreeMap<NodeId, NodeId>,                      // accepted merge links, of codes and of groups
-    pub setup: Option<SetupEntry>,                             // the winning register, who wrote it and when
+    pub setup: Option<Won<Setup>>,                             // the winning register, who wrote it and when
     pub independent: Option<Won<bool>>,                        // the same
     pub column: Option<ColumnState>,                           // the codes column's coder, and names without a code
-    pub consensus: BTreeMap<UnitId, ConsensusEntry>,           // resolved
+    pub consensus: BTreeMap<UnitId, Won<BTreeSet<CodeId>>>,    // resolved
     pub flags: Vec<StateFlag>,                                 // cycles, unknown codes, clock warnings …
-    pub regs: BTreeMap<NodeId, NodeRegs>, ..                   // the winning registers of the codebook
+    pub regs: BTreeMap<NodeId, BTreeMap<Part, Won<Said>>>, ..  // the winning registers of the codebook
 }
 ```
 
 In a `CoderState` and in the consensus, a unit with an empty set of codes is one where nothing
 applies; a unit without an entry is not coded, or has no consensus. Writes mirror the documents:
-a `Write` to a codebook is a `BookWrite`, one to a node in it a `NodeWrite`, so every write says
-where it goes.
+a `Write` to a codebook is a `BookWrite`, one to a node in it a `Said`, so every write says where
+it goes.
 
 `Setup` and `Filter` are specified in `SPEC.md` §6. A `View` is what one coder looks at:
 `{ filters, group_by, order, page_size }`. It is only ever part of a query, never stored.
