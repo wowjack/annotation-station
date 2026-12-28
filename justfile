@@ -92,7 +92,7 @@ clean:
 [private]
 wasm profile:
     cargo build -p annotation-station-wasm --target wasm32-unknown-unknown {{ if profile == "release" { "--release" } else { "--features test-hooks" } }}
-    wasm-bindgen --target web --out-dir {{ wasm_pkg }} target/wasm32-unknown-unknown/{{ profile }}/annotation_station_wasm.wasm
+    wasm-bindgen --target web {{ if profile == "release" { "--remove-name-section" } else { "" } }} --out-dir {{ wasm_pkg }} target/wasm32-unknown-unknown/{{ profile }}/annotation_station_wasm.wasm
 
 # Fail if Cargo.lock does not fit the manifests, before anything updates it silently.
 # (`npm ci` does the same for package-lock.json.)
