@@ -46,30 +46,32 @@ These decide most questions before they are asked.
  Browser tab — static files served from GitHub Pages; study data never leaves the machine
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ web/   Svelte 5 + TypeScript                                                          │
-│   screens/    home · new project · identity · workspace · compare · agreement · …     │
+│   screens/    home · new project · identity · workspace · merge · compare · …         │
 │   renderers/  text · code · diff-prev                         ← plugin point (Svelte) │
-│   session/    open a project, save my own file, download, remove                      │
+│   merge/      what is new in a teammate's file, and what I decide about it            │
+│   session/    open a project, save my own file, replace all files after a merge       │
 │   storage/    the projects kept in this browser                                       │
 │   core/       typed wrapper over the WASM module                                      │
 │         │  JSON requests and responses, byte arrays for file contents                 │
 │ crates/wasm   wasm-bindgen bindings, no logic                                         │
 │ crates/core   Rust, no I/O, deterministic                                             │
 │   import/     long-table · wide-table · sheet-per-group        ← plugin point (Rust)  │
-│   format/  merge  session  command  query  view  agreement  summary  export  diff     │
+│   format/  merge/  incoming/  session  command/  query/  view/  agreement  summary …  │
 └───────────────────────────────────────────────────────────────────────────────────────┘
         │ origin-private file system                  │ files chosen and downloaded
         ▼                                             ▼
-   the projects in this browser                  project .zip ──► other coders
+   the projects in this browser                  project .zip ◄──► other coders
 ```
 
 ## 3. Components
 
 | Component | Responsibility | Language | Depends on | Details |
 |---|---|---|---|---|
-| `crates/core` | Everything about what the data *means*: importing, file formats, merging coder files, commands, view pages, agreement, summaries, exports | Rust | — | `crates/core/ARCHITECTURE.md` |
+| `crates/core` | Everything about what the data *means*: importing, file formats, combining coder files, what is new in another copy and what comes of taking it in, commands, view pages, agreement, summaries, exports | Rust | — | `crates/core/ARCHITECTURE.md` |
 | `crates/wasm` | Expose the core to JavaScript | Rust | core | `crates/core/ARCHITECTURE.md` §5.3 |
 | `web/src/lib/storage` | Keep the files of projects in the browser | TypeScript | origin-private file system | `web/ARCHITECTURE.md` §4 |
-| `web/src/lib/session` | Open a project for one tab, save the coder's own file; supply time and entropy | TypeScript | storage, core | `web/ARCHITECTURE.md` §5–§6 |
+| `web/src/lib/session` | Open a project for one tab, save the coder's own file, replace all files completely or not at all; supply time and entropy | TypeScript | storage, core | `web/ARCHITECTURE.md` §5–§6 |
+| `web/src/lib/merge` | The merge viewer, and keeping a merge for later | Svelte | session, core | `web/ARCHITECTURE.md` §7.1 |
 | `web/src/lib/renderers` | Draw one field of one unit | Svelte | core (diff) | `web/ARCHITECTURE.md` §8 |
 | `web/src/screens`, `components` | Everything the user sees | Svelte | session | `web/ARCHITECTURE.md` §7, `docs/SPEC.md` |
 | `e2e/` | Browser end-to-end tests | Python | built app | `web/ARCHITECTURE.md` §14.2 |
@@ -87,6 +89,9 @@ These decide most questions before they are asked.
    data file with the units; the storage layer writes them. They are never written again.
 4. The project opens (below).
 
+Units of another file can be added later in the same way (`docs/SPEC.md` §2.7). They come in a data
+file of their own, so the first one stays as it is.
+
 ### 4.2 Opening and coding
 
 1. The app takes the project for this tab alone and reads all its files. The core checks
@@ -98,12 +103,24 @@ These decide most questions before they are asked.
    state and bumps its revision; visible queries re-run.
 5. At most two seconds later the coder's own file is written. No other file ever is.
 
-### 4.3 Passing a project on
+### 4.3 Passing a project on, and merging
 
-The core packs all files into one `.zip`, which the user downloads and sends. Whoever opens it
-has everyone's work as it was then. The state is computed from all coder files: the latest edit to
-each field wins, and structural contradictions (two groups moved into each other, a code merged
-both ways) are resolved deterministically and flagged. The rules are `docs/FORMATS.md` §5.
+1. The core packs all files into one `.zip`, which the user downloads and sends. It has everyone's
+   work as that copy has it. Whoever does not have the project yet opens the file.
+2. Whoever has it already gets to see **what is new**. The core compares both copies, value by value.
+   From the stamps it knows whether one copy knew of the other's change, which makes it an ordinary
+   change, or not, which makes it a conflict. Nothing is written meanwhile.
+3. They decide what comes in. **Everyone's files are then joined as they are**, and what was decided
+   otherwise is written into the file of whoever decided, as changes of their own. So nobody's work
+   is altered by others, merges can happen in any order and between any two people, and whoever gets
+   the result next finds these decisions as ordinary changes.
+4. The web app stores the complete result before it replaces the files of the project. So a merge
+   applies completely or not at all. The project as it was before is kept, to undo it.
+
+What a project says is computed from all its coder files: the latest edit to each field wins, and
+structural contradictions (two groups moved into each other, a code merged both ways) are resolved
+deterministically and flagged. These rules are in `docs/FORMATS.md` §5, those of taking in another
+copy in §5.14.
 
 ## 5. Repository layout
 
@@ -186,6 +203,7 @@ needs a sentence of justification in the relevant architecture document.
 | `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
 | `just fmt` | apply rustfmt, Biome and ruff |
 | `just gen` | regenerate TypeScript types from Rust |
+| `just freeze-fixture` | keep a project of a new version of the formats for the tests (`docs/VERSIONING.md`) |
 | `just audit` | known vulnerabilities in the locked dependencies (needs the network; not in `ci`) |
 | `just ci` | what `ci.yml` runs |
 | `just clean` | remove build outputs and `web/node_modules` |
@@ -214,7 +232,8 @@ search instead.
 
 | Component | How it is tested | Where |
 |---|---|---|
-| Core: formats, merge, commands | Unit tests; property tests (join laws, order-independence, never panics, truncation always detected) | `crates/core` |
+| Core: formats, merge, commands | Unit tests; property tests (join laws, order-independence, never panics, truncation always detected); projects of released versions that must keep opening | `crates/core` |
+| Core: taking in another copy | Every kind of change taken in and left out; a simulation of people who work, merge each other's files and decide by chance, and must end up with the same project | `crates/core` |
 | Core: importers, exports | Fixture files compared with golden outputs | `crates/core/tests/fixtures` |
 | Core: agreement | Published reference values, cross-checked against an independent implementation | `crates/core/tests/fixtures/agreement` |
 | Rust ↔ TypeScript types | `just gen` must leave the tree unchanged | CI |
@@ -239,7 +258,7 @@ Vite's `base` is the repository path. Assets are content-hashed; `index.html` is
 a reload always fetches the current app. There is no service worker.
 
 Releases follow semantic versioning (`docs/VERSIONING.md`). Every file says which format version
-wrote it. The core refuses files from a newer version and from before 2.0.
+wrote it. The core refuses files from a newer version and projects from before 3.0.
 
 ## 11. Extension points
 
@@ -260,21 +279,25 @@ Decisions that are easy to forget the reason for.
 - **Whole-set registers for a unit's codes and for consensus.** A unit's codes are one
   value replaced as a whole. This is simplest to read in the file and guarantees the
   consensus for a unit is always a set somebody actually chose. The price: if one coder
-  edits the same unit on two unsynced devices, the later set wins entirely.
-- **"Coded" means "has at least one code."** There is no done-marker. A unit a coder
-  looked at and judged empty is indistinguishable from one they have not reached unless
-  the team uses an explicit code such as "None". Agreement reports how many units were
-  excluded for this reason.
-- **Other coders' codes are always visible.** Chosen for convenience; it means agreement
-  figures do not measure fully independent coding.
+  codes the same unit on two computers, the sets are not combined; they choose one when they merge.
+- **Decisions about a merge are changes in one's own file.** There is no list of merges and no
+  common ancestor to keep. The price: a decision reaches the others only with the next file, and
+  they can decide otherwise in turn.
+- **Left out is not deleted.** What somebody leaves out stays in the files, so that it can come back
+  and the others can disagree. The price: this is no way to remove a participant's data.
+- **"Coded" means codes, or *nothing applies*.** A unit with neither is one the coder has not come to.
+  Agreement leaves it out, and says how many there are.
+- **Coding independently is a setting, off at first, and no lock.** The core withholds what others
+  said about a unit until one has coded it, but the files hold everything.
 - **The setup is shared, filters are not.** What the columns are for is a fact about the data,
   the same for everybody. A change to it lives in a coder file and merges like the codebook,
   because `project.json` is written once. What a coder looks at right now (groups picked,
   filters, search, layout) is theirs, so there are no saved views to manage.
 - **Node kind is fixed by id.** A code cannot become a group; make a group and move the
   code into it.
-- **No undo.** Code toggles are self-inverse; deletions and merges are
-  restorable from the "Deleted / merged" list.
+- **No undo of single actions.** Code toggles are self-inverse; deletions and merges of codes are
+  restorable from the "Deleted / merged" list. What replaces the whole project (merging a file, adding
+  units) can be undone, since the project before it is kept.
 - **No encryption.** Access control is whatever protects the files.
 - **Identity is self-declared.** Anyone with the project can act as anyone.
 

@@ -1,6 +1,6 @@
 # Web app — architecture
 
-> **Status:** everything here is implemented (version 2.0.0).
+> **Status:** everything here is implemented (version 3.0.0).
 > Read the system overview in [`/ARCHITECTURE.md`](../ARCHITECTURE.md) first. User-visible
 > behavior is in [`/docs/SPEC.md`](../docs/SPEC.md); file formats in
 > [`/docs/FORMATS.md`](../docs/FORMATS.md); the core's API in
@@ -609,7 +609,7 @@ are the manual Safari checklist in `TESTING.md`.
 
 ### 10.1 Projects this version cannot open
 
-A project made before version 2.0, or a damaged one, stays in the list. Its card says why it
+A project made before version 3.0, or a damaged one, stays in the list. Its card says why it
 cannot be opened. **Download** then packs the files as they are (`packFiles`), without reading
 them. Version 2.0 kept the files of the 1.x projects it converted in OPFS
 `backups/<project id>/<version>/`. Nothing is written there any more; the card offers them for

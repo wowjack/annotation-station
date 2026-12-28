@@ -16,11 +16,11 @@ results.
 
 | Term | Meaning |
 |---|---|
-| **Project** | One imported dataset and everything the team does with it. Kept in the browser, and passed on as one `.zip` file. |
+| **Project** | The data of one study and everything the team does with it. Kept in the browser, and passed on as one `.zip` file. |
 | **Unit** | One codable item, e.g. one participant's answer to one question, or one code snapshot. Has an id and named fields. |
 | **Field** | A named text value on a unit (`participant`, `question`, `response`, …). All fields are text. |
 | **Importer** | A module that turns source files plus a few options into units. |
-| **Codebook** | The project's tree of groups and codes. One per project; applies to every unit. |
+| **Codebook** | A tree of groups and codes that applies to every unit. A project starts with one and can have several; each coder codes with one of them (§5.7). |
 | **Group** | A node of the codebook that organizes other nodes. Has a name, description and color. Cannot be applied to units. |
 | **Code** | A leaf of the codebook that can be applied to units. Has a name, description and color. |
 | **Coder** | A person working in the project. Identity is self-declared. |
@@ -28,6 +28,8 @@ results.
 | **Coded** | A coder has coded a unit when they applied at least one code to it or marked it *nothing applies*. |
 | **Comment**, **flag** | A remark under a coder's name on a unit, a code or a group, which others can reply to, and an on/off marker a coder can put on a unit. |
 | **Consensus** | A team-agreed coding of a unit, kept separately from every coder's own coding. |
+| **Merging** | Taking somebody's copy of the project into my own, deciding about each change (§3.8). Two codes, groups or codebooks can be merged, too (§5.2, §5.7). |
+| **Conflict** | Something that two copies changed without knowing of each other (§3.8). |
 | **Left out** | Kept in the project, but not shown or counted until somebody brings it back (§3.7). |
 | **Withheld** | Said by others about a unit that I have not coded yet, and not shown to me before I have, while units are coded independently (§4.11). |
 | **To re-check** | Coded by me before the codebook or the unit changed (§4.12). |
@@ -35,7 +37,7 @@ results.
 | **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
 | **Renderer** | A module that draws one field of one unit (`text`, `code`, `diff-prev`). |
-| **Scope** | A set of units an analysis runs on: all units, the units shown, a selection, or those coded in the last merge. |
+| **Scope** | A set of units an analysis runs on: all units, the units shown, a selection, the current unit, or those coded in the last merge. |
 
 ## 2. Importing data
 
@@ -1100,7 +1102,8 @@ removing it leaves nothing of it in the browser.
 Stated so that their absence is a decision, not an oversight.
 
 - Coding spans of text inside a unit (the file format reserves room for it).
-- Undo/redo; per-code keyboard shortcuts.
+- Undo of single actions (a merge can be undone, §3.10); per-code keyboard shortcuts.
+- Merging several files at once; several people working in one copy.
 - Editing units in the app. New values come with a file (§2.7).
 - Codes limited to certain questions.
 - Assignments; coding rounds; a done-marker.

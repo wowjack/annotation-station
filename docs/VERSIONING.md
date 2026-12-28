@@ -80,6 +80,8 @@ cd ../annotation-station-1.0.0
 nix develop --command just dev
 ```
 
+Version 2.0.0, which was published only briefly, is commit `613d457`.
+
 A browser keeps projects for each site apart, so this version does not see those of the published
 app. There, **Download** on the home screen saves a project of an older version as it is. Open that
 file in the older version.

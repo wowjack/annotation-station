@@ -1,24 +1,33 @@
 # Annotation Station
 
-A local web tool for qualitative coding. No data leaves your machine.
+A local web tool for qualitative coding in a small team. No data leaves your machine, except in the
+project files you send each other.
 
 **Using the app:** [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md).
 
 ## What it does
 
-- Imports CSV, TSV and XLSX data files.
+- Imports CSV, TSV and XLSX data files, and adds units from more files later.
 - Walks through the units as the project describes them (which columns group, order and show
   them, which holds codes), one at a time, in a list or in a table. Filters find, for example,
-  everything without a code or with a certain one. Source code can have syntax colors or show the changes since the previous snapshot.
-- Applies codes by mouse or keyboard, one unit at a time or many, with comments and flags.
-- Keeps the team's codebooks: groups, colors, moving, merging, deleting and restoring; new
-  versions as copies, what changed between two, switching your codings over, locking, and
+  everything without a code or with a certain one. Source code can have syntax colors or show the
+  changes since the previous snapshot.
+- Applies codes by mouse or keyboard, one unit at a time or many, with comments and flags. "Nothing
+  applies" tells a unit without a fitting code from one not coded yet.
+- **Merges teammates' project files.** Everything new in a file (coders, codes, codings, units,
+  comments, consensus, settings) can be looked at, taken in or left out. Conflicts are settled side
+  by side, codes that two people made twice become one, and a merge can be undone.
+- Keeps the team's codebooks: groups, colors, moving, merging, deleting and restoring, comments on
+  codes; new versions as copies, what changed between two, switching your codings over, locking, and
   merging two codebooks into one.
+- Lists the units to look at again after the codebook or a unit has changed.
 - Compares coders, records a consensus, and computes percent agreement, Cohen's and Fleiss'
-  κ, Krippendorff's α and code frequencies.
+  κ, Krippendorff's α and code frequencies. Coders can code independently: what others said about a
+  unit is withheld until one has coded it.
 - Exports codes, a workbook, the codebook, the figures, and the whole project.
 
-The project is kept in the browser while you work, and shared by sending its `.zip`.
+The project is kept in the browser while you work, and passed on as one `.zip`. There is no main copy:
+anyone can merge with anyone, in any order.
 
 ## Quick start
 
@@ -40,6 +49,7 @@ just dev        # http://localhost:5173/annotation-station/
 | `just lint` | All formatters (check mode), linters and type checkers |
 | `just fmt` | Apply formatters |
 | `just gen` | Regenerate TypeScript types from Rust |
+| `just freeze-fixture` | Keep a project of a new version of the file formats for the tests |
 | `just agreement-reference` | Recompute the agreement reference values with R's `irr` (downloads R) |
 | `just audit` | Look for known vulnerabilities in the dependencies (needs the network) |
 | `just ci` | What the CI workflow runs: lint, all tests, generated types |
