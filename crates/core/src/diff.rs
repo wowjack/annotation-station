@@ -105,15 +105,14 @@ pub struct DiffWords {
 
 /// Marks where two texts differ. What is between words does not count.
 pub fn words(old: &str, new: &str) -> Result<DiffWords, CoreError> {
-    let (a, b) = (split_words(old), split_words(new));
-    for (side, text, list) in [("old", old, &a), ("new", new, &b)] {
-        if text.len() > MAX_DIFF_BYTES || list.len() > MAX_DIFF_LINES {
-            return Err(
-                CoreError::limit("A text is too long to be compared word by word.")
-                    .with("side", side),
-            );
-        }
-    }
+    let split = |side: &str, text| {
+        split_words(text, MAX_DIFF_LINES).ok_or_else(|| {
+            CoreError::limit("A text is too long to be compared word by word.")
+                .with("side", side)
+                .with("bytes", str::len(text))
+        })
+    };
+    let (a, b) = (split("old", old)?, split("new", new)?);
     let keys =
         |words: &[&str]| -> Vec<String> { words.iter().map(|w| w.trim().to_owned()).collect() };
     let mut out = DiffWords {
@@ -136,35 +135,43 @@ pub fn words(old: &str, new: &str) -> Result<DiffWords, CoreError> {
     Ok(out)
 }
 
-/// The words of a text and the signs between them, each with the space after it.
-fn split_words(text: &str) -> Vec<&str> {
+/// The words of a text and the signs between them, each with the space after it and the first also
+/// with that before it; `None` if there are more than `max`, or the text is too large to look.
+fn split_words(text: &str, max: usize) -> Option<Vec<&str>> {
+    if text.len() > MAX_DIFF_BYTES {
+        return None;
+    }
     let mut starts = Vec::new();
-    let mut before = None;
+    // The last character, once there was one that is not a space.
+    let mut before: Option<char> = None;
     for (at, c) in text.char_indices() {
         let goes_on = match before {
-            None => false,
+            None => !starts.is_empty(),
             Some(_) if c.is_whitespace() => true,
-            Some(last) => c.is_alphanumeric() && char::is_alphanumeric(last),
+            Some(last) => c.is_alphanumeric() && last.is_alphanumeric(),
         };
         if !goes_on {
+            if starts.len() == max {
+                return None;
+            }
             starts.push(at);
         }
-        before = Some(c);
+        before = before.map(|_| c).or((!c.is_whitespace()).then_some(c));
     }
     let ends = starts.iter().skip(1).copied().chain([text.len()]);
     let words = starts.iter().zip(ends);
-    words.filter_map(|(from, to)| text.get(*from..to)).collect()
+    Some(words.filter_map(|(from, to)| text.get(*from..to)).collect())
 }
 
 /// The lines of a text, without their endings. An empty text has no lines.
 fn split(text: &str) -> Vec<&str> {
-    let body = text.strip_suffix('\n').unwrap_or(text);
-    if text.is_empty() {
-        return Vec::new();
-    }
-    body.split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
-        .collect()
+    let lines = text.split_inclusive('\n').map(|line| {
+        let Some(ended) = line.strip_suffix('\n') else {
+            return line;
+        };
+        ended.strip_suffix('\r').unwrap_or(ended)
+    });
+    lines.collect()
 }
 
 fn line(tag: DiffTag, old: Option<usize>, new: Option<usize>, text: Option<&&str>) -> DiffLine {
@@ -246,6 +253,17 @@ mod tests {
         assert_eq!(show("a\rb", "a"), ["-a\rb", "+a"]);
     }
 
+    /// Also as the last character: only `\r\n` ends a line, and what follows the last one has no
+    /// ending.
+    #[test]
+    fn a_carriage_return_at_the_end_is_part_of_the_line() {
+        assert_eq!(show("a\r", "a"), ["-a\r", "+a"]);
+        assert_eq!(show("\r", ""), ["-\r"]);
+        assert_eq!(show("a\nb\r", "a\nb"), [" a", "-b\r", "+b"]);
+        assert_eq!(show("a\r\n", "a"), [" a"]);
+        assert_eq!(show("a\r\r\n", "a\r"), [" a\r"]);
+    }
+
     #[test]
     fn empty_texts_have_no_lines() {
         assert!(lines("", "").unwrap().is_empty());
@@ -295,6 +313,25 @@ mod tests {
     fn space_between_words_does_not_count() {
         let (old, new) = ("One  word\nper line", "One word per line ");
         assert_eq!(marked(old, new), [old, new]);
+        // Also before the first of them.
+        assert_eq!(marked("  hi there", "hi there"), ["  hi there", "hi there"]);
+        assert_eq!(marked("\n(hi)", " (ho)"), ["\n([hi])", " ([ho])"]);
+    }
+
+    /// Nothing is made of a text that is too long, and the error says how long it is.
+    #[test]
+    fn words_of_a_text_that_is_too_long_are_not_counted() {
+        let signs = "!".repeat(MAX_DIFF_BYTES + 1);
+        let e = words("", &signs).unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+        assert_eq!(e.detail["side"], "new");
+        assert_eq!(e.detail["bytes"], (MAX_DIFF_BYTES + 1).to_string());
+        assert_eq!(split_words(&signs, 10), None);
+
+        assert!(words(&"! ".repeat(MAX_DIFF_LINES), "").is_ok());
+        let e = words(&"! ".repeat(MAX_DIFF_LINES + 1), "").unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+        assert_eq!(e.detail["side"], "old");
     }
 
     #[test]
@@ -321,8 +358,8 @@ mod tests {
         /// one, each numbered 1, 2, 3, … on its side.
         #[test]
         fn rebuilds_both_sides(
-            a in proptest::collection::vec("[ab]{0,2}", 0..12),
-            b in proptest::collection::vec("[ab]{0,2}", 0..12),
+            a in proptest::collection::vec("[ab\r]{0,2}", 0..12),
+            b in proptest::collection::vec("[ab\r]{0,2}", 0..12),
             crlf in proptest::bool::ANY,
         ) {
             let old = a.join(if crlf { "\r\n" } else { "\n" });

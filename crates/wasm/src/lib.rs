@@ -416,3 +416,66 @@ impl Merged {
         json(&self.0.coded)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_is_a_whole_number_that_javascript_can_count_to() {
+        const LAST: f64 = 9_007_199_254_740_991.0;
+        for (ms, expected) in [
+            (0.0, 0),
+            (-0.0, 0),
+            (1_796_400_000_000.0, 1_796_400_000_000),
+            (LAST, 9_007_199_254_740_991),
+        ] {
+            assert_eq!(time(ms).ok(), Some(expected), "{ms}");
+        }
+        for ms in [
+            f64::NAN,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            -1.0,
+            1.5,
+            LAST + 1.0,
+        ] {
+            assert!(time(ms).is_err(), "{ms}");
+        }
+    }
+
+    #[test]
+    fn entropy_is_sixteen_bytes() {
+        assert_eq!(entropy(&[7; 16]).ok(), Some([7; 16]));
+        for length in [0, 15, 17] {
+            assert!(entropy(&vec![7; length]).is_err(), "{length}");
+        }
+    }
+
+    #[test]
+    fn a_request_that_is_malformed_says_so() {
+        let Err(Error(e)) = request::<Vec<u8>>("{") else {
+            panic!("it is not a list");
+        };
+        assert!(
+            e.message.starts_with("malformed request: "),
+            "{}",
+            e.message
+        );
+        // What JavaScript reads (web/src/lib/core/index.ts).
+        let json: serde_json::Value = serde_json::from_str(&json(&e).ok().unwrap()).unwrap();
+        assert_eq!(json["code"], "invalid_request");
+        assert_eq!(json["message"], e.message.as_str());
+        assert!(json["detail"].is_object());
+    }
+
+    #[test]
+    fn files_are_given_in_the_order_they_were_added() {
+        let mut files = ProjectFiles::new();
+        files.add("a", b"1");
+        files.add("b", b"");
+        assert_eq!(files.0.len(), 2);
+        assert_eq!(files.0[0].bytes, b"1");
+        assert_eq!(files.0[1].path, "b");
+    }
+}

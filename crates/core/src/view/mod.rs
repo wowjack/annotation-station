@@ -253,5 +253,41 @@ mod tests {
         ] {
             assert!(bad.validate(&fields()).is_err(), "{bad:?}");
         }
+        for size in [1, 500] {
+            let view = change(&|v| v.page_size = size);
+            view.validate(&fields()).unwrap();
+        }
+    }
+
+    #[test]
+    fn units_are_grouped_and_put_in_order_by_five_fields_at_most() {
+        let base: View = serde_json::from_str(EXAMPLE).unwrap();
+        let fields: Vec<String> = (0..=MAX_KEYS).map(|i| format!("f{i}")).collect();
+        let base = View {
+            order: Order::Source {},
+            group_by: Vec::new(),
+            filters: Vec::new(),
+            ..base
+        };
+        for n in [MAX_KEYS, MAX_KEYS + 1] {
+            let some = fields.iter().take(n);
+            let grouped = View {
+                group_by: some.clone().cloned().collect(),
+                ..base.clone()
+            };
+            let keys = some.map(|field| SortKey {
+                field: field.clone(),
+                descending: false,
+            });
+            let sorted = View {
+                order: Order::Sorted {
+                    keys: keys.collect(),
+                },
+                ..base.clone()
+            };
+            for view in [grouped, sorted] {
+                assert_eq!(view.validate(&fields).is_ok(), n == MAX_KEYS, "{view:?}");
+            }
+        }
     }
 }

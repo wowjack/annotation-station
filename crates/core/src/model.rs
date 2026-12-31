@@ -238,6 +238,7 @@ pub struct Dataset {
     fields: Vec<String>,
     units: Vec<Unit>,
     index: BTreeMap<UnitId, usize>,
+    columns: BTreeMap<String, usize>,
 }
 
 impl Dataset {
@@ -271,8 +272,10 @@ impl Dataset {
     /// The same without the checks, for units taken from datasets that passed them.
     pub(crate) fn indexed(fields: Vec<String>, units: Vec<Unit>) -> Self {
         let places = units.iter().enumerate().map(|(i, u)| (u.id.clone(), i));
+        let columns = fields.iter().enumerate().map(|(i, f)| (f.clone(), i));
         Self {
             index: places.collect(),
+            columns: columns.collect(),
             fields,
             units,
         }
@@ -285,7 +288,7 @@ impl Dataset {
 
     /// Where a field's value is in [`Unit::values`].
     pub fn field_index(&self, name: &str) -> Option<usize> {
-        self.fields.iter().position(|f| f == name)
+        self.columns.get(name).copied()
     }
 
     /// In source order.
@@ -392,6 +395,39 @@ mod tests {
         assert!(
             Dataset::new(fields(&["a"]), vec![unit("u1", &["1"]), unit("u1", &["2"])]).is_err()
         );
+    }
+
+    #[test]
+    fn the_limit_of_values_counts_units_times_fields() {
+        check_size(1000, MAX_VALUES / 1000).unwrap();
+        let e = check_size(1000, MAX_VALUES / 1000 + 1).unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+        assert!(check_size(MAX_UNITS, usize::MAX).is_err());
+        check_size(0, usize::MAX).unwrap();
+    }
+
+    #[test]
+    fn the_number_of_a_copy_is_zero_or_has_nine_digits() {
+        for n in [0, 100_000_000, 999_999_999] {
+            assert_eq!(CopyNumber::try_from(n).map(u32::from), Ok(n));
+        }
+        for n in [1, 99_999_999, 1_000_000_000, u32::MAX] {
+            assert!(CopyNumber::try_from(n).is_err(), "{n}");
+        }
+    }
+
+    #[test]
+    fn texts_have_a_length_in_characters_and_no_control_characters() {
+        let ok = |s: &str, multiline| check_text("it", s, 1, 3, multiline).is_ok();
+        assert!(ok("é", false) && ok("ééé", false) && !ok("éééé", false));
+        assert!(!ok("", false) && !ok(" ", false) && !ok("\n\n", true));
+        assert!(check_text("it", "", 0, 3, false).is_ok());
+        for line in ["a\n", "a\r", "a\t"] {
+            assert!(ok(line, true) && !ok(line, false), "{line:?}");
+        }
+        for control in ["a\0", "a\u{1b}", "a\u{7f}", "a\u{85}"] {
+            assert!(!ok(control, true) && !ok(control, false), "{control:?}");
+        }
     }
 
     #[test]

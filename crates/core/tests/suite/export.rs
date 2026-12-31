@@ -608,6 +608,101 @@ fn a_project_folder_zipped_by_hand_is_a_bundle() {
     }
 }
 
+/// The archive with every `from` in it replaced, where the names of its entries are. Both have the
+/// same length: names that nobody can write have to be put there afterwards.
+fn renamed(mut zip: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
+    assert_eq!(from.len(), to.len());
+    let places: Vec<usize> = (0..zip.len() - from.len())
+        .filter(|at| zip[*at..].starts_with(from))
+        .collect();
+    assert!(places.len() >= 2, "a name is there twice for each file");
+    for at in places {
+        zip[at..at + to.len()].copy_from_slice(to);
+    }
+    zip
+}
+
+/// What is around the files must be the name of a folder, or `./` for where one is.
+#[test]
+fn the_folder_around_the_files_leads_nowhere_else() {
+    let files = folder();
+    let within = |around: &str| {
+        let paths = files.iter().map(|f| format!("{around}{}", f.path));
+        let paths: Vec<String> = paths.collect();
+        let bytes = files.iter().map(|f| f.bytes.as_slice());
+        zip(&(paths.iter().map(String::as_str).zip(bytes)).collect::<Vec<_>>())
+    };
+    for around in ["./", "a..b/", ".../", "C:/"] {
+        let read = bundle::unpack(&within(around)).unwrap();
+        assert_eq!(read.project.files(), files, "{around:?}");
+    }
+    for around in ["../", "/", "a\\b/", "..\\/", "a\u{1}/", "a\0/", "a\n/"] {
+        let e = bundle::unpack(&within(around)).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidFile, "{around:?}");
+        assert!(e.message.contains("not part of a project"), "{e:?}");
+    }
+}
+
+/// Some systems write names in other encodings than UTF-8. Two folders are two all the same.
+#[test]
+fn folders_whose_names_cannot_be_read_are_not_taken_for_one() {
+    let files = folder();
+    let within = |folders: [&str; 2]| {
+        let paths = files.iter().enumerate();
+        let paths = paths.map(|(i, f)| format!("{}/{}", folders[i.min(1)], f.path));
+        let paths: Vec<String> = paths.collect();
+        let bytes = files.iter().map(|f| f.bytes.as_slice());
+        zip(&(paths.iter().map(String::as_str).zip(bytes)).collect::<Vec<_>>())
+    };
+    let one = renamed(within(["Cafe", "Cafe"]), b"Cafe/", b"Caf\x82/");
+    assert_eq!(bundle::unpack(&one).unwrap().project.files(), files);
+    let two = renamed(within(["Cafe", "Cafo"]), b"Cafe/", b"Caf\x82/");
+    let two = renamed(two, b"Cafo/", b"Caf\x83/");
+    let e = bundle::unpack(&two).unwrap_err();
+    assert!(e.message.contains("not part of a project"), "{e:?}");
+}
+
+#[test]
+fn links_encrypted_files_and_repeated_names_are_refused() {
+    let files = folder();
+    let refused = |bytes: Vec<u8>| {
+        let e = bundle::unpack(&bytes).unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidFile, "{e:?}");
+        e.message
+    };
+    let all: Vec<(&str, &[u8])> = (files.iter())
+        .map(|f| (f.path.as_str(), f.bytes.as_slice()))
+        .collect();
+
+    // A link that is called what a folder is.
+    let options = SimpleFileOptions::default();
+    let mut linked = ZipWriter::new(Cursor::new(Vec::new()));
+    linked.add_symlink("dataX", "/etc", options).unwrap();
+    for (path, bytes) in &all {
+        linked.start_file(*path, options).unwrap();
+        linked.write_all(bytes).unwrap();
+    }
+    let linked = linked.finish().unwrap().into_inner();
+    let message = refused(renamed(linked, b"dataX", b"data/"));
+    assert!(message.contains("not a file"), "{message}");
+
+    // The bit that says that a file is encrypted, in both headers of the first.
+    let mut encrypted = zip(&all);
+    let central = encrypted.windows(4).position(|w| w == b"PK\x01\x02");
+    encrypted[6] |= 1;
+    encrypted[central.unwrap() + 8] |= 1;
+    let message = refused(encrypted);
+    assert!(message.contains("assword"), "{message}");
+
+    let mut twice = all.clone();
+    twice.push(("coders/ana-0002.json", all[2].1));
+    refused(renamed(zip(&twice), b"ana-0002", b"ana-0001"));
+    let mut files = files.clone();
+    files.push(files[2].clone());
+    let e = bundle::pack_as_is(&files).unwrap_err();
+    assert!(e.message.contains("uplicate"), "{e:?}");
+}
+
 #[test]
 fn every_file_of_a_bundle_must_be_valid() {
     let files = folder();
@@ -635,7 +730,7 @@ fn every_file_of_a_bundle_must_be_valid() {
         (
             DATA,
             text(1).replace("p_0000000001", "p_0000000002"),
-            ErrorCode::InvalidFile,
+            ErrorCode::WrongProject,
             "belongs to the project p_0000000002",
         ),
         (

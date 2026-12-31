@@ -14,6 +14,7 @@ use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
+use crate::data::MAX_BATCHES;
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::export::{self, Origin};
 use crate::format::{ProjectFile, batch, coder, project};
@@ -34,6 +35,9 @@ pub struct Bundle {
     pub origin: Option<Origin>,
 }
 
+/// The most of a `project.json` that is read only to see whether a newer version wrote it.
+const MAX_NEWER_BYTES: u64 = 2 * 1024 * 1024;
+
 /// The limits, so that tests can check them without half a gigabyte of data.
 #[derive(Debug, Clone, Copy)]
 struct Limits {
@@ -47,26 +51,30 @@ const LIMITS: Limits = Limits {
 };
 
 /// What systems add to a folder when they show or zip it. Never read.
-fn is_litter(path: &str) -> bool {
-    path.starts_with("__MACOSX/")
+fn is_litter(path: &[u8]) -> bool {
+    path.starts_with(b"__MACOSX/")
         || matches!(
-            path.rsplit('/').next(),
-            Some(".DS_Store" | "Thumbs.db" | "desktop.ini")
+            path.rsplit(|b| *b == b'/').next(),
+            Some(b".DS_Store" | b"Thumbs.db" | b"desktop.ini")
         )
 }
 
-/// The folder around the project's files, as `"<name>/"`, or nothing if they are at the top.
-fn folder_around(paths: &[String]) -> String {
-    if paths.iter().any(|p| p == project::PATH) {
-        return String::new();
+/// The folder around the project's files, as `<name>/`, or nothing if they are at the top. In
+/// bytes, as the archive has them: the name can be in any encoding.
+fn folder_around(paths: &[Vec<u8>]) -> &[u8] {
+    if paths.iter().any(|p| p == project::PATH.as_bytes()) {
+        return b"";
     }
-    paths
-        .iter()
-        .filter(|p| !is_litter(p))
-        .filter_map(|p| p.strip_suffix(project::PATH))
-        .find(|folder| folder.find('/') == Some(folder.len().wrapping_sub(1)))
-        .unwrap_or_default()
-        .to_owned()
+    let folders = (paths.iter().filter(|p| !is_litter(p)))
+        .filter_map(|p| p.strip_suffix(project::PATH.as_bytes()));
+    let mut named = folders.filter(|folder| folder.strip_suffix(b"/").is_some_and(is_folder_name));
+    named.next().unwrap_or_default()
+}
+
+/// Whether this is what one folder can be called: not a path, nor what leads out of where it is.
+fn is_folder_name(name: &[u8]) -> bool {
+    let separates = |b: &u8| matches!(b, b'/' | b'\\') || b.is_ascii_control();
+    !name.is_empty() && name != b".." && !name.iter().any(separates)
 }
 
 fn damaged(e: impl std::fmt::Display) -> CoreError {
@@ -76,7 +84,7 @@ fn damaged(e: impl std::fmt::Display) -> CoreError {
 /// The checks shared by packing and unpacking, over paths and uncompressed sizes: every
 /// path is one of the folder's, and the counts and sizes are within the limits.
 fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Result<()> {
-    let mut coders = 0;
+    let (mut coders, mut batches) = (0, 0);
     let mut total: u64 = 0;
     for (path, size) in files {
         if coder::of_path(path).is_some() {
@@ -84,7 +92,9 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
             if size > limits.coder_file {
                 return Err(too_big(path));
             }
-        } else if ![project::PATH, export::PATH].contains(&path) && batch::of_path(path).is_none() {
+        } else if batch::of_path(path).is_some() {
+            batches += 1;
+        } else if ![project::PATH, export::PATH].contains(&path) {
             return Err(CoreError::invalid_file(format!(
                 "the .zip contains {:?}, which is not part of a project",
                 truncate(path)
@@ -95,6 +105,11 @@ fn check<'a>(files: impl Iterator<Item = (&'a str, u64)>, limits: Limits) -> Res
     if coders > MAX_CODERS {
         return Err(CoreError::limit(format!(
             "the .zip has {coders} coder files; at most {MAX_CODERS} are allowed"
+        )));
+    }
+    if batches > MAX_BATCHES {
+        return Err(CoreError::limit(format!(
+            "the .zip has {batches} data files; at most {MAX_BATCHES} are allowed"
         )));
     }
     if total > limits.total {
@@ -168,25 +183,27 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
         return Err(damaged("two files have the same name"));
     }
     // Everything the archive declares, before inflating any of it.
-    let mut names: Vec<String> = Vec::with_capacity(zip.len());
+    let mut names: Vec<Vec<u8>> = Vec::with_capacity(zip.len());
     for i in 0..zip.len() {
         // The raw name: no other encoding and no extra field may rename it.
         let entry = zip.by_index(i).map_err(damaged)?;
-        names.push(String::from_utf8_lossy(entry.name_raw()).into_owned());
+        names.push(entry.name_raw().to_vec());
     }
     let folder = folder_around(&names);
     let mut declared: Vec<(usize, String, u64)> = Vec::with_capacity(zip.len());
-    for (i, name) in names.into_iter().enumerate() {
-        if is_litter(&name) {
+    for (i, name) in names.iter().enumerate() {
+        if is_litter(name) {
             continue;
         }
         let entry = zip.by_index(i).map_err(damaged)?;
-        // What is outside the folder keeps its name, which is then not one of a project.
-        let path = name.strip_prefix(&folder).unwrap_or(&name).to_owned();
-        if entry.is_dir() && matches!(path.as_str(), "" | "data/" | "coders/") {
+        // What is outside the folder keeps its name, which is then not one of a project. Those are
+        // ASCII, so what is not UTF-8 is none either.
+        let path = String::from_utf8_lossy(name.strip_prefix(folder).unwrap_or(name)).into_owned();
+        let of_project = matches!(path.as_str(), "" | "data/" | "coders/");
+        if entry.is_dir() && !entry.is_symlink() && of_project {
             continue;
         }
-        if !entry.is_file() {
+        if !entry.is_file() || entry.is_symlink() {
             return Err(CoreError::invalid_file(format!(
                 "the .zip contains {:?}, which is not a file",
                 truncate(&path)
@@ -196,7 +213,7 @@ fn read(bytes: &[u8], limits: Limits) -> Result<Vec<ProjectFile>> {
     }
     let sizes = declared.iter().map(|(_, p, size)| (p.as_str(), *size));
     if let Err(e) = check(sizes, limits) {
-        return Err(of_newer_version(&mut zip, &declared, limits).unwrap_or(e));
+        return Err(of_newer_version(&mut zip, &declared).unwrap_or(e));
     }
 
     let mut left = limits.total;
@@ -239,14 +256,16 @@ fn inflate(zip: &mut ZipArchive<Cursor<&[u8]>>, i: usize, limit: u64) -> Result<
 }
 
 /// That a newer version made the bundle, if its `project.json` says so. Such a bundle can have other
-/// paths and sizes, and this is why.
+/// paths and sizes, and this is why. The bundle is already refused, so little is read for that.
 fn of_newer_version(
     zip: &mut ZipArchive<Cursor<&[u8]>>,
     declared: &[(usize, String, u64)],
-    limits: Limits,
 ) -> Option<CoreError> {
-    let (i, path, _) = declared.iter().find(|(_, path, _)| path == project::PATH)?;
-    let bytes = inflate(zip, *i, limits.total).ok()??;
+    let (i, path, size) = declared.iter().find(|(_, path, _)| path == project::PATH)?;
+    if *size > MAX_NEWER_BYTES {
+        return None;
+    }
+    let bytes = inflate(zip, *i, MAX_NEWER_BYTES).ok()??;
     let e = project::parse(&bytes).err()?;
     (e.code == ErrorCode::NewerVersion).then(|| e.in_file(path))
 }
@@ -329,6 +348,38 @@ mod tests {
                 "{e:?}"
             );
         }
+    }
+
+    /// What a newer version made is told by `project.json`, which is small: one that is not is not
+    /// inflated for that, whatever it declares.
+    #[test]
+    fn a_huge_project_json_is_not_read_to_see_its_version() {
+        let project = |padding: usize| {
+            let newer = r#"{"format":"annotation-station/project","version":"99.0"}"#;
+            let padding = " ".repeat(padding);
+            zip(&[
+                (project::PATH, format!("{newer}{padding}").into_bytes()),
+                ("media/1.png", Vec::new()),
+            ])
+        };
+        let refused = |bytes: &[u8]| read(bytes, LIMITS).unwrap_err().code;
+        assert_eq!(refused(&project(1000)), ErrorCode::NewerVersion);
+        assert_eq!(refused(&project(3_000_000)), ErrorCode::InvalidFile);
+        let lie = lie_about_sizes(project(3_000_000), 100);
+        assert_eq!(refused(&lie), ErrorCode::InvalidFile);
+    }
+
+    #[test]
+    fn too_many_data_files_are_refused_before_any_is_read() {
+        let batches = |n: usize| {
+            let names: Vec<String> = (0..n).map(|i| format!("data/d_{i:010}.json")).collect();
+            let files = names.iter().map(|name| (name.as_str(), Vec::new()));
+            zip(&files.collect::<Vec<_>>())
+        };
+        assert!(read(&batches(MAX_BATCHES), SMALL).is_ok());
+        let e = read(&batches(MAX_BATCHES + 1), SMALL).unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+        assert!(e.message.contains("101 data files"), "{}", e.message);
     }
 
     #[test]

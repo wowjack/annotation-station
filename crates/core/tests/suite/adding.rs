@@ -9,6 +9,7 @@ use crate::common::{entropy, found, page, run};
 use annotation_station_core::error::Result;
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::batch::Batch;
+use annotation_station_core::ids::UnitId;
 use annotation_station_core::import::{Adding, ImportJob};
 use annotation_station_core::model::MAX_UNITS;
 use annotation_station_core::options::Options;
@@ -387,6 +388,46 @@ fn a_project_has_no_more_than_its_limits_allow() {
     }
     let refused = Table("id\nz\n", &["id"]).add_to(&s, KEEP, 300).unwrap_err();
     assert!(refused.message.contains("at most 100"), "{refused}");
+}
+
+/// The entropy can be the same again, as after going back to an earlier state.
+#[test]
+fn a_batch_gets_an_id_that_no_other_has() {
+    let s = made_from(FIRST);
+    let again = |s: &Session, id: &str, now: u64| {
+        let text = format!("id\n{id}\n");
+        let (job, options) = Table(&text, &["id"]).job();
+        job.add_to(s, "long-table", &options, KEEP, now, entropy(7))
+    };
+    let with = |s: &Session, id: &str, now: u64| {
+        let files = again(s, id, now).unwrap();
+        opened(Project::read(&files).unwrap(), s, now)
+    };
+    let one = with(&s, "x", 10);
+    let two = with(&one, "y", 20);
+    assert_eq!(two.project().data.batches().len(), 3);
+    assert_eq!(two.dataset().len(), s.dataset().len() + 2);
+    let refused = again(&two, "z", 30).unwrap_err();
+    assert!(refused.message.contains("try again"), "{refused}");
+}
+
+/// The hash of the file comes before the id of each row, and the id still has its limit.
+#[test]
+fn ids_with_the_hash_of_their_file_have_the_limit_of_all_ids() {
+    let s = made_from(Table("text\none\n", &[]));
+    // `<hash of the file>|r2|<question>`
+    let around = "00000000|r2|".len();
+    let add = |question: usize| {
+        let question = "q".repeat(question);
+        let text = format!("{question}\nyes\n");
+        let job = ImportJob::new("table.csv", text.into_bytes(), 1).unwrap();
+        let options = serde_json::from_value(json!({"question_columns": [question]})).unwrap();
+        job.preview("wide-table", &options).unwrap();
+        job.add_to(&s, "wide-table", &options, KEEP, 10, entropy(3))
+    };
+    add(UnitId::MAX_BYTES - around).unwrap();
+    let refused = add(UnitId::MAX_BYTES - around + 1).unwrap_err();
+    assert!(refused.message.contains("1–500 bytes"), "{refused}");
 }
 
 #[test]

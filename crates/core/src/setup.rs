@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CoreError, Result};
-use crate::format::json::{exactly, unique_map};
+use crate::format::json::{Strict, exactly, unique_map};
 use crate::ids::{CodeId, CodebookId};
 use crate::model::{MAX_CODER_NAME, check_text};
 use crate::options::Options;
@@ -79,7 +79,7 @@ pub struct CodesColumn {
     #[cfg_attr(feature = "typegen", ts(as = "BTreeMap<String, CodeId>"))]
     pub names: BTreeMap<String, CodeId>,
     /// The codebook whose codes the names are; the original one if absent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "Strict::read", skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typegen", ts(optional))]
     pub codebook: Option<CodebookId>,
 }
@@ -132,8 +132,12 @@ impl Setup {
                 "at least one field is shown, and at least one in tables",
             ));
         }
+        // Each field can be shown, and there can be very many.
+        let known: BTreeSet<&String> = fields.iter().collect();
         for shown in &self.show {
-            check_field(&shown.field, fields)?;
+            if !known.contains(&shown.field) {
+                check_field(&shown.field, fields)?;
+            }
             check_text("A renderer id", &shown.renderer, 1, 100, false)?;
         }
         if let Some(codes) = &self.codes {
@@ -212,6 +216,34 @@ mod tests {
             let mut bad = base.clone();
             change(&mut bad);
             assert!(bad.validate(&fields()).is_err(), "change {i}");
+        }
+        // The limits themselves are fine, and what is one over them is not. Characters count, not
+        // bytes.
+        type Set = fn(&mut Setup, usize);
+        let limits: [(Set, usize, usize); 4] = [
+            (|s, n| s.page_size = n as u32, 10, 500),
+            (|s, n| codes(s).separator = "·".repeat(n), 1, MAX_SEPARATOR),
+            (|s, n| codes(s).label = "é".repeat(n), 1, MAX_CODER_NAME),
+            (
+                |s, n| {
+                    let keys = ["who", "text", "labels", "a", "b", "c"].map(String::from);
+                    s.group_by = keys.into_iter().take(n).collect();
+                },
+                0,
+                5,
+            ),
+        ];
+        let mut many = fields();
+        many.extend(["a", "b", "c"].map(String::from));
+        for (i, (set, least, most)) in limits.iter().enumerate() {
+            let with = |n: usize| {
+                let mut setup = base.clone();
+                set(&mut setup, n);
+                setup.validate(&many).is_ok()
+            };
+            assert!(with(*least) && with(*most), "limit {i}");
+            assert!(!with(most + 1), "limit {i}");
+            assert!(*least == 0 || !with(least - 1), "limit {i}");
         }
     }
 

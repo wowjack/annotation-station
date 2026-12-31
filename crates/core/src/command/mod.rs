@@ -19,9 +19,7 @@ use crate::codebooks::{MergeChoice, NodeSays};
 use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Comment, CommentedOn, Said};
 use crate::format::json::{double_option, exactly};
-use crate::ids::{
-    BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, other_half,
-};
+use crate::ids::{BatchId, CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId, fresh};
 use crate::merge::{Effective, Won, coding_codebook};
 use crate::model::{Color, MAX_CODER_NAME, NodeKind, Reg, Stamp, check_text};
 use crate::recheck::{self, CodeChange, News};
@@ -286,11 +284,7 @@ impl<'a> Plan<'a> {
 
     /// A fresh id from either half of the entropy that nothing uses yet.
     fn fresh<T>(&self, make: impl Fn(&[u8; 16]) -> T, taken: impl Fn(&T) -> bool) -> Result<T> {
-        [self.entropy, other_half(&self.entropy)]
-            .iter()
-            .map(make)
-            .find(|id| !taken(id))
-            .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
+        fresh(&self.entropy, make, taken)
     }
 
     /// Each of these units once; an error if one of them does not count.

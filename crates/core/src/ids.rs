@@ -36,6 +36,19 @@ pub(crate) fn other_half(entropy: &[u8; 16]) -> [u8; 16] {
     [i, j, k, l, m, n, o, p, a, b, c, d, e, f, g, h]
 }
 
+/// An id from either half of the entropy that is not `taken`.
+pub(crate) fn fresh<T>(
+    entropy: &[u8; 16],
+    make: impl Fn(&[u8; 16]) -> T,
+    taken: impl Fn(&T) -> bool,
+) -> Result<T> {
+    [*entropy, other_half(entropy)]
+        .iter()
+        .map(make)
+        .find(|id| !taken(id))
+        .ok_or_else(|| CoreError::invalid_request("the new id is already in use; try again"))
+}
+
 fn is_suffix(s: &str) -> bool {
     s.len() == SUFFIX_LEN && s.bytes().all(|b| CROCKFORD.contains(&b))
 }

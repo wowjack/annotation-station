@@ -58,6 +58,13 @@ impl Data {
                 batches.len()
             )));
         }
+        let mut ids = BTreeSet::new();
+        if let Some(twice) = batches.iter().find(|b| !ids.insert(&b.id)) {
+            return Err(CoreError::invalid_file(format!(
+                "the project has the batch {} twice",
+                twice.id
+            )));
+        }
         let all = Arc::clone(&first.dataset);
         let mut data = Self { batches, all };
         if data.batches.len() > 1 {

@@ -148,7 +148,7 @@ Exceeding a limit is an error that names the limit; nothing is truncated silentl
 |---|---|
 | Source file accepted by an importer | 50 MB (50 × 2^20 bytes) |
 | Table in a source file | 1 048 576 rows, 16 384 columns (a spreadsheet's limits) |
-| Cells read from a source file | 10 000 000, counting empty cells left of filled ones |
+| Cells read from a source file | 10 000 000, counting empty cells left of filled ones, and each empty row above filled ones as one |
 | Units in a project, those left out included | 20 000 (design target: 5 000) |
 | Values in a project (units × fields) | 10 000 000 |
 | Data files in a project | 100 |
@@ -981,8 +981,10 @@ newer version, that is the reason given, also when there are other paths.
 
 So that a project folder zipped by hand opens too, reading one
 
-- looks for the files in one folder at the top of the archive, of any name, if `project.json`
-  is not at the top itself; everything then has to be in that folder;
+- looks for the files in one folder at the top of the archive if `project.json` is not at the top
+  itself; everything then has to be in that folder. It can have any name, in any encoding, but it
+  has to be a name: not empty, not `..`, and without `\` and control characters. What some programs
+  write before every path, `./`, is fine;
 - passes over entries for that folder, `data/` and `coders/`;
 - passes over what operating systems add, without reading it: `__MACOSX/…`, and `.DS_Store`,
   `Thumbs.db` and `desktop.ini` anywhere.

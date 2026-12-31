@@ -318,7 +318,7 @@ pub struct Comment {
     /// What it says; `""` once deleted.
     pub text: String,
     /// The comment whose thread it answers; never a reply itself.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, deserialize_with = "Strict::read", skip_serializing_if = "Option::is_none")]
     pub reply_to: Option<CommentId>,
     /// The stamp of its first version, which edits keep.
     pub posted: u64,

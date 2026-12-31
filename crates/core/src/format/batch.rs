@@ -10,7 +10,7 @@ use super::json::{Layout, Strict, file as lines};
 use super::{ProjectFile, parse_versioned};
 use crate::error::{CoreError, Result};
 use crate::ids::{BatchId, CoderId, ProjectId, UnitId, truncate};
-use crate::model::{Dataset, MAX_TIME_MS, Unit, check_fields};
+use crate::model::{Dataset, MAX_TIME_MS, Unit, check_fields, check_size};
 use crate::options::Options;
 
 /// A parsed `data/<batch-id>.json`.
@@ -103,6 +103,7 @@ pub fn parse(bytes: &[u8]) -> Result<Batch> {
         )));
     }
     check_fields(&raw.fields)?;
+    check_size(raw.units.len(), raw.fields.len())?;
     let mut units = Vec::with_capacity(raw.units.len());
     for mut unit in raw.units {
         let mut values = Vec::with_capacity(raw.fields.len());

@@ -2,12 +2,14 @@
 
 use crate::common;
 use crate::common::{Pool, batch, batch_id, coder, create, project_from, run};
+use annotation_station_core::data::{Data, MAX_BATCHES};
 use annotation_station_core::error::{CoreError, ErrorCode};
 use annotation_station_core::format::ProjectFile;
 use annotation_station_core::format::coder::RowVersion;
 use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
+use annotation_station_core::setup::Setup;
 use serde_json::json;
 
 /// Two coders with some work each.
@@ -87,6 +89,7 @@ fn a_problem_with_one_file_refuses_all() {
         e.message.contains("belongs to the project p_0000000002"),
         "{e:?}"
     );
+    assert_eq!(e.code, ErrorCode::WrongProject);
     assert_eq!(e.detail["file"], "data/d_0000000002.json");
 }
 
@@ -108,6 +111,40 @@ fn two_comments_with_the_same_id_are_refused() {
     assert_eq!(e.code, ErrorCode::InvalidFile);
     let expected = format!("two comments have the id {first}, and one of them is by bo-");
     assert!(e.message.starts_with(&expected), "{e:?}");
+}
+
+/// The time it takes to put data together grows with the fields, not with their square: this test
+/// would take minutes.
+#[test]
+fn many_fields_in_many_data_files_are_put_together_quickly() {
+    let fields: Vec<String> = (0..60_000).map(|i| format!("field {i}")).collect();
+    let fields: Vec<&str> = fields.iter().map(String::as_str).collect();
+    let batches = [1, 2].map(|n| {
+        let values = vec![n.to_string(); fields.len()];
+        batch(n, &fields, [("u1".to_owned(), values)].into_iter())
+    });
+    let data = Data::new(batches.to_vec()).unwrap();
+    let unit = &data.all().units()[0];
+    assert!(unit.values.iter().all(|v| v == "2"));
+    assert_eq!(data.values(&batches[0], &unit.id), vec!["1"; fields.len()]);
+    let setup = Setup::default_for(data.all().fields());
+    setup.validate(data.all().fields()).unwrap();
+}
+
+#[test]
+fn a_project_has_at_most_a_hundred_data_files() {
+    let with = |n: usize| {
+        let batches = (1..=n as u64).map(|i| batch(i, &["text"], std::iter::empty()));
+        Data::new(batches.collect())
+    };
+    assert_eq!(with(MAX_BATCHES).unwrap().batches().len(), 100);
+    let e = with(MAX_BATCHES + 1).unwrap_err();
+    assert_eq!(e.code, ErrorCode::LimitExceeded);
+
+    let twice = [1, 2, 1].map(|i| batch(i, &["text"], std::iter::empty()));
+    let e = Data::new(twice.to_vec()).unwrap_err();
+    assert_eq!(e.code, ErrorCode::InvalidFile);
+    assert!(e.message.contains("the batch d_0000000001 twice"), "{e:?}");
 }
 
 /// Limits that concern all data files together are checked before anything is put together.

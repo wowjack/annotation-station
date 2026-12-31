@@ -11,8 +11,11 @@ use crate::error::{CoreError, Result};
 pub const MAX_ROWS: usize = 1_048_576;
 /// Columns in a table: the most a spreadsheet can hold.
 pub const MAX_COLUMNS: usize = 16_384;
-/// Cells read from one source file, counting empty cells left of filled ones.
+/// Cells read from one source file, counting empty cells left of filled ones, and empty rows above
+/// filled ones as one each: that is the memory they take.
 pub const MAX_CELLS: usize = 10_000_000;
+/// Cells of one table that a warning names. Of the others it says how many they are.
+pub const MAX_WARNINGS: usize = 100;
 
 /// One sheet, or the whole of a CSV or TSV file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,37 +80,116 @@ pub fn read(file: &SourceFile) -> Result<Tables> {
     }
 }
 
-/// Counts cells against [`MAX_CELLS`] and positions against the spreadsheet limits.
-struct Budget<'a> {
-    label: &'a str,
+/// Counts the cells of a file against [`MAX_CELLS`] and positions against the spreadsheet limits.
+struct Budget {
     cells: usize,
 }
 
-impl Budget<'_> {
-    /// Accounts for a cell in 1-based `row` that makes the row `columns` long, adding
-    /// `added` cells to the total.
-    fn take(&mut self, row: usize, columns: usize, added: usize) -> Result<()> {
+impl Budget {
+    fn new() -> Self {
+        Self { cells: 0 }
+    }
+
+    /// Accounts for a cell in 1-based `row` of the table called `label` that makes the row `columns`
+    /// long, adding `added` cells to the total.
+    fn take(&mut self, label: &str, row: usize, columns: usize, added: usize) -> Result<()> {
         if row > MAX_ROWS {
             return Err(CoreError::limit(format!(
-                "{} has more than {MAX_ROWS} rows, the most a spreadsheet can hold",
-                self.label
+                "{label} has more than {MAX_ROWS} rows, the most a spreadsheet can hold"
             )));
         }
         if columns > MAX_COLUMNS {
             return Err(CoreError::limit(format!(
-                "row {row} of {} has more than {MAX_COLUMNS} columns, the most a spreadsheet can hold",
-                self.label
+                "row {row} of {label} has more than {MAX_COLUMNS} columns, the most a spreadsheet can hold"
             ))
             .with("row", row));
         }
         self.cells = self.cells.saturating_add(added);
         if self.cells > MAX_CELLS {
             return Err(CoreError::limit(format!(
-                "{} has more than {MAX_CELLS} cells (counting empty cells left of filled ones)",
-                self.label
+                "{label} has more than {MAX_CELLS} cells (counting empty cells left of filled ones and empty rows above them)"
             )));
         }
         Ok(())
+    }
+}
+
+/// A sheet while it is read.
+struct Sheet {
+    table: RawTable,
+    /// Cells with errors that no warning names.
+    unnamed: usize,
+}
+
+impl Sheet {
+    fn new(name: String, label: String) -> Self {
+        let table = RawTable {
+            name,
+            label,
+            rows: Vec::new(),
+            warnings: Vec::new(),
+        };
+        Self { table, unnamed: 0 }
+    }
+
+    /// Puts what is in a cell where it is; both numbers start at 0.
+    fn put(
+        &mut self,
+        budget: &mut Budget,
+        row: usize,
+        column: usize,
+        value: &DataRef,
+    ) -> Result<()> {
+        let RawTable {
+            label,
+            rows,
+            warnings,
+            ..
+        } = &mut self.table;
+        let mut problem = None;
+        let text = cell_text(value, &mut |p| problem = Some(p));
+        if let Some(problem) = problem {
+            budget.take(label, row + 1, column + 1, 1)?;
+            if warnings.len() < MAX_WARNINGS {
+                let at = column_letters(column);
+                warnings.push(format!(
+                    "{at}{} on {label} {problem}; it was imported as empty",
+                    row + 1
+                ));
+            } else {
+                self.unnamed += 1;
+            }
+        }
+        if text.is_empty() {
+            return Ok(());
+        }
+        let length = rows.get(row).map_or(0, Vec::len);
+        let above = row.saturating_sub(rows.len());
+        let added = (column + 1).saturating_sub(length) + above;
+        budget.take(label, row + 1, column + 1, added)?;
+        if rows.len() <= row {
+            rows.resize_with(row + 1, Vec::new);
+        }
+        if let Some(cells) = rows.get_mut(row) {
+            if cells.len() <= column {
+                cells.resize_with(column + 1, String::new);
+            }
+            if let Some(slot) = cells.get_mut(column) {
+                *slot = text;
+            }
+        }
+        Ok(())
+    }
+
+    fn done(self) -> RawTable {
+        let mut table = self.table;
+        if self.unnamed > 0 {
+            table.warnings.push(format!(
+                "{} more cells on {} contain errors; they were imported as empty",
+                self.unnamed, table.label
+            ));
+        }
+        table
     }
 }
 
@@ -135,10 +217,7 @@ fn read_delimited(file: &SourceFile, delimiter: u8) -> Result<Tables> {
         .from_reader(bytes);
     let mut record = csv::ByteRecord::new();
     let mut rows: Vec<Vec<String>> = Vec::new();
-    let mut budget = Budget {
-        label: &file.name,
-        cells: 0,
-    };
+    let mut budget = Budget::new();
     loop {
         let before = usize::try_from(reader.position().byte()).unwrap_or(usize::MAX);
         let more = reader.read_byte_record(&mut record).map_err(|e| {
@@ -149,8 +228,9 @@ fn read_delimited(file: &SourceFile, delimiter: u8) -> Result<Tables> {
             break;
         }
         // The reader skips blank lines; they are rows of the table all the same.
-        let row = rows.len() + blank_lines_before(bytes, before) + 1;
-        budget.take(row, record.len(), record.len())?;
+        let blank = blank_lines_before(bytes, before);
+        let row = rows.len() + blank + 1;
+        budget.take(&file.name, row, record.len(), record.len() + blank)?;
         rows.resize_with(row - 1, Vec::new);
         let cells = record
             .iter()
@@ -204,51 +284,18 @@ fn read_xlsx(file: &SourceFile) -> Result<Tables> {
     };
     let mut workbook: Xlsx<_> = Xlsx::new(Cursor::new(&file.bytes)).map_err(|e| unreadable(&e))?;
     let mut tables = Vec::new();
-    let mut budget_cells = 0;
+    let mut budget = Budget::new();
     for name in workbook.sheet_names() {
         let label = format!("sheet {name:?} of {}", file.name);
-        let mut budget = Budget {
-            label: &label,
-            cells: budget_cells,
-        };
-        let mut rows: Vec<Vec<String>> = Vec::new();
-        let mut warnings = Vec::new();
         let mut reader = workbook
             .worksheet_cells_reader(&name)
             .map_err(|e| unreadable(&e))?;
+        let mut sheet = Sheet::new(name, label);
         while let Some(cell) = reader.next_cell().map_err(|e| unreadable(&e))? {
-            let (r, c) = cell.get_position();
-            let (row, column) = (r as usize + 1, c as usize);
-            let text = cell_text(cell.get_value(), &mut |problem| {
-                warnings.push(format!(
-                    "{}{row} on {label} {problem}; it was imported as empty",
-                    column_letters(column)
-                ));
-            });
-            if text.is_empty() {
-                continue;
-            }
-            let length = rows.get(row - 1).map_or(0, Vec::len);
-            budget.take(row, column + 1, (column + 1).saturating_sub(length))?;
-            if rows.len() < row {
-                rows.resize_with(row, Vec::new);
-            }
-            if let Some(cells) = rows.get_mut(row - 1) {
-                if cells.len() <= column {
-                    cells.resize_with(column + 1, String::new);
-                }
-                if let Some(slot) = cells.get_mut(column) {
-                    *slot = text;
-                }
-            }
+            let (row, column) = cell.get_position();
+            sheet.put(&mut budget, row as usize, column as usize, cell.get_value())?;
         }
-        budget_cells = budget.cells;
-        tables.push(RawTable {
-            name,
-            label,
-            rows,
-            warnings,
-        });
+        tables.push(sheet.done());
     }
     Ok(Tables {
         kind: Kind::Workbook,
@@ -424,6 +471,60 @@ mod tests {
         assert!(csv(tall.as_bytes()).unwrap_err().message.contains("rows"));
         let many = (",".repeat(9_999) + "\n").repeat(1001);
         assert!(csv(many.as_bytes()).unwrap_err().message.contains("cells"));
+    }
+
+    /// A row takes memory even if nothing is in it.
+    #[test]
+    fn empty_rows_above_filled_ones_count_as_cells() {
+        let mut budget = Budget::new();
+        let mut sheet = Sheet::new("s".into(), "sheet \"s\"".into());
+        let x = DataRef::SharedString("x");
+        sheet.put(&mut budget, 0, 1, &x).unwrap();
+        assert_eq!(budget.cells, 2);
+        // Four rows without anything, then one with a cell.
+        sheet.put(&mut budget, 5, 0, &x).unwrap();
+        assert_eq!(budget.cells, 2 + 4 + 1);
+        sheet.put(&mut budget, 5, 0, &x).unwrap();
+        sheet.put(&mut budget, 3, 0, &x).unwrap();
+        assert_eq!(budget.cells, 2 + 4 + 1 + 1);
+        // One cell at the very bottom of each sheet: they are not many, but the rows are.
+        let mut budget = Budget::new();
+        let bottom = |i: usize, budget: &mut Budget| {
+            let mut sheet = Sheet::new(format!("s{i}"), format!("s{i}"));
+            sheet.put(budget, MAX_ROWS - 1, 0, &x)
+        };
+        for i in 0..9 {
+            bottom(i, &mut budget).unwrap();
+        }
+        let e = bottom(9, &mut budget).unwrap_err();
+        assert_eq!(e.code, crate::error::ErrorCode::LimitExceeded);
+        assert!(e.message.contains("s9 has more than"), "{}", e.message);
+    }
+
+    #[test]
+    fn cells_with_errors_count_and_only_the_first_are_named() {
+        let mut budget = Budget::new();
+        let mut sheet = Sheet::new("s".into(), "sheet \"s\"".into());
+        let error = DataRef::Error(CellErrorType::Div0);
+        for row in 0..MAX_WARNINGS + 25 {
+            sheet.put(&mut budget, row, 2, &error).unwrap();
+        }
+        assert_eq!(budget.cells, MAX_WARNINGS + 25);
+        let table = sheet.done();
+        assert!(table.rows.is_empty());
+        assert_eq!(table.warnings.len(), MAX_WARNINGS + 1);
+        assert_eq!(
+            table.warnings[0],
+            "C1 on sheet \"s\" contains the error #DIV/0!; it was imported as empty"
+        );
+        assert_eq!(
+            table.warnings[MAX_WARNINGS],
+            "25 more cells on sheet \"s\" contain errors; they were imported as empty"
+        );
+        budget.cells = MAX_CELLS;
+        let mut other = Sheet::new("t".into(), "t".into());
+        assert!(other.put(&mut budget, 0, 0, &error).is_err());
+        assert!(other.put(&mut budget, 0, 0, &DataRef::Empty).is_ok());
     }
 
     #[test]

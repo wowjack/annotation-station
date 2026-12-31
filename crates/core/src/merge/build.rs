@@ -325,26 +325,43 @@ fn resolve_codes(nodes: &Nodes, merged: &Links) -> BTreeMap<CodeId, Option<CodeI
         .collect()
 }
 
-/// Rule 8: the nearest ancestor of a node that is not deleted.
-fn displayed_parent(nodes: &Nodes, node: &Node) -> Option<GroupId> {
-    let mut at = node.parent.as_ref();
-    // The links have no cycles, so there are never more steps than nodes.
-    for _ in 0..nodes.len() {
-        let group = nodes.get(&NodeId::Group(at?.clone()))?;
-        if !group.deleted {
-            break;
-        }
-        at = group.parent.as_ref();
+/// Rule 8: for each group, itself, or its nearest ancestor that is not deleted if it is. Goes up from
+/// each only as far as nobody went before, however deep they are in one another.
+fn shown_groups(nodes: &Nodes) -> BTreeMap<GroupId, Option<GroupId>> {
+    let mut shown: BTreeMap<GroupId, Option<GroupId>> = BTreeMap::new();
+    for id in nodes.keys().filter_map(NodeId::as_group) {
+        let mut path = Vec::new();
+        let mut at = Some(id.clone());
+        // The links have no cycles, so this ends at a group that is there, or at the top.
+        let found = loop {
+            let Some(group) = at else { break None };
+            if let Some(known) = shown.get(&group) {
+                break known.clone();
+            }
+            let Some(node) = nodes.get(&NodeId::Group(group.clone())) else {
+                break None;
+            };
+            path.push(group.clone());
+            if !node.deleted {
+                break Some(group);
+            }
+            at = node.parent.clone();
+        };
+        shown.extend(path.into_iter().map(|id| (id, found.clone())));
     }
-    at.cloned()
+    shown
 }
 
 /// Rules 8 and 9: puts every live node under its displayed parent, in order. Returns the
 /// top level.
 fn place(nodes: &mut Nodes, regs: &Regs, root_order: &[NodeId]) -> Vec<NodeId> {
     let mut members: BTreeMap<Option<GroupId>, Vec<NodeId>> = BTreeMap::new();
+    let shown = shown_groups(nodes);
     for (id, node) in nodes.iter().filter(|(_, n)| n.live) {
-        let parent = displayed_parent(nodes, node);
+        let parent = node
+            .parent
+            .as_ref()
+            .and_then(|group| shown.get(group)?.clone());
         members.entry(parent).or_default().push(id.clone());
     }
     let mut roots = Vec::new();

@@ -13,7 +13,7 @@ use crate::format::ProjectFile;
 use crate::format::batch::{Batch, ImportRecipe};
 use crate::format::coder::{self, RowVersion};
 use crate::hash::fnv1a64;
-use crate::ids::{BatchId, UnitId};
+use crate::ids::{BatchId, UnitId, fresh};
 use crate::model::{Dataset, Stamp, Unit, next_stamp};
 use crate::project::Project;
 use crate::session::{Session, check_now};
@@ -273,7 +273,9 @@ pub(super) fn add(
     let project = session.project();
     let batch = Batch {
         project: project.info.project.clone(),
-        id: BatchId::generate(entropy),
+        id: fresh(entropy, BatchId::generate, |id| {
+            project.data.batch(id).is_some()
+        })?,
         added: t,
         by: Some(before.coder.clone()),
         import,

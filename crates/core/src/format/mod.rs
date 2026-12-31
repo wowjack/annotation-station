@@ -45,13 +45,17 @@ fn check_header(bytes: &[u8], kind: &str) -> Result<()> {
     let expected = format!("annotation-station/{kind}");
     match header.format.as_ref().and_then(|f| f.as_str()) {
         Some(f) if f == expected => {}
-        Some(f) if f.starts_with("annotation-station/") => {
-            return Err(CoreError::invalid_file(format!(
-                "this is an Annotation Station file of kind {:?}, not {kind:?}",
-                crate::ids::truncate(f.trim_start_matches("annotation-station/"))
-            )));
+        other => {
+            return Err(CoreError::invalid_file(
+                match other.and_then(|f| f.strip_prefix("annotation-station/")) {
+                    Some(other) => format!(
+                        "this is an Annotation Station file of kind {:?}, not {kind:?}",
+                        crate::ids::truncate(other)
+                    ),
+                    None => "not an Annotation Station file".to_owned(),
+                },
+            ));
         }
-        _ => return Err(CoreError::invalid_file("not an Annotation Station file")),
     }
     let version = header.version.as_ref().and_then(|v| v.as_str());
     match version.and_then(FormatVersion::parse) {

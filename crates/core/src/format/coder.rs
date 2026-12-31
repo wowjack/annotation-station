@@ -47,11 +47,11 @@ pub struct CoderDoc {
     #[serde(default, deserialize_with = "Strict::read")]
     pub units: BTreeMap<UnitId, UnitRegs>,
     /// Personal: their comments on codes and groups.
-    #[serde(default, deserialize_with = "code_comments")]
+    #[serde(default, deserialize_with = "unique_maps")]
     pub code_comments: BTreeMap<NodeId, Comments>,
     /// Personal: when they learned of changes of codes: for each of its registers, a register of
     /// the stamp it had.
-    #[serde(default, deserialize_with = "Strict::read")]
+    #[serde(default, deserialize_with = "unique_maps")]
     pub noticed: BTreeMap<CodeId, NoticedRegs>,
     /// Shared: what the columns of the data are for.
     #[serde(default, deserialize_with = "Strict::read")]
@@ -87,14 +87,18 @@ const NOTICED: [Part; 5] = [
     Part::Name,
 ];
 
-/// The comments on each node, no two of one with the same id.
-fn code_comments<'de, D: Deserializer<'de>>(d: D) -> Result<BTreeMap<NodeId, Comments>, D::Error> {
+/// A map whose values are maps, for `deserialize_with`: in none of them a key appears twice.
+fn unique_maps<'de, D, K, V>(d: D) -> Result<BTreeMap<K, V>, D::Error>
+where
+    D: Deserializer<'de>,
+    K: Ord + Deserialize<'de> + Display,
+    V: Strict<'de>,
+{
     #[derive(Deserialize)]
-    struct On(#[serde(deserialize_with = "Strict::read")] Comments);
-    let on_nodes = unique_map(d)?.into_iter();
-    Ok(on_nodes
-        .map(|(node, On(comments))| (node, comments))
-        .collect())
+    #[serde(bound = "V: Strict<'de>")]
+    struct Inner<V>(#[serde(deserialize_with = "Strict::read")] V);
+    let outer = unique_map(d)?.into_iter();
+    Ok(outer.map(|(key, Inner(map))| (key, map)).collect())
 }
 
 impl CoderDoc {
@@ -288,7 +292,10 @@ pub fn parse(bytes: &[u8], project: &ProjectId, data: &Data) -> Result<CoderDoc>
             format!("the file belongs to project {}, not {project}", doc.project),
         ));
     }
-    validate(&doc, data).map_err(|e| CoreError::invalid_file(e.message))?;
+    validate(&doc, data).map_err(|e| match e.code {
+        ErrorCode::LimitExceeded => e,
+        _ => CoreError::invalid_file(e.message),
+    })?;
     Ok(doc)
 }
 
@@ -716,10 +723,70 @@ pub(crate) mod tests {
         assert_eq!(parse(bare.as_bytes(), &project(), &data()).unwrap(), doc);
     }
 
+    #[test]
+    fn a_codebook_with_too_many_nodes_exceeds_a_limit() {
+        let with = |n: usize| {
+            let nodes = (0..n).map(|i| format!(r#""c_{i:010}": {{}}"#));
+            let nodes = nodes.collect::<Vec<_>>().join(",");
+            let text = format!(
+                r#"{{"format":"annotation-station/coder","version":"1.0","project":"{PROJECT}",
+                "coder":"bo-91be","name":{{"t":5,"v":"Bo"}},
+                "codebooks":{{"b_0000000000":{{"nodes":{{{nodes}}}}}}}}}"#
+            );
+            parse(text.as_bytes(), &project(), &data())
+        };
+        assert!(with(MAX_NODES).is_ok());
+        let e = with(MAX_NODES + 1).unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+        assert!(e.message.contains("more than 10000 nodes"), "{}", e.message);
+    }
+
+    /// Bytes around the JSON, and more of it after the end, are not passed over.
+    #[test]
+    fn a_file_is_one_json_value_and_nothing_else() {
+        let read = |bytes: &[u8]| parse(bytes, &project(), &data());
+        assert!(read(&[b" \n", EXAMPLE.as_bytes(), b"\n "].concat()).is_ok());
+        for bytes in [
+            [b"\xEF\xBB\xBF", EXAMPLE.as_bytes()].concat(),
+            [EXAMPLE.as_bytes(), b"{}"].concat(),
+            [EXAMPLE.as_bytes(), b"\0"].concat(),
+        ] {
+            assert_eq!(read(&bytes).unwrap_err().code, ErrorCode::InvalidFile);
+        }
+    }
+
+    #[test]
+    fn a_file_can_be_as_large_as_the_limit() {
+        let padded = |bytes: usize| {
+            let mut file = EXAMPLE.as_bytes().to_vec();
+            file.resize(bytes, b' ');
+            parse(&file, &project(), &data())
+        };
+        assert!(padded(MAX_FILE_BYTES).is_ok());
+        let e = padded(MAX_FILE_BYTES + 1).unwrap_err();
+        assert_eq!(e.code, ErrorCode::LimitExceeded);
+    }
+
     /// FORMATS §4.4: every rule has a rejecting case (the example is the accepting one).
     #[test]
     fn every_validation_rule_rejects() {
         let cases: &[(&str, &str, &str)] = &[
+            (
+                r#"{"description":{"t":1796401200000,"v":1796400700000}}"#,
+                r#"{"description":{"t":1796401200000,"v":1796400700000},"description":{"t":1796401200000,"v":1}}"#,
+                "appears twice",
+            ),
+            (
+                r#""reply_to":"m_2b7d9k3mzz""#,
+                r#""reply_to":null"#,
+                "invalid type: null",
+            ),
+            (
+                r#""codes":{"field":"response","#,
+                r#""codes":{"codebook":null,"field":"response","#,
+                "invalid type: null",
+            ),
+            (r#""units": {"#, r#""units": null, "x": {"#, "invalid type"),
             (
                 r#""version": "1.0","#,
                 r#""version": "1.0", "extra": 0,"#,

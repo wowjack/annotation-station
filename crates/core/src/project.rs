@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::data::Data;
-use crate::error::{CoreError, Result};
+use crate::error::{CoreError, ErrorCode, Result};
 use crate::format::ProjectFile;
 use crate::format::batch;
 use crate::format::coder::{self, CoderDoc};
@@ -42,11 +42,11 @@ impl Project {
             if let Some(id) = batch::of_path(path) {
                 let batch = batch::parse(bytes).map_err(|e| e.in_file(path))?;
                 if batch.project != info.project {
-                    return Err(CoreError::invalid_file(format!(
+                    let why = format!(
                         "belongs to the project {}, not {}",
                         batch.project, info.project
-                    ))
-                    .in_file(path));
+                    );
+                    return Err(CoreError::new(ErrorCode::WrongProject, why).in_file(path));
                 }
                 if batch.id != id {
                     return Err(
