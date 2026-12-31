@@ -1,10 +1,17 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type ProjectFile, Session, unpackBundle } from "$lib/core";
+import * as pkg from "$lib/core/pkg/annotation_station_wasm.js";
 import { recordDownloaded, undownloadedCoders } from "$lib/session/downloads";
-import { rememberedCopy, rememberedIdentity, rememberIdentity } from "$lib/session/identity";
+import {
+	forgetCopies,
+	rememberedCopy,
+	rememberedIdentity,
+	rememberIdentity,
+} from "$lib/session/identity";
 import {
 	addProject,
 	describeProject,
+	downloadProject,
 	importProject,
 	openProject,
 	removeProject,
@@ -12,7 +19,7 @@ import {
 } from "$lib/session/projects";
 import { mayDeleteStoredData } from "$lib/storage/capabilities";
 import { listWorkingCopies, type WorkingCopy, workingCopy } from "$lib/storage/working-copies";
-import { newBrowser, newProject, show, T, withCoder } from "./browser";
+import { newBrowser, newProject, refuseLocalStorage, saved, show, T, withCoder } from "./browser";
 import type { FakeDir } from "./fake-fs";
 import { bytes, entropy, loadCore, text } from "./wasm";
 
@@ -104,6 +111,37 @@ describe("adding a project", () => {
 		await add(files);
 	});
 
+	it("starts over where writing its last file was interrupted", async () => {
+		const { files, zip } = withCoder(newProject(), "Alex", 20);
+		const projectId = await add(files);
+		// The browser makes a file, empty, before it has its content.
+		const last = (await directory(projectId)).put("project.json", "");
+		expect(await kept()).toMatchObject({ projectId, name: null });
+		await expect(openProject(projectId)).rejects.toThrow("no project.json");
+		const { project, merge } = await importProject(zip);
+		expect(merge).toBeNull();
+		expect(show(project.session.files())).toEqual(show(files));
+		await project.close();
+		expect(last.content.length).toBe(0);
+		expect((await kept()).name).toBe("Study");
+	});
+
+	it("says why it could not be stored, even if what is there cannot be deleted", async () => {
+		const full = new DOMException("The quota has been exceeded.", "QuotaExceededError");
+		const dir = Object.getPrototypeOf(opfs);
+		const file = Object.getPrototypeOf(opfs.put("x", ""));
+		const writing = vi.spyOn(file, "createWritable").mockRejectedValue(full);
+		const removing = vi
+			.spyOn(dir, "removeEntry")
+			// Deleting what was there before is still fine.
+			.mockRejectedValue(new Error("the browser was closed"));
+		await expect(addProject(newProject())).rejects.toBe(full);
+		writing.mockRestore();
+		removing.mockRestore();
+		expect((await kept()).name).toBeNull();
+		await add(newProject());
+	});
+
 	it("starts over where adding it was interrupted", async () => {
 		const { files } = withCoder(newProject(), "Alex", 20);
 		const projectId = await add(files);
@@ -157,6 +195,60 @@ describe("opening a project", () => {
 	});
 });
 
+describe("where the browser refuses localStorage", () => {
+	it("projects are added, opened, downloaded and removed all the same", async () => {
+		const { files } = withCoder(newProject(), "Alex", 20);
+		refuseLocalStorage();
+		const projectId = await add(files);
+		expect(rememberedIdentity(projectId)).toBeNull();
+		await (await openProject(projectId)).close();
+		await recordDownloaded(projectId, files);
+		await downloadProject(await kept());
+		expect(saved).toHaveLength(1);
+		// It is not known that it was downloaded, so the app goes on asking: the safe side.
+		expect(await undownloadedIn(await kept())).toHaveLength(1);
+		forgetCopies(projectId);
+		await removeProject(projectId);
+		expect(await listWorkingCopies()).toEqual([]);
+	});
+});
+
+describe("downloading a project that is not open", () => {
+	const unpack = async () => {
+		const [file] = saved;
+		if (file === undefined || saved.length > 1) throw new Error("not exactly one file");
+		return { name: file.name, files: unpackBundle(new Uint8Array(await file.blob.arrayBuffer())) };
+	};
+
+	it("gives all of it, and remembers that", async () => {
+		const { id, files } = withCoder(newProject(), "Alex", 20);
+		await add(files);
+		expect(await undownloadedIn(await kept())).toEqual([id]);
+		await downloadProject(await kept());
+		const { name, files: given } = await unpack();
+		expect(name).toMatch(/^study-\d{4}-\d\d-\d\d\.zip$/);
+		expect(show(given)).toEqual(show(files));
+		expect(await undownloadedIn(await kept())).toEqual([]);
+	});
+
+	it("gives the files as they are if this version cannot read them", async () => {
+		const { id, files } = withCoder(newProject(), "Alex", 20);
+		const projectId = await add(files);
+		const dir = await directory(projectId);
+		const newer = text(dir.file("project.json")?.content ?? new Uint8Array());
+		dir.put("project.json", newer.replace(/"version": "[\d.]+"/, '"version": "99.0"'));
+		await downloadProject(await kept());
+		const [file] = saved;
+		expect(file?.name).toBe(`${projectId}.zip`);
+		// The core reads the paths before it refuses the version.
+		const zip = new Uint8Array((await file?.blob.arrayBuffer()) ?? new ArrayBuffer(0));
+		expect(() => unpackBundle(zip)).toThrow("newer than this one");
+		for (const { path } of files) expect(text(zip)).toContain(path);
+		// Nobody can say what of it is new, so it is not taken to be downloaded.
+		expect(await undownloadedIn(await kept())).toEqual([id]);
+	});
+});
+
 describe("what was downloaded", () => {
 	it("is known by digest, per project and coder", async () => {
 		const file = (coder: string, content: string) => [
@@ -188,6 +280,33 @@ describe("what was downloaded", () => {
 });
 
 describe("a project file", () => {
+	it("lets go of the project if not all of it worked", async () => {
+		const { files, zip } = withCoder(newProject(), "Alex", 20);
+		const opened = vi.spyOn(pkg.Session, "open");
+		const freed = vi.spyOn(pkg.Session.prototype, "free");
+		const failing = vi.spyOn(crypto.subtle, "digest").mockRejectedValue(new Error("no digest"));
+		await expect(importProject(zip)).rejects.toThrow("no digest");
+		failing.mockRestore();
+		expect(freed.mock.calls.length).toBe(opened.mock.calls.length);
+		opened.mockRestore();
+		freed.mockRestore();
+		// It is there, and this tab does not hold it.
+		const project = await openProject((await kept()).projectId);
+		expect(show(project.session.files())).toEqual(show(files));
+		await project.close();
+	});
+
+	it("is opened once if two tabs open it at once", async () => {
+		const { zip } = withCoder(newProject(), "Alex", 20);
+		const both = await Promise.allSettled([importProject(zip), importProject(zip)]);
+		expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+		const [refused] = both.flatMap((r) => (r.status === "rejected" ? [r.reason] : []));
+		expect(String(refused)).toContain("another tab");
+		const [opened] = both.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+		expect(opened?.merge).toBeNull();
+		await opened?.project.close();
+	});
+
 	it("is read whole", async () => {
 		const { files, zip } = withCoder(newProject(), "Alex", 20);
 		const read = unpackBundle(new Uint8Array(await zip.arrayBuffer()));

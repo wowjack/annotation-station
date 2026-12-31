@@ -10,22 +10,22 @@ export const PROJECT_FILE = "project.json";
 const DATA = "data";
 const CODERS = "coders";
 
+/** The files in the directories of a project: called after an id (`docs/FORMATS.md` §1.3). */
+const FILE = /^(data|coders)\/([a-z0-9_-]+)\.json$/;
+
 /** The coder whose file `coders/<coder id>.json` is, or `null` for any other path. */
 export function coderOfPath(path: string): string | null {
-	return /^coders\/([^/]+)\.json$/.exec(path)?.[1] ?? null;
+	const [, dir, id] = FILE.exec(path) ?? [];
+	return dir === CODERS && id !== undefined ? id : null;
 }
 
 /** The directory (if any) and the name of a project file; an error for any other path. */
 export function segments(path: string): [string | null, string] {
-	const parts = path.split("/");
-	const valid = (p: string) => p !== "" && p !== "." && p !== ".." && !p.includes("\\");
-	const [first, second] = parts as [string, string | undefined];
-	if (parts.length > 2 || !parts.every(valid))
-		throw new Error(`not a project file path: ${JSON.stringify(path)}`);
-	if (second === undefined) return [null, first];
-	if (first !== DATA && first !== CODERS)
-		throw new Error(`not a project directory: ${JSON.stringify(path)}`);
-	return [first, second];
+	if (path === PROJECT_FILE) return [null, path];
+	const [, dir, id] = FILE.exec(path) ?? [];
+	if (dir === undefined || id === undefined)
+		throw new Error(`not a project file: ${JSON.stringify(path)}`);
+	return [dir, `${id}.json`];
 }
 
 export class ProjectStore {
@@ -37,8 +37,10 @@ export class ProjectStore {
 		return parent.getFileHandle(name, { create });
 	}
 
+	/** An empty file was never finished: it fails like one that is not there. */
 	async read(path: string): Promise<Uint8Array> {
 		const file = await (await this.fileHandle(path, false)).getFile();
+		if (file.size === 0) throw new DOMException(`${path} is empty`, "NotFoundError");
 		return new Uint8Array(await file.arrayBuffer());
 	}
 
@@ -47,7 +49,7 @@ export class ProjectStore {
 		await writeWhole(await this.fileHandle(path, true), bytes);
 	}
 
-	/** The `.json` files in one directory, by name; none if it does not exist. */
+	/** The finished files in one directory, by name; none if it does not exist. */
 	private async list(dir: string): Promise<{ path: string; file: File }[]> {
 		let handle: FileSystemDirectoryHandle;
 		try {
@@ -58,12 +60,13 @@ export class ProjectStore {
 		}
 		const out: { path: string; file: File }[] = [];
 		for await (const [name, entry] of handle.entries()) {
+			const path = `${dir}/${name}`;
 			// The browser's own copy of a file being written has another ending.
-			if (entry.kind !== "file" || !name.endsWith(".json")) continue;
+			if (entry.kind !== "file" || !FILE.test(path)) continue;
 			const file = await (entry as FileSystemFileHandle).getFile();
-			out.push({ path: `${dir}/${name}`, file });
+			if (file.size > 0) out.push({ path, file });
 		}
-		return out.sort((a, b) => (a.path < b.path ? -1 : 1));
+		return out.sort((a, b) => Number(a.path > b.path) - Number(a.path < b.path));
 	}
 
 	/** Every file of the project; none if there is no `project.json`. */

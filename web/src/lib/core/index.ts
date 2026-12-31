@@ -71,9 +71,10 @@ export class CoreFatalError extends Error {
 let fatal: CoreFatalError | null = null;
 const fatalListeners = new Set<(error: CoreFatalError) => void>();
 
-/** Calls `listener` once if the core traps. Returns a function that unsubscribes. */
+/** Calls `listener` once if the core traps, or has. Returns a function that unsubscribes. */
 export function onFatal(listener: (error: CoreFatalError) => void): () => void {
 	fatalListeners.add(listener);
+	if (fatal !== null) listener(fatal);
 	return () => fatalListeners.delete(listener);
 }
 
@@ -93,7 +94,10 @@ export function classify(e: unknown): CoreError | CoreFatalError {
 				"code" in data &&
 				"message" in data &&
 				typeof data.code === "string" &&
-				typeof data.message === "string"
+				typeof data.message === "string" &&
+				"detail" in data &&
+				typeof data.detail === "object" &&
+				data.detail !== null
 			) {
 				return new CoreError(data as CoreErrorData);
 			}
@@ -117,7 +121,12 @@ export function call<T>(fn: () => T): T {
 			fatal = c;
 			console.error("Annotation Station: the core stopped:", e);
 			for (const listener of fatalListeners) {
-				listener(c);
+				try {
+					listener(c);
+				} catch (failed) {
+					// The others have to know all the same.
+					console.error("Annotation Station:", failed);
+				}
 			}
 		}
 		throw c;
@@ -125,7 +134,34 @@ export function call<T>(fn: () => T): T {
 }
 
 /** The same for a call that answers in JSON, as most do. */
-const ask = <T>(fn: () => string): T => JSON.parse(call(fn));
+const ask = <T>(fn: () => string): T => call(() => JSON.parse(fn()));
+
+/** What the core holds until it is freed. */
+interface Held {
+	free(): void;
+}
+
+const freed = new WeakSet<Held>();
+
+/** Frees something, once, and not after a trap: nothing may call into the core any more then. */
+function free(held: Held): void {
+	if (fatal !== null || freed.has(held)) return;
+	freed.add(held);
+	call(() => held.free());
+}
+
+/** Uses something within a `call`, and frees it unless the core trapped. */
+function using<H extends Held, T>(held: H, use: (held: H) => T): T {
+	let result: T;
+	try {
+		result = use(held);
+	} catch (e) {
+		if (classify(e) instanceof CoreError) held.free();
+		throw e;
+	}
+	held.free();
+	return result;
+}
 
 /** The core's version string. */
 export function coreVersion(): string {
@@ -154,23 +190,21 @@ export interface ProjectFile {
 
 /** Copies files into WASM memory for one call. */
 function withFiles<T>(files: ProjectFile[], use: (given: wasm.ProjectFiles) => T): T {
-	const given = new wasm.ProjectFiles();
-	try {
+	return using(new wasm.ProjectFiles(), (given) => {
 		for (const f of files) given.add(f.path, f.bytes);
 		return use(given);
-	} finally {
-		given.free();
-	}
+	});
 }
 
 /** Copies the files out of WASM memory and frees them there. */
 function takeFiles(files: wasm.ProjectFiles): ProjectFile[] {
-	const out: ProjectFile[] = [];
-	for (let i = 0; i < files.len(); i++) {
-		out.push({ path: files.path(i), bytes: files.bytes(i) });
-	}
-	files.free();
-	return out;
+	return using(files, () => {
+		const out: ProjectFile[] = [];
+		for (let i = 0; i < files.len(); i++) {
+			out.push({ path: files.path(i), bytes: files.bytes(i) });
+		}
+		return out;
+	});
 }
 
 /** The files in a project bundle, all checked; `project.json` comes first. */
@@ -255,7 +289,7 @@ export class ImportJob {
 		);
 	}
 
-	free = () => this.inner.free();
+	free = () => free(this.inner);
 }
 
 type ResultOf<Q extends Query> = Extract<QueryResult, { query: Q["query"] }>;
@@ -285,7 +319,7 @@ export class Session {
 
 	/** Sees the state through another codebook; `null`: the one I code with. */
 	setViewing(codebook: string | null): void {
-		call(() => this.inner.setViewing(codebook ?? ""));
+		call(() => this.inner.setViewing(codebook));
 	}
 
 	query<Q extends Query>(query: Q): ResultOf<Q> {
@@ -306,10 +340,12 @@ export class Session {
 
 	export(request: ExportRequest): ExportedFile {
 		return call(() => {
-			const file = this.inner.export(JSON.stringify(request));
-			const out = { name: file.name(), mime: file.mime(), bytes: file.bytes() };
-			file.free();
-			return out;
+			const made = this.inner.export(JSON.stringify(request));
+			return using(made, (file) => ({
+				name: file.name(),
+				mime: file.mime(),
+				bytes: file.bytes(),
+			}));
 		});
 	}
 
@@ -326,7 +362,7 @@ export class Session {
 		return call(() => this.inner.projectId());
 	}
 
-	free = () => this.inner.free();
+	free = () => free(this.inner);
 }
 
 /** The project that comes out of a merge, and the units that somebody's codes came in on. */
@@ -371,14 +407,13 @@ export class Incoming {
 	/** Refused while something still has to be decided. */
 	accept(nowMs: number, entropy: Uint8Array): Merged {
 		return call(() => {
-			const merged = this.inner.accept(nowMs, entropy);
-			try {
-				return { files: takeFiles(merged.files()), coded: JSON.parse(merged.coded()) };
-			} finally {
-				merged.free();
-			}
+			const accepted = this.inner.accept(nowMs, entropy);
+			return using(accepted, (merged) => ({
+				files: takeFiles(merged.files()),
+				coded: JSON.parse(merged.coded()),
+			}));
 		});
 	}
 
-	free = () => this.inner.free();
+	free = () => free(this.inner);
 }

@@ -1,4 +1,5 @@
 /** What the app gets from the browser, for tests of the projects kept in it. */
+import { resolveObjectURL } from "node:buffer";
 import { vi } from "vitest";
 import { ImportJob, type ProjectFile, Session } from "$lib/core";
 import type { Command } from "$lib/core/types";
@@ -71,15 +72,42 @@ export function refuseLocalStorage(): void {
 	);
 }
 
+/** What was handed to the browser to save, the oldest first. */
+export const saved: { name: string; blob: Blob; address: string }[] = [];
+
+/** A link as far as `download.ts` uses it, which saves what it leads to. */
+function fakeLink(tag: string) {
+	if (tag !== "a") throw new Error("the fake page makes only links");
+	const link = {
+		href: "",
+		download: "",
+		click() {
+			const blob = resolveObjectURL(link.href);
+			if (!blob) throw new Error(`${link.href} leads nowhere`);
+			saved.push({ name: link.download, blob: blob as Blob, address: link.href });
+		},
+	};
+	return link;
+}
+
+/** Tells the page something. Returns whether it was fine with it. */
+export function tell(target: "window" | "document", type: string): boolean {
+	return (target === "window" ? window : document).dispatchEvent(
+		new Event(type, { cancelable: true }),
+	);
+}
+
 /** Starts the browser with these files in it. Whatever was open before is not any more. */
 export function startBrowser(opfs = new FakeDir()): FakeDir {
+	saved.length = 0;
 	opfs.clock.endsAfter = Number.POSITIVE_INFINITY;
 	vi.stubGlobal("navigator", {
 		storage: { getDirectory: async () => opfs.asHandle(), persist: async () => true },
 		locks: fakeLocks(),
 	});
 	vi.stubGlobal("window", new EventTarget());
-	vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+	const page = { visibilityState: "visible", createElement: fakeLink };
+	vi.stubGlobal("document", Object.assign(new EventTarget(), page));
 	return opfs;
 }
 

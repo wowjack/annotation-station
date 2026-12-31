@@ -304,14 +304,10 @@ impl Session {
         )?)
     }
 
-    /// Sees the state through codebook `id`, or through the one the coder codes with when
-    /// `id` is empty.
+    /// Sees the state through codebook `id`, or without one through the one the coder codes with.
     #[wasm_bindgen(js_name = setViewing)]
-    pub fn set_viewing(&mut self, id: &str) -> Result<()> {
-        let codebook = match id {
-            "" => None,
-            id => Some(CodebookId::parse(id)?),
-        };
+    pub fn set_viewing(&mut self, id: Option<String>) -> Result<()> {
+        let codebook = id.map(|id| CodebookId::parse(&id)).transpose()?;
         Ok(self.0.set_viewing(codebook)?)
     }
 

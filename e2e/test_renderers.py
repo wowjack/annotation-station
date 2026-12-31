@@ -199,6 +199,24 @@ def test_a_value_too_large_to_compare_or_color_is_shown_whole(
     expect(unit(page, "r3")).to_contain_text("Too long to color.")
 
 
+def test_a_diff_says_which_of_its_sides_has_no_colors(page: Page, app_url: str, tmp_path) -> None:
+    large = "\n".join(["x = 1  # " + "long " * 160] * 300)  # few lines, but many characters
+    source = tmp_path / "large.csv"
+    with source.open("w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["student", "timestamp", "file", "code"])
+        w.writerows([["S1", "1", "a.py", large], ["S1", "2", "a.py", "x = 2"]])
+        w.writerow(["S1", "3", "a.py", large])
+    create_project(page, app_url, fixture=str(source), units=3)
+    show_code(page, "diff-prev", "python")
+    before, after = unit(page, "r3").get_by_test_id("diff"), unit(page, "r4").get_by_test_id("diff")
+    expect(before).to_have_attribute("data-colored", "true")
+    expect(before).to_contain_text("Previous unit: Too long to color.")
+    expect(after).to_have_attribute("data-colored", "false")
+    expect(after).to_contain_text("Too long to color.")
+    expect(after).not_to_contain_text("Previous unit: ")
+
+
 def test_featured_text_stands_out_across_the_whole_width(page: Page, app_url: str) -> None:
     create_project(page, app_url, layout="focus")
     with changed_setup(page) as editor:

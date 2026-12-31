@@ -18,8 +18,12 @@ const TEXT = 4.6;
 /** What controls need (WCAG 1.4.11). */
 const CONTROL = 3;
 
-const channels = (color: string) =>
-	[1, 3, 5].map((i) => Number.parseInt(color.slice(i, i + 2), 16)) as [number, number, number];
+/** Red, green and blue of `#rrggbb`, from 0 to 255; an error for anything else. */
+function channels(color: string): [number, number, number] {
+	const found = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color);
+	if (!found) throw new Error(`not a color: ${JSON.stringify(color)}`);
+	return found.slice(1).map((c) => Number.parseInt(c, 16)) as [number, number, number];
+}
 
 /** WCAG relative luminance of `#rrggbb`, from 0 to 1. */
 export function luminance(color: string): number {
@@ -81,8 +85,11 @@ export function tokens({ theme, accent }: Colors, dark: boolean): Record<string,
 
 	const text = dark ? moved(c4, WHITE, pages, 5.5) : moved(c1, BLACK, pages, 7);
 	const quiet = moved(dark ? c3 : mix(c2, c3, 0.5), text, [...pages, code, ...tinted], TEXT);
-	const primary = moved(accent, text, [background, card], CONTROL);
-	/** A color with a meaning, also on a faint area of itself, as on a "Delete" button. */
+	const primary = moved(accent, text, pages, CONTROL);
+	/**
+	 * A color with a meaning, also on a faint area of itself, as on a "Delete" button. Such an area
+	 * is never on a surface that is set apart, where red would have to be nearly white in the dark.
+	 */
 	const signal = (color: string) => {
 		const readable = (c: string) =>
 			[...pages, ...[background, card].map((page) => mix(page, c, 0.2))].every(

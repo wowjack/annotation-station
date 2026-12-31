@@ -6,7 +6,7 @@ whenever the browser closes, in web/tests/replacing.test.ts."""
 import json
 
 import pytest
-from playwright.sync_api import FilePayload, Locator, Page, expect
+from playwright.sync_api import Dialog, FilePayload, Locator, Page, expect
 
 from helpers import (
     FAILING_WRITES,
@@ -351,6 +351,34 @@ def test_a_merge_that_cannot_be_stored_changes_nothing(ana_and_bo: tuple[Page, P
     ana.evaluate("window.__failWrites = false")
     finish_merge(ana, "1 change came in.")
     assert files(ana) != before
+
+
+def test_one_is_asked_before_what_was_decided_is_lost(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
+    apply(bo, "Joy", "r6")
+    take_up(ana, project_file(bo))
+    counts(ana, "1 to take in · 0 left out")
+    # Ana's own work is saved; what they decide about the file cannot be.
+    ana.evaluate(FAILING_WRITES)
+    ana.keyboard.press("l")
+    counts(ana, "0 to take in · 1 left out")
+    expect(ana.get_by_role("main")).to_contain_text("could not be stored")
+    saved(ana)
+    asked: list[str] = []
+
+    def stay(dialog: Dialog) -> None:
+        asked.append(dialog.message)
+        dialog.dismiss()
+
+    ana.once("dialog", stay)
+    with ana.expect_event("dialog"):
+        ana.get_by_role("button", name="Close project").click()
+    counts(ana, "0 to take in · 1 left out")
+    ana.evaluate("window.__failWrites = false")
+    expect(ana.get_by_role("main")).not_to_contain_text("could not be stored")
+    leave(ana)
+    assert len(asked) == 1
+    assert "not saved" in asked[0]
 
 
 def test_a_long_list_of_changes_fits_the_window(ana_and_bo: tuple[Page, Page]) -> None:

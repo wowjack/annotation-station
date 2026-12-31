@@ -48,6 +48,19 @@ describe("resolveOptions", () => {
 		}
 	});
 
+	it("does not take what every object has for an answer", () => {
+		const named = (key: string) =>
+			[{ key, label: "", help: "", required: false, kind: "text", default: "d" }] as const;
+		for (const key of ["constructor", "toString", "__proto__", "valueOf"]) {
+			const inherited = Object.create({ [key]: "inherited" });
+			const resolved = resolveOptions([...named(key)], inherited);
+			expect(Object.values(resolved).concat(key === "__proto__" ? "d" : [])).toEqual(["d"]);
+		}
+		expect(resolveOptions([...named("constructor")], { constructor: "x" } as never)).toEqual({
+			constructor: "x",
+		});
+	});
+
 	it("checks every kind of spec", () => {
 		const all = [
 			{
@@ -78,6 +91,8 @@ describe("resolveOptions", () => {
 			i: 5,
 			f: true,
 		});
+		for (const i of [Number.NaN, Number.POSITIVE_INFINITY, 2.5, 0, -1, "3", null, 2 ** 53])
+			expect(resolveOptions(all, { i } as never), String(i)).not.toHaveProperty("i");
 		// Out of range with no default: left out, as a form leaves it unanswered.
 		expect(resolveOptions(all, { m: ["b"], t: 1, i: 6, f: "yes" })).toEqual({
 			m: [],

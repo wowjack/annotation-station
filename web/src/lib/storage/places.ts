@@ -17,8 +17,27 @@ export const EARLIER = "earlier";
 export const PLACES = [PENDING, MERGES, EARLIER, PROJECTS] as const;
 export type Place = (typeof PLACES)[number];
 
-export async function rootOf(place: Place): Promise<FileSystemDirectoryHandle> {
-	return (await navigator.storage.getDirectory()).getDirectoryHandle(place, { create: true });
+/** The directory at a path, made if it is not there. */
+export async function makeDirectory(place: Place, ...path: string[]) {
+	let handle = await navigator.storage.getDirectory();
+	for (const name of [place, ...path])
+		handle = await handle.getDirectoryHandle(name, { create: true });
+	return handle;
+}
+
+/** The directory at a path; `null` if it is not there. */
+export async function findDirectory(
+	place: Place,
+	...path: string[]
+): Promise<FileSystemDirectoryHandle | null> {
+	let handle = await navigator.storage.getDirectory();
+	try {
+		for (const name of [place, ...path]) handle = await handle.getDirectoryHandle(name);
+	} catch (e) {
+		if (isNotFound(e)) return null;
+		throw e;
+	}
+	return handle;
 }
 
 /** The directories in another, by name. */

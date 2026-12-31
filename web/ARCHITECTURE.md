@@ -147,7 +147,8 @@ merges/<project id>/<coder id>/        the file somebody is merging (§5.6)
 `places.ts` names these directories. Every write goes through its `writeWhole`, which uses
 `createWritable()`: the browser writes to a copy and replaces the file only when `close()` succeeds,
 so a reader sees the old or the new content, never a partial file. A new file is there, empty, from
-before its first content is.
+before its first content is, and stays so if that cannot be written. So **an empty file counts as
+none**, wherever files are read or listed.
 
 ### 4.1 One project: `ProjectStore`
 
@@ -160,7 +161,8 @@ class ProjectStore {
 }
 ```
 
-It refuses any path that is not a project file's. It cannot delete.
+It takes only `project.json` and files called after an id in `data/` and `coders/`
+(`docs/FORMATS.md` §1.3), and refuses any other path. It cannot delete.
 
 `ProjectStore.write` is used in three places: when a project is added (`addProject`), when all of
 its files are replaced (`replaceFiles`, §5.5), and for the current coder's own file.
@@ -169,13 +171,13 @@ its files are replaced (`replaceFiles`, §5.5), and for the current coder's own 
 
 Lists, finds, makes and deletes the directories of projects, and replaces all files of one. Deleting
 a project deletes what is kept beside it too, and the project itself last: until that is gone,
-removing it can be tried again.
+removing it can be tried again. It makes nothing on the way, since storage may be full.
 
 ### 4.3 Beside a project: `Shelf`
 
 A `Shelf` is a directory of whole files that belong to a project but are no part of it: `pending`,
 `earlier` or `merges`, and the path within. It reads, writes, lists and removes files by name, and
-cannot be made for `projects`. An empty file was never finished, and counts as none.
+cannot be made for `projects`.
 
 ### 4.4 Capabilities
 
@@ -217,10 +219,12 @@ other. There are two: one for my coder file, and one for what I decide about a m
 |---|---|
 | After a command | 0.5 s after the last command (at most 2 s after the first unsaved one) |
 | The tab is hidden or closed; the project is closed | immediately |
-| A write failed | 5 s, or as soon as something else changes |
+| A write failed | 5 s, or as after a command once something else changes |
 
 The bytes are taken before the write waits for anything. A command that arrives meanwhile is for the
-next write; writes never overlap. A coder who joins is saved before the workspace opens.
+next write, with the delays counted from that command; writes never overlap. What changed during a
+write that fails is tried before the project closes. A coder who joins is saved before the workspace
+opens.
 
 ### 5.3 Status and failures
 
@@ -235,7 +239,7 @@ persistent banners, not transient toasts.
 | Core returns an error for a command | Shown next to the control that caused it; nothing changed. |
 
 **Switch coder** and **Close project** save first and ask before dropping changes that could not be
-saved.
+saved, whether of my work or of what I decided about a merge (`AppSession.unsaved`).
 
 ### 5.4 Core panics
 
@@ -246,6 +250,8 @@ and its memory can no longer be trusted. The wrapper then:
 2. shows a full-screen message: work up to the last "Saved" is safe in the coder file;
    reload to continue;
 3. logs the panic message to the console.
+
+Nothing may call into the core after that, not even to free something: `free` does nothing then.
 
 ### 5.5 Replacing all files
 
@@ -273,8 +279,13 @@ followed), and ends. Two methods do more before that:
   (`forgetCopies`): others can have what this copy did after that state, so whoever goes on does it
   in another copy of theirs (`docs/FORMATS.md` §1.4).
 
+Both forget **before** the pending file is written, because from then on the new files are the
+project, even if the browser is closed. If nothing was replaced, what was forgotten is remembered
+again. After `ReplacedLater` it is not: the files will be replaced.
+
 `MergeState.replace` runs all of them, so that none begins while a file is being read or compared
-(§7.1), and the screen says what is being done.
+(§7.1). The screen says what is being done and takes no input until it failed or another screen is
+there, and a file that is dropped meanwhile is ignored.
 
 ### 5.6 The file being merged
 
@@ -629,7 +640,7 @@ opened. **Download** then packs the files as they are (`packFiles`), without rea
   between are surfaces, borders and quiet text. The accent is for main buttons, focus, checked and
   pressed controls and progress. To add a theme, add four colors to `THEMES` in `lib/theme.ts`.
 - `tokens()` moves a color toward black or white only as far as text needs to meet WCAG AA, on every
-  surface it is used on. `palette.test.ts` checks this for each theme and accent and for thousands of
+  surface it is used on, and the accent as far as controls need (3:1). `palette.test.ts` checks this for each theme and accent and for thousands of
   random palettes. So components use tokens (`text-warning`, `bg-code`), not fixed colors that only
   suit one background. Code is shown on white or a near-black page, which Shiki's colors are made for.
 - `lib/theme.ts` sets the tokens and the `dark` class on the root element before the app is mounted,
@@ -693,14 +704,19 @@ Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 
 - `ProjectStore` against an in-memory fake of the directory-handle API subset (`fake-fs.ts`).
 - The projects of the browser on the same fake (`browser.ts`): adding, opening in one tab at a time,
-  damaged and interrupted ones, removing; what counts as downloaded.
+  damaged and interrupted ones, removing; what counts as downloaded; a browser that refuses
+  `localStorage`.
+- A session from its beginning to its end (`app-session.test.ts`): what is saved and asked about when
+  the page is left, and what is remembered after a replacement that failed.
 - Replacing a project (`replacing.test.ts`): the browser is closed after every single change to its
   files, or refuses every single write, and the project is as before or as after. Earlier states, and
   the file being merged.
 - The saver with fake timers: delays, changes during a write, retry after a failed write.
-- The core wrapper: error conversion, fatal handling.
+- The core wrapper: error conversion, fatal handling, nothing called after a trap.
 - What the merge viewer says (`merge-words.test.ts`), for changes the core found between two copies.
-- Renderer registry: unique ids, valid option specs.
+- Renderer registry: unique ids, valid option specs. The highlighter: made and loaded once, and
+  again after that failed (`highlight.test.ts`).
+- The look (`theme.test.ts`, `palette.test.ts`) and the small modules (`helpers.test.ts`).
 - The default Trusted Types policy: passes paneforge's cursor rules and nothing else.
 
 ### 14.2 End-to-end (`/e2e`, pytest-playwright)

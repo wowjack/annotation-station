@@ -1,7 +1,8 @@
 /** Where the keyboard is: for screens that have a keyboard map (SPEC §4.6, §3.9), and others. */
 
 /** What had the focus is gone. */
-export const focusLost = (): boolean => document.activeElement === document.body;
+export const focusLost = (): boolean =>
+	document.activeElement === null || document.activeElement === document.body;
 
 /**
  * For the title of what comes in the place of what had the focus: the keyboard goes on from there,

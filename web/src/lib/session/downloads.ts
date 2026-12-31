@@ -5,7 +5,7 @@
  */
 import type { ProjectFile } from "$lib/core";
 import type { ExportRequest } from "$lib/core/types";
-import { store, stored } from "$lib/storage/local";
+import { forgetAll, store, stored } from "$lib/storage/local";
 import { coderOfPath } from "$lib/storage/project-store";
 import { now, today } from "./entropy";
 
@@ -36,10 +36,10 @@ export async function recordDownloaded(projectId: string, files: ProjectFile[]):
 
 /**
  * What a coder did is only in this browser until it is downloaded again, whatever their file says:
- * for units that they add, which are files of their own.
+ * for units that they add, which are files of their own. Returns what remembers it again.
  */
-export function forgetDownloaded(projectId: string, coderId: string): void {
-	store(key(projectId, coderId), null);
+export function forgetDownloaded(projectId: string, coderId: string): () => void {
+	return forgetAll((stored) => stored === key(projectId, coderId));
 }
 
 /** The coders among whose files are changes that are nowhere else. */

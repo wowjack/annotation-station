@@ -52,8 +52,15 @@ export async function keepEarlier(
 	const shelf = shelfOf(projectId);
 	const kept = await times(shelf);
 	const at = Math.max(now(), (kept[0] ?? 0) + 1);
-	await shelf.write(`${at}.json`, new TextEncoder().encode(JSON.stringify(followed)));
-	await shelf.write(`${at}.zip`, packFiles(files));
+	const zip = packFiles(files);
+	try {
+		await shelf.write(`${at}.json`, new TextEncoder().encode(JSON.stringify(followed)));
+		await shelf.write(`${at}.zip`, zip);
+	} catch (e) {
+		// A note without its state would stay for good. That it could not be kept matters more.
+		await dropEarlier(projectId, at).catch(() => {});
+		throw e;
+	}
 	for (const old of kept.slice(KEPT - 1)) await dropEarlier(projectId, old);
 	return at;
 }

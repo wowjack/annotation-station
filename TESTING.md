@@ -138,14 +138,17 @@ core panic is handled; release builds never include it.
 | `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
 | `sinks.test.ts` | That nothing in the web app turns a string into HTML or code (SECURITY.md §6.3) |
 | `fakes.test.ts` | That the stand-ins for the browser's storage and locks (`fake-fs.ts`, `browser.ts`) are as strict as browsers are |
-| `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
-| `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
+| `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused, and nothing freed any more |
+| `storage.test.ts` | `ProjectStore` and what is kept beside a project, against `fake-fs.ts`, an in-memory directory handle; `localStorage` where the browser refuses it |
 | `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, which of a coder's copies it is, what counts as downloaded, removing it |
 | `replacing.test.ts` | Replacing a project by what a merge gives: closed after every change to a file, or without space at every write, it is as before or as after. Earlier states, the merge kept for later, and that added units are not downloaded yet |
+| `app-session.test.ts` | A session: who begins, what is saved when the page is hidden or left and what is asked about, downloads, and what is remembered if replacing the project fails |
 | `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
 | `merge-words.test.ts` | What the merge viewer says of each kind of change, conflict and choice, for changes the core found |
 | `renderers.test.ts`, `references.test.ts` | The renderers and their options; what counts as a code named in a text |
-| `palette.test.ts` | Colors with enough contrast, whatever ones are chosen |
+| `highlight.test.ts` | Splitting lines as the core does; the highlighter, also when loading it fails |
+| `palette.test.ts`, `theme.test.ts` | Colors with enough contrast, whatever ones are chosen; following the system and other tabs, and what is remembered |
+| `helpers.test.ts` | The small modules: which browsers can keep projects, words, errors, downloads, the focus, the remembered place |
 
 Run one file: `cd web && npx vitest run tests/core.test.ts`.
 

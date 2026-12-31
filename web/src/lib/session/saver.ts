@@ -24,7 +24,12 @@ export interface SaveState {
 }
 
 export class Saver {
-	private unsavedSince: number | null = null;
+	/** What was said last. */
+	state: SaveState = { status: "saved", error: null };
+	/** What the file holds is not what it should. */
+	private unsaved = false;
+	/** When the first and the last change came that no write was tried with yet. */
+	private changes: { first: number; last: number } | null = null;
 	private writing: Promise<boolean> | null = null;
 	private error: string | null = null;
 	private timer: ReturnType<typeof setTimeout> | undefined;
@@ -39,18 +44,17 @@ export class Saver {
 	/** The file has changed: saves it soon. */
 	changed(): void {
 		const now = Date.now();
-		this.unsavedSince ??= now;
-		this.saveIn(Math.min(TIMING.delayMs, this.unsavedSince + TIMING.maxDelayMs - now));
+		this.unsaved = true;
+		this.changes = { first: this.changes?.first ?? now, last: now };
+		this.saveSoon();
 		this.tell();
 	}
 
 	/** Resolves when everything is saved, or could not be. */
 	async flush(): Promise<void> {
-		while (!this.stopped && (this.writing !== null || this.unsavedSince !== null)) {
-			this.writing ??= this.save().finally(() => {
-				this.writing = null;
-			});
-			if (!(await this.writing)) return;
+		while (!this.stopped && (this.writing !== null || this.unsaved)) {
+			// What changed during a write that failed was not tried yet.
+			if (!(await this.save()) && this.changes === null) return;
 		}
 	}
 
@@ -60,17 +64,32 @@ export class Saver {
 		clearTimeout(this.timer);
 	}
 
-	private saveIn(ms: number): void {
+	private saveAt(time: number): void {
 		clearTimeout(this.timer);
-		if (!this.stopped) this.timer = setTimeout(() => void this.flush(), Math.max(0, ms));
+		const ms = Math.max(0, time - Date.now());
+		if (!this.stopped) this.timer = setTimeout(() => void this.save(), ms);
 	}
 
-	/** Writes once. Resolves to whether that worked. */
-	private async save(): Promise<boolean> {
+	/** Saves once the changes stop, or go on for too long. */
+	private saveSoon(): void {
+		if (this.changes === null) return;
+		const { first, last } = this.changes;
+		this.saveAt(Math.min(last + TIMING.delayMs, first + TIMING.maxDelayMs));
+	}
+
+	/** Writes once, or waits for the write under way. Resolves to whether that worked. */
+	private save(): Promise<boolean> {
+		this.writing ??= this.writeOnce().finally(() => {
+			this.writing = null;
+		});
+		return this.writing;
+	}
+
+	private async writeOnce(): Promise<boolean> {
 		clearTimeout(this.timer);
-		const since = this.unsavedSince;
 		// What changes from here on is for the next write.
-		this.unsavedSince = null;
+		this.unsaved = false;
+		this.changes = null;
 		try {
 			const written = this.write();
 			this.tell("saving");
@@ -78,15 +97,17 @@ export class Saver {
 			this.error = null;
 		} catch (e) {
 			this.error = messageOf(e);
-			this.unsavedSince = since;
-			this.saveIn(TIMING.retryMs);
+			this.unsaved = true;
+			this.saveAt(Date.now() + TIMING.retryMs);
 		}
+		this.saveSoon();
 		this.tell();
 		return this.error === null;
 	}
 
-	private tell(status: SaveStatus = this.unsavedSince === null ? "saved" : "unsaved"): void {
+	private tell(status: SaveStatus = this.unsaved ? "unsaved" : "saved"): void {
 		if (this.stopped) return;
-		this.onChange({ status: this.error === null ? status : "not_saved", error: this.error });
+		this.state = { status: this.error === null ? status : "not_saved", error: this.error };
+		this.onChange(this.state);
 	}
 }

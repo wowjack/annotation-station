@@ -3,7 +3,7 @@
  * used, as a preselection that is never resumed silently, and which of each coder's copies of the
  * project is the one here.
  */
-import { store, stored } from "$lib/storage/local";
+import { forgetAll, store, stored } from "$lib/storage/local";
 
 const lastKey = (projectId: string) => `annotation-station/identity/${projectId}`;
 const copyKey = (projectId: string, coderId: string) =>
@@ -31,9 +31,8 @@ export function rememberIdentity(projectId: string, coderId: string, copy: numbe
 /**
  * Forgets which copies are the ones here: for when the project is not one of them any more, but
  * what an earlier one or a file says. Whoever goes on in it does so in another copy of theirs, so
- * that nobody takes it to have what was done in the one before.
+ * that nobody takes it to have what was done in the one before. Returns what remembers them again.
  */
-export function forgetCopies(projectId: string): void {
-	for (const key of Object.keys(localStorage))
-		if (key.startsWith(copyKey(projectId, ""))) localStorage.removeItem(key);
+export function forgetCopies(projectId: string): () => void {
+	return forgetAll((key) => key.startsWith(copyKey(projectId, "")));
 }

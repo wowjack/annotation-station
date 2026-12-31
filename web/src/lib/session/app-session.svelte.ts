@@ -35,8 +35,10 @@ export class AppSession {
 	private readonly ended = new AbortController();
 	/** How often I have changed the project since it was opened. */
 	changes = 0;
-	/** Nothing may change while other files are put in the place of the project's. */
+	/** While other files are put in the place of the project's, and once they are. */
 	private replacing = false;
+	/** Resolves when what was downloaded last is recorded: a later one must not come before it. */
+	private recorded: Promise<void> = Promise.resolve();
 
 	private constructor(
 		readonly project: OpenedProject,
@@ -53,6 +55,11 @@ export class AppSession {
 				this.save = state;
 			},
 		);
+	}
+
+	/** Whether any of what is saved like my work is not, as far as is known now. */
+	get unsaved(): boolean {
+		return this.savers.some((saver) => saver.state.status !== "saved");
 	}
 
 	/** Has something saved whenever my work is: after it changed, and before the project closes. */
@@ -102,7 +109,7 @@ export class AppSession {
 			"beforeunload",
 			(event) => {
 				void this.flush();
-				if (this.save.status !== "saved" || this.undownloaded) event.preventDefault();
+				if (this.unsaved || this.undownloaded) event.preventDefault();
 			},
 			{ signal },
 		);
@@ -114,9 +121,15 @@ export class AppSession {
 		return this.project.session.query(query);
 	}
 
+	/** Nothing may change, and nothing is there to be asked, while the project is being replaced. */
+	private checkThere(): void {
+		if (this.replacing) throw new Error("The project is being replaced.");
+	}
+
 	/** Sees the state through another codebook (`null`: the one I code with). */
 	view(codebook: string | null): void {
 		if (codebook === this.viewing) return;
+		this.checkThere();
 		this.project.session.setViewing(codebook);
 		this.viewing = codebook;
 		this.revision = this.project.session.revision();
@@ -124,7 +137,7 @@ export class AppSession {
 
 	/** One user action; saved right after. */
 	execute(command: Command): Executed {
-		if (this.replacing) throw new Error("The project is being replaced.");
+		this.checkThere();
 		const executed = this.project.session.execute(command, now(), entropy());
 		if (executed.revision !== this.revision) this.changed();
 		return executed;
@@ -132,6 +145,7 @@ export class AppSession {
 
 	/** Makes an export and gives it to the browser to save. */
 	download(request: ExportRequest): void {
+		this.checkThere();
 		download(this.project.session.export(request));
 	}
 
@@ -140,8 +154,15 @@ export class AppSession {
 		const { session, projectId } = this.project;
 		this.download(wholeProject());
 		const { changes } = this;
-		void recordDownloaded(projectId, session.files()).then(() => {
-			if (this.changes === changes) this.undownloaded = false;
+		const files = session.files();
+		this.recorded = this.recorded.then(async () => {
+			try {
+				await recordDownloaded(projectId, files);
+				if (this.changes === changes) this.undownloaded = false;
+			} catch (e) {
+				// The app goes on asking to download it: the safe side.
+				console.error("Annotation Station: the download was not recorded:", e);
+			}
 		});
 	}
 
@@ -159,10 +180,11 @@ export class AppSession {
 		files: ProjectFile[],
 		step: Step,
 	): Promise<{ project: OpenedProject; kept: number }> {
+		this.checkThere();
 		const { projectId, session } = this.project;
-		const me = session.query({ query: "project" }).coders.find((c) => c.id === this.coderId);
 		this.replacing = true;
 		try {
+			const me = session.query({ query: "project" }).coders.find((c) => c.id === this.coderId);
 			await this.flush();
 			if (this.save.status !== "saved")
 				throw new Error("Your last changes are not saved, so nothing was done.");
@@ -181,10 +203,30 @@ export class AppSession {
 		}
 	}
 
+	/**
+	 * The same after `forget`, which returns what remembers it again. What it forgets is not true of
+	 * the new files. So it goes first: these can be the project from any moment on, also if the
+	 * browser is closed. If they never are, it is remembered again.
+	 */
+	private async replaceAfter(
+		forget: () => () => void,
+		files: ProjectFile[],
+		step: Step,
+	): Promise<{ project: OpenedProject; kept: number }> {
+		this.checkThere();
+		const remember = forget();
+		try {
+			return await this.replace(files, step);
+		} catch (e) {
+			if (!(e instanceof ReplacedLater)) remember();
+			throw e;
+		}
+	}
+
 	/** The same with files that are the project and units I add to it from a file of this name. */
 	addUnits(files: ProjectFile[], file: string): Promise<{ project: OpenedProject; kept: number }> {
-		forgetDownloaded(this.project.projectId, this.coderId);
-		return this.replace(files, { what: "add", file });
+		const forget = () => forgetDownloaded(this.project.projectId, this.coderId);
+		return this.replaceAfter(forget, files, { what: "add", file });
 	}
 
 	/** The same with the project as it was when it was kept at `to`. */
@@ -192,8 +234,7 @@ export class AppSession {
 		const { projectId } = this.project;
 		const files = await readEarlier(projectId, to);
 		// Others can have what I did since. The copy that did that is not the one I go on with.
-		forgetCopies(projectId);
-		return this.replace(files, { what: "return", to });
+		return this.replaceAfter(() => forgetCopies(projectId), files, { what: "return", to });
 	}
 
 	/** Lets go of the project. What could not be saved is lost. */

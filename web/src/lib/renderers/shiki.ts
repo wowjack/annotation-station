@@ -35,27 +35,41 @@ const grammars: Record<Highlighted, () => Promise<unknown>> = {
 	markdown: () => import("shiki/langs/markdown.mjs"),
 };
 
-let highlighter: Promise<HighlighterCore> | null = null;
+/** Loads each thing once, however many ask for it at the same time, and again if that failed. */
+function once<K, T>(load: (what: K) => Promise<T>): (what: K) => Promise<T> {
+	const loaded = new Map<K, Promise<T>>();
+	return (what) => {
+		const found = loaded.get(what);
+		if (found) return found;
+		const loading = load(what);
+		loaded.set(what, loading);
+		loading.catch(() => loaded.delete(what));
+		return loading;
+	};
+}
 
-function shiki(): Promise<HighlighterCore> {
-	highlighter ??= createHighlighterCore({
+const shiki = once((_: "highlighter") =>
+	createHighlighterCore({
 		themes: [
 			import("shiki/themes/github-light-high-contrast.mjs"),
 			import("shiki/themes/github-dark-high-contrast.mjs"),
 		],
 		langs: [],
 		engine: createJavaScriptRegexEngine(),
-	});
-	return highlighter;
-}
+	}),
+);
+
+/** The highlighter, once it knows this language. */
+const knowing = once(async (language: Highlighted): Promise<HighlighterCore> => {
+	const [h, grammar] = await Promise.all([shiki("highlighter"), grammars[language]()]);
+	// biome-ignore lint/suspicious/noExplicitAny: Shiki takes the grammar module as loaded
+	await h.loadLanguage(grammar as any);
+	return h;
+});
 
 /** The colored lines of `code`. */
 export async function tokenize(code: string, language: Highlighted): Promise<Token[][]> {
-	const h = await shiki();
-	if (!h.getLoadedLanguages().includes(language)) {
-		// biome-ignore lint/suspicious/noExplicitAny: Shiki takes the grammar module as loaded
-		await h.loadLanguage((await grammars[language]()) as any);
-	}
+	const h = await knowing(language);
 	const { tokens } = h.codeToTokens(code, {
 		lang: language,
 		themes: { light: "github-light-high-contrast", dark: "github-dark-high-contrast" },

@@ -4,31 +4,40 @@
  */
 import type { ProjectFile } from "$lib/core";
 import { isNotFound } from "$lib/errors";
-import { directoriesIn, PLACES, PROJECTS, removeFrom, rootOf } from "./places";
+import {
+	directoriesIn,
+	findDirectory,
+	makeDirectory,
+	PLACES,
+	PROJECTS,
+	removeFrom,
+} from "./places";
 import { PROJECT_FILE, ProjectStore, segments } from "./project-store";
 
 /** The place of a project that is kept in this browser. */
 export async function workingCopy(projectId: string): Promise<ProjectStore> {
-	return new ProjectStore(await (await rootOf(PROJECTS)).getDirectoryHandle(projectId));
+	return new ProjectStore(await directoryOf(projectId));
 }
 
-/** Whether a project is kept here. An interrupted copy, which has no `project.json`, is not. */
+async function directoryOf(projectId: string): Promise<FileSystemDirectoryHandle> {
+	const directory = await findDirectory(PROJECTS, projectId);
+	if (directory === null) throw new Error("This project is no longer in this browser.");
+	return directory;
+}
+
+/**
+ * Whether a project is kept here. An interrupted copy, whose `project.json` is missing or was never
+ * finished, is not.
+ */
 export async function hasWorkingCopy(projectId: string): Promise<boolean> {
-	try {
-		await (await workingCopy(projectId)).read(PROJECT_FILE);
-		return true;
-	} catch (e) {
-		if (isNotFound(e)) return false;
-		throw e;
-	}
+	const directory = await findDirectory(PROJECTS, projectId);
+	return directory !== null && (await nameOf(new ProjectStore(directory))) !== null;
 }
 
 /** An empty place for a new project. */
 export async function createWorkingCopy(projectId: string): Promise<ProjectStore> {
 	await deleteWorkingCopy(projectId);
-	return new ProjectStore(
-		await (await rootOf(PROJECTS)).getDirectoryHandle(projectId, { create: true }),
-	);
+	return new ProjectStore(await makeDirectory(PROJECTS, projectId));
 }
 
 /**
@@ -36,7 +45,7 @@ export async function createWorkingCopy(projectId: string): Promise<ProjectStore
  * are: whoever calls this has to see to it that it is done again (§5.5).
  */
 export async function replaceFiles(projectId: string, files: ProjectFile[]): Promise<void> {
-	const directory = await (await rootOf(PROJECTS)).getDirectoryHandle(projectId);
+	const directory = await directoryOf(projectId);
 	const store = new ProjectStore(directory);
 	for (const { path, bytes } of files) await store.write(path, bytes);
 	const kept = new Set(files.map((f) => f.path));
@@ -77,7 +86,8 @@ async function nameOf(store: ProjectStore): Promise<string | null> {
 
 export async function listWorkingCopies(): Promise<WorkingCopy[]> {
 	const out: WorkingCopy[] = [];
-	for (const [projectId, handle] of await directoriesIn(await rootOf(PROJECTS))) {
+	const projects = await findDirectory(PROJECTS);
+	for (const [projectId, handle] of projects ? await directoriesIn(projects) : []) {
 		const store = new ProjectStore(handle);
 		out.push({ projectId, name: await nameOf(store), store });
 	}
@@ -86,7 +96,10 @@ export async function listWorkingCopies(): Promise<WorkingCopy[]> {
 
 /** Deletes a project and everything kept beside it. */
 export async function deleteWorkingCopy(projectId: string): Promise<void> {
-	for (const place of PLACES) await removeFrom(await rootOf(place), projectId);
+	for (const place of PLACES) {
+		const directory = await findDirectory(place);
+		if (directory !== null) await removeFrom(directory, projectId);
+	}
 }
 
 /** Asks the browser not to evict stored data under pressure. It may refuse, or ask the user. */

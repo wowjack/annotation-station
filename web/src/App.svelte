@@ -34,7 +34,7 @@
 	/** Saves and closes; asks before dropping changes that could not be saved. */
 	async function leave(app: AppSession): Promise<boolean> {
 		await app.flush();
-		if (app.save.status !== "saved") {
+		if (app.unsaved) {
 			if (!confirm("Some changes are not saved yet. Leave anyway and lose them?")) return false;
 		}
 		await app.close();

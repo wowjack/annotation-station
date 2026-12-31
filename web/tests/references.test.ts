@@ -34,6 +34,39 @@ describe("code references", () => {
 		expect(references("", codes)).toEqual([]);
 	});
 
+	it("reads names as long as they can be, and none that is longer", () => {
+		const long = (n: number): CodeLookup => ({
+			find: (name) => (name === "x".repeat(n) ? { name: "Long", color: null } : null),
+		});
+		// What has no other length stands for a character of its own.
+		expect(references(`[[${"x".repeat(200)}]]`, long(200)).map((p) => p.kind)).toEqual(["code"]);
+		expect(references(`[[${"x".repeat(201)}]]`, long(201)).map((p) => p.kind)).toEqual(["text"]);
+		const wide = "😀".repeat(200);
+		const found = references(`[[${wide}]]`, { find: (name) => ({ name, color: null }) });
+		expect(found).toEqual([{ kind: "code", name: wide, color: null }]);
+	});
+
+	it("marks nothing if nothing is searched for", () => {
+		const pieces = references("a [[Joy]]  b", codes);
+		for (const search of [null, "", "   ", "\n"]) expect(marked(pieces, search)).toBe(pieces);
+	});
+
+	it.each([..."$.*+?^{}()|[]\\/-"])("looks for %s as it is typed", (typed) => {
+		const text = `a${typed}b${typed}`;
+		const shown = marked([{ kind: "text", text, match: false }], typed);
+		const found = shown.map((p) => (p.kind === "text" ? [p.text, p.match] : []));
+		expect(found).toEqual([
+			["a", false],
+			[typed, true],
+			["b", false],
+			[typed, true],
+		]);
+		// Nor does it mean anything together with other characters.
+		expect(marked([{ kind: "text", text: "ab", match: false }], `a${typed}b`)).toEqual([
+			{ kind: "text", text: "ab", match: false },
+		]);
+	});
+
 	it("marks search matches in the text around them, not in the codes", () => {
 		const pieces = marked(references("joy: [[Joy]] JOY", codes), "joy");
 		expect(pieces).toEqual([

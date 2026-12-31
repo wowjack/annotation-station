@@ -26,10 +26,11 @@ export const ACCENTS: { name: string; color: string }[] = [
 	{ name: "Green", color: "#22a55e" },
 ];
 
-const DEFAULT: Colors = {
+/** Made anew each time, so that nobody changes them for the others. */
+const usual = (): Colors => ({
 	theme: ["#222831", "#393e46", "#948979", "#dfd0b8"],
 	accent: "#00adb5",
-};
+});
 
 const APPEARANCE_KEY = "annotation-station/theme";
 const COLORS_KEY = "annotation-station/colors";
@@ -44,19 +45,19 @@ export function fourColors(text: string): FourColors | null {
 	return colors.length === 4 && colors.every(isColor) ? (colors as FourColors) : null;
 }
 
-/** Checks what was stored: it ends up in the page's styles. */
+/** Checks what was stored or chosen: it ends up in the page's styles. */
 export function parseColors(stored: string | null): Colors {
 	try {
-		const { theme, accent } = JSON.parse(stored ?? "{}");
+		const { theme, accent } = JSON.parse((stored ?? "{}").toLowerCase());
 		return {
 			theme:
 				Array.isArray(theme) && theme.length === 4 && theme.every(isColor)
 					? (theme as FourColors)
-					: DEFAULT.theme,
-			accent: isColor(accent) ? accent : DEFAULT.accent,
+					: usual().theme,
+			accent: isColor(accent) ? accent : usual().accent,
 		};
 	} catch {
-		return DEFAULT;
+		return usual();
 	}
 }
 
@@ -66,7 +67,7 @@ function chosenAppearance(): Appearance {
 }
 
 let appearance: Appearance = "system";
-let colors: Colors = DEFAULT;
+let colors: Colors = usual();
 
 export const currentAppearance = (): Appearance => appearance;
 export const currentColors = (): Colors => colors;
@@ -86,21 +87,32 @@ export function chooseAppearance(chosen: Appearance): void {
 }
 
 export function chooseColors(chosen: Colors): void {
-	colors = chosen;
-	store(COLORS_KEY, JSON.stringify(chosen));
+	// The same as when the app starts the next time.
+	colors = parseColors(JSON.stringify(chosen));
+	store(COLORS_KEY, JSON.stringify(colors));
 	apply();
 }
 
-/** Applies the look now and whenever the system's setting or another tab changes it. */
-export function followTheme(): void {
+/**
+ * Applies the look now and whenever the system's setting or another tab changes it. Returns what
+ * ends that.
+ */
+export function followTheme(): () => void {
 	const read = () => {
 		appearance = chosenAppearance();
 		colors = parseColors(stored(COLORS_KEY));
 		apply();
 	};
+	const ended = new AbortController();
+	const { signal } = ended;
 	read();
-	system().addEventListener("change", apply);
-	window.addEventListener("storage", (e) => {
-		if (e.key === null || e.key === APPEARANCE_KEY || e.key === COLORS_KEY) read();
-	});
+	system().addEventListener("change", apply, { signal });
+	window.addEventListener(
+		"storage",
+		(e) => {
+			if (e.key === null || e.key === APPEARANCE_KEY || e.key === COLORS_KEY) read();
+		},
+		{ signal },
+	);
+	return () => ended.abort();
 }

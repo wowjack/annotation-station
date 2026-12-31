@@ -113,7 +113,10 @@ export function rendererFor(id: string): { def: RendererDef; known: boolean } {
 export function resolveOptions(specs: OptionSpec[], options: Options): Options {
 	const out: Options = {};
 	for (const spec of specs) {
-		const v: OptionValue | undefined = options[spec.key];
+		// A key may be called like something that every object has.
+		const v: OptionValue | undefined = Object.hasOwn(options, spec.key)
+			? options[spec.key]
+			: undefined;
 		const allowed = (x: unknown) => "choices" in spec && spec.choices.some((c) => c.value === x);
 		let ok: boolean;
 		switch (spec.kind) {

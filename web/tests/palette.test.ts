@@ -38,7 +38,10 @@ function unreadable(theme: FourColors, accent: string, dark: boolean): string[] 
 		check(of("destructive"), mix(of(page), of("destructive"), 0.2), 4.5, "destructive button");
 	for (const button of ["primary", "primary-hover"])
 		check(of("primary-foreground"), of(button), 4.5, button);
-	for (const page of ["background", "card"]) check(of("primary"), of(page), 3, "primary");
+	// Focus rings and the borders of pressed buttons are also on what is pointed at or chosen.
+	for (const page of ["background", "card", "popover", "secondary", "muted", "accent"])
+		for (const control of ["primary", "ring"])
+			check(of(control), of(page), 3, `${control} on ${page}`);
 	return out;
 }
 
@@ -54,6 +57,8 @@ describe("tokens", () => {
 		});
 		const light = tokens({ theme, accent: "#00adb5" }, false);
 		expect(light).toMatchObject({ background: "#dfd0b8", foreground: "#222831" });
+		// Darker than the one chosen, only as far as it has to be.
+		expect(contrast(light.primary as string, light.secondary as string)).toBeCloseTo(3, 0);
 		const turned = [...theme].reverse() as FourColors;
 		expect(tokens({ theme: turned, accent: "#00adb5" }, true)).toEqual(dark);
 	});
@@ -111,6 +116,13 @@ describe("colors", () => {
 		expect([textOn("#e5a50a"), textOn("#813d9c")]).toEqual(["#000000", "#ffffff"]);
 	});
 
+	it("does not calculate with what is no color", () => {
+		expect(luminance("#FFFFFF")).toBeCloseTo(1);
+		for (const no of ["", "red", "#fff", "#ggg000", "#1234567", " #123456", "123456", "#12 456"])
+			for (const use of [luminance, textOn, (c: string) => mix(c, "#000000", 0)])
+				expect(() => use(no), no).toThrow("not a color");
+	});
+
 	it("reads four colors however they are written, and nothing else", () => {
 		const four = ["#222831", "#393e46", "#948979", "#dfd0b8"];
 		for (const text of ["#222831, #393E46, #948979, #DFD0B8", "222831 393e46\n948979;dfd0b8 "])
@@ -124,7 +136,19 @@ describe("colors", () => {
 		const usual = parseColors(null);
 		for (const bad of ["{", "null", "[]", '{"theme":["red","x","y","z"],"accent":"url(x)"}'])
 			expect(parseColors(bad)).toEqual(usual);
-		const good = { theme: ["#000000", "#111111", "#222222", "#333333"], accent: "#ff0000" };
+		const good = { theme: ["#000000", "#111111", "#222222", "#333333"], accent: "#ff00ab" };
 		expect(parseColors(JSON.stringify(good))).toEqual(good);
+		expect(
+			parseColors(
+				JSON.stringify(good)
+					.toUpperCase()
+					.replace(/THEME|ACCENT/g, (key) => key.toLowerCase()),
+			),
+		).toEqual(good);
+		// Each may change what they get.
+		parseColors(null).theme[0] = "#ffffff";
+		parseColors("{").accent = "#ffffff";
+		expect(parseColors(null)).toEqual(usual);
+		expect(parseColors("{")).toEqual(usual);
 	});
 });

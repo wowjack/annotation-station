@@ -23,8 +23,9 @@
 	});
 	const added = $derived(diff.lines?.filter((l) => l.tag === "insert").length ?? 0);
 	const removed = $derived(diff.lines?.filter((l) => l.tag === "delete").length ?? 0);
-	const newColors = new Highlight(() => ({ code: props.value, language }));
-	const oldColors = new Highlight(() => ({ code: old ?? "", language }));
+	// Without a diff, `Code` colors the value itself.
+	const newColors = new Highlight(() => ({ code: diff.lines ? props.value : "", language }));
+	const oldColors = new Highlight(() => ({ code: (diff.lines && old) ?? "", language }));
 	// Faint in the light theme, so that comments stay readable on them (WCAG AA).
 	const rowClass = {
 		equal: "",
@@ -80,6 +81,8 @@
 		</table>
 		{#if newColors.note}
 			<p class="px-2 pt-1 font-sans text-muted-foreground">{newColors.note}</p>
+		{:else if oldColors.note}
+			<p class="px-2 pt-1 font-sans text-muted-foreground">Previous unit: {oldColors.note}</p>
 		{/if}
 	</div>
 {/if}

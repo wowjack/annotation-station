@@ -1,7 +1,8 @@
 /** Opening, adding, downloading and removing the projects of this browser (web/ARCHITECTURE.md §5, §10). */
 import { CoreError, type ProjectFile, packFiles, Session, unpackBundle } from "$lib/core";
 import { download } from "$lib/download";
-import { isNotFound, messageOf } from "$lib/errors";
+import { messageOf } from "$lib/errors";
+import { forgetAll } from "$lib/storage/local";
 import { PENDING } from "$lib/storage/places";
 import { PROJECT_FILE, type ProjectStore } from "$lib/storage/project-store";
 import { Shelf } from "$lib/storage/shelf";
@@ -38,12 +39,16 @@ export interface OpenedProject {
 	close: Release;
 }
 
-/** The files of a project will be replaced once it is opened again; until then it is closed. */
+/**
+ * The files of a project will be replaced once it is opened again; until then it is closed. That is
+ * so whatever the cause is, also if the core stopped: it matters to whoever would undo something.
+ */
 export class ReplacedLater extends Error {
-	constructor(why: string) {
-		const reason = why.replace(/\.$/, "");
+	constructor(cause: unknown) {
+		const reason = messageOf(cause).replace(/\.$/, "");
 		super(
 			`The project could not be written (${reason}). Nothing is lost: it is finished when you open the project again.`,
+			{ cause },
 		);
 		this.name = "ReplacedLater";
 	}
@@ -88,29 +93,51 @@ async function filesOf({ projectId, store }: WorkingCopy): Promise<ProjectFile[]
 }
 
 async function open(projectId: string, release: Release): Promise<OpenedProject> {
-	const store = await workingCopy(projectId).catch((e) => {
-		throw isNotFound(e) ? new Error("This project is no longer in this browser.") : e;
-	});
+	const store = await workingCopy(projectId);
 	await replacePending(projectId);
 	const session = Session.open(await store.files(), now());
-	let closed: Promise<void> | null = null;
+	let name: string;
+	try {
+		({ name } = session.query({ query: "project" }));
+	} catch (e) {
+		session.free();
+		throw e;
+	}
+	/** Whether other files take the place of these, once that is known, while they are written. */
+	let replaced: Promise<boolean> | null = null;
+	/** Resolves when this one is over. */
+	let over: Promise<void> | null = null;
 	const close = () => {
-		closed ??= release().finally(() => session.free());
-		return closed;
+		over ??= (async () => {
+			// If so, the project is for whoever replaced them to close.
+			if (await replaced) return;
+			await release().finally(() => session.free());
+		})();
+		return over;
 	};
 	const replace = async (files: ProjectFile[]) => {
-		await pendingOf(projectId).write(PENDING_FILE, packFiles(files));
+		if (over !== null || replaced !== null) throw new Error("This project is not open any more.");
+		const written = pendingOf(projectId).write(PENDING_FILE, packFiles(files));
+		replaced = written.then(
+			() => true,
+			() => false,
+		);
+		try {
+			await written;
+		} catch (e) {
+			replaced = null;
+			throw e;
+		}
 		// From here on, these are the project.
-		closed = Promise.resolve();
+		over ??= Promise.resolve();
 		session.free();
 		try {
 			return await open(projectId, release);
 		} catch (e) {
 			await release();
-			throw new ReplacedLater(messageOf(e));
+			throw new ReplacedLater(e);
 		}
 	};
-	const { name } = session.query({ query: "project" });
 	return { projectId, name, session, store, replace, close };
 }
 
@@ -128,26 +155,39 @@ function peek<T>(files: ProjectFile[], work: (session: Session) => T): T {
 	}
 }
 
+/** Which project these files are. All of them are checked. */
+const idOf = (files: ProjectFile[]) => peek(files, (session) => session.projectId());
+
 /** Keeps a project in this browser and opens it. One that is there already is never replaced. */
 export async function addProject(files: ProjectFile[]): Promise<OpenedProject> {
-	const projectId = peek(files, (session) => session.projectId());
+	const projectId = idOf(files);
 	return whileLocked(projectId, async (release) => {
 		if (await hasWorkingCopy(projectId))
 			throw new Error("This project is already in this browser. Nothing was changed.");
-		const store = await createWorkingCopy(projectId);
-		forgetCopies(projectId);
-		askToPersist();
-		try {
-			// `project.json` goes last: without it, an interrupted copy cannot be opened.
-			const last = (f: ProjectFile) => Number(f.path === PROJECT_FILE);
-			for (const f of [...files].sort((a, b) => last(a) - last(b)))
-				await store.write(f.path, f.bytes);
-		} catch (e) {
-			await deleteWorkingCopy(projectId);
-			throw e;
-		}
-		return open(projectId, release);
+		return add(projectId, files, release);
 	});
+}
+
+/** The same for a project that this tab has and that is not there. */
+async function add(
+	projectId: string,
+	files: ProjectFile[],
+	release: Release,
+): Promise<OpenedProject> {
+	const store = await createWorkingCopy(projectId);
+	forgetCopies(projectId);
+	askToPersist();
+	try {
+		// `project.json` goes last: without it, an interrupted copy cannot be opened.
+		const last = (f: ProjectFile) => Number(f.path === PROJECT_FILE);
+		for (const f of [...files].sort((a, b) => last(a) - last(b)))
+			await store.write(f.path, f.bytes);
+	} catch (e) {
+		// What cannot be deleted either is an interrupted copy. Why there is one matters more.
+		await deleteWorkingCopy(projectId).catch(() => {});
+		throw e;
+	}
+	return open(projectId, release);
 }
 
 /** A project file, to be merged into a project that is open. */
@@ -172,12 +212,19 @@ export async function importProject(
 ): Promise<{ project: OpenedProject; merge: ToMerge | null }> {
 	const read = await readFile(file);
 	const files = unpackBundle(read.zip);
-	const projectId = peek(files, (session) => session.projectId());
-	if (await hasWorkingCopy(projectId))
-		return { project: await openProject(projectId), merge: read };
-	const project = await addProject(files);
-	await recordDownloaded(projectId, files);
-	return { project, merge: null };
+	const projectId = idOf(files);
+	return whileLocked(projectId, async (release) => {
+		if (await hasWorkingCopy(projectId))
+			return { project: await open(projectId, release), merge: read };
+		const project = await add(projectId, files, release);
+		try {
+			await recordDownloaded(projectId, files);
+		} catch (e) {
+			await project.close();
+			throw e;
+		}
+		return { project, merge: null };
+	});
 }
 
 /** What the home screen says about a project (SPEC §3.1). */
@@ -236,10 +283,10 @@ export async function downloadProject(copy: WorkingCopy): Promise<void> {
 export function removeProject(projectId: string): Promise<void> {
 	return whileLocked(projectId, async (release) => {
 		await deleteWorkingCopy(projectId);
-		for (const key of Object.keys(localStorage)) {
+		forgetAll((key) => {
 			const [app, , id] = key.split("/");
-			if (app === "annotation-station" && id === projectId) localStorage.removeItem(key);
-		}
+			return app === "annotation-station" && id === projectId;
+		});
 		await release();
 	});
 }

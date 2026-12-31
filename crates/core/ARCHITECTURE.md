@@ -276,7 +276,7 @@ boundary as **JSON strings**; file contents cross as **byte arrays**.
 | `session.execute(json, nowMs, entropy) → string` | `execute` → `Executed` JSON |
 | `session.query(json) → string` | `query` → `QueryResult` JSON |
 | `session.ownFile() → ProjectFiles` (none before an identity is chosen), `session.revision() → number` | same |
-| `session.setViewing(id)` (`""` for my own codebook) | `set_viewing` |
+| `session.setViewing(id)` (none for my own codebook) | `set_viewing` |
 | `session.files() → ProjectFiles` | `project().files()` |
 | `session.export(json) → ExportedFile` (`name()`, `mime()`, `bytes()`) | `export::run`: every export, the bundle included |
 | `importers() → string` | `import::IMPORTERS` |

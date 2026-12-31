@@ -47,7 +47,7 @@ export class MergeState {
 	/** The project as it was before the last merges. */
 	earlier = $state.raw<Earlier[]>([]);
 	error = $state<string | null>(null);
-	/** What is being done that nothing may interrupt. */
+	/** What is being done that nothing may interrupt. It stays once the project was replaced. */
 	busy = $state<string | null>(null);
 	/** Whether what I decided is stored. */
 	save = $state.raw<SaveState>({ status: "saved", error: null });
@@ -79,8 +79,12 @@ export class MergeState {
 		return this.stored !== null && this.stored.done === null;
 	}
 
-	/** Runs something after what was begun before, showing what goes wrong instead of throwing it. */
+	/**
+	 * Runs something after what was begun before, showing what goes wrong instead of throwing it.
+	 * What comes while the project is being replaced, such as a file that is dropped, does not count.
+	 */
 	private next(work: () => Promise<void>): Promise<void> {
+		if (this.busy !== null) return this.last;
 		this.last = this.last.then(async () => {
 			if (this.ended) return;
 			try {
@@ -239,9 +243,9 @@ export class MergeState {
 			// The project is closed. Whoever shows it has to know.
 			if (e instanceof ReplacedLater) throw e;
 			this.error = messageOf(e);
-			return null;
-		} finally {
+			// Otherwise this session is over: nothing can be done here until another screen comes.
 			this.busy = null;
+			return null;
 		}
 	}
 
