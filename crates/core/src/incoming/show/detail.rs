@@ -16,7 +16,7 @@ use crate::incoming::reading::has;
 use crate::incoming::registers::Two;
 use crate::incoming::same::Alike;
 use crate::incoming::work::{Sides, is_left_out};
-use crate::merge::{Node, coding_codebook};
+use crate::merge::{Node, coding_codebook, left_out};
 use crate::model::Reg;
 
 /// How many units of an import, and how many codes, are shown at most.
@@ -262,18 +262,12 @@ impl Incoming {
             &'a BTreeMap<CommentId, Reg<Comment>>,
         ),
     ) -> impl Iterator<Item = (&'a CommentId, Entry<'a>)> {
-        let all = self.outcome.left_out_until(coder);
         comments.iter().map(move |(id, comment)| {
-            let about = About::Comment {
-                coder: coder.clone(),
-                comment: id.clone(),
-            };
-            let fate = self.fate(&about);
             let entry = Entry {
                 coder,
                 comment,
                 node,
-                left_out: is_left_out(coder, id, comment, all, fate, &self.basis),
+                left_out: self.comes_out_left_out(coder, id, comment),
             };
             (id, entry)
         })
@@ -284,28 +278,44 @@ impl Incoming {
         let (_, reply) = docs.get(coder)?.comment(comment)?;
         let to = reply.v.reply_to.as_ref()?;
         let mut all = docs.iter();
-        let (by, on, text) = all.find_map(|(by, doc)| {
-            let (on, comment) = doc.comment(to)?;
-            Some((by, on, &comment.v.text))
-        })?;
+        let (by, (on, answered)) = all.find_map(|(by, doc)| Some((by, doc.comment(to)?)))?;
         let withheld = matches!(&on, CommentedOn::Unit { unit } if self.withholds(unit));
-        (by == &self.me || !withheld).then(|| Quote {
+        let shows = (by == &self.me || !withheld)
+            && !answered.v.deleted
+            && !self.comes_out_left_out(by, to, answered);
+        shows.then(|| Quote {
             by: by.clone(),
-            text: text.clone(),
+            text: answered.v.text.clone(),
         })
     }
 
-    /// In both copies together.
+    fn comes_out_left_out(&self, by: &CoderId, id: &CommentId, comment: &Reg<Comment>) -> bool {
+        let about = About::Comment {
+            coder: by.clone(),
+            comment: id.clone(),
+        };
+        let all = self.outcome.left_out_until(by);
+        is_left_out(by, id, comment, all, self.fate(&about), &self.basis)
+    }
+
+    /// In both copies together, as far as it counts there.
     fn uses(&self, book: &CodebookId, id: &NodeId) -> Vec<CodeUse> {
         let copies = [self.basis.here.get(book), self.basis.there.get(book)];
         let mut copies = copies.into_iter().flatten();
         let Some(state) = copies.find(|state| state.is_live(id)) else {
             return Vec::new();
         };
-        let docs = self.basis.copies.joined.iter();
-        let uses = docs.filter_map(|(coder, doc)| {
-            let codings = doc.units.values().filter(|r| &coding_codebook(r) == book);
-            let codings = codings.filter_map(|r| state.coding(&r.codes.as_ref()?.v));
+        let docs: Vec<&CoderDoc> = self.basis.copies.joined.values().collect();
+        let uses = self.basis.copies.joined.iter().filter_map(|(coder, doc)| {
+            let left_out = left_out(&docs, coder);
+            let codings = doc.units.iter().filter(|(unit, regs)| {
+                &coding_codebook(regs) == book && !self.outcome.absent.contains(*unit)
+            });
+            let codings = codings.filter_map(|(unit, regs)| {
+                let codes = regs.codes.as_ref()?;
+                let counts = left_out.on_unit(unit, codes.t).is_none();
+                counts.then(|| state.coding(&codes.v)).flatten()
+            });
             let codings: Vec<_> = codings.collect();
             Some(CodeUse {
                 coder: coder.clone(),

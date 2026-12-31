@@ -7,7 +7,7 @@ use crate::common;
 use crate::common::{Pool, ask, coder, command, create, entropy, run};
 use annotation_station_core::error::ErrorCode;
 use annotation_station_core::format::coder::CoderDoc;
-use annotation_station_core::ids::{CoderId, NodeId, UnitId};
+use annotation_station_core::ids::{CodebookId, CoderId, NodeId, UnitId};
 use annotation_station_core::model::PALETTE;
 use annotation_station_core::project::Project;
 use annotation_station_core::query::{CompareInfo, Query, QueryResult};
@@ -1307,4 +1307,107 @@ fn what_is_beside_a_unit_and_what_is_left_to_code() {
         let query: Query = serde_json::from_value(bad).unwrap();
         assert!(s.query(&query).is_err());
     }
+}
+
+#[test]
+fn a_filter_for_a_merged_group_finds_what_is_in_the_other_one() {
+    let mut c = crate::common::pair::Copies::new();
+    let found = |c: &crate::common::pair::Copies, group: &str, has: bool| {
+        let filter = json!({"kind": "has_code", "code": group, "by": "anyone", "has": has});
+        let filter = c.fill(&filter);
+        ids(c.s("ana"), json!([filter]))
+    };
+    let by = found(&c, "$affect", true);
+    assert_eq!(by, ["u1"]);
+    c.act("ana", &crate::common::pair::merge("$affect", "$rest"));
+    assert_eq!(found(&c, "$affect", true), ["u1"]);
+    assert_eq!(found(&c, "$affect", false), ["u2", "u3", "u4"]);
+    c.act("ana", &crate::common::pair::codes("u2", &["$other"]));
+    assert_eq!(found(&c, "$affect", true), ["u1", "u2"]);
+}
+
+#[test]
+fn requests_that_make_no_sense_are_refused() {
+    let (mut s, joy, fear, ..) = two_coders();
+    let refused = |s: &Session, query: Value| {
+        let query: Query = serde_json::from_value(query).unwrap();
+        s.query(&query).unwrap_err().message
+    };
+    let mut wrong = common::view(json!([]));
+    wrong["page_size"] = json!(0);
+    let right = common::view(json!([]));
+    let query = json!({"query": "compare", "view": wrong, "scope": {"kind": "view", "view": right},
+        "show": "all", "page": 0});
+    assert!(refused(&s, query).contains("1–500 units"));
+    let filter = json!([{"kind": "other_codebook", "by": "consensus"}]);
+    let query = json!({"query": "select", "view": common::view(filter)});
+    assert!(refused(&s, query).contains("other_codebook"));
+
+    // The agreement on a code that is merged is that on the other one.
+    let pairs =
+        |code: &str| json!({"query": "agreement_pairs", "scope": {"kind": "all"}, "code": code});
+    let of_joy = ask(&s, pairs(&joy.to_string()));
+    assert!(refused(&s, pairs("c_0000000009")).contains("no code"));
+    let merge = json!({"command": "merge_node", "from": fear, "into": joy});
+    run(&mut s, 200, merge);
+    assert_eq!(ask(&s, pairs(&fear.to_string())), of_joy);
+    run(&mut s, 210, json!({"command": "delete_node", "id": joy}));
+    assert!(refused(&s, pairs(&fear.to_string())).contains("no code"));
+}
+
+#[test]
+fn a_unit_that_is_not_in_the_walk_does_not_make_it_empty() {
+    let (s, ..) = two_coders();
+    let mine = json!([{"kind": "coded", "by": "me", "coded": true}]);
+    let place = ask(
+        &s,
+        json!({"query": "place", "view": common::view(mine), "within": {}, "keep": [], "unit": "u3"}),
+    );
+    let levels = json!([]);
+    assert_eq!(place["levels"], levels);
+    assert_eq!([&place["total"], &place["coded"]], [&json!(2), &json!(2)]);
+}
+
+/// The codes column names codes of one codebook. A code that is renamed in another one has nothing
+/// to do with it.
+#[test]
+fn names_in_the_data_are_kept_for_their_own_codebook_only() {
+    let mut s = with_codes_column();
+    let joy = create(&mut s, 110, "code", "Joy", None);
+    let new = json!({"command": "create_codebook", "name": "Two"});
+    let two = run(&mut s, 120, new).created.remove(0);
+    run(
+        &mut s,
+        130,
+        json!({"command": "use_codebook", "codebook": two}),
+    );
+    let other = create(&mut s, 140, "code", "Joy", None);
+    let rename = |s: &mut Session, now: u64, id: &NodeId, name: &str| {
+        run(
+            s,
+            now,
+            json!({"command": "edit_node", "id": id, "name": name}),
+        );
+    };
+    rename(&mut s, 150, &other, "Delight");
+    let names = |s: &Session| s.setup().0.codes.as_ref().unwrap().names.clone();
+    assert_eq!(names(&s), BTreeMap::new());
+    let first = json!({"command": "use_codebook", "codebook": "b_0000000000"});
+    run(&mut s, 160, first);
+    rename(&mut s, 170, &joy, "Happiness");
+    let kept = names(&s);
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept["Joy"].to_string(), joy.to_string());
+    assert_eq!(suggested(&s).0.len(), 3);
+}
+
+/// A setup can only name a codebook that there is, unless it did before.
+#[test]
+fn a_codes_column_is_of_a_codebook_that_there_is() {
+    let mut s = with_codes_column();
+    let mut setup = s.setup().0.clone();
+    setup.codes.as_mut().unwrap().codebook = Some(CodebookId::parse("b_0000000009").unwrap());
+    let put = json!({"command": "put_setup", "setup": setup});
+    let e = s.execute(command(put), 200, entropy(1)).unwrap_err();
+    assert!(e.message.contains("no codebook b_0000000009"), "{e}");
 }

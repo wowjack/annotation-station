@@ -36,7 +36,7 @@ pub fn translate<'a>(
         let Some(shown) = from.resolve(code) else {
             continue;
         };
-        let is_there = to.resolve(shown).is_some_and(|c| to.is_live_code(c));
+        let is_there = to.resolve(shown).is_some_and(|c| to.has_code(c));
         let codes = if is_there {
             &mut out.codes
         } else {
@@ -226,14 +226,15 @@ pub fn compare(old: &Effective, new: &Effective) -> Vec<Change> {
                         to: b.own_color.clone(),
                     });
                 }
-                // A node that only shows elsewhere because its group was merged or unmerged is
-                // where it was.
-                if a.parent != b.parent && a.parent_value != b.parent_value {
+                // A node that only shows elsewhere because its group was merged, unmerged or
+                // deleted is where it was.
+                let (was_in, is_in) = (&a.displayed_parent, &b.displayed_parent);
+                if (a.live && b.live) && was_in != is_in && a.parent_value != b.parent_value {
                     out.push(Change::Moved {
                         node: id,
                         name,
-                        from: group_name(old, &a.parent),
-                        to: group_name(new, &b.parent),
+                        from: group_name(old, was_in),
+                        to: group_name(new, is_in),
                     });
                 }
             }
@@ -302,6 +303,16 @@ pub struct Merged {
 /// What a codebook says about a node.
 pub type NodeSays = BTreeMap<Part, Won<Said>>;
 
+/// What a copy of a node that is not deleted says: that somebody restored it is only worth keeping
+/// if nothing else is known, or the copy would not have the node.
+pub(crate) fn copied(says: &NodeSays) -> NodeSays {
+    let mut out = says.clone();
+    if out.len() > 1 {
+        out.remove(&Part::Deleted);
+    }
+    out
+}
+
 /// One part of a node in one codebook, and its stamp (0 if nobody wrote it).
 fn part_of(says: &NodeSays, part: Part) -> (Option<Said>, u64) {
     match says.get(&part) {
@@ -337,6 +348,37 @@ fn words(eff: &Effective, says: &NodeSays, part: Part) -> String {
     }
 }
 
+/// What a node of a codebook would have to say to show where it does, for a link that does not count
+/// or goes to a deleted node (FORMATS §5.4); `None` for any other.
+fn shown_instead(eff: &Effective, id: &NodeId, part: Part) -> Option<Said> {
+    let node = eff.node(id)?;
+    match part {
+        Part::Parent => {
+            let written = NodeId::Group(node.parent_value.clone().flatten()?);
+            let counts = eff.followed(&written).as_group() == node.parent.as_ref();
+            if counts && present(eff, &written) {
+                return None;
+            }
+            let around = eff.ancestors(id).find(|group| !group.deleted);
+            let group = around.and_then(|group| group.id.as_group());
+            Some(Said::Parent(group.cloned()))
+        }
+        Part::MergedInto => {
+            node.merged_value.as_ref()?.as_ref()?;
+            (node.merged_into.is_none()).then_some(Said::MergedInto(None))
+        }
+        _ => None,
+    }
+}
+
+/// Every link of a node that [`shown_instead`] says something else for.
+pub fn loose_ends(eff: &Effective, id: &NodeId) -> impl Iterator<Item = Said> {
+    let links = [Part::Parent, Part::MergedInto];
+    links
+        .into_iter()
+        .filter_map(move |part| shown_instead(eff, id, part))
+}
+
 /// Whether a node is in a codebook's registers and not deleted.
 fn kept(says: Option<&NodeSays>) -> bool {
     says.is_some_and(|says| part_of(says, Part::Deleted).0 != Some(Said::Deleted(true)))
@@ -366,6 +408,18 @@ fn later_order<T: Clone>(a: Option<&T>, b: Option<&T>, t: fn(&T) -> u64, since: 
     }
 }
 
+/// Checks that two codebooks can be merged. Returns when their histories went apart.
+pub fn can_be_merged(eff: &Effective, a: &CodebookId, b: &CodebookId) -> Result<u64> {
+    eff.kept_book(a)?;
+    eff.kept_book(b)?;
+    if a == b {
+        return Err(CoreError::invalid_request(
+            "a codebook cannot be merged with itself",
+        ));
+    }
+    Ok(parted(&eff.books, a, b))
+}
+
 /// Merges codebooks `a` and `b`, whose histories went apart at `since` (see [`parted`]).
 /// A part that only one side changed after that is taken from it; where both changed it
 /// differently, `choices` decides, and without a choice it is a conflict. A node one side
@@ -379,7 +433,11 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                 "a choice has a text exactly when it takes a text",
             ));
         }
-        chosen.insert((&choice.node, choice.part), (choice.take, text));
+        let about = (&choice.node, choice.part);
+        if chosen.insert(about, (choice.take, text)).is_some() {
+            let why = format!("something about {} is chosen twice", choice.node);
+            return Err(CoreError::invalid_request(why).with("node", &choice.node));
+        }
         if choice.take == Take::Text {
             match choice.part {
                 Part::Name => {
@@ -430,7 +488,7 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                 };
                 if removed(gone, regs, since) {
                     let keep = if changed(regs, since) {
-                        match chosen.get(&(id, Part::Deleted)) {
+                        match chosen.remove(&(id, Part::Deleted)) {
                             Some((Take::A, _)) => in_a,
                             Some((Take::B, _)) => !in_a,
                             _ => {
@@ -445,8 +503,12 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                         continue;
                     }
                 }
-                let mut regs = regs.clone();
-                regs.remove(&Part::Deleted);
+                let mut regs = copied(regs);
+                for said in loose_ends(if in_a { a } else { b }, id) {
+                    if let Some(won) = regs.get_mut(&said.part()) {
+                        won.v = said;
+                    }
+                }
                 out.nodes.insert(id.clone(), regs);
                 if in_a {
                     out.only_a += 1;
@@ -464,7 +526,11 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
         take(x.get(&Part::Made).or_else(|| y.get(&Part::Made)));
         for part in PARTS {
             let ((va, ta), (vb, tb)) = (part_of(x, part), part_of(y, part));
-            let side = if va == vb {
+            // A link that does not count is the same as what shows instead.
+            let instead = [shown_instead(a, id, part), shown_instead(b, id, part)];
+            let [sa, sb] = &instead;
+            let shows_same = sa.as_ref().or(va.as_ref()) == sb.as_ref().or(vb.as_ref());
+            let side = if va == vb || shows_same {
                 Some(ta >= tb)
             } else {
                 match (ta > since, tb > since) {
@@ -476,7 +542,9 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                         out.changed_b += 1;
                         Some(false)
                     }
-                    _ => match chosen.get(&(id, part)) {
+                    // A copy says of some nodes anew where they show, when it is made.
+                    (false, false) if ta != tb => Some(ta > tb),
+                    _ => match chosen.remove(&(id, part)) {
                         Some((Take::A, _)) => Some(true),
                         Some((Take::B, _)) => Some(false),
                         Some((Take::Text, text)) => {
@@ -498,13 +566,28 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
                 }
             };
             if let Some(from_a) = side {
-                take(if from_a { x } else { y }.get(&part));
+                let [sa, sb] = instead;
+                let (says, shown) = if from_a { (x, sa) } else { (y, sb) };
+                let won = says.get(&part).map(|won| match shown.filter(|_| va != vb) {
+                    Some(v) => Won { v, ..won.clone() },
+                    None => won.clone(),
+                });
+                take(won.as_ref());
             }
         }
         // Order is never a conflict: the side that changed it, else the first.
         let order = |says: &'_ NodeSays| says.get(&Part::Children).cloned();
         take(later_order(order(x).as_ref(), order(y).as_ref(), |won| won.t, since).as_ref());
+        // Something has to say that it is there.
+        if regs.is_empty() {
+            let restored = x.get(&Part::Deleted).or_else(|| y.get(&Part::Deleted));
+            regs.extend(restored.map(|won| (Part::Deleted, won.clone())));
+        }
         out.nodes.insert(id.clone(), regs);
+    }
+    if let Some((node, _)) = chosen.keys().next() {
+        let why = format!("there is nothing to choose about that part of {node}");
+        return Err(CoreError::invalid_request(why).with("node", node));
     }
     out.root_order = later_order(
         a.root_order.as_ref(),

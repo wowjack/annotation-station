@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use crate::common::{Pool, coder, create, run, unit};
-use annotation_station_core::ids::{CodeId, NodeId};
+use annotation_station_core::ids::{CodeId, CoderId, NodeId};
 use annotation_station_core::merge::{StateFlag, UNKNOWN_CODE};
 use annotation_station_core::session::Session;
 use serde_json::json;
@@ -523,4 +523,29 @@ fn unmerging_in_a_crossed_merge_merges_nothing_else() {
         "B is not merged into A"
     );
     assert!(eff.merged.is_empty());
+}
+
+/// The stamp of an import counts for the clock like any other, so it can be the one that is ahead.
+#[test]
+fn an_import_can_be_what_is_far_ahead() {
+    let flags = |by: Option<&CoderId>, added: u64| {
+        let (s, _) = coder("Alex", &Pool::default(), 1_000);
+        let mut project = s.project().clone();
+        let mut late = common::batch(2, &["text"], std::iter::empty());
+        (late.added, late.by) = (added, by.cloned());
+        let batches = project.data.batches().iter().cloned().chain([late]);
+        project.data = annotation_station_core::data::Data::new(batches.collect()).unwrap();
+        Session::new(project, 2_000).clocks_ahead().to_vec()
+    };
+    let (_, alex) = coder("Alex", &Pool::default(), 1_000);
+    let limit = 2_000 + annotation_station_core::session::CLOCK_AHEAD_MS;
+    assert_eq!(flags(Some(&alex), limit), []);
+    let by_ms = limit + 1 - 2_000;
+    let ahead = StateFlag::ClockAhead {
+        coder: alex.clone(),
+        by_ms,
+    };
+    assert_eq!(flags(Some(&alex), limit + 1), [ahead]);
+    // Nobody can be named who made the project itself.
+    assert_eq!(flags(None, limit + 1), []);
 }

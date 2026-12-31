@@ -580,3 +580,139 @@ fn long_lists_come_in_pages() {
     let nothing = list(&taken, Listing::LeftOut, None, 3);
     assert_eq!((nothing.total, nothing.page, nothing.pages), (0, 0, 1));
 }
+
+fn say(text: &str, called: &str, reply_to: Option<&str>) -> Value {
+    let on = json!({"kind": "unit", "unit": "u2"});
+    json!({"command": "add_comment", "on": on, "text": text, "reply_to": reply_to, "as": called})
+}
+
+#[test]
+fn a_comment_answers_only_one_that_is_there() {
+    let comment = |called: &str| json!({"about": "comment", "coder": "$bo", "comment": called});
+    let mut c = apart(&[say("So?", "so", None)], &[], &[]);
+    c.act("bo", &say("Yes", "yes", Some("$so")));
+    let quoted = |c: &Copies| detail(c, &c.open("ana", "bo"), &comment("$yes"))["reply_to"].clone();
+    assert_eq!(quoted(&c), json!({"by": "$ana", "text": "So?"}));
+
+    let mut deleted = c.clone();
+    deleted.act(
+        "ana",
+        &json!({"command": "delete_comment", "comment": "$so"}),
+    );
+    assert_eq!(quoted(&deleted), Value::Null);
+
+    let what = json!({"kind": "comments", "coder": "$ana", "comments": ["$so"]});
+    c.act("ana", &json!({"command": "leave_out", "what": what}));
+    assert_eq!(quoted(&c), Value::Null);
+}
+
+#[test]
+fn work_that_is_left_out_is_not_counted_for_a_code() {
+    let new = [
+        create("code", "Zest", None, "zest"),
+        codes("u1", &["$zest"]),
+        codes("u2", &["$zest"]),
+        codes("u3", &["$zest"]),
+    ];
+    let mine = [
+        create("code", "Mood", None, "mood"),
+        codes("u1", &["$mood"]),
+        codes("u2", &["$mood"]),
+        codes("u3", &["$mood"]),
+    ];
+    let mut c = apart(&[], &mine, &new);
+    let zest = whole_node("$zest");
+    let shown = |c: &Copies| {
+        let detail = detail(c, &c.open("ana", "bo"), &zest);
+        let mut candidates = detail["candidates"].as_array().unwrap().iter();
+        let mood = candidates.find(|other| other["node"] == "Mood").unwrap();
+        (detail["uses"].clone(), mood["alike"].clone())
+    };
+    let uses = |units: u64| json!([{"coder": "$bo", "units": units}]);
+    let alike = json!({"alike": "units", "both": 3, "either": 3});
+    assert_eq!(shown(&c), (uses(3), alike));
+
+    let out = |what: Value| json!({"command": "leave_out", "what": what});
+    let mut one = c.clone();
+    let coding_of_bo = json!({"kind": "codings", "coder": "$bo", "units": ["u3"]});
+    one.act("bo", &out(coding_of_bo));
+    assert_eq!(shown(&one), (uses(2), Value::Null));
+    c.act("bo", &out(json!({"kind": "units", "units": ["u3"]})));
+    assert_eq!(shown(&c), (uses(2), Value::Null));
+}
+
+#[test]
+fn codes_that_are_deleted_are_not_unlike_mine() {
+    let mut c = apart(
+        &[
+            create("code", "Gone", None, "gone"),
+            codes("u2", &["$gone"]),
+        ],
+        &[on_node("delete_node", "$gone")],
+        &[codes("u2", &["$joy"]), codes("u1", &["$other"])],
+    );
+    let unlike = |c: &Copies| {
+        let codings = all_in(c, &c.open("ana", "bo"), Section::Codings);
+        only(&codings, &["about", "unlike_mine"])
+    };
+    let expected = |u1: bool, u2: bool| {
+        vec![
+            json!([coding("$bo", "u1"), u1]),
+            json!([coding("$bo", "u2"), u2]),
+        ]
+    };
+    assert_eq!(unlike(&c), expected(true, false));
+    c.act("ana", &codes("u2", &["$fear"]));
+    assert_eq!(unlike(&c), expected(true, true));
+}
+
+/// SPEC §4.11: what is withheld does not depend on which codebook I look at, nor can it be found
+/// out by leaving out codes one by one.
+#[test]
+fn what_is_withheld_stays_so_whatever_i_do() {
+    let on = json!({"command": "set_independent", "on": true});
+    let two = json!({"command": "create_codebook", "name": "Two", "as": "two"});
+    let c = apart(
+        &[on, two],
+        &[],
+        &[
+            create("code", "Calm", None, "calm"),
+            create("code", "Glee", None, "glee"),
+            codes("u1", &["$glee"]),
+            codes("u2", &["$calm"]),
+            codes("u3", &["$glee"]),
+        ],
+    );
+    let told = |c: &Copies, taken: &Incoming| {
+        let sections = [Section::Codings, Section::Consensus];
+        let lists = sections.map(|section| all_in(c, taken, section));
+        let units = ["u1", "u2", "u3"].map(|unit| coding("$bo", unit));
+        let details = units.map(|about| detail(c, taken, &about));
+        json!([lists, details])
+    };
+    let before = told(&c, &c.open("ana", "bo"));
+    let withheld = |told: &Value| {
+        let details = told[1].as_array().unwrap().iter();
+        details.map(|d| d["withheld"].clone()).collect::<Value>()
+    };
+    assert_eq!(withheld(&before), json!([false, true, true]));
+
+    let mut other = c.clone();
+    let two = serde_json::from_value(json!(c.id("$two"))).unwrap();
+    other
+        .of
+        .get_mut("ana")
+        .unwrap()
+        .set_viewing(Some(two))
+        .unwrap();
+    assert_eq!(told(&other, &other.open("ana", "bo")), before);
+
+    // Bo's only code on u2 is left out, but that is not to be found out.
+    let mut taken = c.open("ana", "bo");
+    let calm = Which::One {
+        change: about(&c, &whole_node("$calm")),
+    };
+    taken.decide([calm], Some(Choice::Leave {}));
+    let codings = |told: &Value| told[0][0].clone();
+    assert_eq!(codings(&told(&c, &taken)), codings(&before));
+}

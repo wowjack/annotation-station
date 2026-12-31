@@ -5,7 +5,6 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 
 use super::codebook::{BookRef, book_ref};
-use super::page::fields_of;
 use crate::error::Result;
 use crate::format::coder::{Coding, CommentedOn, UnitRegs};
 use crate::ids::{BatchId, CodeId, CoderId, CommentId, UnitId};
@@ -117,9 +116,7 @@ struct Said<'a> {
 
 impl<'a> Said<'a> {
     fn on(eff: &Effective, left_out: &LeftOut, unit: &UnitId, regs: &'a UnitRegs) -> Self {
-        let with_another = coding_codebook(regs) != eff.codebook;
-        let codes = (regs.codes.as_ref())
-            .filter(|c| c.v.is_some() && (with_another || eff.coding(&c.v).is_some()));
+        let codes = regs.codes.as_ref().filter(|_| eff.is_coded(regs));
         let flag = regs.flag.as_ref().filter(|d| d.v);
         Self {
             codes: codes.map(|c| (&c.v, left_out.on_unit(unit, c.t))),
@@ -286,12 +283,13 @@ fn of_the_data(session: &Session) -> Vec<LeftOutEntry> {
     }
     let mut units: BTreeMap<Decision, Vec<LeftOutUnit>> = BTreeMap::new();
     for (id, ruling) in rulings.units.iter().filter(|(_, r)| !r.v.counts) {
-        let version = data.chosen(id, rulings).map(|b| &b.dataset);
-        if let Some((dataset, unit)) = version.and_then(|d| Some((d, d.unit(id)?))) {
+        if let Some(batch) = data.chosen(id, rulings) {
+            let values = data.values(batch, id).into_iter().map(str::to_owned);
+            let fields = data.all().fields().iter().cloned();
             let entry = units.entry(ruling.decided()).or_default();
             entry.push(LeftOutUnit {
                 id: id.clone(),
-                fields: fields_of(dataset, unit),
+                fields: fields.zip(values).collect(),
             });
         }
     }

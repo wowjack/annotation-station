@@ -468,3 +468,98 @@ fn a_comment_on_a_code_can_come_in_or_not() {
         [json!(["$bo", "Also relief?", false])]
     );
 }
+
+/// What only this session's coder wrote, as if nobody else's file had come along.
+fn only(s: &Session) -> Pool {
+    let doc = s.own_document().unwrap();
+    Pool([(doc.coder.clone(), doc.clone())].into())
+}
+
+/// The texts of a unit's comments, and which one's thread each is in.
+fn threads(s: &Session, u: &str) -> Vec<(String, Option<String>)> {
+    let page = ask(
+        s,
+        json!({"query": "page", "view": common::view(json!([])), "page": 0}),
+    );
+    let units = page["units"].as_array().unwrap();
+    let unit = units.iter().find(|x| x["id"] == u).unwrap();
+    let all = unit["comments"].as_array().unwrap();
+    let text = |id: &Value| all.iter().find(|c| &c["id"] == id).unwrap()["text"].clone();
+    let string = |v: Value| v.as_str().unwrap().to_owned();
+    all.iter()
+        .map(|c| {
+            let thread = (!c["reply_to"].is_null()).then(|| string(text(&c["reply_to"])));
+            (string(c["text"].clone()), thread)
+        })
+        .collect()
+}
+
+/// Whoever answers without the file in which the thread starts takes an answer for its start.
+#[test]
+fn an_answer_is_in_the_thread_however_far_from_its_start() {
+    let mut all = Pool::default();
+    let mut last: Option<(Pool, String)> = None;
+    let mut session = None;
+    for (n, name) in ["Ana", "Bo", "Cy", "Di", "Ed"].iter().enumerate() {
+        let now = 100 * (n as u64 + 1);
+        let none = Pool::default();
+        let (mut s, _) = join(name, last.as_ref().map_or(&none, |(pool, _)| pool), now);
+        let to = last.as_ref().map(|(_, id)| id.as_str());
+        let id = add(&mut s, now + 10, "u1", name, to);
+        last = Some((only(&s), id));
+        all.0.extend(only(&s).0);
+        session = Some(s);
+    }
+    let mut s = session.unwrap();
+    all.load(&mut s, 1000);
+    let in_ana = |text: &str| (text.to_owned(), Some("Ana".to_owned()));
+    let mut expected = vec![("Ana".to_owned(), None)];
+    expected.extend(["Bo", "Cy", "Di", "Ed"].map(in_ana));
+    assert_eq!(threads(&s, "u1"), expected);
+    // An answer to the last one belongs to the thread, too.
+    let (_, last) = last.unwrap();
+    add(&mut s, 1010, "u1", "Thanks", Some(&last));
+    assert_eq!(
+        threads(&s, "u1").last(),
+        Some(&("Thanks".into(), Some("Ana".into())))
+    );
+}
+
+/// No app writes that, but a file can say it.
+#[test]
+fn comments_that_answer_each_other_in_a_circle_are_all_shown() {
+    let (mut s, me) = join("Ana", &Pool::default(), 100);
+    let texts = ["one", "two", "three", "four"];
+    let ids = [110, 120, 130, 140].map(|t| {
+        let text = texts[(t as usize - 110) / 10];
+        CommentId::parse(&add(&mut s, t, "u1", text, None)).unwrap()
+    });
+    // 3 → 2 → 1 → 3, and 4 → 3
+    let circle = |answers: &[(usize, usize)]| {
+        let mut pool = only(&s);
+        let regs = pool.0.get_mut(&me).unwrap().units.get_mut(&unit("u1"));
+        let comments = &mut regs.unwrap().comments;
+        for (from, to) in answers {
+            comments.get_mut(&ids[*from]).unwrap().v.reply_to = Some(ids[*to].clone());
+        }
+        let (mut s, _) = join("Bo", &Pool::default(), 200);
+        pool.load(&mut s, 210);
+        threads(&s, "u1")
+    };
+    let in_one = |text: &str| (text.to_owned(), Some("one".to_owned()));
+    let expected = [
+        ("one".to_owned(), None),
+        in_one("two"),
+        in_one("three"),
+        in_one("four"),
+    ];
+    assert_eq!(circle(&[(2, 1), (1, 0), (0, 2), (3, 2)]), expected);
+    let two = [
+        &expected[..2],
+        &[
+            ("three".into(), None),
+            ("four".into(), Some("three".into())),
+        ],
+    ];
+    assert_eq!(circle(&[(1, 0), (0, 1), (3, 2)]), two.concat());
+}

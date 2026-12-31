@@ -2,10 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use super::{Plan, Work};
+use super::{Plan, Work, unit};
 use crate::error::{CoreError, Result};
 use crate::format::batch::Batch;
-use crate::format::coder::{CoderDoc, Comment, RowVersion, UnitRegs};
+use crate::format::coder::{CoderDoc, Comment, CommentedOn, RowVersion, UnitRegs};
 use crate::ids::{CoderId, CommentId, UnitId};
 use crate::merge::{LeftOut, Out, Won};
 use crate::model::Reg;
@@ -18,9 +18,17 @@ pub(super) fn leave_out(what: &Work, out: bool, p: &mut Plan) -> Result<()> {
     match what {
         Work::Coder { coder } => {
             let (doc, left_out) = work_of(coder, p)?;
-            let comments = doc.comments().filter(|(_, c)| !c.v.deleted);
+            // What shows nowhere cannot be left out, nor does it come back.
+            let counts = |unit: &UnitId| p.session.dataset().unit(unit).is_some();
+            let comments = doc.comments_on().filter(|(on, _)| match on {
+                CommentedOn::Unit { unit } => counts(unit),
+                CommentedOn::Node { .. } => true,
+            });
+            let comments = comments.flat_map(|(_, comments)| comments);
+            let comments = comments.filter(|(_, c)| !c.v.deleted);
+            let units = (doc.units.iter()).filter(|(id, _)| counts(id));
             let (until, affected) = if out {
-                let units = (doc.units.iter()).filter_map(|(id, regs)| Some((id, regs.said()?)));
+                let units = units.filter_map(|(id, regs)| Some((id, said(regs, p).max()?)));
                 let on_units = units
                     .filter(|(id, t)| left_out.on_unit(id, *t).is_none())
                     .map(|(_, t)| t);
@@ -33,8 +41,8 @@ pub(super) fn leave_out(what: &Work, out: bool, p: &mut Plan) -> Result<()> {
                 (stamps.iter().max().copied(), stamps.len())
             } else {
                 let with_all = |out: &Option<Out>| matches!(out, Some(Out::WithAll(_)));
-                let units = (doc.units.iter()).filter(|(id, regs)| {
-                    let mut outs = regs.sayings().map(|t| left_out.on_unit(id, t));
+                let units = units.filter(|(id, regs)| {
+                    let mut outs = said(regs, p).map(|t| left_out.on_unit(id, t));
                     outs.any(|out| with_all(&out))
                 });
                 let comments = comments.filter(|(id, c)| with_all(&left_out.comment(id, c.t)));
@@ -50,11 +58,10 @@ pub(super) fn leave_out(what: &Work, out: bool, p: &mut Plan) -> Result<()> {
             let (doc, left_out) = work_of(coder, p)?;
             for u in p.units(units)? {
                 let regs = doc.units.get(u);
+                let stamps = regs.into_iter().flat_map(|regs| said(regs, p));
                 let until = if out {
-                    let said = regs.and_then(UnitRegs::said);
-                    said.filter(|t| left_out.on_unit(u, *t).is_none())
+                    stamps.max().filter(|t| left_out.on_unit(u, *t).is_none())
                 } else {
-                    let stamps = regs.into_iter().flat_map(UnitRegs::sayings);
                     comes_back(stamps.filter_map(|t| left_out.on_unit(u, t)), coder)?
                 };
                 if let Some(until) = until {
@@ -67,7 +74,7 @@ pub(super) fn leave_out(what: &Work, out: bool, p: &mut Plan) -> Result<()> {
         Work::Comments { coder, comments } => {
             let (doc, left_out) = work_of(coder, p)?;
             for id in comments.iter().collect::<BTreeSet<_>>() {
-                let t = comment_of(doc, id)?.t;
+                let t = comment_of(doc, id, p)?.t;
                 let is_out = left_out.comment(id, t);
                 let until = match out {
                     true => is_out.is_none().then_some(t),
@@ -129,12 +136,9 @@ fn count_batch(batch: &Batch, counts: bool, p: &mut Plan) {
         v: counts,
     };
     after.batches.insert(batch.id.clone(), ruling);
-    let changed = recheck::changed_values(
-        p.before,
-        &p.session.project().data,
-        p.session.rulings(),
-        &after,
-    );
+    let data = &p.session.project().data;
+    let before = |unit: &UnitId| data.last_chosen(unit, p.session.rulings());
+    let changed = recheck::changed_values(p.before, data, before, &after);
     for (unit, batch) in changed {
         p.mine.unit_mut(&unit).noticed = p.now(batch);
     }
@@ -163,13 +167,23 @@ fn work_of<'a>(coder: &CoderId, p: &Plan<'a>) -> Result<(&'a CoderDoc, &'a LeftO
         .ok_or_else(|| CoreError::unknown_coder(coder))
 }
 
-fn comment_of<'a>(doc: &'a CoderDoc, id: &CommentId) -> Result<&'a Reg<Comment>> {
-    (doc.comments())
-        .find(|(there, c)| *there == id && !c.v.deleted)
-        .map(|(_, c)| c)
-        .ok_or_else(|| {
-            CoreError::invalid_request(format!("there is no comment {id} by {}", doc.coder))
-        })
+/// A comment that is not deleted, on something that counts.
+fn comment_of<'a>(doc: &'a CoderDoc, id: &CommentId, p: &Plan) -> Result<&'a Reg<Comment>> {
+    let there = doc.comment(id).filter(|(_, c)| !c.v.deleted);
+    let (on, comment) = there.ok_or_else(|| {
+        CoreError::invalid_request(format!("there is no comment {id} by {}", doc.coder))
+    })?;
+    if let CommentedOn::Unit { unit: u } = &on {
+        unit(p, u)?;
+    }
+    Ok(comment)
+}
+
+/// The stamps of the codes and of the flag of a unit, as far as they say anything.
+fn said<'a>(regs: &'a UnitRegs, p: &Plan) -> impl Iterator<Item = u64> + use<'a> {
+    let codes = regs.codes.as_ref().filter(|_| p.effective().is_coded(regs));
+    let flag = regs.flag.as_ref().filter(|flag| flag.v);
+    codes.map(|c| c.t).into_iter().chain(flag.map(|f| f.t))
 }
 
 /// A unit of the data, whether it counts or not.

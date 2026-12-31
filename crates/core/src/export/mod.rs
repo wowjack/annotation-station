@@ -407,6 +407,7 @@ fn summary_rows<'s>(
     head.extend(info.values.iter().map(|v| format!("{field}={v}").into()));
     let mut rows = vec![head];
     let nodes = displayed_by_id(session.effective());
+    let units = scope_text(session, scope);
     for count in &info.rows {
         let (kind, name, path) = match &count.id {
             None => ("nothing", "", String::new()),
@@ -420,7 +421,7 @@ fn summary_rows<'s>(
             name.into(),
             path.into(),
             source.clone().into(),
-            scope_text(session, scope).into(),
+            units.clone().into(),
             info.in_scope.to_string().into(),
             info.coded.to_string().into(),
             count.total.to_string().into(),

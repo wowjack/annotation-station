@@ -180,3 +180,61 @@ fn a_field_with_more_than_50_values_is_refused() {
         }
     }
 }
+
+#[test]
+fn a_summary_of_a_view_or_of_nothing() {
+    let p = project();
+    let view = |filters: Value| {
+        let view = json!({"filters": filters, "group_by": [], "order": {"kind": "source"},
+            "page_size": 50});
+        json!({"source": "me", "by_field": "week", "scope": {"kind": "view", "view": view}})
+    };
+    let coded = summary(
+        &p,
+        view(json!([{"kind": "coded", "by": "me", "coded": true}])),
+    );
+    assert_eq!((coded.in_scope, coded.coded), (5, 5));
+    let all = summary(&p, json!({"source": "me", "by_field": "week"}));
+    assert_eq!(rows(&p, &coded), rows(&p, &all));
+
+    let left = summary(
+        &p,
+        view(json!([{"kind": "coded", "by": "me", "coded": false}])),
+    );
+    assert_eq!((left.in_scope, left.coded), (1, 0));
+    assert!(left.rows.iter().all(|row| row.total == 0));
+    let none = json!({"source": "me", "by_field": "week", "scope": {"kind": "units", "ids": []}});
+    let none = summary(&p, none);
+    assert_eq!((none.in_scope, none.coded, none.values.len()), (0, 0, 0));
+    assert_eq!(none.rows.len(), all.rows.len());
+}
+
+#[test]
+fn a_summary_has_the_codes_that_are_there_and_the_units_that_count() {
+    let mut p = project();
+    let id = |p: &Project, name: &str| {
+        let (id, _) = p.names.iter().find(|(_, n)| **n == name).unwrap();
+        id.clone()
+    };
+    let (joy, fear, anger) = (id(&p, "Joy"), id(&p, "Fear"), id(&p, "Anger"));
+    let merge = json!({"command": "merge_node", "from": anger, "into": fear});
+    let delete = json!({"command": "delete_node", "id": joy});
+    let leave_out = json!({"command": "leave_out", "what": {"kind": "units", "units": ["u6"]}});
+    for (command, t) in [merge, delete, leave_out].into_iter().zip(1_000..) {
+        run(&mut p.s, t, command);
+    }
+    let s = summary(&p, json!({"source": "me"}));
+    let listed: Vec<_> = rows(&p, &s)
+        .into_iter()
+        .map(|(name, total, _)| (name, total))
+        .collect();
+    let expected = [
+        ("Feelings", 2),
+        ("Bad", 2),
+        ("Fear", 2),
+        ("Other", 1),
+        ("nothing applies", 0),
+    ];
+    assert_eq!(listed, expected);
+    assert_eq!(s.in_scope, 5);
+}

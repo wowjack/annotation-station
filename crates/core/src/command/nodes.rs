@@ -117,11 +117,12 @@ fn new_id(kind: NodeKind, entropy: &[u8; 16]) -> NodeId {
     }
 }
 
-/// Whether a node of the codebook has this id already, also one that does not show.
+/// Whether a node of any codebook has this id already, also one that does not show or that this
+/// command makes: a node is the same one in every codebook that has its id.
 fn taken(p: &Plan, id: &NodeId) -> bool {
-    let book = &p.effective().codebook;
-    p.effective().nodes.contains_key(id)
-        || (p.before.codebooks.get(book)).is_some_and(|b| b.nodes.contains_key(id))
+    let docs = p.session.project().coders.values().chain([&p.mine]);
+    let mut books = docs.flat_map(|doc| doc.codebooks.values());
+    p.effective().nodes.contains_key(id) || books.any(|book| book.nodes.contains_key(id))
 }
 
 /// The first palette color that no displayed top-level node has as its own color; when
@@ -159,7 +160,7 @@ pub(super) fn edit(
         node_name(n)?;
         if n != node.name || node.placeholder {
             p.node(id, Said::Name(n.to_owned()));
-            if let Some(setup) = keep_name(p, id, &node.name) {
+            if let Some(setup) = keep_name(p, node) {
                 p.mine.setup = p.now(setup);
             }
         }
@@ -183,12 +184,15 @@ pub(super) fn edit(
     Ok(())
 }
 
-/// When a code gets another name but the codes column lists it by the old one, the setup
-/// has to say so.
-fn keep_name(p: &Plan, id: &NodeId, old: &str) -> Option<Setup> {
-    let (column, code) = (p.session.setup().0.codes.as_ref()?, id.as_code()?);
+/// When a code of the codes column's codebook gets another name but the column lists it by the old
+/// one, the setup has to say so.
+fn keep_name(p: &Plan, node: &Node) -> Option<Setup> {
+    let (column, code) = (p.session.setup().0.codes.as_ref()?, node.id.as_code()?);
+    let old = node.name.as_str();
     let key = name_key(old);
-    if column.names.keys().any(|name| name_key(name) == key)
+    if node.placeholder
+        || column.codebook() != p.effective().codebook
+        || column.names.keys().any(|name| name_key(name) == key)
         || !codes_column::lists(column, p.session.dataset(), old)
     {
         return None;
@@ -252,7 +256,7 @@ pub(super) fn move_to(
 }
 
 /// Writes the order of what is in `container`, or at the top level.
-fn list(p: &mut Plan, container: Option<&GroupId>, order: Vec<NodeId>) {
+pub(super) fn list(p: &mut Plan, container: Option<&GroupId>, order: Vec<NodeId>) {
     match container {
         Some(g) => p.node(&NodeId::Group(g.clone()), Said::Children(order)),
         None => p.book().root_children = p.now(order),

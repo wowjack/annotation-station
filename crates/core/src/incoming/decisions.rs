@@ -1,6 +1,7 @@
 //! Decisions about what another copy has that is new: what they can be about, and which one
 //! counts.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -229,8 +230,31 @@ pub struct Decisions {
     pub notes: Vec<Note>,
 }
 
+impl Choice {
+    /// Whether it can be made about something, whatever there is by now.
+    fn suits(&self, about: &About) -> bool {
+        match self {
+            Self::Take {} | Self::Leave {} => true,
+            Self::Write { text } => about.takes(text),
+            Self::Separate {} => matches!(about, About::NewNode { .. }),
+            Self::SameAs { node, description } => {
+                let text = description.as_deref().unwrap_or_default();
+                let new =
+                    matches!(about, About::NewNode { node: new, .. } if new.kind() == node.kind());
+                new && check_text("It", text, 0, MAX_TEXT, true).is_ok()
+            }
+        }
+    }
+}
+
 impl Decisions {
+    /// Nothing is decided by a choice that cannot be made.
     pub fn add(&mut self, act: Act) {
+        if let (Which::One { change }, Some(choice)) = (&act.which, &act.choice)
+            && !choice.suits(change)
+        {
+            return;
+        }
         self.acts.retain(|a| a.which != act.which);
         self.acts.push(act);
     }
@@ -270,9 +294,9 @@ impl<'a> Choices<'a> {
         out
     }
 
-    /// The choice that counts for a change; `None` if there is none, or if my copy has changed the
-    /// same thing since the decision.
-    fn find(&self, new: &New) -> Option<&'a Choice> {
+    /// What was decided about a change, the last decision first, but nothing from before one that
+    /// takes earlier ones back, or from before my copy last changed the same thing.
+    fn find(&self, new: &New) -> impl Iterator<Item = &'a Act> + use<'a> {
         let by = new.by.as_ref().map(|d| &d.by);
         let covers = |which: &Which| match which {
             Which::One { .. } => false,
@@ -287,44 +311,48 @@ impl<'a> Choices<'a> {
             }
         };
         let one = self.one.get(&new.about);
-        let many = self.many.iter().find(|(_, act)| covers(&act.which));
-        let (_, act) = one.into_iter().chain(many).max_by_key(|(place, _)| place)?;
-        act.choice.as_ref().filter(|_| act.at >= new.since)
+        let many = self.many.iter().filter(|(_, act)| covers(&act.which));
+        let mut acts: Vec<(usize, &'a Act)> = one.into_iter().chain(many).copied().collect();
+        acts.sort_by_key(|(place, _)| Reverse(*place));
+        let since = new.since;
+        let acts = acts.into_iter().map(|(_, act)| act);
+        acts.take_while(move |act| act.choice.is_some() && act.at >= since)
     }
 
-    /// What becomes of a change. `same` says whether it can be the same as another node.
-    pub fn settle(&self, new: New, same: impl Fn(&NodeId) -> bool) -> Change {
-        let choice = (new.preset != Preset::Shown)
-            .then(|| self.find(&new))
-            .flatten();
-        let chosen = choice.and_then(|choice| match choice {
-            Choice::Take {} => Some(match &new.preset {
-                Preset::Same(node) => Fate::Same {
-                    node: node.clone(),
-                    description: None,
+    /// Which decision about one change was made when, to tell which one was the last.
+    pub fn place(&self, about: &About) -> Option<usize> {
+        self.one.get(about).map(|(place, _)| *place)
+    }
+
+    /// What becomes of a change. `same` says when a node that it can be the same as was last
+    /// changed; `None` if it cannot be the same as that.
+    pub fn settle(&self, new: New, same: impl Fn(&NodeId) -> Option<u64>) -> Change {
+        let acts = (new.preset != Preset::Shown).then(|| self.find(&new));
+        let chosen = acts.into_iter().flatten().find_map(|act| {
+            let choice = act.choice.as_ref().filter(|c| c.suits(&new.about))?;
+            Some(match choice {
+                Choice::Take {} => match &new.preset {
+                    Preset::Same(node) => Fate::Same {
+                        node: node.clone(),
+                        description: None,
+                    },
+                    Preset::Describe(node, theirs) => Fate::Same {
+                        node: node.clone(),
+                        description: Some(theirs.clone()),
+                    },
+                    _ => Fate::Take {},
                 },
-                Preset::Describe(node, theirs) => Fate::Same {
-                    node: node.clone(),
-                    description: Some(theirs.clone()),
-                },
-                _ => Fate::Take {},
-            }),
-            Choice::Leave {} => Some(Fate::Leave {}),
-            Choice::Separate {} => {
-                matches!(new.about, About::NewNode { .. }).then_some(Fate::Take {})
-            }
-            Choice::Write { text } => {
-                let fits = new.about.takes(text);
-                fits.then(|| Fate::Write { text: text.clone() })
-            }
-            Choice::SameAs { node, description } => {
-                let text = description.as_deref().unwrap_or_default();
-                let fits = check_text("It", text, 0, MAX_TEXT, true).is_ok() && same(node);
-                fits.then(|| Fate::Same {
-                    node: node.clone(),
-                    description: description.clone(),
-                })
-            }
+                Choice::Leave {} => Fate::Leave {},
+                Choice::Separate {} => Fate::Take {},
+                Choice::Write { text } => Fate::Write { text: text.clone() },
+                Choice::SameAs { node, description } => {
+                    same(node).filter(|changed| *changed <= act.at)?;
+                    Fate::Same {
+                        node: node.clone(),
+                        description: description.clone(),
+                    }
+                }
+            })
         });
         Change {
             ask: new.asks(),
@@ -354,7 +382,8 @@ pub(super) struct New {
     /// Who made it, and when.
     pub by: Option<Decision>,
     pub ruled: bool,
-    /// When my copy last changed the same thing.
+    /// When my copy last changed the same thing, or whatever `why` names. What was decided before
+    /// that was about something else.
     pub since: u64,
     pub preset: Preset,
     /// It is proposed to be left out.
@@ -379,6 +408,15 @@ impl New {
     /// Whether it has to be decided.
     fn asks(&self) -> bool {
         matches!(self.preset, Preset::Describe(..) | Preset::Ask) && !self.out
+    }
+
+    /// My copy also changed something else that this is about.
+    #[must_use]
+    pub fn and_since(self, t: u64) -> Self {
+        Self {
+            since: self.since.max(t),
+            ..self
+        }
     }
 
     /// It has to be decided if there is a reason to.

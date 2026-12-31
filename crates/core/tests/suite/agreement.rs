@@ -445,3 +445,54 @@ fn undefined_statistics_say_why_and_requests_are_checked() {
         assert_eq!(e.code, ErrorCode::InvalidRequest, "{request}");
     }
 }
+
+/// Units that stand for none do not say how many coders there are.
+#[test]
+fn units_that_are_there_no_times_do_not_count() {
+    use annotation_station_core::agreement::fleiss;
+    let units = [(vec![2, 1], 3), (vec![0, 3], 2), (vec![3, 0], 1)];
+    let expected = fleiss(&units);
+    assert!(expected.is_ok());
+    let nothing = (vec![0, 0], 0);
+    let none = std::slice::from_ref(&nothing);
+    let with = [none, &units, none].concat();
+    assert_eq!(fleiss(&with), expected);
+    assert_eq!(fleiss(none), Err(Undefined::NoComparison));
+}
+
+#[test]
+fn pairs_are_of_a_code_that_is_there() {
+    let (mut s, coders, codes) = project();
+    let all = pairs(&s, &codes["Loops"]);
+    assert_eq!(all.len(), 6, "every two of four");
+    // Two of them say the same as they do among all.
+    let of_two = json!({"query": "agreement_pairs", "scope": {"kind": "all"},
+        "coders": [coders[0], coders[2]], "code": codes["Loops"]});
+    let QueryResult::AgreementPairs(two) = query(&s, of_two) else {
+        panic!("no pairs");
+    };
+    let same = all
+        .iter()
+        .filter(|pair| [pair.a.as_str(), pair.b.as_str()] == [&coders[0], &coders[2]]);
+    assert_eq!(two.pairs, same.cloned().collect::<Vec<_>>());
+
+    let gone = [
+        json!({"command": "merge_node", "from": codes["Never"], "into": codes["Loops"]}),
+        json!({"command": "delete_node", "id": codes["Rare"]}),
+    ];
+    for (command, t) in gone.into_iter().zip(9_000..) {
+        run(&mut s, t, command);
+    }
+    assert_eq!(
+        pairs(&s, &codes["Never"]),
+        pairs(&s, &codes["Loops"]),
+        "merged"
+    );
+    for code in [json!(codes["Rare"]), json!("c_9999999999")] {
+        let request = json!({"query": "agreement_pairs", "scope": {"kind": "all"}, "code": code});
+        let why = s
+            .query(&serde_json::from_value(request).unwrap())
+            .unwrap_err();
+        assert_eq!(why.code, ErrorCode::InvalidRequest, "{code}");
+    }
+}

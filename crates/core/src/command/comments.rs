@@ -28,7 +28,15 @@ pub(super) fn add(
     let (on, thread) = match reply_to {
         None => (on.clone(), None),
         Some(id) => {
-            let answered = Comments::on(eff, on).answered_by_reply_to(id);
+            let me = &p.before.coder;
+            let comments = match on {
+                // Nor is it said that there is something to answer.
+                CommentedOn::Unit { unit } if eff.withholds(unit, Some(me)) => {
+                    Comments::on_unit(eff, unit, |coder| coder == me)
+                }
+                _ => Comments::on(eff, on),
+            };
+            let answered = comments.answered_by_reply_to(id);
             let (node, thread) = answered.ok_or_else(|| {
                 CoreError::invalid_request(format!("there is no comment {id} here to answer"))
             })?;

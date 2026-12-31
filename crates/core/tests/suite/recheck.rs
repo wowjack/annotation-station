@@ -500,3 +500,109 @@ fn a_list_on_two_computers() {
     c.merge("ana", "desk");
     assert_eq!(why(c.s("ana")), json!({}));
 }
+
+/// A unit that no import counted for comes back with what another one says of it.
+#[test]
+fn values_that_change_while_a_unit_is_not_there() {
+    let mut c = Copies::new();
+    let batch = |n: u64| {
+        let add = json!({"act": "add", "batch": n, "units": {"u9": format!("in {n}")}});
+        let mut add = add;
+        add["as"] = json!(format!("b{n}"));
+        add
+    };
+    let what = |command: &str, n: u64| json!({"command": command, "what": {"kind": "batch", "batch": format!("$b{n}")}});
+    c.act("ana", &batch(3));
+    c.act("ana", &batch(4));
+    c.act("ana", &codes("u9", &["$joy"]));
+    // She sees it as in 4. When neither counts, there is nothing to look at.
+    c.act("ana", &what("leave_out", 3));
+    c.act("ana", &what("leave_out", 4));
+    assert_eq!(why(c.s("ana")), json!({}));
+    let mut same = c.clone();
+    same.act("ana", &what("bring_back", 4));
+    assert_eq!(why(same.s("ana")), json!({}), "it is as it was");
+    c.act("ana", &what("bring_back", 3));
+    assert_eq!(why(c.s("ana")), json!({"u9": ["values"]}));
+    c.act("ana", &still_right(&["u9"], true));
+    assert_eq!(why(c.s("ana")), json!({}));
+}
+
+/// Of codes that were imported together, one is merged into another. That they were new to Ana is
+/// as long ago as it was.
+#[test]
+fn codes_that_came_together_and_became_one() {
+    let mut c = Copies::new();
+    let node = |name: &str| json!({"kind": "code", "name": name, "description": "", "color": null});
+    let file = json!({"format": "annotation-station/codebook", "version": "1.0",
+        "nodes": [node("One"), node("Two")]});
+    c.act(
+        "bo",
+        &json!({"command": "import_codebook", "file": file.to_string()}),
+    );
+    let nodes = c.s("bo").effective().nodes.values();
+    let named = nodes.map(|n| (n.name.clone(), n.id.to_string()));
+    let id: BTreeMap<String, String> = named.collect();
+    c.act("bo", &on_node("delete_node", &id["Two"]));
+    c.merge("ana", "bo");
+    c.act("ana", &codes("u2", &["$fear"]));
+    assert_eq!(why(c.s("ana")), json!({"u1": ["added One"]}));
+    c.act("bo", &on_node("restore_node", &id["Two"]));
+    c.act("bo", &merge(&id["One"], &id["Two"]));
+    c.merge("ana", "bo");
+    // u2 was coded when it was known, though by the other id.
+    assert_eq!(why(c.s("ana")), json!({"u1": ["added Two"]}));
+}
+
+/// What one learned while a unit was still coded with the codebook before is news about it when it
+/// comes along later.
+#[test]
+fn units_that_change_the_codebook_later_than_their_coder() {
+    let mut c = Copies::new();
+    let all = json!({"command": "set_codes", "units": ["u2"], "add": ["$fear", "$other"]});
+    c.act("ana", &all);
+    let new =
+        json!({"command": "create_codebook", "name": "Two", "from": "b_0000000000", "as": "two"});
+    c.act("ana", &new);
+    let through = |c: &mut Copies, book: Option<&str>| {
+        let book = book.map(|b| CodebookId::parse(c.id(b)).unwrap());
+        let ana = c.of.get_mut("ana").unwrap();
+        ana.set_viewing(book).unwrap();
+    };
+    through(&mut c, Some("$two"));
+    c.act("ana", &on_node("delete_node", "$other"));
+    through(&mut c, None);
+    let start = json!({"command": "use_codebook", "codebook": "$two"});
+    c.act("ana", &start);
+    // u2 stays behind, as Other is not in Two. Then Two gets something new, and Other back.
+    c.act("ana", &create("code", "Calm", None, "calm"));
+    c.act("ana", &on_node("restore_node", "$other"));
+    assert_eq!(why(c.s("ana")), json!({"u1": ["added Calm"]}));
+    c.act("ana", &start);
+    assert_eq!(
+        why(c.s("ana")),
+        json!({"u1": ["added Calm"], "u2": ["added Calm"]})
+    );
+}
+
+/// The interface says when a change was made and when one learned of it, which is not before.
+#[test]
+fn nobody_learns_of_a_change_before_it_is_made() {
+    let mut c = Copies::new();
+    c.act("ana", &codes("u2", &["$fear"]));
+    c.act("bo", &create("code", "Early", None, "early"));
+    c.merge("ana", "bo");
+    c.act("bo", &create("code", "Late", None, "late"));
+    c.act("bo", &merge("$early", "$late"));
+    c.merge("ana", "bo");
+    let news = ask(c.s("ana"), json!({"query": "recheck"}));
+    let codes = news["codes"].as_array().unwrap();
+    assert!(!codes.is_empty());
+    for change in codes {
+        assert!(
+            change["t"].as_u64() <= change["learned"].as_u64(),
+            "{change}"
+        );
+        assert_eq!(change["by"].as_str(), Some(c.id("$bo")), "{change}");
+    }
+}

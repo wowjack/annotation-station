@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::winner::{Won, winner, winners};
 use super::{
     Book, CoderState, Decision, Deletion, Effective, LeftOut, Node, StateFlag, UNKNOWN_CODE,
-    UNKNOWN_CODEBOOK, UNNAMED, coding_codebook, default_name,
+    UNNAMED, coding_codebook, default_name,
 };
 use crate::format::coder::{CodeSet, CodebookRegs, CoderDoc, Coding, Part, Said};
 use crate::ids::{CodeId, CodebookId, CoderId, GroupId, NodeId, UnitId};
@@ -23,9 +23,7 @@ pub(super) fn effective(
     absent: &BTreeSet<UnitId>,
 ) -> Effective {
     let books = books(docs);
-    // A locked codebook is as it was when it was locked (FORMATS §5.9).
-    let lock = books.get(codebook).and_then(|book| book.lock.as_ref());
-    let until = lock.filter(|lock| lock.v).map_or(u64::MAX, |lock| lock.t);
+    let until = until(&books, codebook);
     let all = || docs.iter().copied();
     let regs = node_regs(docs, codebook, until);
     let root_order = winner(all(), |doc| {
@@ -51,9 +49,21 @@ pub(super) fn effective(
     flag_duplicate_names(&nodes, &mut flags);
     flags.sort();
 
+    let coded_with = docs.iter().flat_map(|doc| doc.units.values());
+    let elsewhere: BTreeSet<CodebookId> = (coded_with.map(coding_codebook))
+        .filter(|book| book != codebook)
+        .collect();
+    let resolved_elsewhere: BTreeMap<_, _> = (elsewhere.into_iter())
+        .map(|book| {
+            let resolved = resolved_in(docs, &books, &book);
+            (book, resolved)
+        })
+        .collect();
+
     let coder_state = |doc: &CoderDoc| {
         let left_out = left_out(docs, &doc.coder);
-        let state = coder_state(doc, codebook, &resolved, absent, left_out);
+        let resolved = (&resolved, &resolved_elsewhere);
+        let state = coder_state(doc, resolved, absent, left_out);
         (doc.coder.clone(), state)
     };
     let agreed = |(unit, won): (UnitId, Won<Coding>)| {
@@ -75,9 +85,29 @@ pub(super) fn effective(
         consensus: consensus.into_iter().filter_map(agreed).collect(),
         root_order: root_order.map(|won| Reg::new(won.t, won.v.clone())),
         resolved,
+        resolved_elsewhere,
         flags,
         regs,
     }
+}
+
+/// Up to when what is written about the nodes of a codebook counts: a locked one is as it was when
+/// it was locked (§5.9).
+fn until(books: &BTreeMap<CodebookId, Book>, codebook: &CodebookId) -> u64 {
+    let lock = books.get(codebook).and_then(|book| book.lock.as_ref());
+    lock.filter(|lock| lock.v).map_or(u64::MAX, |lock| lock.t)
+}
+
+/// `resolve` of every code of another codebook.
+fn resolved_in(
+    docs: &[&CoderDoc],
+    books: &BTreeMap<CodebookId, Book>,
+    codebook: &CodebookId,
+) -> Resolved {
+    let regs = node_regs(docs, codebook, until(books, codebook));
+    let mut nodes = defined_nodes(&regs);
+    let merged = link_merges(&mut nodes, &regs, &mut Vec::new());
+    resolve_codes(&nodes, &merged)
 }
 
 /// The winning registers of the nodes of a codebook, of those written no later than `until` (§5.3).
@@ -100,7 +130,7 @@ fn node_regs(docs: &[&CoderDoc], codebook: &CodebookId, until: u64) -> Regs {
 }
 
 /// What the coders say of one coder's work: up to which stamp it does not count.
-fn left_out(docs: &[&CoderDoc], of: &CoderId) -> LeftOut {
+pub(crate) fn left_out(docs: &[&CoderDoc], of: &CoderId) -> LeftOut {
     let all = winner(docs.iter().copied(), |doc| {
         doc.left_out.get(of)?.all.as_ref()
     });
@@ -111,18 +141,21 @@ fn left_out(docs: &[&CoderDoc], of: &CoderId) -> LeftOut {
     }
 }
 
-/// Every codebook of the project: the original one, every one a file has registers for,
-/// and every one a coder uses or coded with (FORMATS §5.9).
+/// Every codebook that the coders' files tell of: the original one, every one a file has registers
+/// for, and every one a coder uses or coded with, or that their setup names if it is the one that
+/// counts (FORMATS §5.9).
 fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
     let mut ids: BTreeSet<CodebookId> = BTreeSet::from([CodebookId::original()]);
     for doc in docs {
         ids.insert(doc.uses());
-        ids.extend(doc.codebooks.keys().cloned());
+        let known = doc.codebooks.iter().filter(|(_, regs)| !regs.is_empty());
+        ids.extend(known.map(|(id, _)| id.clone()));
         let coded_with = doc.units.values().filter_map(|regs| regs.codebook.as_ref());
         ids.extend(coded_with.map(|reg| reg.v.clone()));
-        let column = doc.setup.as_ref().and_then(|s| s.v.codes.as_ref());
-        ids.extend(column.and_then(|column| column.codebook.clone()));
     }
+    let setup = winner(docs.iter().copied(), |doc| doc.setup.as_ref());
+    let column = setup.and_then(|won| won.v.codes.as_ref());
+    ids.extend(column.map(|column| column.codebook()));
     let book = |id: CodebookId| {
         fn won<'a, T>(
             docs: &[&'a CoderDoc],
@@ -133,23 +166,20 @@ fn books(docs: &[&CoderDoc]) -> BTreeMap<CodebookId, Book> {
                 reg(doc.codebooks.get(id)?).as_ref()
             })
         }
-        let known = docs.iter().any(|doc| doc.codebooks.contains_key(&id));
-        let unknown = !known && id != CodebookId::original();
-        let default = if unknown {
-            UNKNOWN_CODEBOOK
-        } else {
-            default_name(&id)
-        };
+        let mut regs = docs.iter().filter_map(|doc| doc.codebooks.get(&id));
+        if id != CodebookId::original() && regs.all(CodebookRegs::is_empty) {
+            return (id.clone(), Book::unknown(id));
+        }
         let from = won(docs, &id, |book| &book.from);
         let book = Book {
             name: won(docs, &id, |book| &book.name)
-                .map_or(default, |name| name.v)
+                .map_or(default_name(&id), |name| name.v)
                 .to_owned(),
             made: from.as_ref().map(Won::decided),
             from: from.map(|from| from.v.clone()).unwrap_or_default(),
             lock: won(docs, &id, |book| &book.locked).map(Won::cloned),
             deletion: won(docs, &id, |book| &book.deleted).map(Won::cloned),
-            unknown,
+            unknown: false,
             id: id.clone(),
         };
         (id, book)
@@ -438,8 +468,7 @@ pub(super) fn resolve_coding(coding: &Coding, resolved: &Resolved) -> Option<BTr
 /// left out.
 fn coder_state(
     doc: &CoderDoc,
-    codebook: &CodebookId,
-    resolved: &Resolved,
+    (resolved, elsewhere): (&Resolved, &BTreeMap<CodebookId, Resolved>),
     absent: &BTreeSet<UnitId>,
     left_out: LeftOut,
 ) -> CoderState {
@@ -454,8 +483,10 @@ fn coder_state(
         let counts = |t: u64| state.left_out.on_unit(unit, t).is_none();
         if let Some(coding) = regs.codes.as_ref().filter(|c| c.v.is_some() && counts(c.t)) {
             let book = coding_codebook(regs);
-            if &book != codebook {
-                state.elsewhere.insert(unit.clone(), book);
+            if let Some(resolved) = elsewhere.get(&book) {
+                if resolve_coding(&coding.v, resolved).is_some() {
+                    state.elsewhere.insert(unit.clone(), book);
+                }
             } else if let Some(codes) = resolve_coding(&coding.v, resolved) {
                 state.codes.insert(unit.clone(), codes);
             }

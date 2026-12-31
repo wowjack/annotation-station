@@ -30,7 +30,7 @@ pub use recheck::{CodeNews, CountedNews, NewValues, RecheckInfo, UnitNews};
 
 use crate::agreement::AgreementInfo;
 use crate::codebooks::{self, MergeChoice};
-use crate::error::Result;
+use crate::error::{CoreError, Result};
 use crate::format::json::unique_map;
 use crate::ids::{CodeId, CodebookId, CoderId, NodeId, UnitId};
 use crate::session::Session;
@@ -250,9 +250,15 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             scope,
             coders,
             code,
-        } => QueryResult::AgreementPairs(AgreementPairsInfo {
-            pairs: compare::tally(session, scope, coders.as_deref())?.pairs(code),
-        }),
+        } => {
+            // A merged code counts as the other one, and a deleted one as nothing.
+            let shown = session.effective().resolve(code).ok_or_else(|| {
+                CoreError::invalid_request(format!("there is no code {code}")).with("code", code)
+            })?;
+            QueryResult::AgreementPairs(AgreementPairsInfo {
+                pairs: compare::tally(session, scope, coders.as_deref())?.pairs(shown),
+            })
+        }
         Query::Summary {
             scope,
             source,
@@ -268,7 +274,7 @@ pub fn run(session: &Session, query: &Query) -> Result<QueryResult> {
             })
         }
         Query::MergeCodebooks { a, b, choices } => {
-            let since = codebooks::parted(&session.effective().books, a, b);
+            let since = codebooks::can_be_merged(session.effective(), a, b)?;
             let (x, y) = (session.seen_through(a)?, session.seen_through(b)?);
             let merged = codebooks::merge(&x, &y, since, choices)?;
             QueryResult::MergeCodebooks(MergePreview {

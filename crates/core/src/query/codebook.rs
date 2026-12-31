@@ -411,8 +411,9 @@ pub(super) fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo>
     let from = session.effective_of(&written);
     let to = session.seen_through(&mine)?;
     let mut codes = Vec::new();
+    let mut listed = BTreeSet::new();
     for code in stored {
-        let Some(shown) = from.resolve(code) else {
+        let Some(shown) = from.resolve(code).filter(|code| listed.insert(*code)) else {
             continue;
         };
         let name = |eff: &Effective, c: &CodeId| {
@@ -423,7 +424,7 @@ pub(super) fn outdated(session: &Session, unit: &UnitId) -> Result<OutdatedInfo>
             name: name(&from, shown),
             becomes: to
                 .resolve(shown)
-                .filter(|c| to.is_live_code(c))
+                .filter(|c| to.has_code(c))
                 .map(|c| NodeRef {
                     id: NodeId::Code(c.clone()),
                     name: name(&to, c),

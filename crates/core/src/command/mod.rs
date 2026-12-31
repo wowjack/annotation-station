@@ -454,6 +454,11 @@ pub fn plan<'a>(
 
         Command::PutSetup { setup } => {
             setup.validate(session.dataset().fields())?;
+            let book = |setup: &Setup| Some(setup.codes.as_ref()?.codebook());
+            let (before, now) = (book(session.setup().0), book(setup));
+            if let Some(now) = now.filter(|now| before.as_ref() != Some(now)) {
+                p.effective().known_book(&now)?;
+            }
             if setup != session.setup().0 {
                 p.mine.setup = p.now(setup.clone());
                 p.affected = 1;

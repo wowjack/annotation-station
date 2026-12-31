@@ -16,6 +16,7 @@ use crate::ids::{CodeId, CodebookId, CoderId, CommentId, GroupId, NodeId, UnitId
 use crate::model::{Color, Reg};
 use crate::setup::Setup;
 
+pub(crate) use build::left_out;
 pub use winner::Won;
 
 /// Name of a node nobody named (FORMATS §4.3).
@@ -51,6 +52,8 @@ pub struct Effective {
     pub roots: Vec<NodeId>,
     /// `resolve` of every code: `None` if the code is deleted.
     pub resolved: BTreeMap<CodeId, Option<CodeId>>,
+    /// The same in each other codebook that somebody coded with.
+    pub resolved_elsewhere: BTreeMap<CodebookId, BTreeMap<CodeId, Option<CodeId>>>,
     /// Restorable deletions, newest first.
     pub trash: Vec<Deletion>,
     /// Accepted merge links (rule 6), between nodes of the same kind.
@@ -88,6 +91,19 @@ pub struct Book {
 }
 
 impl Book {
+    /// One that is used, but defined in no available file.
+    fn unknown(id: CodebookId) -> Self {
+        Self {
+            id,
+            name: UNKNOWN_CODEBOOK.to_owned(),
+            from: Vec::new(),
+            made: None,
+            lock: None,
+            deletion: None,
+            unknown: true,
+        }
+    }
+
     pub fn locked(&self) -> bool {
         self.lock.as_ref().is_some_and(|l| l.v)
     }
@@ -112,7 +128,8 @@ pub struct CoderState {
     /// Units this coder has coded with this codebook: their resolved codes, none where nothing
     /// applies.
     pub codes: BTreeMap<UnitId, BTreeSet<CodeId>>,
-    /// Units this coder coded with another codebook, and which.
+    /// Units this coder coded with another codebook, and which. Not those whose codes are all
+    /// deleted there.
     pub elsewhere: BTreeMap<UnitId, CodebookId>,
     /// Their comments on each unit, deleted ones and those left out too.
     pub comments: BTreeMap<UnitId, BTreeMap<CommentId, Reg<Comment>>>,
@@ -267,6 +284,12 @@ impl Effective {
         self.books.get(&self.codebook)
     }
 
+    /// Adds a codebook that the project's setup names, if nothing else does.
+    pub(crate) fn refer_to(&mut self, id: &CodebookId) {
+        let book = || Book::unknown(id.clone());
+        self.books.entry(id.clone()).or_insert_with(book);
+    }
+
     /// One of the project's codebooks, or an error if there is none with this id.
     pub fn known_book(&self, id: &CodebookId) -> Result<&Book> {
         (self.books.get(id)).filter(|b| !b.unknown).ok_or_else(|| {
@@ -309,6 +332,12 @@ impl Effective {
 
     pub fn is_live_code(&self, code: &CodeId) -> bool {
         self.is_live(&NodeId::Code(code.clone()))
+    }
+
+    /// Whether the codebook has a code: it is live, and more than an id that somebody used.
+    pub fn has_code(&self, code: &CodeId) -> bool {
+        let node = self.node(&NodeId::Code(code.clone()));
+        node.is_some_and(|node| node.live && !node.placeholder)
     }
 
     pub fn is_live_group(&self, group: &GroupId) -> bool {
@@ -493,6 +522,21 @@ impl Effective {
             }
         }
         out
+    }
+
+    /// Whether what a coder wrote about a unit says that they coded it, with whichever codebook
+    /// (FORMATS §5.5).
+    pub fn is_coded(&self, regs: &UnitRegs) -> bool {
+        let book = coding_codebook(regs);
+        let resolved = if book == self.codebook {
+            Some(&self.resolved)
+        } else {
+            self.resolved_elsewhere.get(&book)
+        };
+        let says = |coding: &Reg<Coding>| {
+            build::resolve_coding(&coding.v, resolved.unwrap_or(&BTreeMap::new())).is_some()
+        };
+        regs.codes.as_ref().is_some_and(says)
     }
 
     /// The displayed tree, depth first: every live node exactly once.

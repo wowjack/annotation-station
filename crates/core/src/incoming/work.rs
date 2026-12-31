@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::decisions::{About, Choices, Fate, New, Preset, Why};
-use super::reading::{Compared, Used};
+use super::reading::{Compared, Used, Uses};
 use super::registers::{Copies, Docs, Relation, Two};
 use super::{Basis, Outcome};
 use crate::format::coder::{CodeSet, CoderDoc, Coding, Comment, CommentedOn, UnitRegs};
@@ -100,14 +100,17 @@ pub(super) fn used(copies: &Copies) -> Used {
     for (coder, doc) in &*copies.mine {
         let other = copies.theirs.get(coder);
         let uses = other.and_then(|d| d.uses.as_ref());
-        if !copies.they_know(coder, doc.uses.as_ref(), uses) {
-            *out.books.entry(doc.uses()).or_default() += 1;
+        if let Some(own) = &doc.uses
+            && !copies.they_know(coder, Some(own), uses)
+        {
+            out.count_book(&own.v, own.t);
         }
         for (unit, regs) in &doc.units {
             let theirs = other.and_then(|d| d.units.get(unit)?.codes.as_ref());
-            if !copies.they_know(coder, regs.codes.as_ref(), theirs) {
-                let coding = regs.codes.as_ref().map(|r| &r.v);
-                out.count(&coding_codebook(regs), coding);
+            if let Some(codes) = &regs.codes
+                && !copies.they_know(coder, Some(codes), theirs)
+            {
+                out.count(&coding_codebook(regs), codes);
             }
         }
         for (book, regs) in &doc.codebooks {
@@ -115,7 +118,7 @@ pub(super) fn used(copies: &Copies) -> Used {
             for (unit, reg) in &regs.consensus {
                 let theirs = theirs.and_then(|b| b.consensus.get(unit));
                 if !copies.they_know(coder, Some(reg), theirs) {
-                    out.count(book, Some(&reg.v));
+                    out.count(book, reg);
                 }
             }
         }
@@ -124,15 +127,20 @@ pub(super) fn used(copies: &Copies) -> Used {
 }
 
 impl Used {
-    fn count(&mut self, book: &CodebookId, coding: Option<&Coding>) {
-        let Some(Some(CodeSet(codes))) = coding else {
+    fn count(&mut self, book: &CodebookId, coding: &Reg<Coding>) {
+        let Some(CodeSet(codes)) = &coding.v else {
             return;
         };
-        *self.books.entry(book.clone()).or_default() += 1;
+        self.count_book(book, coding.t);
         for code in codes {
-            let code = (book.clone(), code.clone());
-            *self.codes.entry(code).or_default() += 1;
+            let uses = self.codes.entry((book.clone(), code.clone())).or_default();
+            *uses = uses.and(Uses::once(coding.t));
         }
+    }
+
+    fn count_book(&mut self, book: &CodebookId, t: u64) {
+        let uses = self.books.entry(book.clone()).or_default();
+        *uses = uses.and(Uses::once(t));
     }
 }
 
@@ -226,17 +234,17 @@ fn whole(coder: &CoderId, basis: &Basis, choices: &Choices, out: &mut Outcome) -
     let was_out = ruling.mine > 0 && ruling.mine >= done;
 
     let (new, otherwise) = if mine.is_none() {
-        let preset = if last == 0 {
+        // There is nothing to decide about somebody whose work is all left out there, if any.
+        let preset = if covered(ruling.natural) == stamps.len() {
             Preset::Shown
         } else {
             Preset::Take
         };
-        let all_out = covered(ruling.natural) == stamps.len();
         let new = New {
             preset,
             ..New::of(about, Some(joined), since)
         };
-        (Some(new), if all_out { 0 } else { last })
+        (Some(new), last)
     } else if ruling.news {
         let otherwise = if was_out { last } else { ruling.mine };
         let new = New {
@@ -272,7 +280,7 @@ fn whole(coder: &CoderId, basis: &Basis, choices: &Choices, out: &mut Outcome) -
 
     let called = |doc: Option<&CoderDoc>| doc.map(|d| d.name.v.clone());
     let joined = basis.copies.joined.get(coder);
-    if mine.is_some() && called(mine) != called(joined) && basis.me.as_ref() != Some(coder) {
+    if mine.is_some() && called(mine) != called(joined) {
         let about = About::CoderName {
             coder: coder.clone(),
         };
@@ -320,9 +328,8 @@ impl Seen {
     /// Whether it shows the same in the end: codes can be merged or deleted.
     fn shows_like(&self, other: &Self, basis: &Basis, out: &Outcome) -> bool {
         let codes = |seen: &Self| {
-            let (book, set) = seen.codes.clone()?;
-            let shown = out.state(basis, &book)?.coding(&Some(set))?;
-            Some((book, shown))
+            let (book, set) = seen.codes.as_ref()?;
+            Some((book.clone(), out.shown(basis, book, set)?))
         };
         self.flag == other.flag && codes(self) == codes(other)
     }
@@ -465,7 +472,11 @@ fn coding(
             ..ruling.change(about, theirs, written(before), changed, out_of)
         };
         let fate = out.settle(choices, new);
-        let moot = out.absent.contains(unit) || was.shows_like(&is, basis, out);
+        let withheld = out.independent && !basis.coded.contains(unit);
+        // That codes of somebody else show the same is not said about a unit that I have not coded:
+        // it depends on which codes they are.
+        let same = !withheld && was.shows_like(&is, basis, out);
+        let moot = out.absent.contains(unit) || same;
         out.moot_if(moot);
         // To leave it out can take away what shows in my copy, too. So nothing is left out that
         // was not to be seen as a change.
@@ -748,11 +759,16 @@ pub(super) fn uses(basis: &Basis, choices: &Choices, out: &mut Outcome) {
         let both = relation == Relation::Both;
         let new = New::of(About::Uses {}, by, mine.as_ref().map_or(0, |r| r.t))
             .asking(both.then_some(Why::BothChanged {}));
-        let gone = out.deleted_books.contains(&book(theirs.as_ref()));
+        // I can go on with one that is deleted there, too: somebody else did that.
+        let there = book(theirs.as_ref());
+        let state = basis.there.get(&there);
+        let info = state.and_then(|state| state.books.get(&there));
+        let deleted_there = info.is_some_and(|info| info.deleted());
+        let gone = out.deleted_books.contains(&there) && !deleted_there;
         let taken = out.settle(choices, new).taken();
         out.moot_if(gone);
         if taken && !gone {
-            wanted = book(theirs.as_ref());
+            wanted = there;
         }
     }
     if book(of(&basis.copies.joined).as_ref()) != wanted {

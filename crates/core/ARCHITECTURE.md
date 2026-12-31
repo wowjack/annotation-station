@@ -448,8 +448,11 @@ without it, so whoever shows them cannot tell it by mistake:
   There, `Incoming::withholds` says so, since the setting can also come in with the file.
 - Commands that set a consensus are refused for such units, or pass over them.
 
-Figures and exports are not withheld. A property test (`what_is_withheld_is_told_nowhere`) changes
-at random what others said about units that I have not coded, and expects the same answers.
+Figures and exports are not withheld. Property tests change at random what others said about units
+that I have not coded, and expect the same answers (`what_is_withheld_is_told_nowhere`), also after
+commands (`what_is_withheld_stays_so_whatever_i_do`) and in a merge
+(`what_is_withheld_is_not_told_by_the_merge_viewer`). So a merge does not pass over a change because
+it makes no difference if the unit is withheld: that would tell which codes it is about.
 
 ## 8. Effective state (`merge/`)
 
@@ -482,7 +485,7 @@ The rules are FORMATS §5. Implementation notes:
   the commands that move and merge need (§6).
 - **Through one codebook.** `Effective::build(docs, codebook, absent)` reads that codebook's registers
   only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`, not
-  to their codes. `books(docs)` collects every codebook's metadata; a locked codebook ignores
+  to their codes, if they say something there (`resolved_elsewhere`). `books(docs)` collects every codebook's metadata; a locked codebook ignores
   node and order registers stamped after the lock. The winning node registers with their
   stamps (`regs`) are kept, for copying and merging.
 - `codebooks.rs` works on two such states: `translate` (a coding into another codebook),
@@ -531,7 +534,8 @@ impl Incoming {
   copies, typed by its value; `Relation` says who changed it.
 - Settings and units go first, then codebooks, then consensus and people's work, because what
   becomes of the first can take away what the later ones are about. A change that then makes no
-  difference is `moot` and not in `changes()`.
+  difference is `moot` and not in `changes()`. The setup is written after the codebooks: which codes
+  the names in the data stand for depends on which codes come in.
 - Changes within one codebook depend on each other: moves and merges of both copies can close a
   circle, and a new node can be the same as one of mine. `nodes.rs` goes through all of them in
   rounds until everything fits, at most 50 times. After that it breaks what circles are left, which
@@ -539,7 +543,8 @@ impl Incoming {
 - A locked codebook reads differently from an unlocked one, so there is a `Reading` of each, as far
   as either can come out.
 - **A decision** is kept with the latest stamp that my copy had. If I change the same thing later,
-  before I merge, the decision does not count any more. Of two decisions about a change, the later
+  before I merge, the decision does not count any more. Nor does one that does not suit the change,
+  as in a file that was damaged. Of two decisions about a change, the later
   one counts, be it about this one alone or about several. One about several is either about those
   that have to be decided or about all others, so no conflict is settled along with the rest. To
   take a new code in is to take it as it is proposed, which can be as the same as one of mine;
@@ -970,10 +975,14 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - `bundle::unpack` refuses arbitrary and mutated archives without panicking;
   - any two copies of a project can be merged whatever is decided; the same file then has nothing
     new, and whoever made it can take in what comes out and gets the same; no decisions, however
-    damaged, make it panic.
+    damaged, make it panic;
+  - a copied codebook is the same as the original, and merging the two again gives what one of them
+    changed; any two codebooks can be merged by choosing a side for each conflict, and which one is
+    named first makes no difference but for the order of codes.
 - **Simulation** (`tests/suite/simulation.rs`): three people, one of them on two computers, work, add
-  units and merge each other's files by chance, deciding by chance. A file that was merged has
-  nothing new; whoever leaves everything out sees what they saw before; whatever there is to decide
+  units and merge each other's files by chance, deciding by chance, at once or after more work of
+  their own. A file that was merged has nothing new; what is said to be unknown to the other copy is
+  what is new there; whoever leaves everything out sees what they saw before; whatever there is to decide
   makes a difference; a copy that has all of mine comes in as it is; and once one of them has
   everybody's files and the others have that one's, all copies are the same. A failure tells what
   everybody did.

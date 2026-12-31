@@ -111,6 +111,28 @@ impl Data {
         self.chosen_of(unit, rulings, |_| true)
     }
 
+    /// The same, or as whose it counted last if every batch that has it is left out by now.
+    pub fn last_chosen(&self, unit: &UnitId, rulings: &Rulings) -> Option<&Batch> {
+        let left_out = |batch: &&Batch| {
+            let ruling = rulings.batches.get(&batch.id);
+            ruling.map(|ruling| (ruling.t, ruling.by.clone()))
+        };
+        self.chosen(unit, rulings).or_else(|| {
+            let mut having = self
+                .batches
+                .iter()
+                .filter(|b| b.dataset.unit(unit).is_some());
+            let first = having.next()?;
+            Some(having.fold(first, |last, batch| {
+                if left_out(&batch) >= left_out(&last) {
+                    batch
+                } else {
+                    last
+                }
+            }))
+        })
+    }
+
     /// The same if one more batch did not count.
     pub fn version_without(
         &self,

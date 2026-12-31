@@ -5,7 +5,9 @@ use crate::common;
 use crate::common::{Pool, coder, command, create, entropy, run, unit};
 use annotation_station_core::codebooks::Change;
 use annotation_station_core::error::ErrorCode;
-use annotation_station_core::ids::{CodebookId, NodeId};
+use annotation_station_core::format::coder::CodeSet;
+use annotation_station_core::ids::{CodebookId, CoderId, NodeId};
+use annotation_station_core::model::Reg;
 use annotation_station_core::query::{
     BookInfo, CodebooksInfo, MergePreview, OutdatedInfo, Query, QueryResult,
 };
@@ -702,4 +704,346 @@ fn the_codes_column_counts_in_its_own_codebook() {
         (0, 2),
         "left out, made with the original codebook"
     );
+}
+
+/// Units that a coder coded, and those that count as coded with another codebook.
+fn counted(s: &Session) -> [usize; 2] {
+    let me = &s.effective().coders[s.identity().unwrap()];
+    [me.codes.len(), me.elsewhere.len()]
+}
+
+/// A coding whose codes are all deleted says nothing, whichever codebook one looks through.
+#[test]
+fn codes_that_are_deleted_count_nowhere() {
+    let (mut s, [_, joy, fear, other]) = start();
+    let original = CodebookId::original();
+    let v2 = make(&mut s, 200, "Version 2", None);
+    let through_v2 = |s: &mut Session| {
+        s.set_viewing(Some(v2.clone())).unwrap();
+        let seen = (
+            counted(s),
+            books(s).books.iter().map(|b| b.codings).sum::<usize>(),
+        );
+        s.set_viewing(None).unwrap();
+        seen
+    };
+    assert_eq!(through_v2(&mut s), ([0, 2], 2));
+    run(&mut s, 210, json!({"command": "delete_node", "id": joy}));
+    assert_eq!(counted(&s), [1, 0]);
+    assert_eq!(through_v2(&mut s), ([0, 1], 1));
+    // One of the codes of u2 is still there.
+    run(&mut s, 220, json!({"command": "delete_node", "id": fear}));
+    assert_eq!(through_v2(&mut s), ([0, 1], 1));
+    run(&mut s, 230, json!({"command": "delete_node", "id": other}));
+    assert_eq!(through_v2(&mut s), ([0, 0], 0));
+    let nothing = json!({"command": "set_nothing_applies", "units": ["u1"], "on": true});
+    run(
+        &mut s,
+        240,
+        json!({"command": "use_codebook", "codebook": v2}),
+    );
+    assert_eq!(
+        run(&mut s, 250, nothing).affected,
+        1,
+        "nothing is in its way"
+    );
+    assert_eq!(counted(&s), [1, 0]);
+    let first = json!({"command": "use_codebook", "codebook": original});
+    run(&mut s, 260, first);
+    run(&mut s, 270, json!({"command": "restore_node", "id": fear}));
+    assert_eq!(counted(&s), [2, 0], "u2 has a code again");
+}
+
+/// Alex's codebook with a group that is deleted while a code is in it, as only two people can do.
+/// Another code is merged into that one.
+fn with_loose_ends() -> (Session, [NodeId; 4], NodeId) {
+    let (mut alex, nodes) = start();
+    let [affect, _, _, other] = &nodes;
+    let mut f = Pool::default();
+    f.sync(&mut alex, 130);
+    let (mut bo, _) = coder("Bo", &f, 140);
+    let merge =
+        |from: &NodeId, into: &NodeId| json!({"command": "merge_node", "from": from, "into": into});
+    run(
+        &mut alex,
+        150,
+        json!({"command": "delete_node", "id": affect}),
+    );
+    let late = create(&mut bo, 151, "code", "Late", Some(affect));
+    run(&mut bo, 152, merge(other, &late));
+    f.sync(&mut bo, 160);
+    f.sync(&mut alex, 170);
+    (alex, nodes, late)
+}
+
+#[test]
+fn a_copy_that_nobody_changed_is_not_different() {
+    let (mut s, _, late) = with_loose_ends();
+    let original = CodebookId::original();
+    let copy = make(&mut s, 200, "Copy", Some(&original));
+    let changes = |s: &Session, old: &CodebookId, new: &CodebookId| {
+        let q = json!({"query": "compare_codebooks", "old": old, "new": new});
+        match query(s, q) {
+            QueryResult::CompareCodebooks(c) => c.changes,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(changes(&s, &original, &copy), []);
+    assert_eq!(changes(&s, &copy, &original), []);
+    let merged = preview(&s, &original, &copy, json!([]));
+    assert_eq!(merged.conflicts, []);
+    assert_eq!((merged.changed_a, merged.changed_b), (0, 0));
+    let shown = |s: &mut Session, book: &CodebookId| {
+        s.set_viewing(Some(book.clone())).unwrap();
+        s.effective().displayed()
+    };
+    let before = shown(&mut s, &original);
+    assert!(before.contains(&late));
+    assert_eq!(shown(&mut s, &copy), before);
+    s.set_viewing(None).unwrap();
+    let merge = json!({"command": "merge_codebooks", "a": original, "b": copy, "name": "Both"});
+    let mut merge = merge;
+    merge["choices"] = json!([]);
+    let both = CodebookId::parse(&run(&mut s, 210, merge).created[0]).unwrap();
+    assert_eq!(shown(&mut s, &both), before);
+}
+
+/// The nodes that a copy puts elsewhere keep their place among the others there.
+#[test]
+fn a_copy_shows_everything_in_the_same_order() {
+    let (mut alex, _) = coder("Alex", &Pool::default(), 100);
+    let group = create(&mut alex, 110, "group", "Gone", None);
+    let mut f = Pool::default();
+    f.sync(&mut alex, 111);
+    let (mut bo, _) = coder("Bo", &f, 112);
+    run(
+        &mut alex,
+        113,
+        json!({"command": "delete_node", "id": group}),
+    );
+    create(&mut bo, 114, "code", "First", Some(&group));
+    f.sync(&mut bo, 115);
+    f.sync(&mut alex, 116);
+    // Nobody said in which order these are: by when they were put there.
+    create(&mut alex, 117, "code", "Second", None);
+    create(&mut alex, 118, "code", "Third", None);
+    let names = |s: &Session| -> Vec<String> {
+        let eff = s.effective();
+        let all = eff.displayed();
+        all.iter()
+            .map(|id| eff.node(id).unwrap().name.clone())
+            .collect()
+    };
+    assert_eq!(names(&alex), ["First", "Second", "Third"]);
+    let copy = make(&mut alex, 200, "Copy", Some(&CodebookId::original()));
+    alex.set_viewing(Some(copy)).unwrap();
+    assert_eq!(names(&alex), ["First", "Second", "Third"]);
+}
+
+/// A merge that did not count, as two people merged two codes into each other, does not come to
+/// count in a copy.
+#[test]
+fn a_copy_has_no_merge_that_does_not_count() {
+    let (mut alex, [_, joy, fear, _]) = start();
+    let mut f = Pool::default();
+    f.sync(&mut alex, 130);
+    let (mut bo, _) = coder("Bo", &f, 140);
+    let merge =
+        |from: &NodeId, into: &NodeId| json!({"command": "merge_node", "from": from, "into": into});
+    run(&mut alex, 150, merge(&joy, &fear));
+    run(&mut bo, 151, merge(&fear, &joy));
+    f.sync(&mut bo, 160);
+    f.sync(&mut alex, 170);
+    let live = |s: &Session| [&joy, &fear].map(|id| s.effective().is_live(id));
+    assert_eq!(live(&alex), [false, true]);
+    let copy = make(&mut alex, 200, "Copy", Some(&CodebookId::original()));
+    alex.set_viewing(Some(copy)).unwrap();
+    assert_eq!(live(&alex), [false, true]);
+    assert_eq!(alex.effective().flags, []);
+    run(
+        &mut alex,
+        210,
+        json!({"command": "unmerge_node", "id": joy}),
+    );
+    assert_eq!(live(&alex), [true, true]);
+}
+
+/// A code that is only used in a codebook, and defined in none of its files, is none of it.
+#[test]
+fn codes_do_not_move_to_where_they_are_unknown() {
+    let (mut s, [_, joy, ..]) = start();
+    let v2 = make(&mut s, 200, "Version 2", None);
+    let (mut bo, bo_id) = coder("Bo", &Pool::default(), 210);
+    apply_unknown(&mut bo, &bo_id, &v2, &joy);
+    let mut f = Pool::default();
+    f.sync(&mut bo, 220);
+    f.sync(&mut s, 230);
+    run(
+        &mut s,
+        240,
+        json!({"command": "use_codebook", "codebook": v2}),
+    );
+    assert_eq!(counted(&s), [0, 2], "both stay with the first codebook");
+}
+
+/// Writes into a coder's file that they coded u3 with a codebook that they do not have.
+fn apply_unknown(s: &mut Session, who: &CoderId, book: &CodebookId, code: &NodeId) {
+    let NodeId::Code(code) = code else { panic!() };
+    let mut doc = s.own_document().unwrap().clone();
+    let regs = doc.units.entry(unit("u3")).or_default();
+    regs.codebook = Some(Reg::new(215, book.clone()));
+    regs.codes = Some(Reg::new(215, Some(CodeSet([code.clone()].into()))));
+    Pool([(who.clone(), doc)].into()).load(s, 216);
+}
+
+/// The codebooks there are, by id and what they are called.
+fn listed(s: &Session) -> Vec<(String, String)> {
+    let all = s.effective().books.values();
+    all.map(|b| (b.id.to_string(), b.name.clone())).collect()
+}
+
+#[test]
+fn a_codebook_nobody_knows_is_only_there_if_somebody_refers_to_it() {
+    use annotation_station_core::format::coder::CodebookRegs;
+    use annotation_station_core::setup::{CodesColumn, Setup};
+    let of = |book: &str| Setup {
+        codes: Some(CodesColumn {
+            field: "text".into(),
+            separator: ",".into(),
+            label: "Suggested".into(),
+            names: Default::default(),
+            codebook: Some(CodebookId::parse(book).unwrap()),
+        }),
+        ..Setup::default_for(&["text".into()])
+    };
+    let first = ("b_0000000000".to_owned(), "Codebook".to_owned());
+    let unknown = |id: &str| (id.to_owned(), "(unknown codebook)".to_owned());
+    let with = |own: Option<&str>, docs: &[(u64, &str)]| {
+        let mut project = common::project();
+        if let Some(book) = own {
+            project.info.setup = of(book);
+        }
+        for (t, book) in docs {
+            let (s, id) = coder(&format!("C{t}"), &Pool::default(), *t);
+            let mut doc = s.own_document().unwrap().clone();
+            doc.setup = Some(Reg::new(*t, of(book)));
+            project.coders.insert(id, doc);
+        }
+        listed(&Session::new(project, 1))
+    };
+    // That of the project itself, as long as nobody changed it.
+    let own = Some("b_0000000001");
+    assert_eq!(with(own, &[]), [first.clone(), unknown("b_0000000001")]);
+    assert_eq!(
+        with(own, &[(5, "b_0000000002"), (6, "b_0000000003")]),
+        [first.clone(), unknown("b_0000000003")]
+    );
+
+    // One without a single register is as unknown as one that is not in the file at all.
+    let (s, id) = coder("Alex", &Pool::default(), 100);
+    let mut doc = s.own_document().unwrap().clone();
+    let empty = CodebookId::parse("b_0000000004").unwrap();
+    doc.codebooks.insert(empty.clone(), CodebookRegs::default());
+    let mut project = common::project();
+    project.coders.insert(id.clone(), doc.clone());
+    assert_eq!(
+        listed(&Session::new(project.clone(), 1)),
+        std::slice::from_ref(&first)
+    );
+    doc.uses = Some(Reg::new(110, empty));
+    project.coders.insert(id, doc);
+    assert_eq!(
+        listed(&Session::new(project, 1)),
+        [first, unknown("b_0000000004")]
+    );
+}
+
+/// In the older codebook two codes of the unit were one by then.
+#[test]
+fn a_code_that_two_were_merged_into_is_listed_once() {
+    let (mut s, [_, joy, fear, other]) = start();
+    apply(&mut s, 130, "u2", &[&joy]);
+    let merge = json!({"command": "merge_node", "from": joy, "into": fear});
+    run(&mut s, 140, merge);
+    let v2 = make(&mut s, 200, "Version 2", Some(&CodebookId::original()));
+    s.set_viewing(Some(v2.clone())).unwrap();
+    run(&mut s, 210, json!({"command": "delete_node", "id": other}));
+    s.set_viewing(None).unwrap();
+    run(
+        &mut s,
+        220,
+        json!({"command": "use_codebook", "codebook": v2}),
+    );
+    let outdated = common::ask(&s, json!({"query": "outdated", "unit": "u2"}));
+    let names: Vec<_> = (outdated["codes"].as_array().unwrap().iter())
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Fear", "Other"]);
+}
+
+#[test]
+fn choices_for_a_merge_are_checked() {
+    let (mut alex, mut bo, mut f, [_, joy, fear, _], a, b) = two_copies();
+    let name = |s: &mut Session, now: u64, name: &str| {
+        run(
+            s,
+            now,
+            json!({"command": "edit_node", "id": joy, "name": name}),
+        );
+    };
+    name(&mut alex, 200, "Delight");
+    name(&mut bo, 201, "Gladness");
+    f.sync(&mut bo, 210);
+    f.sync(&mut alex, 220);
+    let take =
+        |node: &NodeId, part: &str, take: &str| json!({"node": node, "part": part, "take": take});
+    let right = take(&joy, "name", "a");
+    assert_eq!(preview(&alex, &a, &b, json!([right])).conflicts, []);
+    let wrong = |a: &CodebookId, b: &CodebookId, choices: Value| {
+        let q = json!({"query": "merge_codebooks", "a": a, "b": b, "choices": choices});
+        let refused = alex.query(&serde_json::from_value(q).unwrap()).unwrap_err();
+        let mut s = alex.clone();
+        let command = json!({"command": "merge_codebooks", "a": a, "b": b, "name": "Both", "choices": choices});
+        rejected(&mut s, command);
+        refused.message
+    };
+    let twice = json!([right, take(&joy, "name", "b")]);
+    assert!(wrong(&a, &b, twice).contains("twice"));
+    for nothing in [take(&fear, "name", "a"), take(&joy, "color", "b")] {
+        let choices = json!([right, nothing]);
+        assert!(wrong(&a, &b, choices).contains("nothing to choose"));
+    }
+    assert!(wrong(&a, &a, json!([])).contains("with itself"));
+    run(
+        &mut alex,
+        230,
+        json!({"command": "delete_codebook", "codebook": b}),
+    );
+    let q = json!({"query": "merge_codebooks", "a": a, "b": b, "choices": []});
+    let e = alex.query(&serde_json::from_value(q).unwrap()).unwrap_err();
+    assert!(e.message.contains("is deleted"), "{e}");
+}
+
+/// A copy says anew where a node shows whose group is deleted. That is no change of it, so nobody
+/// has to choose if the group is restored later, on one side only.
+#[test]
+fn where_a_copy_puts_a_node_is_not_a_change() {
+    let (mut s, [affect, ..], late) = with_loose_ends();
+    let original = CodebookId::original();
+    let copy = make(&mut s, 200, "Copy", Some(&original));
+    run(
+        &mut s,
+        201,
+        json!({"command": "restore_node", "id": affect}),
+    );
+    let within = |s: &Session, book: &CodebookId| s.effective_of(book).nodes[&late].parent.clone();
+    assert_eq!(within(&s, &original).as_ref(), affect.as_group());
+    assert_eq!(within(&s, &copy), None);
+    for (a, b) in [(&original, &copy), (&copy, &original)] {
+        let about_late = |p: &MergePreview| {
+            let json = serde_json::to_string(&p.conflicts).unwrap();
+            json.contains(late.as_str())
+        };
+        assert!(!about_late(&preview(&s, a, b, json!([]))));
+    }
 }

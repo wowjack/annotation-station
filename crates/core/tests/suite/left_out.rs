@@ -441,3 +441,65 @@ fn requests_are_checked() {
         0
     );
 }
+
+/// What shows nowhere is not left out either: codings of units that do not count, and those that
+/// say nothing as their codes are deleted.
+#[test]
+fn only_what_counts_can_be_left_out() {
+    let mut c = crate::common::pair::Copies::new();
+    let bo = json!({"kind": "coder", "coder": "$bo"});
+    let leave = |what: &Value| json!({"command": "leave_out", "what": what});
+    let affected = |c: &crate::common::pair::Copies, what: &Value| {
+        let mut ana = c.s("ana").clone();
+        run(&mut ana, 9000, c.fill(&leave(what))).affected
+    };
+    assert_eq!(affected(&c, &bo), 1);
+    let unit = json!({"kind": "units", "units": ["u1"]});
+    let codings = json!({"kind": "codings", "coder": "$bo", "units": ["u1"]});
+    let mut without = c.clone();
+    without.act("ana", &leave(&unit));
+    assert_eq!(affected(&without, &bo), 0);
+    c.act("ana", &json!({"command": "delete_node", "id": "$fear"}));
+    assert_eq!(affected(&c, &bo), 0);
+    assert_eq!(affected(&c, &codings), 0);
+}
+
+#[test]
+fn comments_on_a_unit_that_is_left_out_cannot_be_left_out() {
+    let mut c = crate::common::pair::Copies::new();
+    let on = json!({"kind": "unit", "unit": "u1"});
+    c.act(
+        "bo",
+        &json!({"command": "add_comment", "on": on, "text": "Hm", "as": "hm"}),
+    );
+    c.merge("ana", "bo");
+    c.act(
+        "ana",
+        &json!({"command": "leave_out", "what": {"kind": "units", "units": ["u1"]}}),
+    );
+    let what = json!({"kind": "comments", "coder": "$bo", "comments": ["$hm"]});
+    let mut ana = c.s("ana").clone();
+    for command in ["leave_out", "bring_back"] {
+        let json = c.fill(&json!({"command": command, "what": what}));
+        assert!(refused(&mut ana, 9000, json).contains("u1"));
+    }
+}
+
+/// With every field of the project, also those that the unit's own file does not have.
+#[test]
+fn a_unit_that_is_left_out_has_every_field() {
+    let rows = |id: &str, value: &str| [(id.to_owned(), vec![value.to_owned()])].into_iter();
+    let batches = vec![
+        batch(1, &["text"], rows("u1", "a")),
+        batch(2, &["more"], rows("u2", "b")),
+    ];
+    let mut s = Session::new(project_from(batches), 1);
+    let name = "Ana".into();
+    s.set_identity(Identity::New { name }, 2, entropy(2))
+        .unwrap();
+    let fields = page(&s)[0]["fields"].clone();
+    assert_eq!(fields, json!({"text": "a", "more": ""}));
+    leave_out(&mut s, 10, &json!({"kind": "units", "units": ["u1"]}));
+    let list = ask(&s, json!({"query": "left_out"}));
+    assert_eq!(list["entries"][0]["what"]["units"][0]["fields"], fields);
+}

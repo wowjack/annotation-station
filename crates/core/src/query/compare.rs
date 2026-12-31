@@ -66,6 +66,7 @@ pub(super) fn compare(
     page: usize,
 ) -> Result<CompareInfo> {
     let eff = session.effective();
+    view.validate(session.dataset().fields())?;
     let in_scope = scope_units(scope, &session.view_context())?;
     let all = match scope {
         Scope::View { view } => placed(session, view, &[])?,

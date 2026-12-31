@@ -42,8 +42,9 @@ fn codes_by_name(column: &CodesColumn, eff: &Effective) -> BTreeMap<String, Code
 /// Adds the column's codes to the state, as those of one more coder who codes with the
 /// column's codebook. If a coder of that name
 /// has coded already, these are taken to be the same codes, put into a file by hand or by an
-/// earlier version, and are not added a second time.
-pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
+/// earlier version, and are not added a second time. `own` is the state seen through the column's
+/// codebook, if that is another one.
+pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective, own: Option<&Effective>) {
     let Some(field) = dataset.field_index(&column.field) else {
         return; // checked when the setup was read or written
     };
@@ -55,7 +56,7 @@ pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
     let Some(coder) = CoderId::for_column(&column.label, |id| eff.coders.contains_key(id)) else {
         return; // all 65536 ids are taken
     };
-    let codes = codes_by_name(column, eff);
+    let codes = codes_by_name(column, own.unwrap_or(eff));
     let book = column.codebook();
     let mut state = CoderState {
         name: column.label.clone(),
@@ -65,9 +66,10 @@ pub fn add(column: &CodesColumn, dataset: &Dataset, eff: &mut Effective) {
     let mut unmatched: BTreeSet<&str> = BTreeSet::new();
     for unit in dataset.units() {
         let value = unit.value(field);
-        // Names of another codebook's codes are that codebook's business.
-        if book != eff.codebook {
-            if !column.split(value).is_empty() {
+        // Which names of another codebook's codes match nothing is that codebook's business.
+        if let Some(own) = own {
+            let code = |name: &&str| own.resolve(codes.get(&name_key(name))?);
+            if column.split(value).iter().any(|name| code(name).is_some()) {
                 state.elsewhere.insert(unit.id.clone(), book.clone());
             }
             continue;

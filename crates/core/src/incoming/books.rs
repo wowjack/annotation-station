@@ -4,12 +4,12 @@ use std::collections::BTreeSet;
 
 use super::decisions::{About, BookPart, Choices, Fate, New, Why};
 use super::nodes;
-use super::reading::{Compared, Reading, Used, lock_in, since};
+use super::reading::{Compared, Reading, Used, Uses, lock_in, since};
 use super::registers::{Copies, Docs, Relation, Two};
 use super::{Basis, Outcome};
-use crate::format::coder::{CodebookRegs, Coding};
+use crate::format::coder::{CodeSet, CodebookRegs, Coding};
 use crate::format::registers::Registers;
-use crate::ids::{CodebookId, CoderId, UnitId};
+use crate::ids::{CodeId, CodebookId, CoderId, UnitId};
 use crate::merge::winner::Win;
 use crate::merge::{Effective, default_name};
 
@@ -109,7 +109,8 @@ fn known(
         let mut new = New::of(about(BookPart::Locked), compared.by, compared.since);
         if let Some(reading) = locked.as_ref().filter(|_| !is_locked) {
             // It sets back what my copy changed since.
-            let why = since(reading.set_back.iter().cloned().collect(), 0);
+            let (why, last) = since(reading.set_back.iter(), Uses::default());
+            new = new.and_since(last);
             new = if reading.known {
                 New { why, ..new }
             } else {
@@ -130,24 +131,24 @@ fn known(
     let deletion = Two::of(&basis.copies, |d| d.codebooks.get(book)?.deleted.as_ref());
     let compared = Compared::new(&deletion, as_flag);
     let mut is_deleted = on(&deletion.mine);
-    let made_with = |used: &Used| used.books.get(book).copied().unwrap_or(0);
-    let (news, why) = match (is_deleted, on(&deletion.theirs)) {
+    let made_with = |used: &Used| used.books.get(book).copied().unwrap_or_default();
+    let (news, why, last) = match (is_deleted, on(&deletion.theirs)) {
         (false, true) => {
-            let changed = reading.changed_here.iter().cloned().collect();
-            let why = since(changed, made_with(&basis.used_here));
-            (compared.relation.is_news(), why)
+            let (why, last) = since(reading.changed_here.iter(), made_with(&basis.used_here));
+            (compared.relation.is_news(), why, last)
         }
         (true, false) if !compared.relation.is_news() && !compared.they_know_mine => {
-            let changed = reading.changed_there.iter().cloned().collect();
-            let why = since(changed, made_with(&basis.used_there));
-            (why.is_some(), why)
+            let (why, _) = since(reading.changed_there.iter(), made_with(&basis.used_there));
+            (why.is_some(), why, 0)
         }
-        _ => (compared.relation.is_news(), None),
+        _ => (compared.relation.is_news(), None, 0),
     };
     if news {
         let new = New {
             out: reading.closed,
-            ..New::of(about(BookPart::Deleted), compared.by, compared.since).asking(why)
+            ..New::of(about(BookPart::Deleted), compared.by, compared.since)
+                .and_since(last)
+                .asking(why)
         };
         if out.settle(choices, new).taken() {
             is_deleted = !is_deleted;
@@ -156,7 +157,6 @@ fn known(
     if on(&deletion.joined) != is_deleted {
         out.mine.book_mut(book).deleted = Some(choices.at.reg(is_deleted));
     }
-
     let default = default_name(book);
     let name = Two::of(&basis.copies, |d| d.codebooks.get(book)?.name.as_ref());
     let called = |win: &Option<Win<String>>| win.as_ref().map_or(default, |w| w.v).to_owned();
@@ -197,7 +197,10 @@ fn known(
     if is_deleted {
         out.deleted_books.insert(book.clone());
         for change in out.changes.iter_mut().skip(first) {
-            change.moot = change.change != about(BookPart::Deleted);
+            // Nobody is asked about what is in it. But if it is brought back, either the lock or
+            // what was changed since is gone for good.
+            let locks = change.change == about(BookPart::Locked) && change.fate == Fate::Open {};
+            change.moot = change.change != about(BookPart::Deleted) && !locks;
         }
     }
 }
@@ -240,12 +243,20 @@ pub(super) fn consensus(
         let theirs = coding(&two.theirs);
         let resolves = |state: Option<&Effective>, code| state?.resolve(code).cloned();
         let state = out.state(basis, book);
-        let shown = |coding| state.and_then(|state| state.coding(coding));
-        let same = shown(&wanted) == shown(&theirs);
+        let shown = |coding: &Coding| out.shown(basis, book, coding.as_ref()?);
+        // What it says about a unit that I have not coded is not to be found out by what becomes
+        // of codes.
+        let withheld = out.independent && !basis.coded.contains(unit);
+        let same = if withheld {
+            wanted == theirs
+        } else {
+            shown(&wanted) == shown(&theirs)
+        };
         // It has a code that I leave out.
         let mut codes = theirs.iter().flat_map(|set| &set.0);
         let there = basis.there.get(book);
-        let lacks = codes.any(|c| resolves(there, c).is_some() && resolves(state, c).is_none());
+        let lacks = !withheld
+            && codes.any(|c| resolves(there, c).is_some() && resolves(state, c).is_none());
         let both = compared.relation == Relation::Both;
         let about = About::Consensus {
             codebook: book.clone(),
@@ -271,6 +282,23 @@ pub(super) fn consensus(
 }
 
 impl Outcome {
+    /// What codes of a codebook show as in the end; `None` if all of them are deleted. Codes that
+    /// nobody defined show, too.
+    pub fn shown(
+        &self,
+        basis: &Basis,
+        book: &CodebookId,
+        codes: &CodeSet,
+    ) -> Option<BTreeSet<CodeId>> {
+        let state = self.state(basis, book);
+        let shown = codes.0.iter().filter_map(|code| {
+            let known = state.and_then(|state| state.resolved.get(code));
+            known.map_or_else(|| Some(code.clone()), Clone::clone)
+        });
+        let shown: BTreeSet<CodeId> = shown.collect();
+        (codes.0.is_empty() || !shown.is_empty()).then_some(shown)
+    }
+
     /// What a codebook comes out as.
     pub fn state<'a>(&'a self, basis: &'a Basis, book: &CodebookId) -> Option<&'a Effective> {
         let unchanged = || basis.here.get(book).or_else(|| basis.there.get(book));

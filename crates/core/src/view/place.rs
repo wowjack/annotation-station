@@ -70,12 +70,13 @@ struct Walk<'a> {
     ctx: &'a Context<'a>,
     view: &'a View,
     units: Vec<Placed<'a>>,
-    /// The unit's index in `units`.
+    /// The unit's index in `units`; the first one if they do not hold it.
     here: usize,
 }
 
 impl<'a> Walk<'a> {
-    /// The walk through `view` within the groups given, except that of the field `leaving`.
+    /// The walk through `view` within the groups given, except that of the field `leaving`, and
+    /// whether it holds the unit.
     fn new(
         view: &'a View,
         within: &BTreeMap<String, String>,
@@ -83,7 +84,7 @@ impl<'a> Walk<'a> {
         keep: &[UnitId],
         unit: &UnitId,
         ctx: &'a Context<'a>,
-    ) -> (usize, Option<Self>) {
+    ) -> (Self, bool) {
         let mut inside = view.clone();
         for (field, value) in within.iter().filter(|(f, _)| Some(f.as_str()) != leaving) {
             inside.filters.push(Filter::FieldIs {
@@ -92,15 +93,14 @@ impl<'a> Walk<'a> {
             });
         }
         let units = walk(&inside, keep, ctx);
-        let total = units.len();
         let here = units.iter().position(|p| &p.unit.id == unit);
-        let walk = here.map(|here| Self {
+        let walk = Self {
             ctx,
             view,
             units,
-            here,
-        });
-        (total, walk)
+            here: here.unwrap_or_default(),
+        };
+        (walk, here.is_some())
     }
 
     fn group(&self, at: usize) -> &[&'a str] {
@@ -245,23 +245,18 @@ pub fn of(
     ctx: &Context,
 ) -> Result<PlaceInfo> {
     check(view, within, ctx)?;
-    let (total, Some(walk)) = Walk::new(view, within, None, keep, unit, ctx) else {
-        return Ok(PlaceInfo {
-            total: 0,
-            coded: 0,
-            levels: Vec::new(),
-            next_uncoded: None,
-        });
-    };
-    let units = view.group_by.len();
+    let (walk, holds) = Walk::new(view, within, None, keep, unit, ctx);
+    let (total, units) = (walk.units.len(), view.group_by.len());
     let mut levels = Vec::new();
-    for level in 0..=units {
+    for level in (0..=units).filter(|_| holds) {
         let field = view.group_by.get(level).filter(|f| within.contains_key(*f));
         // Going on at a level one stays in leaves its group.
-        let leaving = field.and_then(|f| Walk::new(view, within, Some(f), keep, unit, ctx).1);
+        let leaving = field.map(|f| Walk::new(view, within, Some(f), keep, unit, ctx).0);
         levels.extend(leaving.as_ref().unwrap_or(&walk).level(level));
     }
-    let after = (walk.here + 1..total).chain(0..walk.here);
+    // From outside of the walk one comes to the first one.
+    let first = if holds { walk.here + 1 } else { 0 };
+    let after = (first..total).chain(0..walk.here);
     let uncoded = after.into_iter().find(|at| !walk.coded(*at));
     Ok(PlaceInfo {
         total,
@@ -285,9 +280,10 @@ pub fn beside(
     if level > view.group_by.len() {
         return Err(CoreError::invalid_request("there is no such level"));
     }
-    let Some(walk) = Walk::new(view, within, field, keep, unit, ctx).1 else {
+    let (walk, holds) = Walk::new(view, within, field, keep, unit, ctx);
+    if !holds {
         return Ok(Vec::new());
-    };
+    }
     let beside = walk.beside(level);
     Ok(beside
         .into_iter()

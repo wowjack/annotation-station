@@ -27,6 +27,7 @@ pub struct CommentInfo {
     /// When it was last edited, if it was.
     pub edited: Option<u64>,
     pub deleted: bool,
+    /// Left out, and not deleted anyway.
     pub left_out: bool,
     /// The code or group it was written about, if that is merged into the one asked about.
     pub about: Option<NodeRef>,
@@ -103,24 +104,41 @@ impl<'a> Comments<'a> {
         comments.collect()
     }
 
-    /// The comment that starts the thread `id` is in: the one it answers, or the one that one
-    /// answers; itself if it answers none that is here.
-    fn thread<'b>(&'b self, id: &'b CommentId) -> &'b CommentId {
-        let mut at = id;
-        for _ in 0..2 {
-            match (self.0.get(at)).and_then(|e| e.comment.v.reply_to.as_ref()) {
-                Some(up) if self.0.contains_key(up) => at = up,
-                _ => break,
-            }
+    /// For each comment the one that starts its thread: going from each to the one it answers, the
+    /// first that answers none that is here. If they answer each other in a circle, the earliest of
+    /// those starts it.
+    fn threads(&self) -> BTreeMap<&'a CommentId, &'a CommentId> {
+        let mut threads: BTreeMap<&CommentId, &CommentId> = BTreeMap::new();
+        for id in self.0.keys() {
+            // Goes only as far as nobody went before, however long the chain.
+            let (mut path, mut places) = (Vec::new(), BTreeMap::new());
+            let mut at = *id;
+            let start = loop {
+                if let Some(known) = threads.get(at) {
+                    break *known;
+                }
+                if let Some(place) = places.insert(at, path.len()) {
+                    let circle = path.iter().skip(place).copied();
+                    let posted = |id: &&CommentId| self.0.get(*id).map(|e| e.comment.v.posted);
+                    break circle.min_by_key(|id| (posted(id), *id)).unwrap_or(at);
+                }
+                path.push(at);
+                let answers = (self.0.get(at)).and_then(|e| e.comment.v.reply_to.as_ref());
+                match answers.filter(|up| self.0.contains_key(up)) {
+                    Some(up) => at = up,
+                    None => break at,
+                }
+            };
+            threads.extend(path.into_iter().map(|id| (id, start)));
         }
-        at
+        threads
     }
 
     /// The thread that a reply to `id` belongs to, and the node that this is on if it is not on
     /// what was asked about; `None` if there is no such comment to answer any more.
     pub fn answered_by_reply_to(&self, id: &CommentId) -> Option<(Option<&'a NodeId>, CommentId)> {
         self.0.get(id).filter(|entry| entry.shown())?;
-        let thread = self.thread(id);
+        let thread = *self.threads().get(id)?;
         let on = self.0.get(thread)?.node;
         Some((on.map(|node| &node.id), thread.clone()))
     }
@@ -135,10 +153,11 @@ impl<'a> Comments<'a> {
         let mut by_time: Vec<_> = self.0.iter().map(|(id, entry)| (*id, entry)).collect();
         by_time.sort_by_key(|(id, entry)| (entry.comment.v.posted, *id));
 
+        let threads = self.threads();
         let mut starts = Vec::new();
         let mut replies: BTreeMap<&CommentId, Vec<CommentInfo>> = BTreeMap::new();
         for (id, entry) in by_time {
-            let thread = self.thread(id);
+            let thread = threads.get(id).copied().unwrap_or(id);
             let (c, shown) = (entry.comment, entry.shown());
             let info = CommentInfo {
                 id: id.clone(),
@@ -148,7 +167,7 @@ impl<'a> Comments<'a> {
                 posted: c.v.posted,
                 edited: (c.t != c.v.posted && shown).then_some(c.t),
                 deleted: c.v.deleted,
-                left_out: entry.left_out,
+                left_out: entry.left_out && !c.v.deleted,
                 about: entry.node.map(NodeRef::from),
             };
             if thread == id {

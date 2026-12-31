@@ -63,8 +63,6 @@ pub struct Incoming {
     /// How my copy is set up, and the codebook I code with.
     setup: Setup,
     my_codebook: CodebookId,
-    /// The units that I have coded: about the rest, what others said can be withheld.
-    coded: BTreeSet<UnitId>,
     /// The codes and groups of each codebook, for showing them in place.
     trees: BTreeMap<CodebookId, Tree>,
     /// What new codes and groups may be the same as, once anybody asks.
@@ -81,8 +79,10 @@ pub struct Merged {
 
 /// What is in the two copies, made ready for comparing.
 struct Basis {
-    /// Whose copy mine is; `None` when looking from the other copy.
+    /// Whose copy mine is; `None` when looking from one of which nobody knows that.
     me: Option<CoderId>,
+    /// The units that they have coded: about the rest, what others said can be withheld.
+    coded: BTreeSet<UnitId>,
     /// The document that decisions are written in, as both copies together have it.
     mine: CoderDoc,
     copies: Copies,
@@ -151,11 +151,12 @@ impl Outcome {
             versions: BTreeMap::new(),
             whole: BTreeMap::new(),
         };
-        settings::weigh(basis, choices, &mut out);
+        let setup = settings::weigh(basis, choices, &mut out);
         units::weigh(basis, choices, &mut out);
         for book in &basis.books {
             book.weigh(basis, choices, &mut out);
         }
+        settings::write_setup(basis, choices, setup, &mut out);
         for at in &basis.consensus {
             books::consensus(at, basis, choices, &mut out);
         }
@@ -165,7 +166,7 @@ impl Outcome {
     }
 
     fn settle(&mut self, choices: &Choices, new: New) -> Fate {
-        let change = choices.settle(new, |_| false);
+        let change = choices.settle(new, |_| None);
         let fate = change.fate.clone();
         self.changes.push(change);
         fate
@@ -205,6 +206,7 @@ impl Basis {
             .iter()
             .filter_map(|id| books::Differing::of(&copies, id, &writer));
         let mut basis = Self {
+            coded: BTreeSet::new(),
             books: books.collect(),
             here: states(&copies.mine),
             there: states(&copies.theirs),
@@ -222,7 +224,24 @@ impl Basis {
             batches_there,
         };
         basis.units = units::differing(&basis);
+        basis.coded = basis.coded();
         Ok(basis)
+    }
+
+    /// The units that whoever has my copy coded with the codebook they use.
+    fn coded(&self) -> BTreeSet<UnitId> {
+        let docs = &self.copies.mine;
+        let Some(doc) = self.me.as_ref().and_then(|me| docs.get(me)) else {
+            return BTreeSet::new();
+        };
+        let units = self.data.all().units().iter().map(|unit| &unit.id);
+        let rulings = units::as_it_is(self);
+        let absent = units.filter(|id| self.data.version(id, &rulings).is_none());
+        let absent: BTreeSet<UnitId> = absent.cloned().collect();
+        let docs: Vec<&CoderDoc> = docs.values().collect();
+        let mut state = Effective::build(&docs, &doc.uses(), &absent);
+        let state = state.coders.remove(&doc.coder);
+        state.map_or_else(BTreeSet::new, |state| state.codes.into_keys().collect())
     }
 
     /// Every codebook that either copy has.
@@ -231,10 +250,11 @@ impl Basis {
         self.here.keys().chain(only_there)
     }
 
-    /// How many changes the other copy does not know of.
-    fn count_unseen(&self, writer: CoderId) -> Result<usize> {
+    /// How many changes the other copy does not know of. It is that of `whose`, as far as it says
+    /// so, and `writer` is in it.
+    fn count_unseen(&self, whose: Option<CoderId>, writer: CoderId) -> Result<usize> {
         let there = Self::of(
-            None,
+            whose,
             writer,
             self.copies.swapped(),
             self.data.clone(),
@@ -296,22 +316,20 @@ impl Incoming {
                 copies.joined.len()
             )));
         }
-        let writer = origin.as_ref().and_then(|o| o.by.clone());
-        let writer = writer.filter(|id| copies.theirs.contains_key(id));
-        let writer = writer.or_else(|| copies.theirs.keys().next().cloned());
+        let whose = origin.as_ref().and_then(|o| o.by.clone());
+        let whose = whose.filter(|id| copies.theirs.contains_key(id));
+        let writer = whose
+            .clone()
+            .or_else(|| copies.theirs.keys().next().cloned());
         let setup = mine.info.setup.clone();
         let basis = Basis::of(Some(me.clone()), me.clone(), copies, data, batches, setup)?;
-        let unseen = basis.count_unseen(writer.unwrap_or_else(|| me.clone()))?;
+        let unseen = basis.count_unseen(whose, writer.unwrap_or_else(|| me.clone()))?;
         let tree = |id: &CodebookId| Tree::of(basis.here.get(id), basis.there.get(id));
-        let state = session.effective().coders.get(me).into_iter();
-        Ok(Self {
+        let mut out = Self {
             trees: basis.books().map(|id| (id.clone(), tree(id))).collect(),
             likely: OnceCell::new(),
             setup: session.setup().0.clone(),
             my_codebook: session.my_codebook(),
-            coded: state
-                .flat_map(|state| state.codes.keys().cloned())
-                .collect(),
             outcome: Outcome::of(&basis, &decisions, LAST),
             me: me.clone(),
             copy: session.copy(),
@@ -322,7 +340,12 @@ impl Incoming {
             my_clock,
             clock,
             unseen,
-        })
+        };
+        // What was kept can have been damaged, and one bad note would stand in the way of merging.
+        for note in std::mem::take(&mut out.decisions.notes) {
+            drop(out.note(note.on, note.text));
+        }
+        Ok(out)
     }
 
     /// Who made the file and when, if it says so.
@@ -330,9 +353,17 @@ impl Incoming {
         self.origin.as_ref()
     }
 
-    /// Decides the same about each of these; `None` takes decisions back.
+    /// Decides the same about each of these; `None` takes decisions back. What cannot be chosen
+    /// changes nothing.
     pub fn decide(&mut self, which: impl IntoIterator<Item = Which>, choice: Option<Choice>) {
         for which in which {
+            if let Which::One { change } = &which
+                && let About::NewNode { codebook, .. } = change
+                && let Some(Choice::SameAs { node, .. }) = &choice
+                && !(self.basis.here.get(codebook)).is_some_and(|mine| mine.is_live(node))
+            {
+                continue;
+            }
             self.decisions.add(Act {
                 which,
                 choice: choice.clone(),
@@ -420,17 +451,30 @@ impl Incoming {
     /// I code with, and other values of units that I have coded (FORMATS §5.13).
     fn learn(&self, mine: &mut CoderDoc, at: Stamp, coders: &Docs) {
         let basis = &self.basis;
-        let Some(before) = basis.here.get(&self.my_codebook) else {
-            return;
-        };
-        let bare: Vec<CoderDoc> = coders.values().map(without_work).collect();
-        let bare: Vec<&CoderDoc> = bare.iter().collect();
-        let after = Effective::build(&bare, &mine.uses(), &BTreeSet::new());
-        let mut learned = recheck::learned(mine, before, &after);
-        learned.extend(recheck::known(mine, recheck::gone(before, &after)));
+        let mut learned = Vec::new();
+        // A codebook that nobody has defined has no codes that could change.
+        if let Some(before) = basis.here.get(&self.my_codebook) {
+            let bare: Vec<CoderDoc> = coders.values().map(without_work).collect();
+            let bare: Vec<&CoderDoc> = bare.iter().collect();
+            let after = Effective::build(&bare, &mine.uses(), &BTreeSet::new());
+            learned = recheck::learned(mine, before, &after);
+            learned.extend(recheck::known(mine, recheck::gone(before, &after)));
+        }
 
         let rulings = Rulings::of(&coders.values().collect::<Vec<_>>());
-        let values = recheck::changed_values(mine, &basis.data, &units::as_it_is(basis), &rulings);
+        let (here, there) = (units::as_it_is(basis), units::as_it_is_there(basis));
+        // What I had before me when I last looked at a unit, which can have been in the other copy.
+        let before = |unit: &UnitId| {
+            let looked = |docs: &Docs| {
+                let then = docs.get(&self.me).and_then(|doc| doc.units.get(unit));
+                then.zip(mine.units.get(unit))
+                    .is_some_and(|(then, now)| recheck::last_seen(then) == recheck::last_seen(now))
+            };
+            let in_other = !looked(&basis.copies.mine) && looked(&basis.copies.theirs);
+            let rulings = if in_other { &there } else { &here };
+            basis.data.last_chosen(unit, rulings)
+        };
+        let values = recheck::changed_values(mine, &basis.data, before, &rulings);
         recheck::learn(mine, learned, at);
         for (unit, batch) in values {
             mine.unit_mut(&unit).noticed = Some(at.reg(batch));

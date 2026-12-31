@@ -172,6 +172,11 @@ impl View {
                         "a \"flagged\" filter names a coder, \"me\" or \"anyone\"",
                     ));
                 }
+                Filter::OtherCodebook { by: Who::Consensus } => {
+                    return Err(CoreError::invalid_request(
+                        "an \"other_codebook\" filter names a coder, \"me\" or \"anyone\"",
+                    ));
+                }
                 _ => {}
             }
         }

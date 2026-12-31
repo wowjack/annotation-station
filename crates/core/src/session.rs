@@ -1,7 +1,7 @@
 //! A project opened by one coder (`crates/core/ARCHITECTURE.md` §5).
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -101,7 +101,15 @@ impl Session {
 
     pub fn new(project: Project, now_ms: u64) -> Self {
         let written = || project.coders.values().map(|d| (&d.coder, d.max_stamp()));
-        let ahead = written()
+        // Nobody can be named for the first import: whoever made the project was no coder yet.
+        let imported = project.data.batches().iter();
+        let imported = imported.filter_map(|b| Some((b.by.as_ref()?, b.added)));
+        let mut last: BTreeMap<&CoderId, u64> = BTreeMap::new();
+        for (coder, t) in written().chain(imported) {
+            let last = last.entry(coder).or_default();
+            *last = t.max(*last);
+        }
+        let ahead = (last.into_iter())
             .filter_map(|(coder, t)| {
                 let by_ms = t.checked_sub(now_ms).filter(|ms| *ms > CLOCK_AHEAD_MS)?;
                 let coder = coder.clone();
@@ -336,7 +344,12 @@ impl Session {
         let mut effective = Effective::build(&self.documents(), codebook, &self.absent);
         let setup = effective.setup.as_ref().map_or(&self.setup, |won| &won.v);
         if let Some(column) = setup.codes.clone() {
-            codes_column::add(&column, &self.dataset, &mut effective);
+            let book = column.codebook();
+            effective.refer_to(&book);
+            // Whether its names say anything follows from the codebook that they are for.
+            let own = (&book != codebook)
+                .then(|| Effective::build(&self.documents(), &book, &self.absent));
+            codes_column::add(&column, &self.dataset, &mut effective, own.as_ref());
         }
         effective
     }

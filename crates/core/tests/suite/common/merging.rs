@@ -75,7 +75,9 @@ pub fn finish(s: &mut Session, incoming: &Incoming, now: u64) {
         .map(|c| serde_json::to_string(c).unwrap())
         .collect();
     tell(format!("{me} takes in at {now}:\n  {}", kinds.join("\n  ")));
-    let merged = incoming.accept(now, entropy(now)).unwrap();
+    // Notes get their ids by chance, which are not the same on two computers.
+    let chance = entropy(1_000_000 * now + STORY.with_borrow(Vec::len) as u64);
+    let merged = incoming.accept(now, chance).unwrap();
     *s = opened(merged.project, s, now);
 }
 
@@ -184,8 +186,11 @@ pub fn put_away(s: &Session) -> Value {
             out[coder.as_str()][id.as_str()] = json!(left_out.comment(id, comment.t).is_some());
         }
     }
-    for id in s.effective().books.keys() {
+    for (id, book) in &s.effective().books {
         let eff = s.effective_of(id);
+        if book.deleted() {
+            out[id.as_str()]["locked"] = json!(book.locked());
+        }
         let away = eff.nodes.iter().filter(|(_, n)| !n.live);
         for (node, n) in away {
             out[id.as_str()][node.to_string()] = json!([n.deleted, n.merged_into, n.name]);
@@ -203,6 +208,11 @@ pub fn seen(s: &Session) -> Value {
         "independent": eff.independent.as_ref().is_some_and(|w| w.v),
         "uses": s.my_codebook(),
     });
+    if let Some(column) = &s.setup().0.codes {
+        // The first codebook can be named or not.
+        out["setup"]["codes"]["codebook"] = json!(column.codebook());
+    }
+    let mut nodes = BTreeSet::new();
     for unit in s.dataset().units() {
         out["units"][unit.id.as_str()] = json!(unit.values);
     }
@@ -211,6 +221,7 @@ pub fn seen(s: &Session) -> Value {
             continue;
         }
         let eff = s.effective_of(id);
+        nodes.extend(eff.nodes.keys().cloned());
         let mut seen = json!({"name": book.name, "locked": book.locked(), "roots": eff.roots});
         for id in eff.displayed() {
             let node = &eff.nodes[&id];
@@ -239,7 +250,9 @@ pub fn seen(s: &Session) -> Value {
             .comments
             .iter()
             .map(|(unit, on)| (unit.to_string(), on));
-        let on_nodes = (state.code_comments.iter()).map(|(node, on)| (node.to_string(), on));
+        // Those on codes that are only in a deleted codebook come in with it.
+        let on_nodes = (state.code_comments.iter()).filter(|(node, _)| nodes.contains(*node));
+        let on_nodes = on_nodes.map(|(node, on)| (node.to_string(), on));
         for (on, comments) in on_units.chain(on_nodes) {
             for (id, comment) in comments.iter().filter(|(_, c)| !c.v.deleted) {
                 if state.left_out.comment(id, comment.t).is_none() {
@@ -269,6 +282,11 @@ pub fn assert_nothing_came_in(mut before: Value, mut after: Value, other: &Value
     let (still_mine, is) = others_work(&mut after);
     assert_eq_told(&still_mine, &mine, "my own work changed");
     for (coder, work) in is.as_object().into_iter().flatten() {
+        // What the names in the data stand for is nobody's work. It follows from the codes, also
+        // from one that was merged into mine before it came in.
+        if coder.starts_with("suggested-") {
+            continue;
+        }
         for (what, piece) in work.as_object().into_iter().flatten() {
             let left_out_there = other["work"][coder][what].is_null();
             let same = was[coder][what] == *piece;
@@ -278,6 +296,20 @@ pub fn assert_nothing_came_in(mut before: Value, mut after: Value, other: &Value
                 story()
             );
         }
+    }
+    // Nobody is asked what else the names in the data stand for. It follows from what a code was
+    // called before, unless its name is left out, which it cannot be if both copies have the same.
+    let column = before["setup"]["codes"].clone();
+    let called = |seen: &Value, code: &Value| {
+        let codebook = column["codebook"].as_str().unwrap_or_default();
+        let code = code.as_str().unwrap_or_default();
+        seen["books"][codebook]["nodes"][code]["name"].clone()
+    };
+    let names = after.pointer_mut("/setup/codes/names");
+    if let Some(names) = names.and_then(Value::as_object_mut) {
+        names.retain(|name, code| {
+            !column["names"][name].is_null() || called(&before, code) != called(other, code)
+        });
     }
     assert_eq_told(&after, &before, "something came in");
 }
@@ -448,6 +480,47 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
         let detail = taken.detail(&item.about).unwrap();
         assert_eq!(detail.item.changes, item.changes, "{}", told("a detail"));
         assert_said(&detail);
+        if let About::NewNode { codebook, node } = &item.about {
+            // One can choose any that shows, and the likeliest is said in the list already.
+            let mine = before.effective_of(codebook);
+            let candidates = detail.candidates.iter().filter(|_| !not_shown(&mine));
+            for candidate in candidates {
+                let id = &candidate.node.id;
+                let shows = mine.nodes[id].live && id.kind() == node.kind();
+                assert!(shows, "{}", told(&format!("{id} is no candidate")));
+            }
+            let alike = detail.candidates.iter().filter(|c| c.alike.is_some());
+            let alike: Vec<_> = alike.map(|c| &c.node).collect();
+            let like = item.like.as_ref().filter(|chip| !chip.gone);
+            assert!(
+                like.is_none_or(|chip| alike.contains(&chip)),
+                "{}",
+                told("like")
+            );
+        }
+        if let (About::Comment { comment, .. }, Some(quote)) = (&item.about, &detail.reply_to) {
+            let docs = &after.project().coders;
+            let answer = docs
+                .values()
+                .find_map(|doc| doc.comment(comment))
+                .unwrap()
+                .1;
+            let to = answer.v.reply_to.as_ref().unwrap();
+            let answered = docs[&quote.by].comment(to).unwrap().1;
+            let state = &after.effective().coders[&quote.by];
+            let counts = !answered.v.deleted && state.left_out.comment(to, answered.t).is_none();
+            assert!(
+                counts,
+                "{}",
+                told("an answer to a comment that does not count")
+            );
+            assert_eq!(
+                quote.text,
+                answered.v.text,
+                "{}",
+                told("the comment answered")
+            );
+        }
         if let (Some(on @ CommentedOn::Node { .. }), About::NewNode { codebook, .. }) =
             (&detail.on, &item.about)
         {
@@ -459,7 +532,9 @@ pub fn assert_shown(taken: &Incoming, before: &Session, after: &Session) {
             continue;
         };
         let me = before.identity();
-        let mine = before.effective().coders.get(me.unwrap());
+        // Which codebook they look through makes no difference to what they have coded.
+        let through_mine = before.effective_of(&before.my_codebook());
+        let mine = through_mine.coders.get(me.unwrap());
         let coded = mine.is_some_and(|mine| mine.codes.contains_key(unit));
         let withheld = !coded
             && [before, after]

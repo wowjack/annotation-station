@@ -9,9 +9,10 @@ use serde::Serialize;
 use super::Basis;
 use super::reading::has;
 use super::registers::{Docs, Two};
-use crate::format::coder::Part;
+use super::units::{as_it_is, as_it_is_there};
+use crate::format::coder::{CoderDoc, Part};
 use crate::ids::{CodebookId, CoderId, NodeId, UnitId};
-use crate::merge::{Effective, coding_codebook};
+use crate::merge::{Effective, coding_codebook, left_out};
 use crate::setup::name_key;
 
 /// How much of two names, or of the units with either code, has to be the same.
@@ -46,6 +47,7 @@ pub(super) struct Likely {
 /// The likely ones for each new node, the likeliest first.
 pub(super) fn find(basis: &Basis) -> BTreeMap<(CodebookId, NodeId), Vec<Likely>> {
     let mut out = BTreeMap::new();
+    let (rulings_here, rulings_there) = (as_it_is(basis), as_it_is_there(basis));
     for (book, there) in &basis.there {
         let Some(here) = basis.here.get(book) else {
             continue;
@@ -85,8 +87,11 @@ pub(super) fn find(basis: &Basis) -> BTreeMap<(CodebookId, NodeId), Vec<Likely>>
                 }
             }
         }
-        let theirs = Used::of(&basis.copies.theirs, book, there);
-        let ours = Used::of(&basis.copies.mine, book, here);
+        let copies = &basis.copies;
+        let there_counts = |unit: &UnitId| basis.data.version(unit, &rulings_there).is_some();
+        let here_counts = |unit: &UnitId| basis.data.version(unit, &rulings_here).is_some();
+        let theirs = Used::of(&copies.theirs, book, there, there_counts);
+        let ours = Used::of(&copies.mine, book, here, here_counts);
         for ((id, other), both) in theirs.together(&ours) {
             let pair = new.iter().find(|new| *new == id);
             let Some(id) = pair.filter(|_| mine.contains(other)) else {
@@ -139,7 +144,7 @@ impl Name {
     }
 }
 
-/// What the codes of a codebook are used on in one copy.
+/// What the codes of a codebook are used on in one copy, as far as that counts.
 #[derive(Default)]
 struct Used<'a> {
     /// The units that have each code, whoever coded them.
@@ -151,14 +156,23 @@ struct Used<'a> {
 }
 
 impl<'a> Used<'a> {
-    fn of(docs: &'a Docs, book: &CodebookId, state: &Effective) -> Self {
+    fn of(
+        docs: &'a Docs,
+        book: &CodebookId,
+        state: &Effective,
+        there: impl Fn(&UnitId) -> bool,
+    ) -> Self {
         let mut out = Self::default();
+        let all: Vec<&CoderDoc> = docs.values().collect();
         for (coder, doc) in docs {
+            let left_out = left_out(&all, coder);
             for (unit, regs) in &doc.units {
-                if &coding_codebook(regs) != book {
+                if &coding_codebook(regs) != book || !there(unit) {
                     continue;
                 }
-                let coding = regs.codes.as_ref().and_then(|c| state.coding(&c.v));
+                let codes = regs.codes.as_ref();
+                let codes = codes.filter(|c| left_out.on_unit(unit, c.t).is_none());
+                let coding = codes.and_then(|c| state.coding(&c.v));
                 let Some(codes) = coding else { continue };
                 out.coded.entry(coder).or_default().insert(unit);
                 for code in codes {

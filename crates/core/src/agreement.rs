@@ -58,7 +58,7 @@ fn square_sum(counts: &[u64]) -> u64 {
 }
 
 /// Judgements per category over all units.
-fn category_totals(units: &[Judged]) -> Vec<u64> {
+fn category_totals<'a>(units: impl IntoIterator<Item = &'a Judged>) -> Vec<u64> {
     let mut totals: Vec<u64> = Vec::new();
     for (counts, times) in units {
         totals.resize(totals.len().max(counts.len()), 0);
@@ -89,18 +89,18 @@ pub fn cohen(table: &[Vec<u64>]) -> Value {
 
 /// Fleiss' κ (§9.4) over units that were all judged by the same number of coders.
 pub fn fleiss(units: &[Judged]) -> Value {
-    let subjects: u64 = units.iter().map(|(_, times)| times).sum();
-    let coders: u64 = units.first().map_or(0, |(counts, _)| counts.iter().sum());
+    let units = || units.iter().filter(|(_, times)| *times > 0);
+    let subjects: u64 = units().map(|(_, times)| times).sum();
+    let coders: u64 = units().next().map_or(0, |(counts, _)| counts.iter().sum());
     if subjects == 0 || coders < 2 {
         return Err(Undefined::NoComparison);
     }
     let judgements = subjects * coders;
-    let totals = category_totals(units);
+    let totals = category_totals(units());
     if totals.contains(&judgements) {
         return Err(Undefined::NoVariation);
     }
-    let agreeing: u64 = units
-        .iter()
+    let agreeing: u64 = units()
         .map(|(counts, times)| (square_sum(counts) - coders) * times)
         .sum();
     let p = ratio(agreeing, judgements * (coders - 1));

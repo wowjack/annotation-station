@@ -1,26 +1,26 @@
 //! Taking in another copy, change by change (SPEC §3.8): what is shown, what has to be settled,
 //! and what comes out. `simulation.rs` and `properties.rs` test the same with chance.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::slice::from_ref;
 
 use crate::common;
 use crate::common::merging::{
     assert_alike, assert_nothing, assert_nothing_came_in, assert_same, everything, file, incoming,
-    leave_everything, seen,
+    leave_everything, opened, seen,
 };
 use crate::common::pair::{Copies, abouts, codes, comment, create, edit, merge, on_node};
 use annotation_station_core::data::Data;
 use annotation_station_core::error::{CoreError, ErrorCode};
-use annotation_station_core::format::coder::CoderDoc;
-use annotation_station_core::ids::{CoderId, CommentId, NodeId, ProjectId};
+use annotation_station_core::format::coder::{CodeSet, CoderDoc};
+use annotation_station_core::ids::{CodeId, CodebookId, CoderId, CommentId, NodeId, ProjectId};
 use annotation_station_core::incoming::{
     About, Choice, Decisions, Fate, Incoming, Section, Which, Why,
 };
 use annotation_station_core::model::{MAX_TIME_MS, Reg};
 use annotation_station_core::project::Project;
 use annotation_station_core::session::Session;
-use annotation_station_core::setup::Setup;
+use annotation_station_core::setup::{CodesColumn, Setup};
 use serde_json::{Value, json};
 
 const BOOK: &str = "b_0000000000";
@@ -1372,6 +1372,40 @@ fn the_codebook_i_code_with_can_differ_between_my_computers() {
     }
 }
 
+/// Whoever codes with a codebook that somebody else deletes can go on, on every computer. But
+/// deleting it here does not go with coding with it there.
+#[test]
+fn the_codebook_i_code_with_can_be_a_deleted_one() {
+    let mut c = after(&[], &[]);
+    let book = json!({"command": "create_codebook", "name": "Two", "from": BOOK, "as": "two"});
+    c.act("ana", &book);
+    c.merge("bo", "ana");
+    c.second("ana", "desk");
+    c.act(
+        "ana",
+        &json!({"command": "use_codebook", "codebook": "$two"}),
+    );
+    let delete = json!({"command": "delete_codebook", "codebook": "$two"});
+    let deleted = json!({"about": "codebook", "codebook": "$two", "part": "deleted"});
+
+    let mut here = c.clone();
+    here.act("desk", &delete);
+    let mut taken = here.open("desk", "ana");
+    decide(&mut taken, &here, &deleted, json!({"choice": "leave"}));
+    here.finish("desk", &taken);
+    assert_eq!(here.s("desk").my_codebook().as_str(), BOOK);
+
+    c.act("bo", &delete);
+    let mut taken = c.open("ana", "bo");
+    decide(&mut taken, &c, &deleted, json!({"choice": "take"}));
+    c.finish("ana", &taken);
+    assert_eq!(c.s("ana").my_codebook().as_str(), c.id("$two"));
+    c.merge("desk", "ana");
+    assert_eq!(c.s("desk").my_codebook().as_str(), c.id("$two"));
+    let written = |copy: &str| c.s(copy).own_document().unwrap().uses.clone();
+    assert_eq!(written("desk"), written("ana"), "it is not written anew");
+}
+
 /// Why a file cannot be taken in.
 fn refused(s: &Session, file: &[u8]) -> CoreError {
     match Incoming::open(s, file, Decisions::default()) {
@@ -1491,4 +1525,519 @@ fn a_file_from_the_end_of_time_changes_nothing() {
     let taken = incoming(c.s("ana"), &file(&Session::new(project, 1)));
     let e = taken.accept(5000, [0; 16]).unwrap_err();
     assert!(e.message.contains("no stamp is left"), "{e:?}");
+}
+
+fn a_unit(name: &str) -> Value {
+    json!({"about": "unit", "unit": name})
+}
+
+fn a_book(id: &str, part: &str) -> Value {
+    json!({"about": "codebook", "codebook": id, "part": part})
+}
+
+fn lock(id: &str) -> Value {
+    json!({"command": "lock_codebook", "codebook": id, "locked": true})
+}
+
+fn add(batch: u64, unit: &str, text: &str) -> Value {
+    json!({"act": "add", "batch": batch, "units": {unit: text}})
+}
+
+/// Takes in a copy, leaving out what this is about.
+fn finish_without(c: &mut Copies, into: &str, from: &str, change: &Value) {
+    let mut taken = c.open(into, from);
+    decide(&mut taken, c, change, json!({"choice": "leave"}));
+    c.finish(into, &taken);
+}
+
+/// Two codes are called what the column says. Ana renames one of them, then Bo the other.
+fn renamed_both() -> Copies {
+    let mut c = Copies::new();
+    let setup = Setup {
+        codes: Some(CodesColumn {
+            field: "topic".into(),
+            separator: ",".into(),
+            label: "Topic".into(),
+            names: BTreeMap::new(),
+            codebook: None,
+        }),
+        ..Setup::default_for(&["text".into(), "topic".into()])
+    };
+    c.act("ana", &json!({"command": "put_setup", "setup": setup}));
+    c.act("ana", &create("code", "X", Some("$affect"), "one"));
+    c.act("ana", &create("code", "X", Some("$rest"), "two"));
+    c.in_step("ana", "bo");
+    c.act("ana", &edit("$one", "name", "First"));
+    c.act("bo", &edit("$two", "name", "Second"));
+    c
+}
+
+/// Which code the column's one name stands for.
+fn meant(c: &Copies, who: &str) -> Value {
+    let names = &c.s(who).setup().0.codes.as_ref().unwrap().names;
+    assert!(names.len() <= 1, "{names:?}");
+    c.read(&json!(names.values().next()))
+}
+
+#[test]
+fn what_a_name_in_the_data_stands_for_comes_to_the_same() {
+    let start = renamed_both();
+    assert_eq!(
+        [meant(&start, "ana"), meant(&start, "bo")],
+        ["$one", "$two"]
+    );
+    // Whoever takes in the other copy first, the later rename counts, and then nothing is new.
+    for (first, second) in [("ana", "bo"), ("bo", "ana")] {
+        let mut c = start.clone();
+        c.merge(first, second);
+        c.merge(second, first);
+        assert_eq!([meant(&c, "ana"), meant(&c, "bo")], ["$two", "$two"]);
+        for (into, from) in [(first, second), (second, first)] {
+            assert_nothing(c.open(into, from).changes(), "still new");
+            let setup = |c: &Copies| {
+                let all = c.s(into).project().coders.values();
+                let setups = all.filter_map(|doc| doc.setup.clone());
+                setups.collect::<Vec<_>>()
+            };
+            let before = setup(&c);
+            c.merge(into, from);
+            assert_eq!(setup(&c), before, "the setup is written again");
+        }
+    }
+    // Also if each takes in what the other had before.
+    let mut c = start.clone();
+    for (whose, name) in [("ana", "ana before"), ("bo", "bo before")] {
+        let copy = c.s(whose).clone();
+        c.of.insert(name, copy);
+    }
+    c.merge("ana", "bo before");
+    c.merge("bo", "ana before");
+    assert_eq!([meant(&c, "ana"), meant(&c, "bo")], ["$two", "$two"]);
+
+    // A rename that is left out does not change what the name stands for.
+    let mut c = start;
+    finish_without(&mut c, "ana", "bo", &node("$two", "name"));
+    assert_eq!(meant(&c, "ana"), "$one");
+    c.merge("bo", "ana");
+    assert_alike(c.s("bo").project(), c.s("ana").project(), "not the same");
+    assert_nothing(c.open("ana", "bo").changes(), "still new");
+}
+
+#[test]
+fn a_code_that_i_deleted_after_a_lock_has_to_be_settled() {
+    let c = apart(&[], &[on_node("delete_node", "$joy")], &[lock(BOOK)]);
+    conflicts(&c, &a_book(BOOK, "locked"), &since(json!(["$joy"]), 0));
+}
+
+#[test]
+fn what_was_merged_into_a_new_code_is_left_out_with_it() {
+    const CHAIN: usize = 70;
+    let mut c = after(&[], &[]);
+    let names: Vec<_> = (0..CHAIN)
+        .map(|n| (format!("n{n}"), format!("$n{n}")))
+        .collect();
+    for (name, _) in &names {
+        c.act("bo", &create("code", name, None, name));
+    }
+    for pair in names.windows(2).rev() {
+        c.act("bo", &merge(&pair[1].1, &pair[0].1));
+    }
+    let new = new_node("$n0");
+    let taken = c.open("ana", "bo");
+    assert_eq!(json!(abouts(taken.changes())), c.fill(&json!([new])));
+    let before = seen(c.s("ana"));
+    finish_without(&mut c, "ana", "bo", &new);
+    assert_eq!(seen(c.s("ana")), before);
+    assert_nothing(c.open("ana", "bo").changes(), "asked again");
+}
+
+/// Somebody codes a unit with this, whatever defines it.
+fn code_with(c: &mut Copies, who: &'static str, unit: &str, book: &str, code: &str) {
+    c.act(who, &codes(unit, &["$fear"]));
+    let mut project = c.s(who).project().clone();
+    let doc = project
+        .coders
+        .get_mut(c.s(who).identity().unwrap())
+        .unwrap();
+    let regs = doc.unit_mut(&common::unit(unit));
+    let code = CodeId::parse(code).unwrap();
+    let written = regs.codes.as_mut().unwrap();
+    written.v = Some(CodeSet([code].into_iter().collect()));
+    let book = CodebookId::parse(book).unwrap();
+    regs.codebook = Some(written.stamp().reg(book));
+    let now = c.s(who).clock();
+    c.of.insert(who, opened(project, c.s(who), now));
+}
+
+#[test]
+fn work_with_what_nobody_defined_is_not_silent() {
+    for (book, code) in [("b_9999999999", "c_9999999999"), (BOOK, "c_9999999999")] {
+        let mut c = after(&[], &[]);
+        code_with(&mut c, "bo", "u2", book, code);
+        let taken = c.open("ana", "bo");
+        let u2 = coding("$bo", "u2");
+        assert_eq!(json!(abouts(taken.changes())), c.fill(&json!([u2])));
+        let detail = json!(taken.detail(&taken.changes().next().unwrap().change));
+        let name = &detail["item"]["changes"][0]["theirs"]["codebook"];
+        let expected = if book == BOOK {
+            Value::Null
+        } else {
+            json!("(unknown codebook)")
+        };
+        assert_eq!(name, &expected);
+
+        // What I coded myself, differently on two computers, has to be decided.
+        let mut c = after(&[], &[]);
+        c.second("ana", "desk");
+        c.act("ana", &codes("u2", &["$joy"]));
+        code_with(&mut c, "desk", "u2", book, code);
+        let taken = c.open("ana", "desk");
+        let open: Vec<_> = taken.changes().filter(|c| c.is_open()).collect();
+        let mine = coding("$ana", "u2");
+        assert_eq!(json!(abouts(open.into_iter())), c.fill(&json!([mine])));
+        assert!(taken.accept(5000, [0; 16]).is_err());
+    }
+}
+
+/// Which units a copy says are to be looked at again.
+fn to_recheck(c: &Copies, who: &str) -> Vec<String> {
+    let units = c.s(who).to_recheck();
+    units.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn what_i_looked_at_on_another_computer_is_not_news() {
+    // Bo gives a unit that Ana has coded other values, which she learns of on the desk.
+    let mut start = after(&[], &[add(3, "u1", "Something else")]);
+    start.second("ana", "desk");
+    start.merge("desk", "bo");
+    assert_eq!(to_recheck(&start, "desk"), ["u1"]);
+
+    // It is news on the laptop, too, and as long as she has not looked at it.
+    let mut c = start.clone();
+    c.merge("ana", "desk");
+    assert_eq!(to_recheck(&c, "ana"), ["u1"]);
+    assert_nothing(c.open("ana", "desk").changes(), "still new");
+
+    for look in [
+        json!({"command": "set_checked", "units": ["u1"], "on": true}),
+        codes("u1", &["$other"]),
+    ] {
+        let mut c = start.clone();
+        c.act("desk", &look);
+        c.merge("ana", "desk");
+        assert_eq!(to_recheck(&c, "ana"), [""; 0], "{look}");
+        c.merge("desk", "ana");
+        assert_eq!(to_recheck(&c, "desk"), [""; 0], "{look}");
+        // What she knows by the one is not news by the other.
+        c.merge("ana", "bo");
+        assert_eq!(to_recheck(&c, "ana"), [""; 0], "{look}");
+    }
+    // What she coded on the laptop, where the unit was as before, is to be looked at again.
+    let mut c = start;
+    c.act("ana", &codes("u1", &["$other"]));
+    let mut taken = c.open("ana", "desk");
+    take_everything(&mut taken);
+    c.finish("ana", &taken);
+    assert_eq!(to_recheck(&c, "ana"), ["u1"]);
+}
+
+/// Decides, does something else, and opens the file again with the decisions. Returns what then
+/// becomes of the change.
+#[track_caller]
+fn later(mut c: Copies, change: &Value, choice: Value, meanwhile: &[Value]) -> Fate {
+    let about: About = serde_json::from_value(c.fill(change)).unwrap();
+    let mut taken = c.open("ana", "bo");
+    decide(&mut taken, &c, change, choice);
+    let decided = |taken: &Incoming| {
+        let change = taken.changes().find(|c| c.change == about).unwrap();
+        (change.fate.clone(), change.decided)
+    };
+    let before = decided(&taken);
+    assert!(before.1);
+    let open = |c: &Copies, taken: &Incoming| {
+        let kept = taken.decisions().clone();
+        Incoming::open(c.s("ana"), &file(c.s("bo")), kept).unwrap()
+    };
+    assert_eq!(decided(&open(&c, &taken)), before);
+    c.all_act("ana", meanwhile);
+    let (fate, still) = decided(&open(&c, &taken));
+    assert_eq!(still, fate == before.0, "{fate:?}");
+    fate
+}
+
+/// SPEC §3.9: what I change after a decision about it has to be decided again.
+#[test]
+fn a_decision_counts_only_for_what_it_was_about() {
+    let take = || json!({"choice": "take"});
+    let leave = || json!({"choice": "leave"});
+    let u1 = a_unit("u1");
+    let c = after(&[], &[add(3, "u1", "Bo's")]);
+    assert_eq!(
+        later(c.clone(), &u1, leave(), &[add(4, "u2", "No matter")]),
+        Fate::Leave {}
+    );
+    assert_eq!(
+        later(c, &u1, leave(), &[add(4, "u1", "Ana's")]),
+        Fate::Open {}
+    );
+
+    // I changed or used what is locked or deleted.
+    let locked = a_book(BOOK, "locked");
+    let c = after(&[], &[lock(BOOK)]);
+    let describe = edit("$joy", "description", "Any");
+    let u2 = codes("u2", &["$joy"]);
+    assert_eq!(
+        later(c.clone(), &locked, take(), from_ref(&u2)),
+        Fate::Take {}
+    );
+    assert_eq!(
+        later(c, &locked, take(), from_ref(&describe)),
+        Fate::Open {}
+    );
+    let deleted = node("$joy", "deleted");
+    let c = after(&[], &[on_node("delete_node", "$joy")]);
+    for change in [&u2, &describe, &agree("u2", json!(["$joy"]))] {
+        let fate = later(c.clone(), &deleted, take(), from_ref(change));
+        assert_eq!(fate, Fate::Open {}, "{change}");
+    }
+    let two = json!({"command": "create_codebook", "name": "Two", "from": BOOK, "as": "two"});
+    let c = after(
+        &[two],
+        &[json!({"command": "delete_codebook", "codebook": "$two"})],
+    );
+    let use_two = json!({"command": "use_codebook", "codebook": "$two"});
+    let deleted = a_book("$two", "deleted");
+    assert_eq!(
+        later(c.clone(), &deleted, take(), from_ref(&u2)),
+        Fate::Take {}
+    );
+    assert_eq!(later(c, &deleted, take(), &[use_two]), Fate::Open {});
+
+    // I made a code of the same name, or described the one that it is to be the same as.
+    let c = after(&[], &[create("code", "Calm", Some("$rest"), "calm")]);
+    let calm = new_node("$calm");
+    let mine = create("code", "calm", Some("$affect"), "mine");
+    assert_eq!(later(c.clone(), &calm, take(), &[mine]), Fate::Open {});
+    let same = json!({"choice": "same_as", "node": "$joy", "description": "Both"});
+    let fate = later(c.clone(), &calm, same.clone(), from_ref(&u2));
+    assert!(matches!(fate, Fate::Same { .. }));
+    assert_eq!(later(c, &calm, same, &[describe]), Fate::Take {});
+
+    // I moved something so that it cannot hold any more.
+    let c = after(&[], &[put("$affect", Some("$rest"))]);
+    let moved = node("$affect", "parent");
+    let fate = later(c, &moved, take(), &[put("$rest", Some("$affect"))]);
+    assert_eq!(fate, Fate::Open {});
+}
+
+#[test]
+fn a_choice_that_makes_no_sense_changes_nothing() {
+    let c = apart(
+        &[],
+        &[edit("$joy", "name", "Delight")],
+        &[
+            edit("$joy", "name", "Happiness"),
+            create("code", "Calm", None, "calm"),
+        ],
+    );
+    let joy = node("$joy", "name");
+    let calm = new_node("$calm");
+    let fates = |taken: &Incoming| {
+        [&joy, &calm].map(|about| {
+            let about = c.fill(about);
+            let mut changes = taken.changes();
+            let change = changes.find(|c| json!(c.change) == about);
+            change.unwrap().fate.clone()
+        })
+    };
+    let mut taken = c.open("ana", "bo");
+    decide(
+        &mut taken,
+        &c,
+        &joy,
+        json!({"choice": "write", "text": "Bliss"}),
+    );
+    decide(&mut taken, &c, &calm, json!({"choice": "leave"}));
+    let decided = fates(&taken);
+    let bliss = Fate::Write {
+        text: "Bliss".into(),
+    };
+    assert_eq!(decided, [bliss, Fate::Leave {}]);
+    for nonsense in [
+        json!({"choice": "write", "text": ""}),
+        json!({"choice": "same_as", "node": "$affect"}),
+        json!({"choice": "same_as", "node": "c_9999999999"}),
+    ] {
+        decide(&mut taken, &c, &joy, nonsense.clone());
+        decide(&mut taken, &c, &calm, nonsense.clone());
+        assert_eq!(fates(&taken), decided, "{nonsense}");
+        let choice: Choice = serde_json::from_value(c.fill(&nonsense)).unwrap();
+        taken.decide(everything(), Some(choice));
+        assert_eq!(fates(&taken), decided, "{nonsense} about everything");
+    }
+    decide(&mut taken, &c, &joy, json!({"choice": "separate"}));
+    assert_eq!(fates(&taken), decided);
+}
+
+#[test]
+fn whoever_is_called_otherwise_on_another_computer_is_told() {
+    let mut c = after(&[], &[]);
+    c.second("ana", "desk");
+    c.act("desk", &json!({"command": "set_name", "name": "Anna"}));
+    let taken = c.open("ana", "desk");
+    let name = json!({"about": "coder_name", "coder": "$ana"});
+    assert_eq!(json!(abouts(taken.changes())), c.fill(&json!([name])));
+    assert_eq!(fates(&taken), [Fate::Shown {}]);
+}
+
+#[test]
+fn a_new_coder_whose_work_is_left_out_stays_out() {
+    let mut c = with_cy();
+    c.act("bo", &leave_out(json!({"kind": "coder", "coder": "$cy"})));
+    let taken = c.open("ana", "bo");
+    let cy = json!({"about": "coder", "coder": "$cy"});
+    assert_eq!(json!(abouts(taken.changes())), c.fill(&json!([cy])));
+    assert_eq!(fates(&taken), [Fate::Shown {}]);
+    let mut left = c.open("ana", "bo");
+    leave_everything(&mut left);
+    for taken in [taken, left] {
+        let mut c = c.clone();
+        c.finish("ana", &taken);
+        assert_eq!(seen(c.s("ana"))["work"][c.id("$cy")], Value::Null);
+        assert_nothing(c.open("ana", "bo").changes(), "asked again");
+    }
+}
+
+/// What the other person is told that is new, once they get my copy.
+#[test]
+fn what_the_other_copy_does_not_know_is_what_would_be_new_there() {
+    let mut c = after(&[], &[]);
+    c.second("ana", "desk");
+    c.act("ana", &codes("u2", &["$joy"]));
+    c.act("ana", &json!({"command": "set_name", "name": "Anna"}));
+    let two = json!({"command": "create_codebook", "name": "Two", "from": BOOK, "as": "two"});
+    c.act("ana", &two);
+    c.act(
+        "ana",
+        &json!({"command": "use_codebook", "codebook": "$two"}),
+    );
+    c.act("desk", &codes("u2", &["$fear"]));
+    c.act("desk", &codes("u3", &["$fear"]));
+    for (one, other) in [
+        ("ana", "desk"),
+        ("desk", "ana"),
+        ("ana", "bo"),
+        ("bo", "ana"),
+    ] {
+        let new = abouts(c.open(other, one).changes());
+        assert_eq!(
+            c.open(one, other).unseen(),
+            new.len(),
+            "{one} to {other}: {new:?}"
+        );
+    }
+}
+
+#[test]
+fn what_is_the_same_as_one_code_of_mine_is_described_once() {
+    let described = |name: &str, text: &str, called: &str| {
+        let json = json!({"command": "create_node", "kind": "code", "name": name});
+        let mut json = json;
+        json["description"] = json!(text);
+        json["as"] = json!(called);
+        json
+    };
+    let c = after(
+        &[],
+        &[
+            described("Calm", "At rest", "calm"),
+            described("Glee", "Laughing", "glee"),
+        ],
+    );
+    let same = |text: Option<&str>| match text {
+        Some(text) => json!({"choice": "same_as", "node": "$joy", "description": text}),
+        None => json!({"choice": "same_as", "node": "$joy"}),
+    };
+    let (calm, glee) = (new_node("$calm"), new_node("$glee"));
+    // Mine has no description, but these two have different ones.
+    let mut taken = c.open("ana", "bo");
+    decide(&mut taken, &c, &calm, same(None));
+    decide(&mut taken, &c, &glee, same(None));
+    let open: Vec<_> = taken.changes().filter(|c| c.is_open()).collect();
+    assert_eq!(json!(abouts(open.into_iter())), c.fill(&json!([glee])));
+    // Where I say how it is described more than once, the last time counts.
+    for (first, last) in [(&calm, &glee), (&glee, &calm)] {
+        let mut c = c.clone();
+        let mut taken = c.open("ana", "bo");
+        decide(&mut taken, &c, first, same(Some("Before")));
+        decide(&mut taken, &c, last, same(Some("In the end")));
+        c.finish("ana", &taken);
+        let live = c.s("ana").effective().displayed();
+        let state = c.s("ana").effective();
+        let texts: Vec<_> = live
+            .iter()
+            .map(|id| state.nodes[id].description.as_str())
+            .collect();
+        assert_eq!(
+            texts
+                .iter()
+                .filter(|text| !text.is_empty())
+                .collect::<Vec<_>>(),
+            [&"In the end"]
+        );
+    }
+}
+
+/// Nobody is asked about what is in a deleted codebook. But whether it is locked decides which
+/// changes are still there if it is brought back.
+#[test]
+fn a_lock_on_a_codebook_that_i_deleted_has_to_be_settled() {
+    let two = json!({"command": "create_codebook", "name": "Two", "from": BOOK, "as": "two"});
+    let use_one = |id: &str| json!({"command": "use_codebook", "codebook": id});
+    let delete = json!({"command": "delete_codebook", "codebook": "$two"});
+    let mine = [edit("$joy", "name", "Delight"), use_one(BOOK), delete];
+    let theirs = [
+        use_one("$two"),
+        edit("$fear", "name", "Dread"),
+        lock("$two"),
+    ];
+    let c = apart(&[two, use_one("$two")], &mine, &theirs);
+    let book = CodebookId::parse(c.id("$two")).unwrap();
+    let locked = a_book("$two", "locked");
+    let taken = c.open("ana", "bo");
+    let open: Vec<_> = taken.changes().filter(|c| c.is_open()).collect();
+    assert!(abouts(open.into_iter()).contains(&c.fill(&locked)));
+    for (choice, is_locked, name) in [("leave", false, "Delight"), ("take", true, "Joy")] {
+        let mut c = c.clone();
+        let mut taken = c.open("ana", "bo");
+        decide(&mut taken, &c, &locked, json!({"choice": choice}));
+        let deleted = a_book("$two", "deleted");
+        decide(&mut taken, &c, &deleted, json!({"choice": "leave"}));
+        c.finish("ana", &taken);
+        assert_nothing(c.open("ana", "bo").changes(), "asked again");
+        let state = c.s("ana").effective_of(&book);
+        assert!(state.books[&book].deleted());
+        assert_eq!(state.books[&book].locked(), is_locked, "{choice}");
+        assert_eq!(state.nodes[&c.node("$joy")].name, name);
+    }
+}
+
+#[test]
+fn notes_that_cannot_be_are_not_kept() {
+    let c = after(&[], &[edit("$joy", "name", "Delight")]);
+    let on = |json: Value| serde_json::from_value(c.fill(&json)).unwrap();
+    let note = |on: Value, text: &str| json!({"on": on, "text": text});
+    let joy = json!({"kind": "node", "node": "$joy"});
+    let kept: Decisions = on(json!({"acts": [], "notes": [
+        note(json!({"kind": "unit", "unit": "u9"}), "Nowhere"),
+        note(joy.clone(), "Before"),
+        note(joy.clone(), "Why?"),
+        note(json!({"kind": "unit", "unit": "u1"}), " "),
+        note(json!({"kind": "unit", "unit": "u2"}), &"x".repeat(10_001)),
+    ]}));
+    let taken = Incoming::open(c.s("ana"), &file(c.s("bo")), kept).unwrap();
+    let notes = json!(taken.decisions().notes);
+    assert_eq!(notes, c.fill(&json!([note(joy, "Why?")])));
+    assert!(taken.accept(5000, [0; 16]).is_ok());
 }

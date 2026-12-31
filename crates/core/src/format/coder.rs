@@ -255,14 +255,18 @@ fn check_counts(doc: &CoderDoc) -> Result<()> {
 /// alone, so one of two with the same would hide the other.
 pub fn check_comment_ids(docs: &BTreeMap<CoderId, CoderDoc>) -> Result<()> {
     let mut known = BTreeSet::new();
-    for (coder, doc) in docs {
-        if let Some((id, _)) = doc.comments().find(|(id, _)| !known.insert(*id)) {
-            return Err(CoreError::invalid_file(format!(
-                "two comments have the id {id}, and one of them is by {coder}"
-            )));
-        }
+    (docs.values()).try_for_each(|doc| check_own_comment_ids(doc, &mut known))
+}
+
+/// The same for one more document, after those with the ids that are `known`.
+fn check_own_comment_ids<'a>(doc: &'a CoderDoc, known: &mut BTreeSet<&'a CommentId>) -> Result<()> {
+    match doc.comments().find(|(id, _)| !known.insert(*id)) {
+        Some((id, _)) => Err(CoreError::invalid_file(format!(
+            "two comments have the id {id}, and one of them is by {}",
+            doc.coder
+        ))),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// Whether the file of `doc` would be within the limits [`parse`] enforces.
@@ -552,6 +556,7 @@ pub fn write(doc: &CoderDoc) -> Vec<u8> {
 
 /// Two documents of the same project and coder combined: for every register, the entry
 /// with the highest `(t, c, canonical bytes of v)`. Commutative, associative, idempotent.
+/// Refused if a comment is on something else in each.
 pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
     if a.project != b.project || a.coder != b.coder {
         return Err(CoreError::invalid_request(
@@ -560,6 +565,7 @@ pub fn join(a: &CoderDoc, b: &CoderDoc) -> Result<CoderDoc> {
     }
     let mut both = a.clone();
     Registers::join(&mut both, b);
+    check_own_comment_ids(&both, &mut BTreeSet::new())?;
     Ok(both)
 }
 
@@ -1159,6 +1165,25 @@ pub(crate) mod tests {
         let mut d = example();
         d.coder = CoderId::parse("bo-91be").unwrap();
         assert!(join(&a, &d).is_err());
+    }
+
+    #[test]
+    fn a_comment_is_on_one_thing_in_both_documents() {
+        let doc = example();
+        let (on, comment) = (doc.units.iter())
+            .find_map(|(unit, regs)| Some((unit.clone(), regs.comments.first_key_value()?)))
+            .map(|(unit, (id, comment))| (unit, (id.clone(), comment.clone())))
+            .unwrap();
+        let elsewhere = doc.units.keys().find(|unit| **unit != on).unwrap().clone();
+        let mut moved = doc.clone();
+        moved.units.get_mut(&on).unwrap().comments.clear();
+        let regs = moved.units.get_mut(&elsewhere).unwrap();
+        regs.comments.insert(comment.0.clone(), comment.1);
+        for (a, b) in [(&doc, &moved), (&moved, &doc)] {
+            let refused = join(a, b).unwrap_err();
+            assert!(refused.message.contains(comment.0.as_str()), "{refused}");
+        }
+        assert!(join(&moved, &moved).is_ok());
     }
 
     #[test]

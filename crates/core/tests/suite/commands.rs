@@ -822,3 +822,36 @@ fn nothing_is_kept_that_would_make_the_file_too_large() {
         json!({"command": "set_codes", "units": units, "add": codes[..35]}),
     );
 }
+
+/// Ids are those of the whole project: a code is the same one in every codebook that has it.
+#[test]
+fn a_new_node_gets_an_id_that_no_codebook_has() {
+    let (mut s, ..) = setup();
+    let new = |name: &str| json!({"command": "create_node", "kind": "code", "name": name});
+    let same = |s: &mut Session, now: u64, json: Value| {
+        s.execute(command(json), now, entropy(77))
+            .unwrap()
+            .created
+            .remove(0)
+    };
+    let first = same(&mut s, 1000, new("First"));
+    let two = json!({"command": "create_codebook", "name": "Two"});
+    let two = run(&mut s, 1010, two).created.remove(0);
+    s.set_viewing(Some(
+        annotation_station_core::ids::CodebookId::parse(&two).unwrap(),
+    ))
+    .unwrap();
+    let second = same(&mut s, 1020, new("Second"));
+    assert_ne!(first, second);
+    let node = r#"{"kind":"code","name":"N","description":"","color":null}"#;
+    let file = format!(
+        r#"{{"format":"annotation-station/codebook","version":"1.0","nodes":[{node},{node}]}}"#
+    );
+    let import = json!({"command": "import_codebook", "file": file});
+    let created = s
+        .execute(command(import), 1030, entropy(77))
+        .unwrap()
+        .created;
+    let all: std::collections::BTreeSet<_> = created.iter().chain([&first, &second]).collect();
+    assert_eq!(all.len(), 4);
+}

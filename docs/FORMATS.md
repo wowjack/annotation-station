@@ -497,8 +497,9 @@ never pruned. In particular:
 
 All members are optional. Whoever copies a codebook writes its registers with the stamps that they
 had there. Nodes keep their ids, so a node id means the same code in every codebook.
-Deleted nodes are not copied; a node whose parent is not copied is placed under its displayed
-parent, with a new stamp.
+Deleted nodes are not copied, and `deleted: false` is only where a node has no other register. A
+node whose parent is not copied is placed under its displayed parent, and a merge that does not
+count (§5.4 rule 6) becomes none, each with a new stamp.
 
 ---
 
@@ -571,8 +572,9 @@ What is left out (§5.11, §5.12) is passed over in everything below.
 
 - `codes(coder, unit)` = `{ resolve(x) : x in the coder's codes register for the unit }`
   minus nothing-results, if the unit's `codebook` register names the codebook read through;
-  otherwise the unit is **coded with another codebook** and has no codes here (§5.9). This is
-  the set shown, counted and exported.
+  otherwise the unit has no codes here, and is **coded with another codebook** (§5.9) if the coder
+  has coded it by the next rule, read through that one. This is the set shown, counted and
+  exported.
 - **A coder has coded a unit** iff `codes(coder, unit)` is non-empty, or their register is `[]`:
   they looked at the unit and **nothing applies**. A unit whose only code is deleted is
   therefore not coded, and neither is one whose register is `null`.
@@ -580,8 +582,10 @@ What is left out (§5.11, §5.12) is passed over in everything below.
   codebook read through, and there is one under the same condition.
 - Comments and flags are the coder's own registers.
 - The comments on a unit are everyone's together, in threads: a comment answering none, or
-  one that is not there, starts a thread; any other is in the thread of the one it answers, or
-  of that one's. Threads are in the order they were posted, each followed by its replies in
+  one that is not there, starts a thread; any other is in the thread of the one it answers,
+  however long the chain. If comments answer each other in a circle (no app writes that), the
+  earliest of them, by `(posted, comment id)`, starts the thread. Threads are in the order they
+  were posted, each followed by its replies in
   the order they were posted (ties by comment id). Deleted replies are not shown; a deleted
   comment that starts a thread is shown, as deleted, only while it has replies.
 - The comments on a code or group are, in the same way, everyone's on it and on the nodes that are
@@ -644,8 +648,8 @@ The effective state
 ### 5.9 Codebooks
 
 The project's codebooks are the first one, `b_0000000000`, every one some file has registers
-for, and every one a coder uses or coded with, or that the setup's `codes` names. One that has
-no registers anywhere (its file is missing) is shown as "(unknown codebook)".
+for, and every one a coder uses or coded with, or that `codes` names in the setup that counts
+(§5.6). One that has no registers anywhere (its file is missing) is shown as "(unknown codebook)".
 
 - A codebook's `name`, `from`, `deleted` and `locked` are its winning registers. When it was made,
   and by whom, is the stamp and coder of the winning `from`; the first codebook has none.
@@ -685,7 +689,9 @@ no registers anywhere (its file is missing) is shown as "(unknown codebook)".
      first side changed it since, which is a conflict;
   2. a node one side deleted and the other changed since is a conflict on whether it is kept;
   3. each of `name`, `description`, `color`, `parent` and `merged_into` that differs is taken
-     from the side that changed it since; if both did, it is a conflict;
+     from the side that changed it since; if both did, it is a conflict; if neither did, as where
+     a copy says anew where a node shows (§4.6), it is taken from the side that wrote it later,
+     and is a conflict if both wrote it at the same time;
   4. `children` and `root_children` are taken from the side that changed them since, else
      from *a*; they never conflict.
 
@@ -725,7 +731,8 @@ registers of unit *u* are left out iff their stamps are not later than `all` or 
   out and is brought back, the codings and comments that were also left out singly still are.
 - When *C* changes a coding, it has a later stamp, so it counts again. The app starts it from no
   codes, not from those that were left out.
-- A comment that is left out keeps the place of its replies, as a deleted one does (§5.5).
+- A comment that is left out keeps the place of its replies, as a deleted one does (§5.5). None
+  can be answered while it is deleted or left out.
 - The same holds for one's own work.
 
 ### 5.13 What a coder should look at again
@@ -756,7 +763,10 @@ register already says:
 - When a code that was live no longer is, by any of these, `made` with the value `0`, unless there is
   one. If the code comes back later, it is not new to *X*.
 - When another version of a unit counts, with other values, and *X*'s `codes` for it are not `null`,
-  `units[u].noticed`.
+  `units[u].noticed`. The values are compared with those that *X* had before them when they last
+  looked at the unit (*s* below), in whichever of the two copies that was. If no batch that has the
+  unit counted then, these are those of the one that was left out last. A batch that *X* has
+  learned of since *s* is not written again.
 
 **Reading them.** Let *s* be when *X* last looked at a unit: the stamp of its `checked` register, if
 that says `true` and is no earlier than that of `codes`; otherwise the value of `coded`, if that has
@@ -772,10 +782,10 @@ stamp of the winning register, or the batch whose version counts:
 
 If the value of `made`, `name` or `description` of a code *c* is the stamp of another code's winning
 register, where that code counts as *c* and its `noticed` register has the same value, then what
-counts is the stamp of that one: *X* learned of it when the code had another id.
+counts is the earlier of the two stamps: *X* learned of it when the code had another id.
 
-When *X* starts coding with another codebook, `codes` are written anew that nobody looked at. If the
-unit was to be looked at again, `coded` keeps the *s* it had.
+When *X* starts coding with another codebook, `codes` are written anew that nobody looked at. If
+*X* has learned of anything since *s*, of the unit or of any code, `coded` keeps the *s* it had.
 
 ### 5.14 Taking in another copy
 
@@ -799,7 +809,11 @@ values, *o* is
 3. otherwise nothing new if its value is that of *b*, as then only *X*'s copy changed it, and *m* is
    to stay; a change if *m*'s value is that of *b*; and a conflict if neither is.
 
-The setup is compared part by part in this way.
+The setup is compared part by part in this way. What `codes.names` says follows from renaming codes,
+so nobody decides about it. If *o* is a change, its names take the place of those in *m*; if it is a
+conflict, both count, and where they give one name to different codes, those of the later setup do.
+In either case, *X* keeps what *m* says of a name if the code it has in *o*, or what that code is
+called there, is left out.
 
 **Units.** What a unit is in a copy (§5.11) follows from its winning `rows` register and from the
 batches that have the unit. A copy knows what the other says of a unit if it knows that register
@@ -813,7 +827,8 @@ later one counts there, and comes back to *X* as a change.)
 
 **What is written.** *X*'s decisions say which value a register is to have. It is written only where
 the joined documents would give another one, so taking in changes without a conflict writes nothing
-but what *X* learned by it (§5.13).
+but what *X* learned by it (§5.13). A `codes.codebook` that is absent and one that names the first
+codebook are the same.
 
 - What stays as it was gets the value of *m*, or the default.
 - A new node or codebook that is left out gets `deleted: true`; a new batch `false`; a unit the
@@ -835,6 +850,10 @@ but what *X* learned by it (§5.13).
   `locked: true` is written again. With the same stamp, every register that would count differently
   if there were no lock gets the value it is to have. So nothing that was left out comes back when
   the codebook is unlocked.
+- **Deleted codebooks.** In a codebook that comes out deleted, a conflict need not be decided: what
+  *m* says stays. The exception is a conflict about whether it is locked, as that decides which
+  changes are still there when the codebook is restored. If *X* codes with it only in *t*, *X* does
+  so here, too, if it is deleted in *t* already, and otherwise goes on with the codebook of *m*.
 
 ---
 

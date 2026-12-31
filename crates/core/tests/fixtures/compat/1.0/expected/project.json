@@ -101,7 +101,7 @@
     {
       "column": null,
       "id": "cy-ddf1",
-      "left_out": 1,
+      "left_out": 0,
       "name": "Cy",
       "units_coded": 0,
       "uses": "b_0000000000"

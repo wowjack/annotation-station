@@ -435,7 +435,11 @@ posted: number,
 /**
  * When it was last edited, if it was.
  */
-edited: number | null, deleted: boolean, left_out: boolean, 
+edited: number | null, deleted: boolean, 
+/**
+ * Left out, and not deleted anyway.
+ */
+left_out: boolean, 
 /**
  * The code or group it was written about, if that is merged into the one asked about.
  */

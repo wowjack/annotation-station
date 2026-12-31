@@ -8,7 +8,7 @@ use crate::format::coder::{CodebookRegs, Said};
 use crate::ids::{BatchId, CodeId, CoderId, NodeId, UnitId};
 use crate::merge::{Effective, NodeRef};
 use crate::model::Color;
-use crate::recheck::{self, CodeChange, Learned, News, is_change};
+use crate::recheck::{CodeChange, Learned, News, is_change};
 use crate::session::Session;
 
 /// What I learned of about a code, which is called and described as it is now.
@@ -73,7 +73,8 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
     let node = eff.node(&id);
     let merged = learned.change == CodeChange::Merged;
     let into = merged.then(|| eff.node(eff.followed(&id))).flatten();
-    let t = recheck::stamp(eff, &learned.code, learned.change).unwrap_or(learned.t);
+    let (said_of, t) = &learned.of;
+    let said_of = NodeId::Code(said_of.clone());
     CodeNews {
         change: learned.change,
         code: learned.code.clone(),
@@ -81,8 +82,8 @@ fn code_news(session: &Session, learned: &Learned) -> CodeNews {
         description: node.map_or_else(String::new, |n| n.description.clone()),
         color: node.and_then(|n| n.color.clone().or_else(|| n.own_color.clone())),
         into: into.map(NodeRef::from),
-        by: who_did(session, eff, &id, learned.change, t),
-        t,
+        by: who_did(session, eff, &said_of, learned.change, *t),
+        t: *t,
         learned: learned.t,
     }
 }

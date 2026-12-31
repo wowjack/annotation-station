@@ -86,7 +86,7 @@ The session tests (`crates/core/tests/suite/`):
 | `worked_cases.rs` | Every row of FORMATS §5.8, with real sessions passing their work around |
 | `project.rs` | A project is read whole or not at all; a session writes one file |
 | `commands.rs` | Each command's preconditions and effects |
-| `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves" |
+| `properties.rs` | Join laws, order independence, tree invariants, truncation, command stamps, "only what you move moves", copying and merging codebooks, nothing withheld is told |
 | `export.rs` | Every export against its golden file, the codebook round trip, what a bundle says about itself, crafted bundles |
 | `compat.rs` | A project of every version that changed the formats, as that version wrote it, still opens and says the same |
 | `robustness.rs` | Every parser (importers, bundles, project, units, coder and codebook files) on arbitrary, damaged and deeply nested input |
@@ -262,7 +262,7 @@ code, after a merge that changes codes in every way, and after units got other v
 `e2e/test_independent.py` covers coding independently (SPEC §4.11): what the workspace, Compare, a
 merge and the list of what is left out say of others' work before and after one has coded a unit, and
 that figures and exports are the same either way. `crates/core/tests/suite/independent.rs` covers each rule,
-and a property test that nothing else tells what is withheld.
+and property tests that no answer, command or merge tells what is withheld.
 
 `e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a
 browser: with two clicks, with conflicts and by keyboard only, left for later, undone and done

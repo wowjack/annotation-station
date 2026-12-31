@@ -21,7 +21,7 @@ use super::work::Sides;
 use crate::format::batch::Batch;
 use crate::format::coder::CommentedOn;
 use crate::ids::{CodebookId, CoderId, NodeId, UnitId};
-use crate::merge::{Effective, UNKNOWN_CODE, default_name};
+use crate::merge::{Effective, UNKNOWN_CODE, UNKNOWN_CODEBOOK, default_name};
 use crate::model::Color;
 use crate::session::CLOCK_AHEAD_MS;
 
@@ -443,7 +443,7 @@ impl Incoming {
 
     /// Whether what others said about a unit is withheld from me (SPEC §4.11).
     fn withholds(&self, unit: &UnitId) -> bool {
-        self.outcome.independent && !self.coded.contains(unit)
+        self.outcome.independent && !self.basis.coded.contains(unit)
     }
 
     /// Whether what a change is about is withheld: what others said, unless I have to decide
@@ -491,9 +491,9 @@ impl Incoming {
         let (Some((book, mine)), Some((other, theirs))) = (mine, theirs) else {
             return false;
         };
-        let state = self.outcome.state(&self.basis, &book);
-        let counts = |set| state.and_then(|state| state.coding(&Some(set)));
-        book == other && counts(mine) != counts(theirs)
+        let shown = |set| self.outcome.shown(&self.basis, &book, set);
+        let both = shown(&mine).zip(shown(&theirs));
+        book == other && both.is_some_and(|(mine, theirs)| mine != theirs)
     }
 
     /// What of mine a new code or group is likely to be the same as.
@@ -527,7 +527,15 @@ impl Incoming {
         let copies = [self.basis.here.get(book), self.basis.there.get(book)];
         let name = self.outcome.names.get(book).cloned();
         let name = name.or_else(|| copies.into_iter().flatten().find_map(named));
-        name.unwrap_or_else(|| default_name(book).to_owned())
+        name.unwrap_or_else(|| {
+            let undefined = *book != CodebookId::original();
+            let name = if undefined {
+                UNKNOWN_CODEBOOK
+            } else {
+                default_name(book)
+            };
+            name.to_owned()
+        })
     }
 
     /// The states of a codebook in which to look for how something is called: as it comes out,

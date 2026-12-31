@@ -16,10 +16,33 @@ use crate::model::Reg;
 #[derive(Debug, Default)]
 pub(super) struct Used {
     /// How many codings and consensuses have a code.
-    pub codes: BTreeMap<(CodebookId, CodeId), usize>,
+    pub codes: BTreeMap<(CodebookId, CodeId), Uses>,
     /// How many of them were made with a codebook, and how many coders began to use it.
-    pub books: BTreeMap<CodebookId, usize>,
+    pub books: BTreeMap<CodebookId, Uses>,
 }
+
+/// How often something was used, and when last.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Uses {
+    pub times: usize,
+    pub last: u64,
+}
+
+impl Uses {
+    pub fn once(t: u64) -> Self {
+        Self { times: 1, last: t }
+    }
+
+    pub fn and(self, other: Self) -> Self {
+        Self {
+            times: self.times + other.times,
+            last: self.last.max(other.last),
+        }
+    }
+}
+
+/// Nodes that a copy changed, and when it last did.
+pub(super) type Changed = BTreeMap<NodeId, u64>;
 
 /// A codebook as it reads if it is locked in the end, or if it is not.
 #[derive(Debug)]
@@ -36,11 +59,11 @@ pub(super) struct Reading {
     /// again.
     pub late: bool,
     /// Nodes that each copy changed, or put something into, without the other knowing.
-    pub changed_here: BTreeSet<NodeId>,
-    pub changed_there: BTreeSet<NodeId>,
+    pub changed_here: Changed,
+    pub changed_there: Changed,
     /// Nodes of my copy that their lock takes away or changes back, and whether they knew of all
     /// those changes.
-    pub set_back: BTreeSet<NodeId>,
+    pub set_back: Changed,
     pub known: bool,
     /// It stays locked here, and whoever changed it did not know: changes are proposed to be left
     /// out.
@@ -162,9 +185,9 @@ impl Reading {
             together: state(&all),
             late,
             copies: copies.with(of_mine, of_theirs, all),
-            changed_here: BTreeSet::new(),
-            changed_there: BTreeSet::new(),
-            set_back: BTreeSet::new(),
+            changed_here: Changed::new(),
+            changed_there: Changed::new(),
+            set_back: Changed::new(),
             known: true,
             closed,
             clashing: Clashing::new(),
@@ -174,11 +197,13 @@ impl Reading {
             let now = state(&shape(mine, no_limit));
             for id in now.regs.keys() {
                 let values = Values::of(&now, id);
-                if !values.deleted() && values != Values::of(&reading.here, id) {
-                    reading.set_back.insert(id.clone());
+                // One that was made and deleted since is not missed.
+                let there = !values.deleted() || has(&reading.here, id);
+                if there && values != Values::of(&reading.here, id) {
+                    reading.set_back.insert(id.clone(), last_changed(&now, id));
                 }
             }
-            reading.known = reading.set_back.iter().all(|id| {
+            reading.known = reading.set_back.keys().all(|id| {
                 let (now, then) = (Values::of(&now, id), Values::of(&reading.here, id));
                 let mut changed = now.unlike(&then).map(Said::part);
                 changed.all(|part| compare(copies, book, id, part).they_know_mine)
@@ -232,6 +257,7 @@ impl Reading {
             if !put.i_know_theirs {
                 out.by = out.by.into_iter().chain(put.by).max_by_key(|by| by.t);
             }
+            out.since = out.since.max(put.since);
             i_know &= put.i_know_theirs;
             out.they_know_mine &= put.they_know_mine;
         }
@@ -246,7 +272,7 @@ impl Reading {
     fn find_changed(&mut self) {
         let (here, there) = (&self.here.regs, &self.there.regs);
         let ids: BTreeSet<&NodeId> = here.keys().chain(there.keys()).collect();
-        let (mut mine, mut theirs) = (BTreeSet::new(), BTreeSet::new());
+        let (mut mine, mut theirs) = (Changed::new(), Changed::new());
         for id in ids.into_iter().filter(|id| here.get(id) != there.get(id)) {
             for part in PARTS.into_iter().filter(|part| *part != Part::Deleted) {
                 let (by_me, by_them) = match self.compare(id, part).relation {
@@ -255,11 +281,15 @@ impl Reading {
                     Relation::Theirs => (false, true),
                     Relation::Both => (true, true),
                 };
-                let note = |changed: &mut BTreeSet<NodeId>, state: &Effective| {
-                    changed.insert(id.clone());
+                let note = |changed: &mut Changed, state: &Effective| {
+                    let written = state.regs.get(id).and_then(|regs| regs.get(&part));
+                    let t = written.map_or(0, |won| won.t);
                     let there_still = state.node(id).is_some_and(|n| !n.deleted);
-                    if there_still && matches!(part, Part::Parent | Part::MergedInto) {
-                        changed.extend(link(state, id, part));
+                    let into = there_still && matches!(part, Part::Parent | Part::MergedInto);
+                    let into = into.then(|| link(state, id, part)).flatten();
+                    for id in [id.clone()].into_iter().chain(into) {
+                        let last = changed.entry(id).or_default();
+                        *last = t.max(*last);
                     }
                 };
                 if by_me {
@@ -302,9 +332,27 @@ pub(super) fn link(state: &Effective, id: &NodeId, part: Part) -> Option<NodeId>
     }
 }
 
-/// What a copy did that whoever deleted or locked something did not know.
-pub(super) fn since(nodes: Vec<NodeId>, uses: usize) -> Option<Why> {
-    (uses > 0 || !nodes.is_empty()).then_some(Why::ChangedSince { nodes, uses })
+/// When anything was last written about a node, other than who made it and the order of what is in
+/// it.
+pub(super) fn last_changed(state: &Effective, id: &NodeId) -> u64 {
+    let regs = state.regs.get(id);
+    let written = PARTS.iter().filter_map(|part| regs?.get(part));
+    written.map(|won| won.t).max().unwrap_or(0)
+}
+
+/// What a copy did that whoever deleted or locked something did not know, and when.
+pub(super) fn since<'a>(
+    changed: impl Iterator<Item = (&'a NodeId, &'a u64)>,
+    uses: Uses,
+) -> (Option<Why>, u64) {
+    let (mut nodes, mut last) = (Vec::new(), uses.last);
+    for (id, t) in changed {
+        nodes.push(id.clone());
+        last = last.max(*t);
+    }
+    let uses = uses.times;
+    let why = (uses > 0 || !nodes.is_empty()).then_some(Why::ChangedSince { nodes, uses });
+    (why, last)
 }
 
 pub(super) fn lock_in<'a>(doc: &'a CoderDoc, book: &CodebookId) -> Option<&'a Reg<bool>> {

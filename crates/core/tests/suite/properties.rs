@@ -10,21 +10,25 @@ use crate::common::merging::{
     finish, incoming, listed, nodes, once_upon_a_time, take_in,
 };
 use crate::common::random::{
-    BATCHES, CODES, GROUPS, all_nodes, book, code, command_for, group, node, project, seed,
-    setup_with,
+    BATCHES, CODES, GROUPS, all_nodes, book, code, codes_column, command_for, group, node, project,
+    seed, setup_like,
 };
 use crate::common::{Pool, UNITS, batch_id, entropy, project_id, registers};
+use annotation_station_core::codebooks::{self, MergeChoice, Merged, Take};
 use annotation_station_core::command::{Command, Work};
+use annotation_station_core::comments::Comments;
 use annotation_station_core::export::bundle;
 use annotation_station_core::format::coder::{
     self, CodeSet, CodebookRegs, CoderDoc, Coding, Comment, CommentedOn, LeftOutRegs, NodeRegs,
     Part, RowVersion, Said, UnitRegs,
 };
-use annotation_station_core::ids::{BatchId, CodeId, CoderId, CommentId, NodeId, UnitId};
+use annotation_station_core::ids::{
+    BatchId, CodeId, CodebookId, CoderId, CommentId, NodeId, UnitId,
+};
 use annotation_station_core::incoming::{
     About, Act, BookPart, Choice, Decisions, Incoming, Note, SetupPart, Which,
 };
-use annotation_station_core::merge::{Effective, LeftOut, Out, StateFlag, coding_codebook};
+use annotation_station_core::merge::{Effective, LeftOut, Out, StateFlag, Won, coding_codebook};
 use annotation_station_core::model::{Color, CopyNumber, Reg, Stamp};
 use annotation_station_core::query::{CodeNews, PageUnit, Query, QueryResult, Show};
 use annotation_station_core::session::{Identity, Session};
@@ -102,7 +106,11 @@ fn node_regs(id: NodeId) -> impl Strategy<Value = NodeRegs> {
 }
 
 fn setup() -> impl Strategy<Value = Setup> {
-    (10u32..20).prop_map(setup_with)
+    let name = prop::sample::select(vec!["Joy", "A"]).prop_map(String::from);
+    let names = prop::collection::btree_map(name, (0..CODES).prop_map(code), 0..2);
+    let book = prop::option::of((0..3usize).prop_map(book));
+    (any::<u8>(), names, book)
+        .prop_map(|(like, names, book)| setup_like(like, Some(codes_column(book, names))))
 }
 
 /// Comment ids are unique in a project, so those of coder `c` on the `on`th thing are its own.
@@ -110,18 +118,27 @@ fn comment_id(c: usize, on: usize) -> impl Strategy<Value = CommentId> {
     (1u8..6).prop_map(move |n| CommentId::parse(&format!("m_{c}{on:08}{n}")).unwrap())
 }
 
-/// Comments of coder `c` on the `on`th thing: the units, then the nodes.
+/// Comments of coder `c` on the `on`th thing: the units, then the nodes. They answer each other,
+/// also in a circle, or something that is not there.
 fn comments(c: usize, on: usize) -> impl Strategy<Value = BTreeMap<CommentId, Reg<Comment>>> {
-    let comment = reg(text()).prop_map(|r| {
+    let answered = (0..CODERS.len()).prop_flat_map(move |c| comment_id(c, on));
+    let answered = prop::option::of(answered);
+    let comment = (reg(text()), answered, 0u64..5, prop::bool::weighted(0.2));
+    let comment = comment.prop_map(|(r, reply_to, before, deleted)| {
         let at = r.stamp();
         at.reg(Comment {
-            text: r.v,
-            reply_to: None,
-            posted: at.t,
-            deleted: false,
+            text: if deleted { String::new() } else { r.v },
+            reply_to,
+            posted: at.t.saturating_sub(before).max(1),
+            deleted,
         })
     });
-    prop::collection::btree_map(comment_id(c, on), comment, 0..3)
+    prop::collection::btree_map(comment_id(c, on), comment, 0..3).prop_map(|mut all| {
+        for (id, comment) in &mut all {
+            comment.v.reply_to.take_if(|to| to == id);
+        }
+        all
+    })
 }
 
 fn unit_id() -> impl Strategy<Value = UnitId> {
@@ -154,11 +171,6 @@ fn left_out(c: usize) -> impl Strategy<Value = LeftOutRegs> {
         })
 }
 
-/// A register of a stamp no later than its own.
-fn noticed_at() -> impl Strategy<Value = Reg<u64>> {
-    (1u64..30).prop_flat_map(|t| (1..=t).prop_map(move |v| Reg::new(t, v)))
-}
-
 fn noticed() -> impl Strategy<Value = BTreeMap<Part, Reg<u64>>> {
     let part = prop::sample::select(vec![
         Part::Deleted,
@@ -167,7 +179,13 @@ fn noticed() -> impl Strategy<Value = BTreeMap<Part, Reg<u64>>> {
         Part::MergedInto,
         Part::Name,
     ]);
-    prop::collection::btree_map(part, noticed_at(), 0..5)
+    let noticed = part.prop_flat_map(|part| {
+        // Only of a code can one know that there was none.
+        let least = u64::from(part != Part::Made);
+        let at = (1u64..30).prop_flat_map(move |t| (least..=t).prop_map(move |v| Reg::new(t, v)));
+        (Just(part), at)
+    });
+    prop::collection::vec(noticed, 0..5).prop_map(|all| all.into_iter().collect())
 }
 
 /// A codebook's registers.
@@ -214,7 +232,9 @@ fn doc(c: usize) -> BoxedStrategy<CoderDoc> {
                 // It is written with the codes, so what was written at one time has only one.
                 codebook: codes.as_ref().and_then(|codes| {
                     let at = codes.stamp();
-                    let codebook = [None, Some(book(0)), Some(book(1))][at.t as usize % 3].clone();
+                    let codebook = [None, Some(book(0)), Some(book(1)), Some(book(2))]
+                        [[0, 1, 2, 0, 1, 2, 3][at.t as usize % 7]]
+                        .clone();
                     codebook.map(|codebook| at.reg(codebook))
                 }),
                 coded: codes.as_ref().and_then(|codes| {
@@ -354,9 +374,70 @@ fn check_invariants(eff: &Effective) {
             assert!(eff.nodes[&NodeId::Code(c.clone())].deleted);
         }
     }
-    for state in eff.coders.values() {
-        for set in state.codes.values() {
-            assert!(set.iter().all(|c| eff.is_live_code(c)));
+    let codings = eff.coders.values().flat_map(|state| state.codes.values());
+    for set in codings.chain(eff.consensus.values().map(|agreed| &agreed.v)) {
+        assert!(set.iter().all(|c| eff.is_live_code(c)));
+    }
+    for (id, n) in eff.nodes.iter().filter(|(_, n)| n.live) {
+        let around = n.displayed_parent.clone().map(NodeId::Group);
+        let inherited = around.and_then(|group| eff.nodes[&group].color.clone());
+        assert_eq!(n.color, n.own_color.clone().or(inherited), "color of {id}");
+    }
+    for (from, into) in &eff.merged {
+        assert_eq!(from.kind(), into.kind());
+        assert_eq!(eff.nodes[from].merged_into.as_ref(), Some(into));
+        let mut chain = std::iter::successors(Some(into), |id| eff.merged.get(*id));
+        assert!(chain.all(|id| id != from), "{from} is merged into itself");
+    }
+    let mut in_trash = BTreeSet::new();
+    for deletion in &eff.trash {
+        assert!(deletion.nodes.contains(&deletion.top));
+        for id in &deletion.nodes {
+            assert!(
+                eff.nodes[id].deleted && in_trash.insert(id),
+                "{id} in the trash"
+            );
+        }
+    }
+    let original = &eff.books[&book(0)];
+    assert!(!original.deleted() && !original.unknown);
+    let used = eff.coders.values().map(|state| &state.uses);
+    let used = used.chain(
+        eff.coders
+            .values()
+            .flat_map(|state| state.elsewhere.values()),
+    );
+    for book in used {
+        assert!(
+            eff.books.contains_key(book),
+            "{book} is used, but not listed"
+        );
+    }
+    check_comments(eff);
+}
+
+/// A thread is its first comment and those that answer it, each once.
+fn check_comments(eff: &Effective) {
+    let units = UNITS.map(|unit| CommentedOn::Unit {
+        unit: common::unit(unit),
+    });
+    let nodes = eff
+        .nodes
+        .keys()
+        .map(|node| CommentedOn::Node { node: node.clone() });
+    for on in units.into_iter().chain(nodes) {
+        let comments = Comments::on(eff, &on);
+        let list = comments.list();
+        let shown = list.iter().filter(|c| !c.deleted && !c.left_out).count();
+        assert_eq!(comments.count(), shown, "comments on {on:?}");
+        let mut thread = None;
+        let mut listed = BTreeSet::new();
+        for comment in &list {
+            assert!(listed.insert(&comment.id), "{} is listed twice", comment.id);
+            match &comment.reply_to {
+                None => thread = Some(&comment.id),
+                to => assert_eq!(to.as_ref(), thread, "{} is in another thread", comment.id),
+            }
         }
     }
 }
@@ -424,20 +505,45 @@ fn first_page(filters: Vec<Filter>) -> Query {
     }
 }
 
+/// The same document of somebody who wants units to be coded independently.
+fn independent(doc: &CoderDoc) -> CoderDoc {
+    let mut doc = doc.clone();
+    doc.independent = Some(Reg::new(100, true));
+    if !doc.copies.is_empty() {
+        doc.copies.insert(CopyNumber::FIRST, 100);
+    }
+    doc
+}
+
 /// The same document, but where the coder said something about a unit that is withheld from
 /// whoever is at `s`, it says something else. Which of the possible things depends on `by`.
 fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
+    let withheld = |unit: &UnitId| s.effective().withholds(unit, s.identity());
+    said_otherwise_on(doc, s, withheld, true, by)
+}
+
+/// The same for the units that are `withheld`. Whether they said anything about a unit changes only
+/// if there `can_be_more`.
+fn said_otherwise_on(
+    doc: &CoderDoc,
+    s: &Session,
+    withheld: impl Fn(&UnitId) -> bool,
+    can_be_more: bool,
+    by: u64,
+) -> CoderDoc {
     let mut doc = doc.clone();
     let (eff, me) = (s.effective(), s.identity());
     if Some(&doc.coder) == me {
         return doc;
     }
+    // Codes that nobody defined are in the codebook as long as they are used: these stay, and
+    // there are no more of them.
     let live: Vec<CodeId> = eff
         .displayed()
         .iter()
+        .filter(|id| !eff.nodes[*id].placeholder)
         .filter_map(|id| id.as_code().cloned())
         .collect();
-    // Codes that nobody defined are in the codebook as long as they are used: these stay.
     let undefined = |code: &&CodeId| {
         let node = eff.node(&NodeId::Code((*code).clone()));
         node.is_some_and(|node| node.placeholder)
@@ -453,16 +559,17 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
     };
     let state = &eff.coders[&doc.coder];
     for (unit, regs) in &mut doc.units {
-        if !eff.withholds(unit, me) {
+        if !withheld(unit) {
             continue;
         }
         let said = |codes: &Reg<Coding>| eff.coding(&codes.v).is_some();
-        if regs.codes.as_ref().is_some_and(said) && coding_codebook(regs) == eff.codebook {
+        let coded = regs.codes.as_ref().is_some_and(said);
+        if coded && coding_codebook(regs) == eff.codebook {
             let codes = &mut regs.codes.as_mut().unwrap().v;
             *codes = Some(other_than(codes.as_ref()));
         }
         // That something is left out is told, and a flag alone can be that.
-        if state.left_out == LeftOut::default() {
+        if state.left_out == LeftOut::default() && (can_be_more || coded) {
             let flag = regs.flag.get_or_insert(Reg::new(1, false));
             flag.v = !flag.v;
         }
@@ -472,7 +579,7 @@ fn said_otherwise(doc: &CoderDoc, s: &Session, by: u64) -> CoderDoc {
     }
     if let Some(book) = doc.codebooks.get_mut(&eff.codebook) {
         for (unit, reg) in &mut book.consensus {
-            if eff.withholds(unit, me) && eff.consensus.contains_key(unit) {
+            if withheld(unit) && eff.consensus.contains_key(unit) {
                 reg.v = Some(other_than(reg.v.as_ref()));
             }
         }
@@ -509,6 +616,49 @@ fn told(s: &Session) -> Vec<(Query, serde_json::Value)> {
     for filters in std::iter::once(Vec::new()).chain(filters.into_iter().map(|f| vec![f])) {
         queries.push(first_page(filters));
     }
+    for by in [Who::Anyone, Who::Consensus, Who::Coder(coder_id(1))] {
+        let coded = Filter::NothingApplies { by };
+        let view = View {
+            group_by: vec!["label".into()],
+            ..view_of(vec![coded])
+        };
+        let values = Query::Values {
+            view: view.clone(),
+            field: "text".into(),
+        };
+        queries.extend([
+            values,
+            Query::Select {
+                view: view.clone(),
+                keep: Vec::new(),
+            },
+        ]);
+        for unit in UNITS.map(common::unit) {
+            let (view, unit, keep) = (view.clone(), unit, Vec::new());
+            queries.push(Query::Locate {
+                view: view.clone(),
+                keep: keep.clone(),
+                unit: unit.clone(),
+            });
+            let within = BTreeMap::new();
+            let place = Query::Place {
+                view: view.clone(),
+                within: within.clone(),
+                keep: keep.clone(),
+                unit: unit.clone(),
+            };
+            queries.extend([
+                place,
+                Query::Beside {
+                    view,
+                    within,
+                    keep,
+                    unit,
+                    level: 1,
+                },
+            ]);
+        }
+    }
     let compare = |show| Query::Compare {
         view: view_of(Vec::new()),
         scope: Scope::All {},
@@ -518,8 +668,14 @@ fn told(s: &Session) -> Vec<(Query, serde_json::Value)> {
     queries.extend([Show::All, Show::Disagreements, Show::Unresolved].map(compare));
     queries.push(Query::LeftOut {});
     let answers = queries.into_iter().map(|query| {
-        let answer = serde_json::to_value(s.query(&query).unwrap()).unwrap();
-        (query, answer)
+        // There is nothing beside a unit that is left out.
+        let answer = s
+            .query(&query)
+            .map(|answer| serde_json::to_value(answer).unwrap());
+        (
+            query,
+            answer.unwrap_or_else(|why| serde_json::to_value(why).unwrap()),
+        )
     });
     answers.collect()
 }
@@ -529,11 +685,16 @@ fn outs(s: &Session, what: &Work) -> Vec<Option<Out>> {
     let doc = |coder: &CoderId| s.project().coders[coder].clone();
     let left_out = |coder: &CoderId| s.effective().coders[coder].left_out.clone();
     let on_units = |coder: &CoderId, units: Vec<UnitId>| {
-        let said = |u: &UnitId| {
-            doc(coder)
-                .units
-                .get(u)
-                .map_or(vec![], |r| r.sayings().collect())
+        // Codes that are deleted say nothing, and a unit that is left out has none that count.
+        let said = |u: &UnitId| -> Vec<u64> {
+            let doc = doc(coder);
+            let regs = doc.units.get(u).filter(|_| s.dataset().unit(u).is_some());
+            let codes = regs.filter(|regs| s.effective().is_coded(regs));
+            let flag = regs
+                .and_then(|regs| regs.flag.as_ref())
+                .filter(|flag| flag.v);
+            let codes = codes.and_then(|regs| regs.codes.as_ref()).map(|reg| reg.t);
+            codes.into_iter().chain(flag.map(|flag| flag.t)).collect()
         };
         let mut outs = Vec::new();
         for u in &units {
@@ -543,8 +704,14 @@ fn outs(s: &Session, what: &Work) -> Vec<Option<Out>> {
     };
     let comments = |coder: &CoderId, which: &dyn Fn(&CommentId) -> bool| {
         let doc = doc(coder);
-        let there = doc.comments().filter(|(id, c)| !c.v.deleted && which(id));
+        let counts = |on: &CommentedOn| match on {
+            CommentedOn::Unit { unit } => s.dataset().unit(unit).is_some(),
+            CommentedOn::Node { .. } => true,
+        };
+        let there = doc.comments_on().filter(|(on, _)| counts(on));
         there
+            .flat_map(|(_, comments)| comments)
+            .filter(|(id, c)| !c.v.deleted && which(id))
             .map(|(id, c)| left_out(coder).comment(id, c.t))
             .collect::<Vec<_>>()
     };
@@ -762,8 +929,7 @@ proptest! {
     /// SPEC §4.11: whatever others said about units that I have not coded, I am told the same.
     #[test]
     fn what_is_withheld_is_told_nowhere(docs in (doc(0), doc(1), doc(2)), other in any::<u64>()) {
-        let mut mine = docs.0.clone();
-        mine.independent = Some(Reg::new(100, true));
+        let mine = independent(&docs.0);
         let docs = copy(&[&mine, &docs.1, &docs.2]);
         let s = session_of(0, &docs);
         let changed: Vec<_> = docs.iter().map(|doc| said_otherwise(doc, &s, other)).collect();
@@ -771,6 +937,176 @@ proptest! {
         for ((query, one), (_, other)) in told(&s).iter().zip(told(&t)) {
             assert_eq_told(one, &other, &format!("{query:?}"));
         }
+    }
+
+    /// Nor do I learn of it by what I can do, or from what comes of it.
+    #[test]
+    fn what_is_withheld_stays_so_whatever_i_do(
+        docs in (doc(0), doc(1), doc(2)),
+        other in any::<u64>(),
+        seeds in prop::collection::vec(seed(), 1..6),
+    ) {
+        let mine = independent(&docs.0);
+        let docs = copy(&[&mine, &docs.1, &docs.2]);
+        let mut s = session_of(0, &docs);
+        // I can bring back what I have coded.
+        let coded = |unit: &UnitId| mine.units.get(unit).is_some_and(|regs| regs.codes.is_some());
+        let withheld = |unit: &UnitId| s.effective().withholds(unit, s.identity()) && !coded(unit);
+        let otherwise = |doc: &CoderDoc| said_otherwise_on(doc, &s, withheld, false, other);
+        let changed: Vec<_> = docs.iter().map(otherwise).collect();
+        let mut t = session_of(0, &changed);
+        for (i, seed) in seeds.iter().enumerate() {
+            let Some(command) = command_for(seed, &s) else { continue };
+            let looks = matches!(
+                command,
+                // Then I see what I had not coded.
+                Command::SetCodes { .. }
+                    | Command::SetNothingApplies { .. }
+                    | Command::SetIndependent { .. }
+                    | Command::UseCodebook { .. }
+                    // Whoever has no other codes has not coded the unit any more, which is told.
+                    | Command::DeleteNode { .. }
+                    | Command::RestoreNode { .. }
+            );
+            if looks {
+                continue;
+            }
+            let chance = entropy(i as u64 + 1);
+            let results = [&mut s, &mut t].map(|s| s.execute(command.clone(), 100, chance));
+            let [one, other] = results.map(|done| done.map(|done| done.created));
+            prop_assert_eq!(one, other, "{:?}", command);
+            for ((query, one), (_, other)) in told(&s).iter().zip(told(&t)) {
+                assert_eq_told(one, &other, &format!("{query:?} after {command:?}"));
+            }
+        }
+    }
+
+    /// The merge viewer says that there is something, but not what.
+    #[test]
+    fn what_is_withheld_is_not_told_by_the_merge_viewer(
+        docs in (doc(0), doc(1), doc(2)),
+        other in any::<u64>(),
+        decided in decided(),
+    ) {
+        let mut mine = independent(&docs.0);
+        // Of a consensus that is not the same in both copies, I have to be shown both.
+        mine.codebooks.values_mut().for_each(|book| book.consensus.clear());
+        let docs = copy(&[&mine, &docs.1, &docs.2]);
+        let s = session_of(0, &docs[..1]);
+        let together = session_of(0, &docs);
+        // Whether I have coded a unit is asked where I am.
+        let withheld = |unit: &UnitId| {
+            [&s, &together].iter().all(|s| s.effective().withholds(unit, s.identity()))
+        };
+        let otherwise = |doc: &CoderDoc| said_otherwise_on(doc, &together, withheld, false, other);
+        let changed: Vec<_> = docs.iter().map(otherwise).collect();
+        let shown = |docs: &[CoderDoc]| {
+            let mut taken = incoming(&s, &file(&session_with(docs)));
+            decide(&mut taken, &nodes(&s), &decided);
+            let details = listed(&taken).into_iter().map(|item| {
+                let detail = (!item.changes.is_empty()).then(|| taken.detail(&item.about).unwrap());
+                let mut detail = serde_json::json!(detail);
+                // How often a code is used is a figure, and these are told.
+                detail["uses"].take();
+                serde_json::json!([item, detail])
+            });
+            serde_json::json!(details.collect::<Vec<_>>())
+        };
+        assert_eq_told(&shown(&changed), &shown(&docs), "the viewer tells something");
+    }
+
+    /// SPEC §5.7: nothing changes from a codebook to its copy, whatever it is like.
+    #[test]
+    fn a_copied_codebook_is_the_same(docs in (doc(0), doc(1), doc(2)), seeds in prop::collection::vec(seed(), 1..12)) {
+        // Codes that nobody defined are not copied.
+        let mut docs = docs;
+        for docs in [&mut docs.0, &mut docs.1, &mut docs.2] {
+            docs.codebooks.values_mut().for_each(|book| book.deleted = None);
+        }
+        let mut mine = docs.0.clone();
+        for book in [book(0), book(1)] {
+            let book = mine.codebooks.entry(book).or_default();
+            for id in all_nodes() {
+                let node = book.nodes.entry(id).or_default();
+                node.0.insert(Part::Made, Reg::new(1, Said::Made(coder_id(0))));
+            }
+        }
+        let mut s = session_of(0, &copy(&[&mine, &docs.1, &docs.2]));
+        let original = s.my_codebook();
+        let make = Command::CreateCodebook { name: "Copy".into(), from: Some(original.clone()) };
+
+        let made = s.execute(make, 100, entropy(1)).unwrap().created;
+        let copied = CodebookId::parse(&made[0]).unwrap();
+        let of = |s: &Session| (s.effective_of(&original), s.effective_of(&copied));
+        let (one, other) = of(&s);
+        prop_assert_eq!(codebooks::compare(&one, &other), vec![]);
+        prop_assert_eq!(codebooks::compare(&other, &one), vec![]);
+        prop_assert_eq!(one.displayed(), other.displayed());
+        let since = codebooks::parted(&one.books, &original, &copied);
+        prop_assert_eq!(since, one.books[&copied].made_at());
+        prop_assert_eq!(since, codebooks::parted(&one.books, &copied, &original));
+
+        // What one of them changes since is what merging both comes to, whichever is first.
+        s.execute(Command::UseCodebook { codebook: copied.clone() }, 100, entropy(2)).unwrap();
+        for (i, seed) in seeds.iter().enumerate() {
+            let Some(command) = command_for(seed, &s) else { continue };
+            // Nothing can be done with a codebook that is deleted.
+            if !matches!(command, Command::UseCodebook { .. } | Command::DeleteCodebook { .. }) {
+                drop(s.execute(command, 100, entropy(i as u64 + 3)));
+            }
+        }
+        let (one, other) = of(&s);
+
+        prop_assume!(codebooks::compare(&one, &s.effective_of(&original)).is_empty());
+        for (a, b) in [(&original, &copied), (&copied, &original)] {
+            let mut s = s.clone();
+            let merge = Command::MergeCodebooks { a: a.clone(), b: b.clone(), name: "Both".into(), choices: vec![] };
+            let made = s.execute(merge, 100, entropy(90)).unwrap().created;
+            let both = s.effective_of(&CodebookId::parse(&made[0]).unwrap());
+            check_invariants(&both);
+            let changed = codebooks::compare(&other, &both);
+            prop_assert_eq!(changed, vec![], "merging {} and {}", a, b);
+        }
+    }
+
+    /// Whatever two codebooks are like, choosing one side for each conflict settles all of them,
+    /// and which one is named first makes no difference.
+    #[test]
+    fn codebooks_can_always_be_merged(docs in (doc(0), doc(1), doc(2)), take_a in any::<bool>()) {
+        let s = session_with(&copy(&[&docs.0, &docs.1, &docs.2]));
+        let (one, other) = (s.effective_of(&book(0)), s.effective_of(&book(1)));
+        let since = codebooks::parted(&one.books, &book(0), &book(1));
+        let merged = |a: &Effective, b: &Effective, take: Take| {
+            let conflicts = codebooks::merge(a, b, since, &[]).unwrap().conflicts;
+            let choices = conflicts.into_iter().map(|c| MergeChoice { node: c.node, part: c.part, take, text: None });
+            codebooks::merge(a, b, since, &choices.collect::<Vec<_>>()).unwrap()
+        };
+        let sides = if take_a { [Take::A, Take::B] } else { [Take::B, Take::A] };
+        let (x, y) = (merged(&one, &other, sides[0]), merged(&other, &one, sides[1]));
+        prop_assert_eq!(&x.conflicts, &vec![]);
+        prop_assert_eq!(&y.conflicts, &vec![]);
+        prop_assert_eq!((x.only_a, x.only_b, x.changed_a, x.changed_b), (y.only_b, y.only_a, y.changed_b, y.changed_a));
+        let values = |merged: &Merged| -> BTreeMap<NodeId, BTreeMap<Part, Said>> {
+            // Who made it is the same in every codebook that the app writes, and where both changed
+            // an order, that of the first one counts.
+            let said = |regs: &BTreeMap<Part, _>| regs.iter().filter(|(part, _)| ![Part::Made, Part::Children].contains(part)).map(|(part, won): (&Part, &Won<Said>)| (*part, won.v.clone())).collect();
+            merged.nodes.iter().map(|(id, regs)| (id.clone(), said(regs))).collect()
+        };
+        prop_assert_eq!(values(&x), values(&y));
+
+        // A code becomes what it shows as, if that is there.
+        for (from, to) in [(&one, &other), (&other, &one), (&one, &one)] {
+            for code in (0..CODES).map(code) {
+                let became = codebooks::translate([&code], from, to);
+                let shown: BTreeSet<CodeId> = from.resolve(&code).cloned().into_iter().collect();
+                prop_assert_eq!(&(&became.codes | &became.dropped), &shown);
+                prop_assert!(became.codes.iter().all(|code| to.resolve(code).is_some()));
+                prop_assert!(became.codes.is_disjoint(&became.dropped));
+            }
+        }
+        let changes = codebooks::compare(&one, &other);
+        prop_assert_eq!(changes.is_empty(), codebooks::compare(&other, &one).is_empty());
+        prop_assert_eq!(codebooks::compare(&one, &one), vec![]);
     }
 
     #[test]
@@ -914,7 +1250,7 @@ proptest! {
         let mut s = session_with(&[others.0, others.1]);
         s.set_identity(Identity::New { name: "Me".into() }, 100, entropy(0)).unwrap();
         for (i, seed) in seeds.iter().enumerate() {
-            let Some(cmd) = command_for(seed, s.effective()) else { continue };
+            let Some(cmd) = command_for(seed, &s) else { continue };
             let before = registers(&own_doc(&s));
             let clock = s.clock();
             let cycles = cycle_flags(s.effective());
@@ -923,8 +1259,9 @@ proptest! {
             let Ok(executed) = s.execute(cmd.clone(), now, entropy(i as u64 + 1)) else { continue };
             let after = registers(&own_doc(&s));
             for (path, reg) in &after {
-                // The nodes of a copied codebook keep the stamps they had.
-                let copied = matches!(cmd, Command::CreateCodebook { .. })
+                // The nodes of a copied codebook, or of a merged one, keep the stamps they had.
+                let copies = matches!(cmd, Command::CreateCodebook { .. } | Command::MergeCodebooks { .. });
+                let copied = copies
                     && (path.contains("/nodes/") || path.ends_with("/root_children"));
                 if before.get(path) != Some(reg) && !copied {
                     prop_assert!(reg.t > clock, "{path} stamped {} after seeing {clock}", reg.t);

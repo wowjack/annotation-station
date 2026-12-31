@@ -1,15 +1,21 @@
 //! Random commands against whatever a project has, and the project they run on. Ids come from
 //! small pools, so that what different people do often meets.
 
+use std::collections::BTreeMap;
+
+use annotation_station_core::codebooks::{MergeChoice, Take};
 use annotation_station_core::command::{Command, Work};
 use annotation_station_core::comments::Comments;
+use annotation_station_core::format::batch::Batch;
 use annotation_station_core::format::coder::CommentedOn;
 use annotation_station_core::ids::{CodeId, CodebookId, CommentId, GroupId, NodeId, UnitId};
-use annotation_station_core::merge::{CoderState, Effective};
+use annotation_station_core::merge::CoderState;
 use annotation_station_core::model::{Color, NodeKind};
 use annotation_station_core::project::Project;
-use annotation_station_core::setup::Setup;
-use annotation_station_core::view::Scope;
+use annotation_station_core::query::{Query, QueryResult};
+use annotation_station_core::session::Session;
+use annotation_station_core::setup::{CodesColumn, Layout, Setup};
+use annotation_station_core::view::{Filter, Order, Scope, SortKey, Who};
 use proptest::prelude::*;
 
 use super::{UNITS, batch, batch_id, project_from};
@@ -37,37 +43,94 @@ pub fn all_nodes() -> Vec<NodeId> {
     (0..GROUPS + CODES).map(node).collect()
 }
 
-/// The original codebook and one other.
+/// The original codebook, one other, and one that is used but that nobody has defined.
 pub fn book(i: usize) -> CodebookId {
-    if i == 0 {
-        CodebookId::original()
-    } else {
-        CodebookId::parse("b_1111111111").unwrap()
+    match i {
+        0 => CodebookId::original(),
+        1 => CodebookId::parse("b_1111111111").unwrap(),
+        _ => CodebookId::parse("b_2222222222").unwrap(),
     }
 }
 
 /// Which units each batch of the project has: `u3` is in both, with different values.
 pub const BATCHES: [&[&str]; 2] = [&["u1", "u2", "u3"], &["u3", "u4"]];
 
+/// The fields of its units: a text that is another one in each batch, and names of codes.
+pub const FIELDS: [&str; 2] = ["text", "label"];
+
 pub fn project() -> Project {
-    let batches = BATCHES.iter().zip(1..).map(|(units, n)| {
-        let rows = units
-            .iter()
-            .map(|u| ((*u).to_owned(), vec![format!("{u} in {n}")]));
-        batch(n, &["text"], rows)
-    });
+    let batches = BATCHES.iter().zip(1..).map(|(units, n)| batch_of(n, units));
     project_from(batches.collect())
 }
 
-pub fn setup_with(page_size: u32) -> Setup {
-    Setup {
-        page_size,
-        ..Setup::default_for(&["text".into()])
+/// A batch with these units.
+pub fn batch_of(n: u64, units: &[&str]) -> Batch {
+    let rows = units.iter().map(|unit| {
+        let label = match *unit {
+            "u1" => "Joy",
+            "u2" => "Anger;joy",
+            _ => "",
+        };
+        (
+            (*unit).to_owned(),
+            vec![format!("{unit} in {n}"), label.to_owned()],
+        )
+    });
+    batch(n, &FIELDS, rows)
+}
+
+/// A column with the names of codes, which can stand for these codes by now.
+pub fn codes_column(codebook: Option<CodebookId>, names: BTreeMap<String, CodeId>) -> CodesColumn {
+    CodesColumn {
+        field: "label".into(),
+        separator: ";".into(),
+        label: "Suggested".into(),
+        names,
+        codebook,
     }
+}
+
+/// One of many ways to set up the project. Each bit of `n` turns something on.
+pub fn setup_like(n: u8, codes: Option<CodesColumn>) -> Setup {
+    let mut setup = Setup::default_for(&FIELDS.map(String::from));
+    let on = |bit: u8| n & bit != 0;
+    setup.page_size = 10 + u32::from(n % 4);
+    if on(4) {
+        setup.group_by = vec!["label".into()];
+    }
+    if on(8) {
+        setup.codes = codes;
+    }
+    if on(16) {
+        let key = SortKey {
+            field: "text".into(),
+            descending: true,
+        };
+        setup.order = Order::Sorted { keys: vec![key] };
+    }
+    if on(32) {
+        let coded = Filter::Coded {
+            by: Who::Me,
+            coded: false,
+        };
+        setup.filters = vec![coded];
+    }
+    if on(64) {
+        setup.layout = Layout::List;
+    }
+    if on(128) {
+        setup.show.reverse();
+    }
+    setup
 }
 
 const NAMES: [&str; 3] = ["Joy", "joy ", "Anger"];
 const TEXTS: [&str; 3] = ["", "One way", "Another way"];
+const COLORS: [&str; 2] = ["#2ec27e", "#e5a50a"];
+
+/// A codebook in a file: a code called like others, in a group.
+const FILE: &str = r##"{"format": "annotation-station/codebook", "version": "1.0", "nodes": [
+    {"kind": "group", "name": "Imported", "children": [{"kind": "code", "name": "Joy"}]}]}"##;
 
 /// A command chosen by indices into whatever exists when it runs.
 #[derive(Debug, Clone)]
@@ -83,6 +146,11 @@ pub enum Seed {
     Flag(u8, bool),
     /// What to call it, and where to put it.
     Create(bool, u8, Option<u8>),
+    /// What to call me.
+    Name(u8),
+    Import,
+    /// Which codebooks, and which side counts where both changed something.
+    MergeBooks(u8, u8, bool),
     /// Name, description and color.
     Edit(u8, Option<u8>, Option<u8>, Option<u8>),
     Move(u8, Option<u8>, Option<u8>),
@@ -110,6 +178,9 @@ pub fn seed() -> impl Strategy<Value = Seed> {
         (i(), any::<bool>()).prop_map(|(c, b)| Seed::Recomment(c, b)),
         (list(), any::<bool>()).prop_map(|(u, on)| Seed::Checked(u, on)),
         any::<bool>().prop_map(Seed::Independent),
+        i().prop_map(Seed::Name),
+        Just(Seed::Import),
+        (i(), i(), any::<bool>()).prop_map(|(a, b, side)| Seed::MergeBooks(a, b, side)),
         (i(), any::<bool>()).prop_map(|(u, b)| Seed::Flag(u, b)),
         (any::<bool>(), i(), prop::option::of(i())).prop_map(|(g, n, p)| Seed::Create(g, n, p)),
         (
@@ -134,12 +205,37 @@ pub fn seed() -> impl Strategy<Value = Seed> {
     ]
 }
 
+fn color(hex: &str) -> Color {
+    Color::parse(hex).unwrap()
+}
+
 pub fn pick<T: Clone>(items: &[T], i: u8) -> Option<T> {
     (!items.is_empty()).then(|| items[i as usize % items.len()].clone())
 }
 
+/// Settles whatever is still to be chosen before two codebooks can be merged.
+fn choices(s: &Session, a: &CodebookId, b: &CodebookId, take: Take) -> Option<Vec<MergeChoice>> {
+    let query = Query::MergeCodebooks {
+        a: a.clone(),
+        b: b.clone(),
+        choices: Vec::new(),
+    };
+    let Ok(QueryResult::MergeCodebooks(preview)) = s.query(&query) else {
+        return None;
+    };
+    let conflicts = preview.conflicts.into_iter();
+    let choices = conflicts.map(|conflict| MergeChoice {
+        node: conflict.node,
+        part: conflict.part,
+        take,
+        text: None,
+    });
+    Some(choices.collect())
+}
+
 /// Turns a seed into a command against the current state.
-pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
+pub fn command_for(seed: &Seed, s: &Session) -> Option<Command> {
+    let eff = s.effective();
     let units: Vec<UnitId> = UNITS.iter().map(|u| UnitId::parse(u).unwrap()).collect();
     let all: Vec<NodeId> = eff.nodes.keys().cloned().chain(all_nodes()).collect();
     let live = eff.displayed();
@@ -205,14 +301,30 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
             kind: if *g { NodeKind::Group } else { NodeKind::Code },
             name: pick(&NAMES, *n)?.into(),
             parent: p.and_then(|p| pick(&groups, p)),
-            color: None,
-            description: None,
+            color: pick(&COLORS, n / 3).filter(|_| n % 2 == 0).map(color),
+            description: (n % 5 == 0).then(|| TEXTS[1].into()),
         },
+        Seed::Name(n) => Command::SetName {
+            name: format!("Me {}", n % 3),
+        },
+        Seed::Import => Command::ImportCodebook { file: FILE.into() },
+        Seed::MergeBooks(a, b, side) => {
+            let there: Vec<CodebookId> = eff.books.keys().cloned().collect();
+            let a = pick(&there, *a)?;
+            let others: Vec<CodebookId> = there.into_iter().filter(|book| *book != a).collect();
+            let b = pick(&others, *b)?;
+            Command::MergeCodebooks {
+                choices: choices(s, &a, &b, if *side { Take::A } else { Take::B })?,
+                a,
+                b,
+                name: "Both".into(),
+            }
+        }
         Seed::Edit(id, n, d, c) => Command::EditNode {
             id: pick(&all, *id)?,
             name: n.and_then(|n| Some(pick(&NAMES, n)?.into())),
             description: d.and_then(|d| Some(pick(&TEXTS, d)?.into())),
-            color: c.map(|c| (c % 2 == 0).then(|| Color::parse("#2ec27e").unwrap())),
+            color: c.map(|c| pick(&COLORS, c / 2).filter(|_| c % 2 == 0).map(color)),
         },
         Seed::Move(n, p, b) => {
             let parent = p.and_then(|p| pick(&groups, p));
@@ -241,9 +353,15 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
                 id: pick(&merged, *a).or_else(|| pick(&all, *a))?,
             }
         }
-        Seed::Setup(n) => Command::PutSetup {
-            setup: setup_with(10 + u32::from(*n)),
-        },
+        Seed::Setup(n) => {
+            // What the names stand for is kept, as on the screen.
+            let before = eff.setup.as_ref().and_then(|setup| setup.v.codes.clone());
+            let codebook = pick(&eff.books.keys().cloned().collect::<Vec<_>>(), n / 16);
+            let new = codes_column(codebook.filter(|_| n % 3 == 0), BTreeMap::new());
+            Command::PutSetup {
+                setup: setup_like(*n, Some(before.unwrap_or(new))),
+            }
+        }
         Seed::Consensus(u, c) => Command::SetConsensus {
             units: vec![pick(&units, *u)?],
             codes: c.as_ref().map(|c| many(c)),
@@ -270,7 +388,7 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
                 }
                 3 => Work::Units { units },
                 _ => Work::Batch {
-                    batch: batch_id(1 + which.len() as u64 % 2),
+                    batch: batch_id(1 + (which.len() as u64 + u64::from(*kind) / 5) % 4),
                 },
             };
             if *out {
@@ -282,12 +400,13 @@ pub fn command_for(seed: &Seed, eff: &Effective) -> Option<Command> {
         Seed::Book(what, which) => {
             let there: Vec<CodebookId> = eff.books.keys().cloned().collect();
             let codebook = pick(&there, *which)?;
-            let name = "Round".to_owned();
-            match what % 6 {
+            let name = format!("Round {}", what / 7 % 3);
+            match what % 7 {
                 0 => Command::CreateCodebook {
                     name,
                     from: Some(codebook),
                 },
+                6 => Command::CreateCodebook { name, from: None },
                 1 => Command::RenameCodebook { codebook, name },
                 2 => Command::LockCodebook {
                     codebook,

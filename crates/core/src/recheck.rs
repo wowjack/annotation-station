@@ -50,6 +50,9 @@ pub struct Learned {
     pub t: u64,
     pub code: CodeId,
     pub change: CodeChange,
+    /// The code that it was then, which can be merged into this one by now, and the stamp of its
+    /// register that says so.
+    pub of: (CodeId, u64),
 }
 
 /// A change of a code, and the stamp of the register that says so.
@@ -170,21 +173,38 @@ pub fn learn(mine: &mut CoderDoc, of: Vec<Says>, at: Stamp) {
 }
 
 /// The units that a coder has coded and that have other values now, with the batches that have
-/// these, when `after` counts instead of `before`.
-pub fn changed_values(
+/// these, when `after` counts instead of what `before` says of each. Nothing is learned twice.
+pub fn changed_values<'a>(
     mine: &CoderDoc,
-    data: &Data,
-    before: &Rulings,
+    data: &'a Data,
+    before: impl Fn(&UnitId) -> Option<&'a Batch>,
     after: &Rulings,
 ) -> Vec<(UnitId, BatchId)> {
-    let coded = |regs: &UnitRegs| regs.codes.as_ref().is_some_and(|c| c.v.is_some());
-    let units = mine.units.iter().filter(|(_, regs)| coded(regs));
-    let changed = units.filter_map(|(id, _)| {
-        let (was, is) = (data.chosen(id, before)?, data.version(id, after)?);
+    let changed = mine.units.iter().filter_map(|(id, regs)| {
+        let (_, seen) = last_seen(regs)?;
+        let (was, is) = (before(id)?, data.version(id, after)?);
         let changes = was.id != is.id && data.values(was, id) != data.values(is, id);
-        changes.then(|| (id.clone(), is.id.clone()))
+        let known = (regs.noticed.as_ref()).is_some_and(|reg| reg.v == is.id && reg.t >= seen);
+        (changes && !known).then(|| (id.clone(), is.id.clone()))
     });
     changed.collect()
+}
+
+/// When a coder coded a unit, and when they last looked at it, going by what they wrote about it.
+/// `None` if it has no codes.
+pub fn last_seen(regs: &UnitRegs) -> Option<(u64, u64)> {
+    let codes = regs.codes.as_ref().filter(|codes| codes.v.is_some())?;
+    let carried_over = (regs.coded.as_ref()).filter(|coded| coded.stamp() == codes.stamp());
+    let coded = carried_over.map_or(codes.t, |coded| coded.v);
+    let right = regs.checked.as_ref().filter(|c| c.v && c.t >= codes.t);
+    Some((coded, right.map_or(coded, |checked| checked.t)))
+}
+
+/// Whether a coder learned of anything since then that can concern a unit in some codebook.
+pub fn learned_since(mine: &CoderDoc, unit: &UnitId, since: u64) -> bool {
+    let of_codes = mine.noticed.values().flat_map(BTreeMap::values);
+    let of_unit = mine.units.get(unit).and_then(|regs| regs.noticed.as_ref());
+    of_unit.is_some_and(|reg| reg.t >= since) || of_codes.into_iter().any(|reg| reg.t >= since)
 }
 
 /// What a coder learned of, ready to be asked about each unit.
@@ -255,13 +275,16 @@ impl<'a> News<'a> {
             let noticed = noticed(self.mine, code, change).filter(|reg| reg.v == of);
             noticed.filter(|_| stamp(self.codebook, code, change) == Some(of))
         };
-        // Or if they learned of it when it went by another id.
-        let others = || self.others.get(code).into_iter().flatten();
-        let noticed = when(code).or_else(|| others().find_map(|other| when(other)))?;
+        // Or if they learned of it when it went by another id, which can be longer ago.
+        let others = self.others.get(code).into_iter().flatten();
+        let known = [code].into_iter().chain(others.copied());
+        let known = known.filter_map(|code| Some((when(code)?.t, code)));
+        let (t, as_code) = known.min_by_key(|(t, _)| *t)?;
         Some(Learned {
-            t: noticed.t,
+            t,
             code: code.clone(),
             change,
+            of: (as_code.clone(), of),
         })
     }
 
@@ -296,11 +319,7 @@ impl<'a> News<'a> {
     /// When the coder coded a unit, and when they last looked at it, which can be later. They knew
     /// what they had learned up to then. `None` if they have not coded it.
     pub fn seen(&self, unit: &UnitId) -> Option<(u64, u64)> {
-        let (regs, codes) = self.coded(unit)?;
-        let carried_over = (regs.coded.as_ref()).filter(|coded| coded.stamp() == codes.stamp());
-        let coded = carried_over.map_or(codes.t, |coded| coded.v);
-        let right = regs.checked.as_ref().filter(|c| c.v && c.t >= codes.t);
-        Some((coded, right.map_or(coded, |checked| checked.t)))
+        last_seen(self.coded(unit)?.0)
     }
 
     /// Whether anything about a unit is news since then.

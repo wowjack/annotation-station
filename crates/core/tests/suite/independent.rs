@@ -505,3 +505,30 @@ fn codes_that_came_with_the_data_are_somebody_elses() {
         2
     );
 }
+
+/// Whoever has not coded a unit does not learn from an answer whether there is a comment.
+#[test]
+fn nobody_answers_what_is_withheld() {
+    let mut c = team();
+    let answer = |to: &str, unit: &str| {
+        let on = json!({"kind": "unit", "unit": unit});
+        json!({"command": "add_comment", "on": on, "text": "Why?", "reply_to": to})
+    };
+    let refused = |c: &Copies, to: &str, unit: &str| {
+        let mut ana = c.s("ana").clone();
+        let command = command(c.fill(&answer(to, unit)));
+        ana.execute(command, 5000, entropy(3)).unwrap_err().message
+    };
+    let id = c.id("$two").to_owned();
+    assert!(refused(&c, "$two", "u2").contains("there is no comment"));
+    // The same as for one that there never was.
+    assert_eq!(
+        refused(&c, "$two", "u2").replace(&id, ""),
+        refused(&c, "m_0000000001", "u2").replace("m_0000000001", "")
+    );
+    // Her own she can answer, and the others' once she has coded the unit.
+    c.act("ana", &say("u2", "Hm", "own"));
+    c.act("ana", &answer("$own", "u2"));
+    c.act("ana", &codes("u2", &["$joy"]));
+    c.act("ana", &answer("$two", "u2"));
+}

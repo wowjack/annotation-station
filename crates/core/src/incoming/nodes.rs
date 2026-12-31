@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::LAST;
 use super::decisions::{About, Change, Choices, Decisions, Fate, New, Preset, Why};
-use super::reading::{Clashing, PARTS, Reading, Used, Values, has, link, since};
+use super::reading::{
+    Clashing, PARTS, Reading, Used, Uses, Values, has, last_changed, link, since,
+};
 use super::registers::{Docs, Relation};
 use crate::format::coder::{CodebookRegs, Part, Said};
 use crate::format::registers::Registers;
@@ -13,8 +15,8 @@ use crate::merge::{Decision, Effective, StateFlag};
 use crate::model::NodeKind;
 use crate::setup::name_key;
 
-/// How often the changes are gone through again because they do not fit together. After that, the
-/// rules of FORMATS §5.4 decide, which cancel moves and merges that cannot hold.
+/// How often the changes are gone through again because moves and merges do not fit together. After
+/// that, the rules of FORMATS §5.4 decide, which cancel those that cannot hold.
 const MAX_ROUNDS: usize = 50;
 
 /// What comes out of the nodes of a codebook.
@@ -103,9 +105,21 @@ impl Fit {
                 better.stay.insert(id.clone());
             }
         }
-        for (id, _) in state.nodes.iter().filter(|(_, n)| n.live) {
-            if has(&r.there, id) && !r.there.is_live(id) && !has(&r.here, id) {
-                better.buried.insert(id.clone());
+        let hidden = |id: &NodeId| has(&r.there, id) && !r.there.is_live(id) && !has(&r.here, id);
+        let live = state.nodes.iter().filter(|(_, n)| n.live);
+        let shows: Vec<&NodeId> = live.map(|(id, _)| id).filter(|id| hidden(id)).collect();
+        if !shows.is_empty() {
+            // What was merged into one of them would be the next to show, and so on.
+            let mut merged: BTreeMap<&NodeId, Vec<&NodeId>> = BTreeMap::new();
+            for (id, into) in &r.there.merged {
+                merged.entry(into).or_default().push(id);
+            }
+            let mut next = shows;
+            while let Some(id) = next.pop() {
+                if better.buried.insert(id.clone()) {
+                    let into = merged.get(id).into_iter().flatten().copied();
+                    next.extend(into.filter(|id| hidden(id)));
+                }
             }
         }
         for flag in &state.flags {
@@ -325,7 +339,7 @@ impl<'a> Round<'a> {
     }
 
     fn settle(&mut self, new: New) -> Fate {
-        let change = self.choices.settle(new, |_| false);
+        let change = self.choices.settle(new, |_| None);
         let fate = change.fate.clone();
         self.changes.push(change);
         fate
@@ -351,7 +365,8 @@ impl<'a> Round<'a> {
             let news = |id: &&NodeId| r.compare(id, Part::Deleted).relation.is_news();
             let nodes: Vec<&NodeId> = nodes.filter(news).collect();
             let by = Some(d.decided.clone());
-            self.deletion(&d.top, &nodes, by, self.since(&nodes, true));
+            let why = self.since(&nodes, true);
+            self.deletion(&d.top, &nodes, by, why);
         }
         for d in &r.here.trash {
             let nodes = d
@@ -363,22 +378,22 @@ impl<'a> Round<'a> {
                 compared.partition(|(_, c)| c.relation.is_news());
             if let Some((_, first)) = restored.first() {
                 let nodes: Vec<&NodeId> = restored.iter().map(|(id, _)| *id).collect();
-                self.deletion(&d.top, &nodes, first.by.clone(), None);
+                self.deletion(&d.top, &nodes, first.by.clone(), (None, 0));
                 continue;
             }
             // Only my copy deleted it. If the other one went on with it, not knowing, that has to
             // be decided again.
             let nodes = kept.iter().filter(|(_, c)| !c.they_know_mine);
             let nodes: Vec<&NodeId> = nodes.map(|(id, _)| *id).collect();
-            let why = self.since(&nodes, false);
+            let (why, _) = self.since(&nodes, false);
             if why.is_some() {
-                self.deletion(&d.top, &nodes, None, why);
+                self.deletion(&d.top, &nodes, None, (why, 0));
             }
         }
     }
 
-    /// What one copy did with nodes that the other deleted without knowing it.
-    fn since(&self, nodes: &[&NodeId], here: bool) -> Option<Why> {
+    /// What one copy did with nodes that the other deleted without knowing it, and when.
+    fn since(&self, nodes: &[&NodeId], here: bool) -> (Option<Why>, u64) {
         let [mine, theirs] = self.used;
         let (changed, used) = if here {
             (&self.r.changed_here, mine)
@@ -387,18 +402,18 @@ impl<'a> Round<'a> {
         };
         let codes = nodes.iter().filter_map(|id| id.as_code());
         let uses = codes.filter_map(|c| used.codes.get(&(self.r.book.clone(), c.clone())));
-        let changed = nodes.iter().filter(|id| changed.contains(**id));
-        since(changed.map(|id| (*id).clone()).collect(), uses.sum())
+        let changed = nodes.iter().filter_map(|id| changed.get_key_value(*id));
+        since(changed, uses.copied().fold(Uses::default(), Uses::and))
     }
 
     /// Nodes that one copy has deleted and the other has not. It has to be decided if there is a
-    /// reason `why`.
+    /// reason `why`, and again if my copy changed that since.
     fn deletion(
         &mut self,
         top: &NodeId,
         nodes: &[&NodeId],
         by: Option<Decision>,
-        why: Option<Why>,
+        (why, last): (Option<Why>, u64),
     ) {
         let first = nodes.iter().find(|id| **id == top).or(nodes.first());
         let Some(first) = first else { return };
@@ -406,7 +421,9 @@ impl<'a> Round<'a> {
         let since = self.r.compare(first, Part::Deleted).since;
         let fate = self.settle(New {
             out: self.r.closed,
-            ..New::of(self.about(first, Part::Deleted), by, since).asking(why)
+            ..New::of(self.about(first, Part::Deleted), by, since)
+                .and_since(last)
+                .asking(why)
         });
         for id in nodes {
             self.deleted.insert((*id).clone(), was != fate.taken());
@@ -433,6 +450,8 @@ impl<'a> Round<'a> {
             }
         }
         let mut matched: BTreeSet<NodeId> = BTreeSet::new();
+        // How mine are described as far as others that are the same say something else.
+        let mut described: BTreeMap<NodeId, String> = BTreeMap::new();
         for id in new {
             let Some(node) = there.node(&id) else {
                 continue;
@@ -452,9 +471,12 @@ impl<'a> Round<'a> {
             let twin = same_name.iter().find(|id| place_of(id) == place).copied();
             let theirs = &node.description;
             let described_differently = |mine: &NodeId| {
-                let mine = here.node(mine).map_or("", |n| n.description.as_str());
+                let text = here.node(mine).map_or("", |n| n.description.as_str());
+                let mine = described.get(mine).map_or(text, String::as_str);
                 !mine.is_empty() && !theirs.is_empty() && mine != theirs
             };
+            let changed = same_name.iter().map(|mine| last_changed(here, mine));
+            let last = changed.max().unwrap_or(0);
             let (preset, why) = match twin {
                 Some(twin) if described_differently(twin) => (
                     Preset::Describe(twin.clone(), theirs.clone()),
@@ -483,17 +505,21 @@ impl<'a> Round<'a> {
                 preset,
                 out: r.closed || stays_out,
                 why,
-                ..New::of(about, by, 0)
+                ..New::of(about, by, last)
             };
-            let mut change = self.choices.settle(new, |mine| {
-                mine.kind() == id.kind() && self.can_be_joined(mine)
-            });
+            let can_be = |mine: &NodeId| mine.kind() == id.kind() && self.can_be_joined(mine);
+            let mut change =
+                (self.choices).settle(new, |mine| can_be(mine).then(|| last_changed(here, mine)));
             if let Fate::Same { node, description } = &change.fate {
                 if description.is_none() && described_differently(node) {
                     change.why = Some(Why::OtherDescription { node: node.clone() });
                     change.ask = true;
                     change.fate = Fate::Open {};
                 } else {
+                    let text = description.as_ref().unwrap_or(theirs);
+                    if description.is_some() || !(text.is_empty() || described.contains_key(node)) {
+                        described.insert(node.clone(), text.clone());
+                    }
                     matched.insert(node.clone());
                 }
             }
@@ -509,15 +535,25 @@ impl<'a> Round<'a> {
     }
 
     fn find_twins(&mut self) {
-        let mut same: BTreeMap<&NodeId, (BTreeSet<&NodeId>, Option<&String>)> = BTreeMap::new();
+        // The description that was decided last counts, if several were.
+        type Same<'a> = (BTreeSet<&'a NodeId>, Option<(Option<usize>, &'a String)>);
+        let mut same: BTreeMap<&NodeId, Same> = BTreeMap::new();
         for (new, fate) in &self.fates {
             if let Fate::Same { node, description } = fate {
                 let (all, text) = same.entry(node).or_default();
                 all.extend([node, new]);
-                *text = text.or(description.as_ref());
+                let decided = self.choices.place(&About::NewNode {
+                    codebook: self.r.book.clone(),
+                    node: new.clone(),
+                });
+                let this = description.as_ref().map(|text| (decided, text));
+                *text = this
+                    .filter(|(at, _)| text.is_none_or(|(last, _)| *at > last))
+                    .or(*text);
             }
         }
-        let twins = same.into_iter().filter_map(|(mine, (all, description))| {
+        let twins = same.into_iter().filter_map(|(mine, (all, text))| {
+            let description = text.map(|(_, text)| text);
             let mut all = all.into_iter().cloned();
             let twins = Twins {
                 stays: all.next()?,
@@ -589,9 +625,13 @@ impl<'a> Round<'a> {
             (None, Relation::Both) => Some(Why::BothChanged {}),
             _ => None,
         };
+        let clashing = self.fit.clashing.get(&key).into_iter().flatten();
+        let moved = clashing.map(|other| last_changed(&r.here, other)).max();
         let fate = self.settle(New {
             out: r.closed || stays_out,
-            ..New::of(self.about(id, part), compared.by, compared.since).asking(why)
+            ..New::of(self.about(id, part), compared.by, compared.since)
+                .and_since(moved.unwrap_or(0))
+                .asking(why)
         });
         match (fate, part) {
             (Fate::Take {}, _) => theirs(),

@@ -65,21 +65,32 @@ struct Prepared<'a> {
     filter: &'a Filter,
     /// For `has_code`: the codes that count, a merged one as its target.
     codes: BTreeSet<CodeId>,
+    /// For `text`: what to look for; `None` if nothing can have it.
+    needle: Option<String>,
 }
 
 fn prepare<'a>(filter: &'a Filter, eff: &Effective) -> Prepared<'a> {
     let codes = match filter {
         Filter::HasCode { code, .. } => match code {
             NodeId::Code(c) => eff.resolve(c).cloned().into_iter().collect(),
+            // What is in a merged group shows in the other one.
             NodeId::Group(_) => eff
-                .beneath(code)
+                .beneath(eff.followed(code))
                 .iter()
                 .filter_map(|n| n.as_code().cloned())
                 .collect(),
         },
         _ => BTreeSet::new(),
     };
-    Prepared { filter, codes }
+    let needle = match filter {
+        Filter::Text { query } if !query.contains('\0') => Some(query.to_lowercase()),
+        _ => None,
+    };
+    Prepared {
+        filter,
+        codes,
+        needle,
+    }
 }
 
 /// Whether one of the codings of `by` on a unit passes `test`; `None` if there is no such
@@ -134,7 +145,8 @@ fn matches(prepared: &Prepared, index: usize, unit: &Unit, ctx: &Context) -> boo
     match prepared.filter {
         Filter::FieldIs { field, values } => (ctx.dataset.field_index(field))
             .is_some_and(|f| values.iter().any(|v| v == unit.value(f))),
-        Filter::Text { query } => contains(ctx, index, query),
+        Filter::Text { .. } => (prepared.needle.as_ref().zip(ctx.search_text.get(index)))
+            .is_some_and(|(needle, text)| text.contains(needle)),
         Filter::Coded { by, coded: wanted } => coded(ctx, by, id) == Some(*wanted),
         Filter::NothingApplies { by } => any_coding(ctx, by, id, BTreeSet::is_empty) == Some(true),
         Filter::HasCode { by, has, .. } => {
@@ -207,16 +219,6 @@ pub fn describe(filter: &Filter, state: &Effective, me: Option<&CoderId>) -> Str
         Filter::OtherCodebook { by } => format!("coded by {} with another codebook", name(by)),
         Filter::ToRecheck {} => "to re-check".into(),
     }
-}
-
-fn contains(ctx: &Context, unit: usize, query: &str) -> bool {
-    if query.contains('\0') {
-        return false;
-    }
-    let needle = query.to_lowercase();
-    ctx.search_text
-        .get(unit)
-        .is_some_and(|text| text.contains(&needle))
 }
 
 enum OrderKey {

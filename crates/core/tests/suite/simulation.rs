@@ -3,17 +3,17 @@
 
 use std::collections::BTreeMap;
 
+use crate::common::entropy;
 use crate::common::merging::{
     Decided, assert_alike, assert_nothing, assert_nothing_came_in, assert_same, assert_shown,
     decide, decided, elsewhere, file, finish, incoming, kinds, leave_everything, leave_open, nodes,
     once_upon_a_time, opened, put_away, seen, story, take_in, tell,
 };
-use crate::common::random::{Seed, all_nodes, command_for, group, pick, project, seed};
-use crate::common::{batch, entropy};
+use crate::common::random::{Seed, all_nodes, batch_of, command_for, group, pick, project, seed};
 use annotation_station_core::data::Data;
 use annotation_station_core::format::coder::{CodebookRegs, Said};
 use annotation_station_core::ids::{CodebookId, CoderId};
-use annotation_station_core::incoming::{About, Choice, Fate, Which, Why};
+use annotation_station_core::incoming::{About, Choice, Fate, Incoming, Which, Why};
 use annotation_station_core::model::Reg;
 use annotation_station_core::project::Project;
 use annotation_station_core::session::{Identity, Session};
@@ -27,19 +27,28 @@ const NAMES: [&str; COPIES] = ["Ann", "Bob", "Cat", "Ann"];
 #[derive(Debug, Clone)]
 enum Step {
     Do(usize, Seed),
+    /// Looks through a codebook, which one does not have to code with.
+    Look(usize, Option<u8>),
     /// Adds units to their copy.
     Add(usize, u64),
     /// Takes in the file of another, as it is now.
     Merge(usize, usize, Decided),
+    /// Begins to, notes something, and finishes only after more work of their own.
+    MergeLater(usize, usize, Decided, Vec<Seed>, Decided),
 }
 
 fn steps() -> impl Strategy<Value = Vec<Step>> {
     let who = || 0..COPIES;
     let step = prop_oneof![
         12 => (who(), seed()).prop_map(|(who, seed)| Step::Do(who, seed)),
+        1 => (who(), prop::option::of(any::<u8>())).prop_map(|(who, n)| Step::Look(who, n)),
         1 => (who(), 3u64..5).prop_map(|(who, n)| Step::Add(who, n)),
         3 => (who(), 1..COPIES, decided())
             .prop_map(|(who, other, d)| Step::Merge(who, (who + other) % COPIES, d)),
+        1 => (who(), 1..COPIES, decided(), prop::collection::vec(seed(), 0..4), decided())
+            .prop_map(|(who, other, d, seeds, rest)| {
+                Step::MergeLater(who, (who + other) % COPIES, d, seeds, rest)
+            }),
     ];
     prop::collection::vec(step, 1..40)
 }
@@ -47,8 +56,7 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
 /// The same copy with another batch: some of its units are there already.
 fn with_batch(s: &Session, n: u64, now: u64) -> Option<Session> {
     let units = [["u1", "u5"], ["u5", "u6"]][n as usize % 2];
-    let rows = units.map(|u| (u.to_owned(), vec![format!("{u} in {n}")]));
-    let added = batch(n, &["text"], rows.into_iter());
+    let added = batch_of(n, &units);
     if s.project().data.batch(&added.id).is_some() {
         return None;
     }
@@ -102,6 +110,27 @@ fn people() -> Vec<Session> {
     vec![ann, join(NAMES[1], 2), join(NAMES[2], 3), other]
 }
 
+/// Does what a seed says, if that is possible.
+fn act(s: &mut Session, seed: &Seed, now: u64, chance: [u8; 16]) {
+    if let Some(cmd) = command_for(seed, s)
+        && let Ok(done) = s.execute(cmd.clone(), now, chance)
+        && done.affected > 0
+    {
+        let me = s.identity().unwrap();
+        let json = serde_json::to_string(&cmd).unwrap();
+        let created = done.created.join(" ");
+        tell(format!("{me} at {}: {json} {created}", s.clock()));
+    }
+}
+
+/// The notes of whoever is at `s`, on what can have one in the copy that comes in.
+fn note(taken: &mut Incoming, text: &str) {
+    let on = taken.changes().find_map(|c| taken.detail(&c.change)?.on);
+    if let Some(on) = on {
+        taken.note(on, text.to_owned()).unwrap();
+    }
+}
+
 /// Runs the steps, and `check` after each merge: with the copy of whoever took in another one,
 /// with what it was before, and with the other copy.
 fn run(steps: &[Step], mut check: impl FnMut(&Session, &Session, &Session)) -> Vec<Session> {
@@ -111,19 +140,11 @@ fn run(steps: &[Step], mut check: impl FnMut(&Session, &Session, &Session)) -> V
         let now = 100 + i as u64 % 3; // clocks that barely move
         let chance = entropy(1000 + i as u64);
         match step {
-            Step::Do(who, seed) => {
-                if let Some(cmd) = command_for(seed, all[*who].effective())
-                    && let Ok(done) = all[*who].execute(cmd.clone(), now, chance)
-                    && done.affected > 0
-                {
-                    let json = serde_json::to_string(&cmd).unwrap();
-                    let created = done.created.join(" ");
-                    tell(format!(
-                        "{} at {}: {json} {created}",
-                        NAMES[*who],
-                        all[*who].clock()
-                    ));
-                }
+            Step::Do(who, seed) => act(&mut all[*who], seed, now, chance),
+            Step::Look(who, which) => {
+                let books: Vec<CodebookId> = all[*who].effective().books.keys().cloned().collect();
+                let which = which.and_then(|n| pick(&books, n));
+                drop(all[*who].set_viewing(which)); // not through one that nobody has defined
             }
             Step::Add(who, n) => {
                 if let Some(s) = with_batch(&all[*who], *n, now) {
@@ -135,6 +156,36 @@ fn run(steps: &[Step], mut check: impl FnMut(&Session, &Session, &Session)) -> V
                 let mut taken = incoming(&before, &file(&all[*from]));
                 decide(&mut taken, &nodes(&before), decided);
                 finish(&mut all[*who], &taken, now);
+                check(&all[*who], &before, &all[*from]);
+            }
+            Step::MergeLater(who, from, decided, seeds, rest) => {
+                let file = file(&all[*from]);
+                let mut begun = incoming(&all[*who], &file);
+                decide(&mut begun, &nodes(&all[*who]), decided);
+                note(&mut begun, "Later");
+                // They are kept as text until then.
+                let kept = serde_json::to_string(begun.decisions()).unwrap();
+                tell(format!("{} keeps {kept}", all[*who].identity().unwrap()));
+                for (n, seed) in seeds.iter().enumerate() {
+                    act(
+                        &mut all[*who],
+                        seed,
+                        now,
+                        entropy(2000 + 10 * i as u64 + n as u64),
+                    );
+                }
+                let before = all[*who].clone();
+                let kept = serde_json::from_str(&kept).unwrap();
+                let mut taken = Incoming::open(&before, &file, kept).unwrap();
+                decide(&mut taken, &nodes(&before), rest);
+                finish(&mut all[*who], &taken, now);
+                let written = &all[*who].own_document().unwrap();
+                for note in &taken.decisions().notes {
+                    let mut comments = written.comments_on().filter(|(on, _)| on == &note.on);
+                    let there =
+                        comments.any(|(_, all)| all.values().any(|c| c.v.text == note.text));
+                    assert!(there, "{note:?} is lost after\n{}", story());
+                }
                 check(&all[*who], &before, &all[*from]);
             }
         }
@@ -152,6 +203,19 @@ proptest! {
             decide(&mut taken, &nodes(other), &decided);
             finish(&mut after, &taken, 500);
             assert_shown(&taken, other, &after);
+        });
+    }
+
+    /// What is said to be new for whoever has the other copy is what they are shown.
+    #[test]
+    fn what_the_other_copy_does_not_know_is_what_is_new_there(steps in steps()) {
+        run(&steps, |s, _, other| {
+            for (mine, theirs) in [(s, other), (other, s)] {
+                let unseen = incoming(mine, &file(theirs)).unseen();
+                let there = incoming(theirs, &file(mine));
+                let new: Vec<_> = there.changes().map(|c| serde_json::to_string(c).unwrap()).collect();
+                assert_eq!(unseen, new.len(), "{}\nafter\n{}", new.join("\n"), story());
+            }
         });
     }
 
@@ -209,7 +273,10 @@ proptest! {
             // A coder or an import makes none if everything in it is left out piece by piece.
             let whole = |about: &About| matches!(about, About::Coder { .. } | About::Batch { .. });
             let changes = taken.changes().filter(|c| c.fate != Fate::Shown {});
-            let changes = changes.map(|c| c.change.clone()).filter(|about| !whole(about));
+            // Nor is it said of what is withheld from me that it makes none: that would tell of it.
+            let withheld = |about: &About| taken.detail(about).unwrap().withheld;
+            let changes = changes.map(|c| c.change.clone());
+            let changes = changes.filter(|about| !whole(about) && !withheld(about));
             let changes: Vec<_> = changes.collect();
             let Some(change) = pick(&changes, which) else { return };
             let mut contradict = false;
@@ -243,7 +310,7 @@ proptest! {
             other.set_identity(dan, 500, entropy(4)).unwrap();
             for (i, step) in steps.iter().enumerate() {
                 if let Step::Do(_, seed) = step
-                    && let Some(cmd) = command_for(seed, other.effective())
+                    && let Some(cmd) = command_for(seed, &other)
                 {
                     drop(other.execute(cmd, 500, entropy(5000 + i as u64)));
                 }

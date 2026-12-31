@@ -1,12 +1,12 @@
 //! Codebooks as a whole: making, naming, locking, deleting, using and merging them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Plan, unlocked};
+use super::{Plan, nodes, unlocked};
 use crate::codebooks::{self, MergeChoice};
 use crate::error::{CoreError, Result};
-use crate::format::coder::{CodeSet, Part, Said};
-use crate::ids::{CodebookId, NodeId};
+use crate::format::coder::{CodeSet, Said};
+use crate::ids::{CodebookId, GroupId, NodeId};
 use crate::merge::Effective;
 use crate::model::{MAX_NODE_NAME, Reg, check_text};
 use crate::recheck;
@@ -30,22 +30,29 @@ pub(super) fn create(name: &str, from: Option<&CodebookId>, p: &mut Plan) -> Res
 /// registers, so the copy shows what `from` shows and later merges can tell what changed.
 fn copy(from: &Effective, p: &mut Plan) {
     let kept = |id: &NodeId| from.node(id).is_some_and(|n| !n.deleted && !n.placeholder);
+    let mut put: BTreeSet<Option<GroupId>> = BTreeSet::new();
     for (id, regs) in from.regs.iter().filter(|(id, _)| kept(id)) {
-        let mut regs = regs.clone();
-        regs.remove(&Part::Deleted);
-        p.copy(id.clone(), regs);
-        // A node whose parent is not copied, or does not count, is put where it is shown.
-        let Some(node) = from.node(id) else { continue };
-        if let Some(Some(group)) = &node.parent_value {
-            let written = NodeId::Group(group.clone());
-            let counts = from.followed(&written).as_group() == node.parent.as_ref();
-            if !counts || !kept(&written) {
-                p.node(id, Said::Parent(node.displayed_parent.clone()));
+        p.copy(id.clone(), codebooks::copied(regs));
+        // A node whose parent is not copied, or does not count, is put where it is shown, and a
+        // merge that does not count is none.
+        for said in codebooks::loose_ends(from, id) {
+            if let Said::Parent(group) = &said {
+                put.insert(group.clone());
             }
+            p.node(id, said);
         }
     }
     let c = p.at.copy;
     p.book().root_children = from.root_order.clone().map(|order| Reg { c, ..order });
+    // By their new stamps these would come after everything else that is not in the order.
+    for group in put {
+        let shown = group.as_ref().map(|group| {
+            let group = NodeId::Group(group.clone());
+            from.followed(&group).clone()
+        });
+        let shown = shown.as_ref().and_then(NodeId::as_group);
+        nodes::list(p, group.as_ref(), from.children(shown).to_vec());
+    }
 }
 
 pub(super) fn rename(codebook: &CodebookId, name: &str, p: &mut Plan) -> Result<()> {
@@ -118,10 +125,8 @@ pub(super) fn switch_to(codebook: &CodebookId, p: &mut Plan) -> Result<()> {
             let coding = Some(CodeSet(moved.codes));
             p.mine.code(unit, codebook, coding, p.at);
             // To write it with the other codebook is not to look at it.
-            let seen = news.as_ref().and_then(|news| {
-                let (_, seen) = news.seen(unit)?;
-                news.is_any(unit, seen).then_some(seen)
-            });
+            let seen = news.as_ref().and_then(|news| Some(news.seen(unit)?.1));
+            let seen = seen.filter(|seen| recheck::learned_since(p.before, unit, *seen));
             if let Some(t) = seen {
                 p.mine.unit_mut(unit).coded = p.now(t);
             }
@@ -142,15 +147,8 @@ pub(super) fn merge(
     choices: &[MergeChoice],
     p: &mut Plan,
 ) -> Result<()> {
-    p.effective().kept_book(a)?;
-    p.effective().kept_book(b)?;
-    if a == b {
-        return Err(CoreError::invalid_request(
-            "a codebook cannot be merged with itself",
-        ));
-    }
+    let since = codebooks::can_be_merged(p.effective(), a, b)?;
     codebook_name(name)?;
-    let since = codebooks::parted(&p.effective().books, a, b);
     let merged = codebooks::merge(&p.state(a), &p.state(b), since, choices)?;
     if !merged.conflicts.is_empty() {
         return Err(CoreError::invalid_request(format!(

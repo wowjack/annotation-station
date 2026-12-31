@@ -58,6 +58,7 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
     let theirs = rulings(&basis.copies.theirs, &|id| there.contains(id));
     let mut before = rulings(&Docs::new(), &|id| here.contains(id) && there.contains(id));
     let now = as_it_is(basis);
+    let as_here = Rulings::of(&basis.copies.mine.values().collect::<Vec<_>>());
     let mut all = rulings(&basis.copies.joined, &|_| true);
 
     for unit in &basis.units {
@@ -86,7 +87,14 @@ pub(super) fn weigh(basis: &Basis, choices: &Choices, out: &mut Outcome) {
                 let by = ruled.map(Win::decided).or_else(|| t.and_then(added));
                 let about = About::Unit { unit: unit.clone() };
                 let both = relation == Relation::Both;
+                // My copy also changes it by adding units, or by leaving out such an import.
+                let batches = data.batches().iter().filter(|b| here.contains(&b.id));
+                let changed = batches.filter(|b| b.dataset.unit(unit).is_some()).map(|b| {
+                    let ruled = as_here.batches.get(&b.id).map_or(0, |ruling| ruling.t);
+                    ruled.max(b.added)
+                });
                 let new = New::of(about, by, two.mine.as_ref().map_or(0, |w| w.t))
+                    .and_since(changed.max().unwrap_or(0))
                     .asking(both.then_some(Why::BothChanged {}));
                 let ids = [version(&before), m, t].map(|b| b.map(|b| b.id.clone()));
                 out.versions.insert(unit.clone(), ids);
@@ -150,9 +158,26 @@ fn batches(basis: &Basis, choices: &Choices, out: &mut Outcome) -> BTreeMap<Batc
 
 /// What counts in my copy, where the batches that only the other one has do not.
 pub(super) fn as_it_is(basis: &Basis) -> Rulings {
-    let mut rulings = Rulings::of(&basis.copies.mine.values().collect::<Vec<_>>());
-    for id in basis.batches_there.difference(&basis.batches_here) {
-        rulings.batches.insert(id.clone(), ruling(basis, false));
+    let only_there = basis.batches_there.difference(&basis.batches_here);
+    without(basis, &basis.copies.mine, only_there)
+}
+
+/// The same in the other copy.
+pub(super) fn as_it_is_there(basis: &Basis) -> Rulings {
+    let only_here = basis.batches_here.difference(&basis.batches_there);
+    without(basis, &basis.copies.theirs, only_here)
+}
+
+/// What these documents say counts, if there are none of some batches.
+fn without<'a>(basis: &Basis, docs: &Docs, batches: impl Iterator<Item = &'a BatchId>) -> Rulings {
+    let mut rulings = Rulings::of(&docs.values().collect::<Vec<_>>());
+    for id in batches {
+        // They never counted, so they were not left out after others.
+        let never = Won {
+            t: 0,
+            ..ruling(basis, false)
+        };
+        rulings.batches.insert(id.clone(), never);
     }
     rulings
 }

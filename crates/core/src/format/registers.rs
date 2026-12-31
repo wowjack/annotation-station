@@ -138,6 +138,28 @@ registers! {
     }
 }
 
+impl CodebookRegs {
+    /// Whether nothing is said about the codebook.
+    pub fn is_empty(&self) -> bool {
+        let Self {
+            name,
+            from,
+            deleted,
+            locked,
+            root_children,
+            nodes,
+            consensus,
+        } = self;
+        name.is_none()
+            && from.is_none()
+            && deleted.is_none()
+            && locked.is_none()
+            && root_children.is_none()
+            && nodes.values().all(|regs| regs.0.is_empty())
+            && consensus.is_empty()
+    }
+}
+
 impl UnitRegs {
     /// The stamps of the codes and of the flag, as far as they say anything.
     pub fn sayings(&self) -> impl Iterator<Item = u64> {
