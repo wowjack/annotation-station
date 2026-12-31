@@ -40,8 +40,8 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just clean` | Remove build outputs and `web/node_modules` |
 
 CI (`.github/workflows/ci.yml`) runs `nix develop --command just check` on every pull request and
-push, so a green `just check` locally means a green CI run. For a push to `main`, `deploy.yml` runs
-it, and publishes the app only if it passes. When a browser test fails in CI, its log has the text of
+every push to another branch than `main`, so a green `just check` locally means a green CI run. A push
+to `main` is published without it (`deploy.yml`), so run `just check` before pushing there. When a browser test fails in CI, its log has the text of
 every page, and the run keeps a picture of the first one for a week, under "Artifacts".
 
 A separate workflow (`audit.yml`) runs `just audit`, also every Monday. When it fails,

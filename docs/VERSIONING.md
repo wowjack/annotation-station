@@ -4,7 +4,7 @@ Annotation Station follows [semantic versioning](https://semver.org): `MAJOR.MIN
 is kept in two places that must agree: `version` in `[workspace.package]` of `Cargo.toml` and in
 `web/package.json` (a web unit test checks this). Home and Project info show it.
 
-Every push to `main` that passes all checks is deployed, and a reload always fetches the newest app,
+Every push to `main` is deployed, and a reload always fetches the newest app,
 so everyone who reloads works with the same version. What a version number tells is what a release
 means for the projects that people have. These live on in `.zip` files and in each browser's storage,
 long after the version that made them.

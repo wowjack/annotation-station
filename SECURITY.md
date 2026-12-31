@@ -54,15 +54,16 @@ deliberate decision by the project owner; app-level encryption is listed as futu
   `crates/core/ARCHITECTURE.md` §16. Adding one requires a written justification there.
 - `Cargo.lock` and `package-lock.json` are committed. Every build and test uses them exactly
   (`cargo --locked`, `npm ci`) and fails if they do not fit the manifests.
-- What is published was built after `just check` passed on the same commit, without anything from
-  the cache that the checks use. The jobs of the workflows get the permissions they need and no
-  more, and the actions they use are pinned to commits.
+- What is published is built without anything from the cache that the checks use. Nothing enforces
+  that `just check` passed on that commit: whoever pushes to `main` runs it first. The jobs of the
+  workflows get the permissions they need and no more, and the actions they use are pinned to
+  commits.
 - `just audit` (`cargo audit`, `npm audit`) runs on every push and every Monday. Known
   vulnerabilities and withdrawn crates fail it.
 - shadcn-svelte components are copied into the repository and reviewed like any other
   source.
 - The toolchain comes from the pinned Nix flake.
-- Recommended repository settings: protect `main`, require CI to pass, restrict who can
+- Recommended repository settings: protect `main`, restrict who can push to it and who can
   change workflows and Pages settings.
 
 ## 6. Requirements for implementers

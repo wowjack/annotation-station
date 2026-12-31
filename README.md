@@ -74,7 +74,7 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 
 ## Deployment
 
-Every push to `main` that passes `just check` is published to GitHub Pages
-(`.github/workflows/deploy.yml`).
+Every push to `main` is published to GitHub Pages (`.github/workflows/deploy.yml`). No checks run
+there, so run `just check` before pushing.
 Version numbers, what each kind of release may change and how to release:
 [`docs/VERSIONING.md`](docs/VERSIONING.md).

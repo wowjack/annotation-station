@@ -251,8 +251,8 @@ GitHub Actions, using the flake for the environment:
 - `ci.yml` on every pull request and every push to another branch than `main`:
   `nix develop -c just check`. The pictures of failed browser tests are kept for a week.
 - `audit.yml` on every push and pull request, and every Monday: `nix develop -c just audit`.
-- `deploy.yml` on every push to `main`: runs `ci.yml`, and only if that passes, `just build`, and
-  publishes `web/dist` to GitHub Pages.
+- `deploy.yml` on every push to `main`: `just build`, and publishes `web/dist` to GitHub Pages. It
+  runs no checks, so `just check` is to be run before pushing.
 
 Vite's `base` is the repository path. Assets are content-hashed; `index.html` is not, so
 a reload always fetches the current app. There is no service worker.

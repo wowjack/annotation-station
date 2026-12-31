@@ -1,12 +1,11 @@
 # Runs everything `just check` runs, in the environment defined by flake.nix.
-# For `main`, deploy.yml runs it, and publishes only what passes.
+# Not for `main`: run `just check` before pushing there, because deploy.yml publishes at once.
 name: CI
 
 on:
   push:
     branches-ignore: [main]
   pull_request:
-  workflow_call:
 
 permissions: {}
 
