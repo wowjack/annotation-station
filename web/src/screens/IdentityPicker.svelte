@@ -122,7 +122,7 @@
 			<Problem text={error} />
 			<div class="flex gap-3">
 				<Button type="submit" disabled={!ready}>Continue</Button>
-				<Button type="button" variant="ghost" onclick={onCancel}>Cancel</Button>
+				<Button type="button" variant="ghost" onclick={onCancel} disabled={busy}>Cancel</Button>
 			</div>
 		</form>
 	</Section>

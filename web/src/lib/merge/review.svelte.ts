@@ -13,6 +13,7 @@ import type {
 	MergeItem,
 	Which,
 } from "$lib/core/types";
+import { messageOf } from "$lib/errors";
 import { entropy, now } from "$lib/session/entropy";
 import { type Coders, outcome } from "./words";
 
@@ -22,6 +23,8 @@ const same = (a: About | null, b: About) => JSON.stringify(a) === JSON.stringify
 
 export class Review {
 	private revision = $state(0);
+	/** How often something was decided. */
+	decided = $state(0);
 	/** Which list is shown, and which page of it. */
 	filter = $state.raw<MergeFilter>({ show: "everything", section: null, by: null });
 	private page = $state(0);
@@ -126,7 +129,7 @@ export class Review {
 		}
 	}
 
-	private decided(): void {
+	private changed(): void {
 		// Whatever becomes of the list, one stays at the same place in it.
 		if (this.item) this.at = { about: this.item.about, index: this.index };
 		this.revision += 1;
@@ -136,12 +139,22 @@ export class Review {
 	private put(which: Which[], choice: IncomingChoice | null): void {
 		if (which.length === 0 || this.freed) return;
 		this.incoming.decide(which, choice);
-		this.decided();
+		this.decided += 1;
+		this.changed();
 	}
 
 	/** Decides about one change. */
 	decide(change: About, choice: IncomingChoice): void {
 		this.put([{ which: "one", change }], choice);
+	}
+
+	/**
+	 * Writes a name or description anew. One that cannot be, such as an empty name, decides nothing:
+	 * without taking back what was decided before, that would still count.
+	 */
+	write(change: About, text: string): void {
+		if (!this.freed) this.incoming.decide([{ which: "one", change }], null);
+		this.decide(change, { choice: "write", text });
 	}
 
 	/** Takes in or leaves out everything that is new about one thing. */
@@ -165,12 +178,19 @@ export class Review {
 		this.put([{ which: "all", section, by, asked: show === "to_decide" }], { choice });
 	}
 
-	/** Says something about a unit, code or group; an empty text takes it back. */
-	note(on: CommentedOn, text: string): void {
-		// The field can lose the focus because it goes away.
-		if (this.freed) return;
-		this.incoming.note(on, text);
-		this.decided();
+	/**
+	 * Says something about a unit, code or group; an empty text takes it back. If that is refused,
+	 * it returns why, and what was said before stays.
+	 */
+	note(on: CommentedOn, text: string): string | null {
+		if (this.freed) return null;
+		try {
+			this.incoming.note(on, text);
+		} catch (e) {
+			return messageOf(e);
+		}
+		this.changed();
+		return null;
 	}
 
 	/** The project that comes out. */

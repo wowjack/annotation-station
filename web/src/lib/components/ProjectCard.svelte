@@ -34,10 +34,15 @@
 	/** Not before it has been read: below it says why if it cannot be. */
 	let openable = $state(false);
 	$effect(() => {
+		let wanted = true;
+		openable = false;
 		details.then(
-			() => (openable = true),
-			() => (openable = false),
+			() => (openable = wanted),
+			() => {},
 		);
+		return () => {
+			wanted = false;
+		};
 	});
 
 	/** Whole percent, where 0 % and 100 % mean none and all. */

@@ -2,6 +2,7 @@
 (labels, roles, names, contrast) and works by keyboard. Automated rules find
 only part of what can be wrong; TESTING.md says what else to try by hand."""
 
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -16,7 +17,10 @@ from helpers import (
     add_node,
     agree,
     apply,
+    attribute,
+    bring_in,
     changed_setup,
+    choose_coder,
     choose_layout,
     code,
     create_project,
@@ -24,6 +28,7 @@ from helpers import (
     edit,
     filter_menu,
     finish_merge,
+    fixture_files,
     independently,
     leave,
     node_action,
@@ -37,8 +42,10 @@ from helpers import (
     show_code,
     switch_to,
     take_up,
+    zipped,
+    zipped_fixture,
 )
-from merge_screen import show
+from merge_screen import DAMAGE, show
 
 ROOT = Path(__file__).parents[1]
 AXE = (ROOT / "web/node_modules/axe-core/axe.min.js").read_text()
@@ -498,3 +505,209 @@ def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
             page.get_by_role("button", name=panel, exact=True).click()
             audit.check(f"{theme}: {panel}")
             page.get_by_role("button", name=panel, exact=True).click()
+
+
+# Lets the core trap when the page says so, like a bug in it would.
+TRAP = """(() => {
+  const { instantiate, instantiateStreaming } = WebAssembly;
+  const wrap = ({ instance, module }) => {
+    const exports = {};
+    for (const [name, value] of Object.entries(instance.exports))
+      exports[name] = typeof value !== "function" ? value : (...given) => {
+        if (window.__trap && !name.startsWith("__")) throw new WebAssembly.RuntimeError("a trap");
+        return value(...given);
+      };
+    return { instance: { exports }, module };
+  };
+  WebAssembly.instantiateStreaming = async (...given) =>
+    wrap(await instantiateStreaming(...given));
+  WebAssembly.instantiate = async (...given) => wrap(await instantiate(...given));
+})()"""
+
+
+def summary(page: Page) -> None:
+    page.get_by_role("button", name="Summary", exact=True).click()
+
+
+def search(page: Page) -> None:
+    page.get_by_label("Search", exact=True).fill("loop")
+
+
+def add_code(page: Page) -> None:
+    page.get_by_role("button", name="+ Code").click()
+    page.get_by_label("Name", exact=True).fill("Fear")
+    page.get_by_role("button", name="Create").click()
+
+
+@pytest.mark.expects_violations  # the app logs why it stopped
+@pytest.mark.skip_browser("webkit")  # its stand-in for storage does not survive a reload
+@pytest.mark.parametrize("does", [summary, search, add_code])
+def test_the_app_stops_when_the_core_does(
+    audit: Audit, page: Page, app_url: str, does: Callable[[Page], None]
+) -> None:
+    page.add_init_script(TRAP)
+    create_project(page, app_url)
+    add_node(page, "code", "Joy")
+    saved(page)
+    page.evaluate("window.__trap = true")
+    does(page)
+    stopped = page.get_by_role("alertdialog", name="Annotation Station stopped")
+    expect(stopped).to_contain_text("a trap")
+    audit.check("stopped")
+    stopped.get_by_role("button", name="Reload").click()
+    page.get_by_role("button", name="Open reflections").click()
+    choose_coder(page, "Alex")
+    expect(page.get_by_test_id("node")).to_have_count(1)
+
+
+def test_what_is_said_about_the_project(audit: Audit, page: Page, app_url: str) -> None:
+    """A clock that is ahead, and codes and groups that do not fit together."""
+    files = fixture_files()
+    ana, bo = (json.loads(files[f"coders/{who}.json"]) for who in ["ana-0001", "bo-0002"])
+    later = page.evaluate("Date.now()") + 50 * 3_600_000
+    nodes = ana["codebooks"]["b_0000000000"]["nodes"]
+    nodes["g_0000000001"]["parent"] = {"t": later, "v": "g_0000000003"}
+    nodes["c_0000000004"]["parent"] = {"t": later, "v": "g_0000000099"}
+    nodes["c_0000000003"]["name"] = {"t": later, "v": "Joy"}
+    moved = {"g_0000000003": {"parent": {"t": later + 1, "v": "g_0000000001"}}}
+    bo["codebooks"] = {"b_0000000000": {"nodes": moved}}
+    files["coders/ana-0001.json"] = json.dumps(ana).encode()
+    files["coders/bo-0002.json"] = json.dumps(bo).encode()
+    bring_in(page, app_url, zipped("study.zip", files))
+    choose_coder(page, "Ana")
+    expect(page.get_by_text("computer is about 50 hours ahead")).to_have_count(2)
+    for problem in ["moved back", "no group", "unknown", "duplicate"]:
+        expect(page.get_by_test_id("node").get_by_text(problem).first).to_be_visible()
+    audit.check("clocks and problems in the codebook")
+
+
+def test_dialogs_of_the_home_screen(audit: Audit, page: Page, app_url: str) -> None:
+    page.goto(app_url)
+    page.get_by_role("button", name="New project").click()
+    page.set_input_files("#source-file", FIXTURES / "reflections.csv")
+    page.get_by_label("Your name").fill("Alex")
+    page.get_by_role("button", name="Create project").click()
+    expect(page.get_by_role("dialog", name="Save the new project")).to_be_visible()
+    audit.check("save the new project")
+    page.get_by_role("button", name="Later").click()
+    saved(page)
+    leave(page)
+    # Asking the page is what the browser does before the tab is closed.
+    asks = "!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"
+    expect(page.get_by_test_id("project")).to_contain_text("changes not downloaded")
+    assert page.evaluate(asks) is True
+    page.get_by_role("button", name="Remove reflections from this browser").click()
+    expect(page.get_by_role("dialog").get_by_role("alert")).to_be_visible()
+    audit.check("removing a project")
+    with page.expect_download():
+        page.get_by_role("button", name="Download the project").click()
+    expect(page.get_by_test_id("project")).not_to_contain_text("changes not downloaded")
+    assert page.evaluate(asks) is False
+
+    # What is left when the browser is closed while a project is stored for the first time.
+    page.evaluate("""async () => {
+      const root = await navigator.storage.getDirectory();
+      const projects = await root.getDirectoryHandle("projects");
+      await projects.getDirectoryHandle("p_0000000009", { create: true });
+    }""")
+    open_fixture(page, app_url)
+    leave(page)
+    unfinished = page.get_by_test_id("project").filter(has_text="Unfinished copy (p_0000000009)")
+    expect(unfinished).to_be_visible()
+    expect(unfinished.get_by_role("button", name="Open")).to_have_count(0)
+    audit.check("an unfinished copy")
+    unfinished.get_by_role("button", name="Remove").click()
+    page.get_by_role("dialog").get_by_role("button", name="Remove", exact=True).click()
+    expect(unfinished).to_have_count(0)
+
+
+def values(choice: Locator) -> list[str]:
+    return choice.locator("option").evaluate_all("els => els.map(e => e.value)")
+
+
+def test_more_than_one_codebook(audit: Audit, page: Page, app_url: str) -> None:
+    open_fixture(page, app_url)
+    screen(page, "Codebooks")
+    first = page.get_by_test_id("codebook").first
+    for button in ["Rename…", "Copy…"]:
+        first.get_by_role("button", name=button).click()
+        audit.check(f"codebook, {button}")
+        page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+    first.get_by_role("button", name="Copy…").click()
+    page.get_by_role("button", name="Make it").click()
+    expect(page.get_by_test_id("codebook")).to_have_count(2)
+    page.get_by_label("From", exact=True).select_option(index=1)
+    page.get_by_label("to", exact=True).select_option(index=1)
+    audit.check("what changed, one codebook")
+    for panel in ["Compare", "Agreement", "Summary"]:
+        page.get_by_role("button", name=panel, exact=True).click()
+        picker = page.get_by_label("Codebook", exact=True)
+        # Nobody has coded with the copy: it says so, and the other one can be looked at.
+        expect(page.get_by_test_id("elsewhere")).to_contain_text("made with other codebooks")
+        audit.check(f"{panel}, nothing in this codebook")
+        mine = attribute(picker.locator("option", has_text="(yours)"), "value")
+        picker.select_option(value=[v for v in values(picker) if v != mine])
+        audit.check(f"{panel}, another codebook")
+        picker.select_option(value=mine)
+        page.get_by_role("button", name=panel, exact=True).click()
+
+
+def test_dialogs_of_the_workspace(audit: Audit, page: Page, app_url: str) -> None:
+    open_fixture(page, app_url)
+    node_action(page, "Joy", "Move to…")
+    expect(page.get_by_role("dialog")).to_be_visible()
+    audit.check("Move to…")
+    page.keyboard.press("Escape")
+    node_action(page, "Joy", "Edit…")
+    page.get_by_label("Other color (#rrggbb)").fill("#12")
+    audit.check("a color that is none")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    choose_layout(page, "table")
+    apply(page, "Joy", "r6")
+    switch_to(page, "Bo")
+    apply(page, "Joy", "r6")
+    page.get_by_role("button", name="Compare", exact=True).click()
+    page.get_by_role("button", name="Accept unanimous").click()
+    audit.check("accept unanimous")
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    dialog = settings(page)
+    dialog.get_by_label("Or any four colors").fill("#123")
+    expect(dialog).to_contain_text("Four colors are needed")
+    audit.check("settings, colors that are none")
+
+
+def test_what_there_is_to_say_about_files(
+    audit: Audit, page: Page, new_browser: Callable[[], Page], app_url: str
+) -> None:
+    bo = new_browser()
+    for browser, name in [(page, "Ana"), (bo, "Bo")]:
+        open_fixture(browser, app_url, name)
+        choose_layout(browser, "table")
+    take_up(page, zipped_fixture())
+    expect(page.get_by_test_id("nothing-new")).to_be_visible()
+    audit.check("nothing new")
+    apply(bo, "Joy", "r6")
+    take_up(page, project_file(bo))
+    expect(page.get_by_test_id("merge-counts")).to_be_visible()
+    apply(bo, "Joy", "r5")
+    page.set_input_files("#merge-file", {**project_file(bo), "name": "second.zip"})
+    expect(page.get_by_role("dialog", name="Merge second.zip instead?")).to_be_visible()
+    audit.check("another file instead")
+    page.get_by_role("button", name="Merge the new one").click()
+    note = page.get_by_label("A note for Bo")
+    note.evaluate("""(field) => {
+      field.value = "bell \\u0007";
+      field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }""")
+    expect(page.get_by_text("This note is not kept")).to_be_visible()
+    audit.check("a note that cannot be kept")
+    leave(page)
+    page.evaluate(DAMAGE)
+    page.get_by_test_id("project").get_by_role("button", name="Open").click()
+    choose_coder(page, "Ana")
+    open_merge(page)
+    expect(page.get_by_role("button", name="Discard the file")).to_be_visible()
+    audit.check("a merge that cannot be read")

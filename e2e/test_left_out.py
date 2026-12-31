@@ -260,3 +260,19 @@ def test_an_import_is_left_out(page: Page, app_url: str) -> None:
     page.get_by_role("button", name="Bring back 2 units from more.csv").click()
     screen(page, "Project info")
     expect(page.get_by_test_id("unit")).to_have_count(9)
+
+
+def test_ones_own_work_is_left_out_and_counted_again(page: Page, app_url: str) -> None:
+    open_fixture(page, app_url)
+    choose_layout(page, "focus")
+    before = codes_csv(page)
+    screen(page, "Project info")
+    button = coder_row(page, "Ana").get_by_role("button", name="Leave out everything you did…")
+    leave_out(page, button, "Leave out everything you did?")
+    expect(button).to_have_count(0)
+    # The keyboard goes on where it can be brought back.
+    expect(page.locator("#left-out")).to_be_focused()
+    assert "ana-0001" not in codes_csv(page)
+    entries(page).get_by_role("button", name="Bring back").click()
+    expect(entries(page)).to_have_count(0)
+    assert codes_csv(page) == before

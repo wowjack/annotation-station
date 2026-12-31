@@ -144,6 +144,9 @@ core panic is handled; release builds never include it.
 | `replacing.test.ts` | Replacing a project by what a merge gives: closed after every change to a file, or without space at every write, it is as before or as after. Earlier states, the merge kept for later, and that added units are not downloaded yet |
 | `app-session.test.ts` | A session: who begins, what is saved when the page is hidden or left and what is asked about, downloads, and what is remembered if replacing the project fails |
 | `saver.test.ts` | When my file is written, with fake timers: delays, changes during a write, failed writes |
+| `merge-state.test.ts` | The merge one is at: files let go of once whatever happens, one waiting for another, what is kept but damaged, what counts as decided |
+| `walk.test.ts` | Where one is among the units: turning pages while units leave, positions that are gone, searching while one types |
+| `import-source.test.ts` | The file units are made from: the last one chosen counts, and is let go of; what is refused before it is read |
 | `merge-words.test.ts` | What the merge viewer says of each kind of change, conflict and choice, for changes the core found |
 | `renderers.test.ts`, `references.test.ts` | The renderers and their options; what counts as a code named in a text |
 | `highlight.test.ts` | Splitting lines as the core does; the highlighter, also when loading it fails |
@@ -185,7 +188,8 @@ the start, and Playwright waits for it for good. For the same reason a test that
 minutes ends its process and is reported by name.
 
 `e2e/test_projects.py` covers creating a project and saving (what the wizard makes, a second tab,
-failing writes). `e2e/helpers.py` has the steps the tests share, including reading and
+failing writes), `e2e/test_importers.py` every importer and every kind of option, and
+`e2e/test_leaving.py` closing a project or changing the coder at a bad moment. `e2e/helpers.py` has the steps the tests share, including reading and
 writing the files of the project that the browser keeps; those that belong to one screen are in
 `merge_screen.py`, `compare_screen.py` and `adding_units.py`. Two coders in one browser take turns
 (`join_as`, `switch_to`); two people with a browser each pass `.zip` files (`new_browser`).
@@ -329,6 +333,7 @@ Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are
 | | Taking in everything, or nothing; copies merged in any order agree | `simulation.rs`, `properties.rs` |
 | §3.9 | Merged with two clicks | `test_merge.py::test_a_file_without_conflicts_is_merged_with_two_clicks` |
 | | Conflicts, decisions and finishing by keyboard | `test_merge.py::test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard` |
+| | Every way to decide, one by one and all at once | `test_deciding.py`, `merge-state.test.ts` |
 | | Left for later | `test_merge.py::test_a_merge_can_wait_until_later`, `replacing.test.ts` |
 | | Undone, and merged with other decisions | `test_merge.py::test_a_merge_can_be_undone_and_done_again_otherwise` |
 | | Nothing changes before one confirms | `test_merge.py::test_going_through_a_merge_writes_nothing_of_the_project` |

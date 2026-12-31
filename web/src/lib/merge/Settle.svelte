@@ -14,12 +14,15 @@
 
 	const about = $derived(view.change);
 	const fate = $derived(view.fate);
-	/** What the person chose here, though what they wrote so far cannot be taken. */
-	let writing = $state(false);
-	const chosen = $derived(writing ? "write" : fate.fate);
-	const text = $derived(
-		fate.fate === "write" ? fate.text : view.mine?.value === "text" ? view.mine.text : "",
-	);
+	/** What is in the field for writing it anew, which counts only if it can be taken. */
+	let written = $state<string | null>(null);
+	/** It can also be decided elsewhere, by a key or for the whole list. */
+	const chosen = $derived(fate.fate === "open" && written !== null ? "write" : fate.fate);
+	const text = $derived.by(() => {
+		if (chosen === "write" && written !== null) return written;
+		if (fate.fate === "write") return fate.text;
+		return view.mine?.value === "text" ? view.mine.text : "";
+	});
 	const most = $derived(longest(about) ?? undefined);
 	const label = $derived(`${heading(view, review.coders)}, written anew`);
 
@@ -35,8 +38,13 @@
 	});
 
 	function choose(choice: Option["choice"]) {
-		writing = choice === "write";
-		review.decide(about, choice === "write" ? { choice, text } : { choice });
+		if (choice === "write") write(text);
+		else review.decide(about, { choice });
+	}
+
+	function write(text: string) {
+		written = text;
+		review.write(about, text);
 	}
 </script>
 
@@ -78,18 +86,22 @@
 							maxlength={most}
 							aria-label={label}
 							value={text}
-							onchange={(e) => review.decide(about, { choice: "write", text: e.currentTarget.value })}
+							oninput={(e) => write(e.currentTarget.value)}
 						/>
-						{#if fate.fate === "open"}
-							<p class="text-warning">A name cannot be empty.</p>
-						{/if}
 					{:else}
 						<Textarea
 							maxlength={most}
 							aria-label={label}
 							value={text}
-							onchange={(e) => review.decide(about, { choice: "write", text: e.currentTarget.value })}
+							oninput={(e) => write(e.currentTarget.value)}
 						/>
+					{/if}
+					{#if fate.fate === "open"}
+						<p class="text-warning" role="status">
+							{text.trim() === ""
+								? "A name cannot be empty."
+								: "This cannot be taken: it is too long, or has invisible control characters in it."}
+						</p>
 					{/if}
 				{/if}
 			</Way>

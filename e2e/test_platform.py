@@ -58,3 +58,27 @@ def test_webkit_build_still_lacks_opfs(page: Page, app_url: str) -> None:
         "undefined",
         "undefined",
     ]
+
+
+TWO_LOCKS = """async () => {
+  const seen = [];
+  const take = (name, hold) => navigator.locks.request(name, { ifAvailable: true }, (lock) => {
+    seen.push(lock === null ? "taken" : "free");
+    return hold;
+  });
+  let letGo;
+  const first = take("a project", new Promise((resolve) => { letGo = resolve; }));
+  while (seen.length === 0) await new Promise((resolve) => setTimeout(resolve));
+  await take("a project");
+  await take("another project");
+  letGo();
+  await first;
+  await take("a project");
+  return seen;
+}"""
+
+
+def test_a_lock_is_held_until_its_promise_settles(page: Page, app_url: str) -> None:
+    """One tab per project (§5.1): whoever comes later is told at once, and does not wait."""
+    page.goto(app_url)
+    assert page.evaluate(TWO_LOCKS) == ["free", "taken", "free", "free"]

@@ -273,17 +273,17 @@ export class WorkspaceState {
 	}
 
 	/**
-	 * Leaves work or data out for everybody. When units go, one goes on with what is in their
-	 * place then.
+	 * Leaves work or data out for everybody, unless that is refused. When units go, one goes on
+	 * with what is in their place then.
 	 */
-	leaveOut(what: Work): void {
+	leaveOut(what: Work): boolean {
 		const position = this.walk.shownUnit?.position ?? 0;
-		if (!this.execute({ command: "leave_out", what })) return;
-		if (what.kind !== "units" && what.kind !== "batch") return;
+		if (!this.execute({ command: "leave_out", what })) return false;
+		if (what.kind !== "units" && what.kind !== "batch") return true;
 		const left = new Set(this.app.query({ query: "select", view: this.walk.everything }).units);
 		for (const unit of this.selection) if (!left.has(unit)) this.selection.delete(unit);
-		const last = (this.walk.result.page?.total ?? 0) - 1;
-		this.walk.goToPosition(Math.max(0, Math.min(position, last)));
+		this.walk.goToPosition(position);
+		return true;
 	}
 
 	/** The target units, or none and an error that says to choose some. */

@@ -76,7 +76,8 @@
 	];
 
 	function choose(c: Conflict, take: Take) {
-		chosen[key(c)] = { take, text: chosen[key(c)]?.text ?? (take === "text" ? c.a : "") };
+		// Writing it starts from the first one's, or from what was written before.
+		chosen[key(c)] = { take, text: chosen[key(c)]?.text || (take === "text" ? c.a : "") };
 	}
 
 	function merge() {

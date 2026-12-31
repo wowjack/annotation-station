@@ -10,7 +10,9 @@ from playwright.sync_api import Page, expect
 from helpers import (
     FIXTURES,
     add_node,
+    bring_in,
     changed_setup,
+    choose_coder,
     choose_layout,
     code,
     coder_called,
@@ -18,6 +20,7 @@ from helpers import (
     create_project,
     filter_by_code,
     filter_menu,
+    fixture_files,
     join_as,
     my_codings,
     node,
@@ -28,7 +31,9 @@ from helpers import (
     saved,
     shown_units,
     switch_to,
+    texts,
     write_file,
+    zipped,
 )
 
 ROWS = list(csv.DictReader((FIXTURES / "responses.csv").read_text().splitlines()))
@@ -607,3 +612,96 @@ def test_an_unknown_renderer_is_shown_as_text_with_a_marker(page: Page, app_url:
         'Unknown renderer "sparkle"'
     )
     expect(unit(page, "r2")).to_contain_text(ROWS[0]["response"])
+
+
+def test_a_color_of_ones_own_is_taken_when_it_is_written(page: Page, app_url: str) -> None:
+    me = start(page, app_url)
+
+    def color_of(name: str) -> str | None:
+        saved(page)
+        nodes = coder_file(page, me)["codebooks"]["b_0000000000"]["nodes"].values()
+        [found] = [n for n in nodes if n["name"]["v"] == name]
+        return found.get("color", {}).get("v")
+
+    # Nobody leaves the field before pressing Enter.
+    page.get_by_role("button", name="+ Code").click()
+    page.get_by_label("Name", exact=True).fill("Joy")
+    other = page.get_by_label("Other color (#rrggbb)")
+    other.fill("#1F77")
+    expect(page.get_by_role("dialog")).to_contain_text("Write the color as #rrggbb")
+    expect(page.get_by_role("button", name="Create")).to_be_disabled()
+    other.press_sequentially("b4")
+    other.press("Enter")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    assert color_of("Joy") == "#1f77b4"
+
+    # At top level there is no group to inherit from: the next unused color it is.
+    page.get_by_role("button", name="+ Code").click()
+    page.get_by_label("Name", exact=True).fill("Fear")
+    other.fill("#ff0000")
+    plain = page.get_by_role("button", name="Next unused")
+    expect(plain).to_have_attribute("aria-pressed", "false")
+    plain.click()
+    expect(plain).to_have_attribute("aria-pressed", "true")
+    expect(other).to_have_value("")
+    page.get_by_role("button", name="Create").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    assert color_of("Fear") not in (None, "#ff0000", "#1f77b4")
+
+    # In a group it can be taken back, to have the group's color.
+    add_node(page, "group", "Topics")
+    add_node(page, "code", "Loops", inside="Topics")
+    for choose, color in [("#00ff00", "#00ff00"), (None, None)]:
+        node_action(page, "Loops", "Edit…")
+        if choose:
+            other.fill(choose)
+        else:
+            page.get_by_role("button", name="Inherit").click()
+        page.get_by_role("button", name="Save").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        assert color_of("Loops") == color
+
+
+def test_what_is_refused_in_a_dialog_is_said_in_it(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    page.get_by_role("button", name="+ Code").click()
+    dialog = page.get_by_role("dialog")
+    name = page.get_by_label("Name", exact=True)
+    name.evaluate(
+        """(field) => {
+          field.value = "two\\u0007bells";
+          field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }"""
+    )
+    page.get_by_role("button", name="Create").click()
+    # The dialog covers what the workspace says; it stays open to put it right.
+    expect(dialog.get_by_test_id("refusal")).to_contain_text("control characters")
+    name.fill("Bells")
+    page.get_by_role("button", name="Create").click()
+    expect(dialog).to_have_count(0)
+    expect(node(page, "Bells")).to_be_visible()
+    expect(page.get_by_test_id("command-error")).to_have_count(0)
+
+
+def test_what_others_did_at_the_same_time_is_marked(page: Page, app_url: str) -> None:
+    files = fixture_files()
+    ana, bo = (json.loads(files[f"coders/{who}.json"]) for who in ["ana-0001", "bo-0002"])
+    t = ana["name"]["t"]
+    # Each moved one group into the other, and a code went into a group that nobody has.
+    nodes = ana["codebooks"]["b_0000000000"]["nodes"]
+    nodes["g_0000000001"]["parent"] = {"t": t + 1, "v": "g_0000000003"}
+    nodes["c_0000000004"]["parent"] = {"t": t + 1, "v": "g_0000000099"}
+    moved = {"g_0000000003": {"parent": {"t": t + 2, "v": "g_0000000001"}}}
+    bo["codebooks"] = {"b_0000000000": {"nodes": moved}}
+    files["coders/ana-0001.json"] = json.dumps(ana).encode()
+    files["coders/bo-0002.json"] = json.dumps(bo).encode()
+    bring_in(page, app_url, zipped("study.zip", files))
+    choose_coder(page, "Ana")
+    marks = page.get_by_test_id("node").get_by_text(re.compile("^(moved back|no group|unknown)$"))
+    assert sorted(texts(marks)) == ["moved back", "no group", "unknown"]
+    # Moving it anywhere clears it.
+    node_action(page, "=1+1", "Move to…")
+    page.get_by_label("Move into").select_option(label="Affect")
+    page.get_by_role("button", name="Move", exact=True).click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    expect(node(page, "=1+1")).not_to_contain_text("no group")

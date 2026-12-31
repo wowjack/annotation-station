@@ -89,3 +89,37 @@ def test_reviewers_comment_reply_edit_and_delete(page: Page, app_url: str) -> No
     assert comment["v"]["text"] == ""
     switch_to(page, "Bo")
     expect(first).to_contain_text("Deleted comment")
+
+
+def test_a_unit_of_the_table_is_commented_on_and_flagged(page: Page, app_url: str) -> None:
+    alex = create_project(page, app_url, "Alex")
+    row = page.locator("[data-testid=unit][data-unit=r3]")
+    # Nobody has said anything about it yet, and there is a button all the same.
+    row.get_by_role("button", name="Comment or flag on unit r3").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Write a comment").fill("Is this a loop?")
+    dialog.get_by_role("button", name="Comment", exact=True).click()
+    expect(dialog.get_by_test_id("comment-text")).to_have_text("Is this a loop?")
+    dialog.get_by_role("button", name="Flag").click()
+    page.keyboard.press("Escape")
+    expect(dialog).to_have_count(0)
+    expect(row.get_by_role("button", name="1 comment")).to_be_visible()
+    saved(page)
+    regs = coder_file(page, alex)["units"]["r3"]
+    assert regs["flag"]["v"] is True
+    assert len(regs["comments"]) == 1
+
+
+def test_escape_leaves_the_comment_and_not_the_search(page: Page, app_url: str) -> None:
+    create_project(page, app_url, layout="focus")
+    page.get_by_label("Search", exact=True).fill("loop")
+    count = page.get_by_test_id("match-count")
+    expect(count).to_be_visible()
+    found = count.inner_text()
+    box = page.get_by_label("Write a comment", exact=True)
+    box.fill("Half written")
+    box.press("Escape")
+    expect(box).not_to_be_focused()
+    expect(count).to_have_text(found)
+    expect(page.get_by_label("Search", exact=True)).to_have_value("loop")
+    expect(box).to_have_value("Half written")

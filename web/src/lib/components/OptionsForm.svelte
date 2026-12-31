@@ -5,6 +5,7 @@
 	import { Label } from "$lib/components/ui/label";
 	import type { Options } from "$lib/core";
 	import type { OptionSpec } from "$lib/core/types";
+	import IntegerInput from "./IntegerInput.svelte";
 
 	let {
 		specs,
@@ -55,8 +56,13 @@
 						{id}
 						class="native-select w-full px-2.5 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
 						value={typeof value[spec.key] === "string" ? value[spec.key] : (spec.default ?? "")}
-						onchange={(e) => set(spec.key, e.currentTarget.value)}
+						onchange={(e) => set(spec.key, e.currentTarget.value || undefined)}
 					>
+						{#if spec.default === null}
+							<option value="" disabled={spec.required}>
+								{spec.required ? "Choose one" : "(none)"}
+							</option>
+						{/if}
 						{#each spec.choices as choice (choice.value)}
 							<option value={choice.value}>{choice.label}</option>
 						{/each}
@@ -87,16 +93,12 @@
 						oninput={(e) => set(spec.key, e.currentTarget.value)}
 					/>
 				{:else if spec.kind === "integer"}
-					<Input
+					<IntegerInput
 						{id}
-						type="number"
 						min={spec.min}
 						max={spec.max}
-						value={typeof value[spec.key] === "number" ? value[spec.key] : (spec.default ?? "")}
-						oninput={(e) => {
-							const n = e.currentTarget.valueAsNumber;
-							set(spec.key, Number.isInteger(n) ? n : undefined);
-						}}
+						value={typeof value[spec.key] === "number" ? (value[spec.key] as number) : spec.default}
+						onvalue={(n) => set(spec.key, n)}
 					/>
 				{/if}
 			{/if}

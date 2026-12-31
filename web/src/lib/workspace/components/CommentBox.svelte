@@ -52,6 +52,7 @@
 		aria-label={label}
 		placeholder={label}
 		rows={2}
+		maxlength={10000}
 		bind:value
 		onkeydown={(e) => {
 			if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {

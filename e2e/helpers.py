@@ -235,12 +235,16 @@ def menu(page: Page, trigger: str, item: str, mouse: bool = False) -> None:
         return
     button.focus()
     page.keyboard.press("Enter")
-    # The arrows go from one entry that can be chosen to the next.
-    on = opened.locator("[role=menuitem]:focus")
-    expect(on).to_have_count(1)
+    expect(page.locator("[role=menu][data-state=open]:focus-within")).to_have_count(1)
     expect(wanted).to_be_enabled()
     entries = opened.get_by_role("menuitem", disabled=False)
     names = texts(entries)
+    # The menu has the focus itself, not its first entry, if the mouse moved while it opened.
+    # Browsers also say so when the page changes under a mouse that rests, as where a dialog closed.
+    if opened.locator("[role=menuitem]:focus").count() == 0:
+        page.keyboard.press("ArrowDown")
+    expect(entries.first).to_be_focused()
+    # The arrows go from one entry that can be chosen to the next.
     for _ in range(names.index(item)):
         page.keyboard.press("ArrowDown")
     expect(wanted).to_be_focused()

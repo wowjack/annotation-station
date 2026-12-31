@@ -17,8 +17,12 @@
 	const about = $derived(view.change);
 	const fate = $derived(view.fate);
 	const what = $derived(kind(about).toLowerCase());
-	/** One is to be chosen, though none is yet. */
-	let choosing = $state(false);
+	/**
+	 * One is to be chosen, though none is yet: since when, counted in decisions. The next one ends
+	 * that, also if it is made by a key or for the whole list.
+	 */
+	let since = $state<number | null>(null);
+	const choosing = $derived(since === review.decided);
 	const theirs = $derived(view.theirs?.value === "new_node" ? view.theirs.description : "");
 
 	/** The one of mine that it is the same as, also while the description is not chosen yet. */
@@ -45,17 +49,14 @@
 		return `${node.name}${where}: ${why}`;
 	}
 
-	function decide(choice: IncomingChoice) {
-		choosing = false;
-		review.decide(about, choice);
-	}
+	const decide = (choice: IncomingChoice) => review.decide(about, choice);
 
 	/** If there is an obvious one, that; otherwise it has to be chosen. */
 	function same() {
 		const named = view.why?.why === "same_name" ? view.why.nodes[0] : undefined;
 		const node = twin ?? named ?? likely[0]?.node.id;
 		if (node) decide({ choice: "same_as", node });
-		else choosing = true;
+		else since = review.decided;
 	}
 </script>
 

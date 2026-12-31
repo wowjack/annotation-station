@@ -1,8 +1,10 @@
 <script lang="ts">
 	// The projects kept in this browser (SPEC §11): go on with one, download it, or remove it.
+	import { untrack } from "svelte";
 	import Ask from "$lib/components/Ask.svelte";
 	import ProjectCard from "$lib/components/ProjectCard.svelte";
 	import { Button } from "$lib/components/ui/button";
+	import { isNotFound } from "$lib/errors";
 	import {
 		downloadProject,
 		type OpenedProject,
@@ -17,30 +19,44 @@
 		busy,
 		onOpened,
 	}: {
-		/** Runs an action of the home screen, which shows what goes wrong. */
-		attempt: (action: () => Promise<void>) => Promise<void>;
+		/** Runs an action of the home screen, which shows what goes wrong; not `asked` for if false. */
+		attempt: (action: () => Promise<void>, asked?: boolean) => Promise<void>;
 		busy: boolean;
 		onOpened: (project: OpenedProject) => void;
 	} = $props();
 
-	type Copy = WorkingCopy & { undownloaded: string[] };
-	let copies = $state.raw<Copy[] | null>(null);
-	let removing = $state.raw<Copy | null>(null);
+	interface Listed {
+		copy: WorkingCopy;
+		/** Whose changes are nowhere else; `null` if that cannot be found out. */
+		undownloaded: string[] | null;
+	}
+	let copies = $state.raw<Listed[] | null>(null);
+	let removing = $state.raw<Listed | null>(null);
+
+	async function look(copy: WorkingCopy): Promise<Listed[]> {
+		try {
+			return [{ copy, undownloaded: await undownloadedIn(copy) }];
+		} catch (e) {
+			// It was removed in another tab meanwhile. If it is only unreadable, its card says so.
+			return isNotFound(e) ? [] : [{ copy, undownloaded: null }];
+		}
+	}
 
 	async function refresh() {
-		copies = await Promise.all(
-			(await listWorkingCopies()).map(async (copy) => ({
-				...copy,
-				undownloaded: await undownloadedIn(copy),
-			})),
-		);
+		// What was read of a project already is not read again: nothing here changes it.
+		const before = new Map(copies?.map(({ copy }) => [copy.projectId, copy]));
+		const found = (await listWorkingCopies()).map((copy) => {
+			const known = before.get(copy.projectId);
+			return known?.name === copy.name ? known : copy;
+		});
+		copies = (await Promise.all(found.map(look))).flat();
 	}
 
 	$effect(() => {
-		void attempt(refresh);
+		void untrack(() => attempt(refresh, false));
 	});
 
-	function remove(copy: Copy) {
+	function remove(copy: WorkingCopy) {
 		removing = null;
 		void attempt(async () => {
 			try {
@@ -51,7 +67,7 @@
 		});
 	}
 
-	function save(copy: Copy) {
+	function save(copy: WorkingCopy) {
 		removing = null;
 		void attempt(async () => {
 			await downloadProject(copy);
@@ -64,7 +80,7 @@
 
 <svelte:window
 	onbeforeunload={(e) => {
-		if (copies?.some((c) => c.undownloaded.length > 0)) e.preventDefault();
+		if (copies?.some((c) => c.undownloaded?.length)) e.preventDefault();
 	}}
 />
 
@@ -77,15 +93,15 @@
 			</p>
 		</div>
 		<ul class="flex flex-col gap-3" aria-label="Projects in this browser">
-			{#each copies as copy (copy.projectId)}
+			{#each copies as { copy, undownloaded } (copy.projectId)}
 				<ProjectCard
 					name={label(copy)}
 					{copy}
-					undownloaded={copy.undownloaded.length > 0}
+					undownloaded={undownloaded !== null && undownloaded.length > 0}
 					{busy}
 					onOpen={() => attempt(async () => onOpened(await openProject(copy.projectId)))}
 					onDownload={() => save(copy)}
-					onRemove={() => (removing = copy)}
+					onRemove={() => (removing = { copy, undownloaded })}
 				/>
 			{/each}
 		</ul>
@@ -93,24 +109,31 @@
 {/if}
 
 {#if removing}
-	{@const copy = removing}
+	{@const { copy, undownloaded } = removing}
 	<Ask
 		title={`Remove "${label(copy)}" from this browser?`}
-		yes={copy.undownloaded.length > 0 ? "Remove and lose the changes" : "Remove"}
+		yes={undownloaded?.length ? "Remove and lose the changes" : "Remove"}
 		dangerous
+		disabled={busy}
 		onYes={() => remove(copy)}
 		onClose={() => (removing = null)}
 	>
 		{#snippet about()}
 			This deletes the copy in this browser. Files you opened or downloaded stay as they are.
 		{/snippet}
-		{#if copy.undownloaded.length > 0}
+		{#if undownloaded === null}
 			<p class="text-sm font-medium text-destructive" role="alert">
-				Changes by {copy.undownloaded.join(", ")} were not downloaded and will be lost. To keep
-				them, download the project first.
+				Its files cannot be read now, so there may be changes in it that were not downloaded.
+			</p>
+		{:else if undownloaded.length > 0}
+			<p class="text-sm font-medium text-destructive" role="alert">
+				Changes by {undownloaded.join(", ")} were not downloaded and will be lost. To keep them,
+				download the project first.
 			</p>
 			{#if copy.name !== null}
-				<Button class="w-fit" onclick={() => save(copy)}>Download the project</Button>
+				<Button class="w-fit" disabled={busy} onclick={() => save(copy)}
+					>Download the project</Button
+				>
 			{/if}
 		{/if}
 	</Ask>

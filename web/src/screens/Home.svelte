@@ -27,22 +27,32 @@
 	/** Whether the browser can keep projects; `null` until it has said so. */
 	let keeps = $state<boolean | null>(null);
 	let error = $state<string | null>(null);
-	let busy = $state(false);
+	/** How many things are being done. */
+	let doing = $state(0);
+	const busy = $derived(doing > 0);
 	let fileInput = $state<HTMLInputElement | null>(null);
 
 	$effect(() => {
 		void canKeepProjects().then((able) => (keeps = able));
 	});
 
-	async function attempt(action: () => Promise<void>) {
-		error = null;
-		busy = true;
+	/** Once somebody does something, why they are here is no news any more. */
+	let news = $state(true);
+	const wrong = $derived(error ?? (news ? problem : null));
+
+	/** Runs an action, by itself or because somebody `asked` for it, and shows what goes wrong. */
+	async function attempt(action: () => Promise<void>, asked = true) {
+		if (asked) {
+			error = null;
+			news = false;
+		}
+		doing += 1;
 		try {
 			await action();
 		} catch (e) {
 			error = messageOf(e);
 		} finally {
-			busy = false;
+			doing -= 1;
 		}
 	}
 
@@ -93,10 +103,10 @@
 		</div>
 	{/if}
 
-	{#if error ?? problem}
+	{#if wrong}
 		<Alert.Root variant="destructive" role="alert">
 			<Alert.Title>That did not work</Alert.Title>
-			<Alert.Description>{error ?? problem}</Alert.Description>
+			<Alert.Description>{wrong}</Alert.Description>
 		</Alert.Root>
 	{/if}
 

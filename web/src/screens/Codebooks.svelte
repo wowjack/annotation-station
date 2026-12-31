@@ -13,6 +13,7 @@
 	import type { BookInfo, Change } from "$lib/core/types";
 	import { count } from "$lib/text";
 	import MergeCodebooks from "$lib/workspace/components/MergeCodebooks.svelte";
+	import Refusal from "$lib/workspace/components/Refusal.svelte";
 	import type { WorkspaceState } from "$lib/workspace/state.svelte";
 
 	let { ws, onEdit }: { ws: WorkspaceState; onEdit: (id: string) => void } = $props();
@@ -66,8 +67,8 @@
 	}
 
 	function remove(book: BookInfo) {
-		if (ws.execute({ command: "delete_codebook", codebook: book.id }))
-			said = `Deleted "${book.name}".`;
+		if (!ws.execute({ command: "delete_codebook", codebook: book.id })) return;
+		said = `Deleted "${book.name}".`;
 		deleting = null;
 	}
 
@@ -96,9 +97,13 @@
 		if (!done) return;
 		editing = null;
 		const created = done.created[0];
-		if (created && form.use) use(created);
-		else if (created) said = `Made "${name}".`;
+		if (!created) said = `Renamed "${name}".`;
+		else if (form.use) use(created);
+		else said = `Made "${name}".`;
 	}
+
+	/** A name for a copy, no longer than names can be. */
+	const copied = (name: string) => [...`Copy of ${name}`].slice(0, 200).join("");
 
 	// Comparing two codebooks.
 	let older = $state("");
@@ -229,7 +234,7 @@
 								<Button
 									variant="ghost"
 									size="xs"
-									onclick={() => (editing = { id: null, name: `Copy of ${book.name}`, from: book.id, use: true })}
+									onclick={() => (editing = { id: null, name: copied(book.name), from: book.id, use: true })}
 									>Copy…</Button
 								>
 								<Button
@@ -371,6 +376,7 @@
 			{others(book)}
 			You can restore it.
 		{/snippet}
+		<Refusal {ws} />
 	</Ask>
 {/if}
 
@@ -411,6 +417,7 @@
 						Code with it from now on
 					</label>
 				{/if}
+				<Refusal {ws} />
 				<div class="flex gap-2">
 					<Button type="submit" disabled={editing.name.trim() === ""}
 						>{editing.id ? "Rename" : "Make it"}</Button

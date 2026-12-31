@@ -2,6 +2,23 @@
 
 from playwright.sync_api import Locator, Page, expect
 
+# Changes what is kept of a merge behind the app's back.
+DAMAGE = """async () => {
+  const find = async (dir) => {
+    for await (const [name, handle] of dir.entries()) {
+      if (handle.kind === "directory") {
+        const found = await find(handle);
+        if (found) return found;
+      } else if (name === "merge.json") return handle;
+    }
+    return null;
+  };
+  const file = await find(await navigator.storage.getDirectory());
+  const w = await file.createWritable();
+  await w.write("{");
+  await w.close();
+}"""
+
 
 def counts(page: Page, text: str) -> None:
     expect(page.get_by_test_id("merge-counts")).to_have_text(text)

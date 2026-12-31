@@ -44,6 +44,10 @@
 		"Comments",
 	]);
 	const commentUnit = $derived(page?.units.find((u) => u.id === ws.commentUnit) ?? null);
+	$effect(() => {
+		// Its comments are closed once it leaves the page, and do not open by themselves later.
+		if (commentUnit === null) ws.commentUnit = null;
+	});
 
 	/** Changes when other units are put on the screen, not when they are coded. */
 	const screenful = $derived(`${layout} ${page?.page} ${page?.total}`);
@@ -65,6 +69,7 @@
 	<LeaveOut
 		{ws}
 		size="sm"
+		next="select-all"
 		what={{ kind: "units", units }}
 		title={one ? `Leave out unit ${units[0]}?` : `Leave out ${units.length} units?`}
 		text={one
@@ -133,7 +138,7 @@
 				>
 				{@render leaveOut([...ws.selection])}
 			{/if}
-			<Button variant="ghost" size="sm" onclick={() => ws.selectAll()}
+			<Button id="select-all" variant="ghost" size="sm" onclick={() => ws.selectAll()}
 				>Select all {page.total} shown</Button
 			>
 		</div>
@@ -246,15 +251,14 @@
 									</Table.Cell>
 								{/if}
 								<Table.Cell class="max-w-48 align-top text-xs">
-									{#if toRead(unit.comments)}
-										<button
-											type="button"
-											class="underline-offset-2 hover:underline"
-											onclick={() => (ws.commentUnit = unit.id)}
-										>
-											{toRead(unit.comments)}
-										</button>
-									{/if}
+									{@const said = toRead(unit.comments)}
+									<Button
+										variant={said ? "outline" : "ghost"}
+										size="xs"
+										aria-label={`${said ?? "Comment or flag"} on unit ${unit.id}`}
+										onclick={() => (ws.commentUnit = unit.id)}
+										>{said ?? "Comment"}</Button
+									>
 									{#if unit.flagged_by.length > 0}
 										<span class="block text-warning">flagged ({unit.flagged_by.length})</span>
 									{/if}

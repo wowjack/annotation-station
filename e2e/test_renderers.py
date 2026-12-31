@@ -2,6 +2,7 @@
 Shiki loaded only when a unit shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."""
 
 import csv
+import re
 
 from playwright.sync_api import Locator, Page, expect
 
@@ -245,3 +246,28 @@ def test_featured_text_stands_out_across_the_whole_width(page: Page, app_url: st
     expect(cell).to_be_visible()
     table_cell = cell.locator("xpath=ancestor::*[@data-slot='table-cell']")
     assert cell.evaluate(style, "fontSize") == table_cell.evaluate(style, "fontSize")
+
+
+def test_a_very_long_line_has_no_colors_but_the_others_do(
+    page: Page, app_url: str, tmp_path
+) -> None:
+    def line(length: int) -> str:
+        return "return 1  # " + "x" * (length - 12)
+
+    source = tmp_path / "long.csv"
+    with source.open("w", newline="") as f:
+        w = csv.writer(f, lineterminator="\n")
+        w.writerow(["student", "timestamp", "file", "code"])
+        for n, length in enumerate([999, 1_000]):
+            w.writerow(["S1", n, "a.py", f"{line(length)}\nreturn 2"])
+    create_project(page, app_url, fixture=str(source), units=2)
+    show_code(page, "code", "python")
+    colored = "els => els.map((e) => e.textContent.slice(0, 8))"
+    # Coloring takes a while; it is there for the last line once it is there at all.
+    for unit_id, lines in [("r2", ["return", "return"]), ("r3", ["return"])]:
+        keywords = unit(page, unit_id).locator(
+            "span[style*=--light]", has_text=re.compile("^return$")
+        )
+        expect(keywords).to_have_count(len(lines))
+        assert keywords.evaluate_all(colored) == lines
+    expect(unit(page, "r3")).to_contain_text(line(1_000))

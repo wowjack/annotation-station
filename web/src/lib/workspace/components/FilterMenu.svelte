@@ -14,6 +14,7 @@
 
 	const count = $derived(ws.walk.filters.length);
 	const nodes = $derived(ws.codebook.tree);
+	const firstCode = $derived(nodes.find((n) => n.kind === "code")?.id);
 	const coders = $derived([
 		{ value: "me", label: "me" },
 		...ws.coders
@@ -43,8 +44,7 @@
 
 	function setCondition(i: number, filter: Coding, next: Condition) {
 		const by = filter.by;
-		const code =
-			filter.kind === "has_code" ? filter.code : nodes.find((n) => n.kind === "code")?.id;
+		const code = filter.kind === "has_code" ? filter.code : firstCode;
 		if (next === "nothing") replace(i, { kind: "nothing_applies", by });
 		else if (next === "coded" || next === "uncoded")
 			replace(i, { kind: "coded", by, coded: next === "coded" });
@@ -149,8 +149,8 @@
 							<option value="uncoded">not coded</option>
 							<option value="coded">coded</option>
 							<option value="nothing">nothing applies</option>
-							<option value="has" disabled={nodes.length === 0}>has the code</option>
-							<option value="lacks" disabled={nodes.length === 0}>does not have the code</option>
+							<option value="has" disabled={!firstCode}>has the code</option>
+							<option value="lacks" disabled={!firstCode}>does not have the code</option>
 						</select>
 						{#if filter.kind === "has_code"}
 							<select
@@ -176,7 +176,8 @@
 						{@render whose(i, filter, "From", codings)}
 					{:else if filter.kind === "field_is"}
 						{@const values = ws.walk.filterValues(filter.field, i)}
-						{@const chosen = filter.values[0]}
+						<!-- The setup can have a filter for several; here one is chosen. -->
+						{@const chosen = filter.values.length === 1 ? filter.values[0] : undefined}
 						<select
 							class="native-select h-7 max-w-52 px-1.5"
 							aria-label="Column"
@@ -199,7 +200,9 @@
 								}}
 						>
 							{#if !values.some((v) => v.value === chosen)}
-								<option value="-1">{shownValue(chosen ?? "")} – 0</option>
+								<option value="-1">
+									{filter.values.map(shownValue).join(" or ")}{chosen === undefined ? "" : " – 0"}
+								</option>
 							{/if}
 							{#each values as v, at (v.value)}
 								<option value={String(at)}>{shownValue(v.value)} – {v.units}</option>
@@ -213,7 +216,9 @@
 						{@render whose(i, filter, "Coded with another codebook by", coders)}
 					{:else if filter.kind === "to_recheck"}
 						<span>to re-check</span>
-					{:else}
+					{:else if filter.kind === "text"}
+						<span class="min-w-0 break-words">contains “{filter.query}”</span>
+					{:else if filter.kind === "disagreement"}
 						<span>coders disagree</span>
 					{/if}
 					<Button
@@ -256,14 +261,15 @@
 				<Button
 					variant="outline"
 					size="xs"
-					disabled={!nodes.some((n) => n.kind === "code")}
+					disabled={!firstCode}
 					onclick={() => {
-						const code = nodes.find((n) => n.kind === "code")?.id;
-						if (code) add({ kind: "has_code", code, by: "anyone", has: true });
+						if (firstCode) add({ kind: "has_code", code: firstCode, by: "anyone", has: true });
 					}}
 					>A specific code</Button
 				>
-				<Button variant="outline" size="xs" onclick={addColumn}>A column value</Button>
+				<Button variant="outline" size="xs" disabled={ws.info.units === 0} onclick={addColumn}
+					>A column value</Button
+				>
 				<Button variant="outline" size="xs" onclick={() => add({ kind: "flagged", by: "anyone" })}
 					>Flagged</Button
 				>

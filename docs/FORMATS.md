@@ -697,8 +697,10 @@ for, and every one a coder uses or coded with, or that `codes` names in the setu
 
   Each conflict is settled by taking *a*'s or *b*'s part, or for a name or description, a
   text. Nothing is merged while a conflict is unsettled. The result's registers keep the stamps
-  they had; texts written for a conflict get the merge's stamp. A `parent` or `merged_into`
-  naming a node that is not in the result becomes `null`.
+  they had; texts written for a conflict get the merge's stamp. A `parent` naming a group that is not
+  in the result becomes the nearest group around it that is, going by the later `parent` of each of
+  them, or `null` if there is none. A `merged_into` naming a node that is not in the result becomes
+  `null`.
 
 ### 5.11 The data
 

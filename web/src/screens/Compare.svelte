@@ -18,6 +18,7 @@
 	import Field from "$lib/workspace/components/Field.svelte";
 	import FieldName from "$lib/workspace/components/FieldName.svelte";
 	import LeftOutNote from "$lib/workspace/components/LeftOutNote.svelte";
+	import Refusal from "$lib/workspace/components/Refusal.svelte";
 	import ScopePicker from "$lib/workspace/components/ScopePicker.svelte";
 	import type { Nothing, ScopeKind, WorkspaceState } from "$lib/workspace/state.svelte";
 
@@ -61,16 +62,21 @@
 			return { info: null, error: messageOf(e) };
 		}
 	});
-	/** One unit, whether or not its row is still listed. */
+	/** One unit, whether or not its row is still listed; `null` if it cannot be shown. */
 	function look(unit: string): PageUnit | null {
-		const one = ws.app.query({
-			query: "compare",
-			view: ws.walk.everything,
-			scope: { kind: "units", ids: [unit] },
-			show: "all",
-			page: 0,
-		});
-		return one.units[0]?.unit ?? null;
+		try {
+			const one = ws.app.query({
+				query: "compare",
+				view: ws.walk.everything,
+				scope: { kind: "units", ids: [unit] },
+				show: "all",
+				page: 0,
+			});
+			return one.units[0]?.unit ?? null;
+		} catch {
+			// The list says why: it asks for the same (`result.error`).
+			return null;
+		}
 	}
 	/** The consensus being edited; `null` if none is. */
 	const edited = $derived(picking ? (look(editing)?.consensus?.codes ?? null) : null);
@@ -92,7 +98,7 @@
 		await tick();
 		if (!focusLost()) return;
 		const rows = document.querySelectorAll("[data-testid=compare-row]");
-		rows[Math.min(index, rows.length - 1)]?.querySelector("button")?.focus();
+		(rows[Math.min(index, rows.length - 1)]?.querySelector("button") ?? heading)?.focus();
 	}
 
 	/** Why no unit is listed. */
@@ -117,7 +123,8 @@
 
 	function acceptUnanimous() {
 		const done = ws.execute({ command: "accept_unanimous", scope });
-		if (done) accepted = done.affected;
+		if (!done) return;
+		accepted = done.affected;
 		confirming = false;
 	}
 </script>
@@ -385,4 +392,5 @@
 			>
 		{/if}
 	{/snippet}
+	<Refusal {ws} open={confirming} />
 </Ask>

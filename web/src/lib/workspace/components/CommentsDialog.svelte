@@ -5,6 +5,7 @@
 	import { commentBox } from "../comments";
 	import type { WorkspaceState } from "../state.svelte";
 	import Coding from "./Coding.svelte";
+	import Refusal from "./Refusal.svelte";
 
 	let {
 		ws,
@@ -36,6 +37,7 @@
 	>
 		<Dialog.Header><Dialog.Title>Comments and flag</Dialog.Title></Dialog.Header>
 		{#if unit}
+			<Refusal {ws} />
 			<Coding {ws} {unit} {onCompare} />
 		{/if}
 	</Dialog.Content>

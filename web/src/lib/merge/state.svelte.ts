@@ -58,6 +58,8 @@ export class MergeState {
 	private last: Promise<void> = Promise.resolve();
 	/** The project is closed: there is nothing to compare with any more. */
 	private ended = false;
+	/** What is kept of a merge is damaged. All one can do is to forget it, or to begin another. */
+	unreadable = $state(false);
 
 	constructor(private readonly app: AppSession) {
 		this.store = new MergeStore(app.project.projectId, app.coderId);
@@ -69,9 +71,14 @@ export class MergeState {
 				this.save = state;
 			},
 		);
-		void this.next(async () => {
-			this.stored = await this.store.load();
-		});
+		// If that fails, it is said once somebody wants to know (`look`).
+		void this.next(() => this.load().catch(() => {}));
+	}
+
+	private async load(): Promise<void> {
+		this.unreadable = true;
+		this.stored = await this.store.load();
+		this.unreadable = false;
 	}
 
 	/** Whether I began a merge and have not finished it. */
@@ -100,6 +107,7 @@ export class MergeState {
 	look(): Promise<void> {
 		return this.next(async () => {
 			this.earlier = await listEarlier(this.app.project.projectId);
+			if (this.unreadable) await this.load();
 			const { stored } = this;
 			if (stored === null || this.review?.comparedWith === this.app.changes) return;
 			const zip = await this.store.file();
@@ -157,10 +165,10 @@ export class MergeState {
 			if (begun !== null && sameBytes(begun, file.zip)) return;
 			if (this.ended) return;
 			const review = this.compare(file.zip, NOTHING, null);
-			if (review.overview.all.changes === 0) this.nothingNew = says(file.name, review);
-			else if (this.unfinished) this.waiting = file;
-			else return this.begin(file, review);
-			review.free();
+			if (this.unfinished && review.overview.all.changes > 0) {
+				this.waiting = file;
+				review.free();
+			} else await this.take(file, review);
 		});
 	}
 
@@ -170,20 +178,27 @@ export class MergeState {
 		this.waiting = null;
 		return this.next(async () => {
 			this.leave();
-			if (file !== null) await this.begin(file, this.compare(file.zip, NOTHING, null));
+			// My copy can have come to say the same while the file was waiting.
+			if (file !== null) await this.take(file, this.compare(file.zip, NOTHING, null));
 		});
 	}
 
-	private async begin(file: ToMerge, review: Review): Promise<void> {
+	/** Begins with a file in the place of the one before, unless there is nothing new in it. */
+	private async take(file: ToMerge, review: Review): Promise<void> {
 		try {
+			if (review.overview.all.changes === 0) {
+				this.nothingNew = says(file.name, review);
+				return;
+			}
 			// Nothing about the file before may be written after this.
 			await this.saver.flush();
+			if (this.ended) return;
 			this.stored = await this.store.begin(file);
-		} catch (e) {
-			review.free();
-			throw e;
+			this.unreadable = false;
+			if (!this.ended) this.replaceReview(review);
+		} finally {
+			if (this.review !== review) review.free();
 		}
-		this.replaceReview(review);
 	}
 
 	/** Forgets the file and what was decided about it. */
@@ -194,6 +209,7 @@ export class MergeState {
 			this.replaceReview(null);
 			this.stored = null;
 			await this.store.discard();
+			this.unreadable = false;
 		});
 	}
 
@@ -234,6 +250,7 @@ export class MergeState {
 	 * Resolves like `finish`.
 	 */
 	async replace(what: string, work: () => Promise<Replaced>): Promise<Replaced | null> {
+		if (this.busy !== null) return null;
 		this.busy = what;
 		await this.last;
 		this.leave();

@@ -4,6 +4,7 @@
 	import ArrowLeftRight from "@lucide/svelte/icons/arrow-left-right";
 	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
+	import { onDestroy } from "svelte";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
 	import type { Layout } from "$lib/core/types";
@@ -40,17 +41,7 @@
 			.map((words, i) => ({ words, remove: removers[i] }));
 	});
 
-	// What is typed, a moment ahead of what is searched.
-	let text = $state("");
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	$effect(() => {
-		text = ws.walk.search;
-	});
-	function search(typed: string) {
-		text = typed;
-		clearTimeout(timer);
-		timer = setTimeout(() => ws.walk.setSearch(typed), 200);
-	}
+	onDestroy(() => ws.walk.stopTyping());
 
 	let describing = $state(false);
 </script>
@@ -151,8 +142,8 @@
 				class="h-8 w-32 max-w-64 grow bg-background"
 				placeholder="Search (/)"
 				aria-label="Search"
-				value={text}
-				oninput={(e) => search(e.currentTarget.value)}
+				value={ws.walk.typed}
+				oninput={(e) => ws.walk.type(e.currentTarget.value)}
 			/>
 			<FilterMenu {ws} />
 			{#if walking}

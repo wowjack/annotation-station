@@ -49,7 +49,7 @@
 
 	/** Closes them. The keyboard goes on from where they are opened. */
 	async function closeComments() {
-		const row = `[data-node="${ws.commentNode}"]`;
+		const row = `[data-node="${CSS.escape(ws.commentNode ?? "")}"]`;
 		ws.commentNode = null;
 		await tick();
 		const opens = (button: string) => panel?.querySelector<HTMLElement>(`${row} [${button}]`);

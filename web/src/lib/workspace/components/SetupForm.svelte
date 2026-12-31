@@ -2,6 +2,7 @@
 	// What each column of the data is for (SPEC §6.1): which ones group and order the units,
 	// which are shown and how, and which one holds codes. Used by the new-project wizard and
 	// by Project info.
+	import IntegerInput from "$lib/components/IntegerInput.svelte";
 	import OptionsForm from "$lib/components/OptionsForm.svelte";
 	import { Button } from "$lib/components/ui/button";
 	import { Input } from "$lib/components/ui/input";
@@ -100,13 +101,15 @@
 	</div>
 	<div class="flex flex-col gap-1.5">
 		<Label for="setup-page-size">Page size</Label>
-		<Input
+		<IntegerInput
 			id="setup-page-size"
-			type="number"
 			min={10}
 			max={500}
 			class="h-8 w-24"
-			bind:value={setup.page_size}
+			value={setup.page_size}
+			onvalue={(n) => {
+				if (n !== undefined) setup.page_size = n;
+			}}
 		/>
 	</div>
 </div>

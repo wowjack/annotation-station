@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The new-project wizard (SPEC §2.1): source file → importer → options → preview → what
 	// the columns are for → names. Every answer is checked by the core; the UI never parses a file.
-	import { untrack } from "svelte";
+	import { onMount, untrack } from "svelte";
 	import Problem from "$lib/components/Problem.svelte";
 	import Section from "$lib/components/Section.svelte";
 	import { Button } from "$lib/components/ui/button";
@@ -23,6 +23,7 @@
 		$props();
 
 	const source = new Source((job, importer, options) => job.preview(importer, options));
+	onMount(() => () => source.free());
 	/** What the columns of the data are for. */
 	let setup = $state<Setup | null>(null);
 	let projectName = $state("");
@@ -67,7 +68,6 @@
 				await removeProject(project.projectId);
 				throw e;
 			}
-			source.free();
 		} catch (e) {
 			createError = messageOf(e);
 		} finally {
@@ -80,7 +80,8 @@
 	<header class="flex flex-col gap-1">
 		<div class="flex items-center justify-between">
 			<h1 class="text-2xl font-semibold" {@attach goOnHere}>New project</h1>
-			<Button variant="ghost" onclick={onCancel}>Cancel</Button>
+			<!-- A project that is being made opens once it is there. -->
+			<Button variant="ghost" onclick={onCancel} disabled={creating}>Cancel</Button>
 		</div>
 		<p class="text-muted-foreground">
 			The project is kept in this browser. Once it is created, you can download it as one .zip file

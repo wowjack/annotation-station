@@ -51,12 +51,31 @@
 
 	const counting = $derived(info.batches.filter((batch) => batch.left_out === null));
 
-	/** Makes a code, at the top level, for every name in the data that no code has. */
+	/** The codebook that the names in the data are looked up in: the project's first by default. */
+	const looked = $derived(
+		ws.books.find((b) =>
+			setup.codes?.codebook ? b.id === setup.codes.codebook : b.made_t === null,
+		),
+	);
+
+	/** Makes a code there, at the top level, for every name in the data that no code has. */
 	function addUnmatched() {
+		const before = app.viewing;
 		ws.run(() => {
-			for (const name of info.unmatched_codes)
-				app.execute({ command: "create_node", kind: "code", name });
+			app.view(looked?.id ?? null);
+			try {
+				for (const name of info.unmatched_codes)
+					app.execute({ command: "create_node", kind: "code", name });
+			} finally {
+				app.view(before);
+			}
 		});
+	}
+
+	function setIndependent(box: HTMLInputElement) {
+		const done = ws.execute({ command: "set_independent", on: box.checked });
+		// What was refused is not so.
+		if (!done) box.checked = info.independent;
 	}
 </script>
 
@@ -104,7 +123,8 @@
 										what={{ kind: "coder", coder: coder.id }}
 										title={mine ? "Leave out everything you did?" : `Leave out everything ${coder.name} did?`}
 										text={`The codes, flags and comments ${mine ? "you" : coder.name} made so far will not be shown, counted or exported. What ${mine ? "you do" : `${coder.name} does`} later counts.`}
-										label={`Leave out everything ${coder.name} did…`}
+										label={`Leave out everything ${mine ? "you" : coder.name} did…`}
+										next="left-out"
 									/>
 								{/if}
 							</Table.Cell>
@@ -135,8 +155,16 @@
 			{#if info.unmatched_codes.length > 0}
 				<div class="flex flex-col items-start gap-1 text-warning" data-testid="unmatched">
 					<p>In the data, but no code is called that: {info.unmatched_codes.join(", ")}.</p>
-					<Button variant="outline" size="xs" onclick={addUnmatched}
-						>Add them to the codebook</Button
+					<Button
+						variant="outline"
+						size="xs"
+						disabled={looked?.locked}
+						title={looked?.locked ? `"${looked.name}" is locked (in Codebooks)` : undefined}
+						onclick={addUnmatched}
+						>Add them to
+						{ws.books.length > 1 && looked
+							? `"${looked.name}"`
+							: "the codebook"}</Button
 					>
 				</div>
 			{/if}
@@ -157,10 +185,7 @@
 				<input
 					type="checkbox"
 					checked={info.independent}
-					onchange={(e) => {
-						const on = e.currentTarget.checked;
-						ws.execute({ command: "set_independent", on });
-					}}
+					onchange={(e) => setIndependent(e.currentTarget)}
 				>
 				Units are coded independently
 			</label>
@@ -212,6 +237,7 @@
 								title={`Leave out the ${count(batch.units, "unit")} from ${ws.sourceOf(batch.id)}?`}
 								text="They will not be shown, counted or exported, nor will anyone's codes, flags and comments on them."
 								label={`Leave out the units from ${ws.sourceOf(batch.id)}…`}
+								next="left-out"
 							/>
 						</div>
 					{/if}

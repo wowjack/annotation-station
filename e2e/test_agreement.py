@@ -243,3 +243,21 @@ def test_merged_codes_count_as_their_target_and_the_consensus_is_a_source(projec
     assert table["Topics"] == int("Loops" in agreed)
     panel(page, "Agreement")
     assert list(figures(page)) == ["Loops", "Tests", "Rare", "Never", "Always"]
+
+
+def test_pairs_are_not_shown_of_two_coders(project: Page) -> None:
+    page = project
+    panel(page, "Agreement")
+    page.get_by_label("Di", exact=True).uncheck()
+    button = page.get_by_role("button", name="Pairs of coders for Tests")
+    button.click()
+    pairs = page.get_by_test_id("pairs")
+    expect(pairs).to_be_visible()
+    # With two there is one pair, whose figure is in the row already.
+    page.get_by_label("Cy", exact=True).uncheck()
+    expect(pairs).to_have_count(0)
+    expect(button).to_have_count(0)
+    expect(page.get_by_role("alert")).to_have_count(0)
+    page.get_by_label("Cy", exact=True).check()
+    expect(button).to_be_visible()
+    expect(page.get_by_role("alert")).to_have_count(0)

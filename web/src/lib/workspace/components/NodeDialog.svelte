@@ -8,6 +8,7 @@
 	import { Textarea } from "$lib/components/ui/textarea";
 	import type { NodeForm } from "../dialogs";
 	import type { WorkspaceState } from "../state.svelte";
+	import Refusal from "./Refusal.svelte";
 
 	let { ws, mode, onClose }: { ws: WorkspaceState; mode: NodeForm; onClose: () => void } = $props();
 
@@ -16,13 +17,24 @@
 	const start = untrack(() => ({
 		name: node?.name ?? "",
 		description: node?.description ?? "",
-		/** `null` = inherit; `undefined` = the default (a palette color at top level when creating). */
+		/** `null` = inherit; `undefined` = whatever a new node gets by itself. */
 		color: node ? node.own_color : (undefined as string | null | undefined),
 	}));
 	let name = $state(start.name);
 	let description = $state(start.description);
 	let color = $state(start.color);
 	let custom = $state("");
+	const isColor = (text: string) => /^#[0-9a-f]{6}$/i.test(text.trim());
+	/** What a node gets without a color of its own; a new one at the top level gets one. */
+	const plain = $derived(mode.kind === "create" ? undefined : null);
+	const plainly = $derived(
+		mode.kind === "create" && mode.parent === null ? "Next unused" : "Inherit",
+	);
+
+	function pick(chosen: string | null | undefined) {
+		color = chosen;
+		custom = "";
+	}
 
 	const title = $derived(
 		mode.kind === "create"
@@ -30,7 +42,8 @@
 			: `Edit ${node?.kind ?? "node"} "${node?.name ?? ""}"`,
 	);
 
-	const ready = $derived(name.trim() !== "");
+	const badColor = $derived(custom.trim() !== "" && !isColor(custom));
+	const ready = $derived(name.trim() !== "" && !badColor);
 
 	function save() {
 		if (!ready) return;
@@ -76,6 +89,7 @@
 					id="node-description"
 					bind:value={description}
 					rows={3}
+					maxlength={10000}
 					onkeydown={(e) => {
 						if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
 							e.preventDefault();
@@ -89,11 +103,11 @@
 				<div class="flex flex-wrap items-center gap-1.5">
 					<button
 						type="button"
-						class="rounded-md border px-2 py-1 text-xs {color === null ? 'ring-2 ring-ring' : ''}"
-						aria-pressed={color === null}
-						onclick={() => (color = null)}
+						class="rounded-md border px-2 py-1 text-xs {color === plain ? 'ring-2 ring-ring' : ''}"
+						aria-pressed={color === plain}
+						onclick={() => pick(plain)}
 					>
-						Inherit
+						{plainly}
 					</button>
 					{#each ws.codebook.palette as swatch (swatch)}
 						<button
@@ -102,25 +116,31 @@
 							style:background-color={swatch}
 							aria-label={`Color ${swatch}`}
 							aria-pressed={color === swatch}
-							onclick={() => (color = swatch)}
+							onclick={() => pick(swatch)}
 						></button>
 					{/each}
 					<Input
 						class="h-7 w-28 text-xs"
 						aria-label="Other color (#rrggbb)"
 						placeholder="#rrggbb"
+						aria-invalid={badColor}
 						bind:value={custom}
-						onchange={() => {
-							if (/^#[0-9a-f]{6}$/.test(custom.toLowerCase())) color = custom.toLowerCase();
+						oninput={() => {
+							if (isColor(custom)) color = custom.trim().toLowerCase();
 						}}
 					/>
 				</div>
-				{#if mode.kind === "create" && color === undefined}
+				{#if badColor}
+					<p class="text-xs text-warning" role="status">
+						Write the color as #rrggbb, such as #1f77b4.
+					</p>
+				{:else if mode.kind === "create" && color === undefined}
 					<p class="text-xs text-muted-foreground">
 						{mode.parent ? "Inherits its group's color." : "Gets the next unused color."}
 					</p>
 				{/if}
 			</fieldset>
+			<Refusal {ws} />
 			<div class="flex gap-2">
 				<Button type="submit" disabled={!ready}
 					>{mode.kind === "create" ? "Create" : "Save"}</Button

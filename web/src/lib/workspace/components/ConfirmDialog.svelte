@@ -5,6 +5,7 @@
 	import { count } from "$lib/text";
 	import type { NodeQuestion } from "../dialogs";
 	import type { WorkspaceState } from "../state.svelte";
+	import Refusal from "./Refusal.svelte";
 
 	let { ws, mode, onClose }: { ws: WorkspaceState; mode: NodeQuestion; onClose: () => void } =
 		$props();
@@ -90,4 +91,5 @@
 			{/if}
 		</div>
 	{/if}
+	<Refusal {ws} />
 </Ask>

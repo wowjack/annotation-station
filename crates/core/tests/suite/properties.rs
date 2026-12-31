@@ -562,8 +562,7 @@ fn said_otherwise_on(
         if !withheld(unit) {
             continue;
         }
-        let said = |codes: &Reg<Coding>| eff.coding(&codes.v).is_some();
-        let coded = regs.codes.as_ref().is_some_and(said);
+        let coded = eff.is_coded(regs);
         if coded && coding_codebook(regs) == eff.codebook {
             let codes = &mut regs.codes.as_mut().unwrap().v;
             *codes = Some(other_than(codes.as_ref()));

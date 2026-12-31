@@ -4,6 +4,7 @@
 	import { Button } from "$lib/components/ui/button";
 	import type { Work } from "$lib/core/types";
 	import type { WorkspaceState } from "../state.svelte";
+	import Refusal from "./Refusal.svelte";
 
 	let {
 		ws,
@@ -11,6 +12,7 @@
 		title,
 		text,
 		label,
+		next,
 		size = "xs",
 	}: {
 		ws: WorkspaceState;
@@ -20,13 +22,16 @@
 		text: string;
 		/** The button's name for who cannot see what is beside it. */
 		label?: string;
+		/** The id of what the keyboard goes on from if the button is gone afterwards. */
+		next?: string;
 		size?: "xs" | "sm";
 	} = $props();
 
 	let asking = $state(false);
+	let button = $state<HTMLElement | null>(null);
 </script>
 
-<Button variant="ghost" {size} aria-label={label} onclick={() => (asking = true)}
+<Button variant="ghost" {size} aria-label={label} bind:ref={button} onclick={() => (asking = true)}
 	>Leave out…</Button
 >
 <Ask
@@ -34,14 +39,19 @@
 	{title}
 	yes="Leave out"
 	onYes={() => {
-		ws.leaveOut(what);
-		asking = false;
+		if (ws.leaveOut(what)) asking = false;
 	}}
 	onClose={() => (asking = false)}
+	onCloseAutoFocus={(e) => {
+		if (button?.isConnected || next === undefined) return;
+		e.preventDefault();
+		document.getElementById(next)?.focus();
+	}}
 >
 	{#snippet about()}
 		{text}
 		This is so for everybody who gets this project, until somebody brings it back in Project info.
 		It all stays in the project's file.
 	{/snippet}
+	<Refusal {ws} open={asking} />
 </Ask>

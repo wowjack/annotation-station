@@ -95,7 +95,7 @@ web/
    │  │                            Recheck and WhatChanged, Trash, Description, CodeComments),
    │  │                            LeaveOut (a button that asks), LeftOutList, LeftOutNote,
    │  │                            NodeDialog, ConfirmDialog, SetupForm, SetupEditor,
-   │  │                            ScopePicker, CodebookPicker, MergeCodebooks,
+   │  │                            ScopePicker, CodebookPicker, MergeCodebooks, Refusal,
    │  │                            NavigationBar (Stepper, FilterMenu), ExportDialog
    │  ├─ merge/                    merging a project file (§7.1)
    │  │  ├─ state.svelte.ts        MergeState: choosing, finishing and undoing a merge
@@ -117,8 +117,8 @@ web/
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      Ask (a question in a dialog), Section (a part of a page),
-   │                               Problem, OptionsForm, Marked (a text with what differs
-   │                               marked), Banners, ProjectCard, Settings
+   │                               Problem, OptionsForm, IntegerInput, Marked (a text with what
+   │                               differs marked), Banners, ProjectCard, Settings
    └─ screens/
       Home  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement  Summary
       Codebooks  ProjectInfo  Fatal
@@ -236,7 +236,7 @@ persistent banners, not transient toasts.
 | A write fails (storage full, …) | "Not saved" at once, with the browser's reason and a button that downloads the project, unsaved changes included. It stays until a write works. |
 | A coder's clock is far ahead | Banner naming the coder. |
 | Tab closed with changes not saved or not downloaded | `beforeunload` prompt. |
-| Core returns an error for a command | Shown next to the control that caused it; nothing changed. |
+| Core returns an error for a command | Shown next to the control that caused it; nothing changed. A dialog stays open and says it itself (`Refusal`), as it covers the rest. |
 
 **Switch coder** and **Close project** save first and ask before dropping changes that could not be
 saved, whether of my work or of what I decided about a merge (`AppSession.unsaved`).
@@ -248,7 +248,8 @@ and its memory can no longer be trusted. The wrapper then:
 
 1. stops the saver, so **nothing more is written**;
 2. shows a full-screen message: work up to the last "Saved" is safe in the coder file;
-   reload to continue;
+   reload to continue. It does so a moment later (`queueMicrotask`): most calls are made while
+   Svelte works out what to show, when no state may change;
 3. logs the panic message to the console.
 
 Nothing may call into the core after that, not even to free something: `free` does nothing then.
@@ -356,6 +357,10 @@ units takes: the filters of the menu (SPEC §4.9, `FilterMenu.svelte`), a `field
 size of the setup. `everything` is the same without filters; the place remembered for the
 next time is the one in there.
 
+What is typed in the search box is `typed`, and becomes the search a moment after the last key
+(`type`). Whatever else ends or changes the search ends that wait, too, as does leaving the
+workspace (`stopTyping`), so that no text comes back that is not in the box any more.
+
 The navigation bar (`NavigationBar.svelte`) is drawn from the core's `place` query: a stepper
 per level, the counts and the next uncoded unit. The lists ask `beside` when they open. `go`
 makes a unit active if it is on the page, and otherwise shows its page; leaving a group one
@@ -368,14 +373,17 @@ Two rules keep coders from losing their place:
   When units before them leave or join, the page shown is the one the first kept unit is on now
   (`locate` with `keep`), not the same page number.
   `turn` looks up the next page's first unit *before* letting go of them, and goes to that
-  unit, so none is skipped when the ones just coded leave.
+  unit, so none is skipped when the ones just coded leave. If that unit leaves with them, it is the
+  next one that stays. A position after the last unit is that of the last one.
 - `stay` wraps every change to what is shown (filters, groups, layout, setup): it finds the
   current unit again afterwards, or starts from the first.
 
 The filters in words, in the navigation bar and in the scope pickers, come from the core
 (`PageInfo.filters`), as they do in exported files.
 The keyboard map (SPEC §4.6) is one `keydown` listener on the window in
-`Workspace.svelte`; it ignores keys while focus is in a text field or a dialog is open.
+`Workspace.svelte`; it ignores keys while focus is in a text field, while a dialog is open, and
+those that a menu or a field has used already (`defaultPrevented`). Keys that code do nothing while
+the codebook shown is not mine.
 
 ### 6.3 What is persisted in the browser
 
@@ -442,7 +450,10 @@ the merge viewer and the list of what is left out that something is withheld. Wh
 empty is not there: the consensus in the units' table, and the codebook's columns side by side
 (`canBeSideBySide`).
 
-Screen switching between the others is a `$state` value in `App.svelte`. It also carries what a
+Screen switching between the others is a `$state` value in `App.svelte`. Between two of them, while
+a project is closed or opened, there is one that only says to wait (`goTo`): a session that is over
+cannot be asked anything, so the screen that shows it is gone first. If opening the next one fails,
+the home screen says why, and nothing stays open or locked. The value also carries what a
 screen has to pass on: the file that a project in this browser was opened with, through the identity
 picker to the workspace, which then takes it up; and where a workspace starts that goes on from
 another one, after the project was replaced (`Start`): on the same screen, at the same unit, and
@@ -458,11 +469,15 @@ What is new, what conflicts, what is proposed and what comes out is all the core
 - `MergeState` (`WorkspaceState.merge`, one per open project) holds what is kept in this browser
   (§5.6) and the `Review` of it. Everything it does runs one after the other (`next`), so that a file
   that is chosen while another one is read cannot mix with it. `look` runs whenever the screen opens:
-  it compares the file with my copy again, but only if I have changed something since.
+  it compares the file with my copy again, but only if I have changed something since. If what is
+  kept cannot be read (`unreadable`), it says so each time, until it is discarded or another file
+  is chosen.
 - `Review` wraps one `Incoming` and must be freed. Its `overview`, `list` and `detail` are queries as
   in §6.1, with a revision of its own that each decision raises. What it keeps itself is the place:
   which list, page and change. A decision can take a change out of the list, for example the name of
-  a code whose deletion is taken in; the one now in its place is shown then.
+  a code whose deletion is taken in; the one now in its place is shown then. Texts count while they
+  are typed. A name that cannot be, such as an empty one, takes back what was decided before
+  (`write`), and a note that cannot be says why (`note`); the core ignores both.
 - `finish` gives the files that come out to `AppSession.replace` (§5.5) and resolves to the project
   opened anew. `App.svelte` begins a new session with it, as the same coder. So what is on the
   screen afterwards was read from storage, and is what the next opening will show.
@@ -553,8 +568,8 @@ As built:
   Python grammar. The C++ grammar is the largest chunk (about 800 kB), hence the raised
   `chunkSizeWarningLimit`.
 - A value is drawn plain at once and colored when its tokens arrive. Values longer than
-  200 000 characters are not colored ("Too long to color."), and lines longer than 1 000
-  characters are left uncolored (`tokenizeMaxLineLength`): Shiki colors about 200 kB of
+  200 000 characters are not colored ("Too long to color."), and lines of 1 000 characters
+  or more are left uncolored (`tokenizeMaxLineLength`): Shiki colors about 200 kB of
   Python in 0.2 s, and its JavaScript regex engine has no time limit (SECURITY.md T14).
   If Shiki's lines ever failed to line up with the renderer's, the value stays plain
   with a note rather than coloring the wrong lines.
@@ -575,7 +590,8 @@ As built:
 `OptionsForm.svelte` renders any `OptionSpec[]` (choice, multi-choice, text, integer,
 flag) and emits an `Options` value. It is used by the import wizard (specs come from the
 core and are re-requested after every change) and by the setup form (specs come from
-the chosen renderer).
+the chosen renderer). A whole number is written in an `IntegerInput`, which leaves the text alone
+while somebody types: an empty field counts as the default, and shows it once it is left.
 
 ## 10. Projects and their files
 
@@ -714,6 +730,10 @@ Run in Node against the real WASM core (loaded from `pkg/` with `initSync`).
 - The saver with fake timers: delays, changes during a write, retry after a failed write.
 - The core wrapper: error conversion, fatal handling, nothing called after a trap.
 - What the merge viewer says (`merge-words.test.ts`), for changes the core found between two copies.
+- The merge one is at (`merge-state.test.ts`): every file is let go of once, whatever happens while
+  it is read; what is kept but damaged; what counts as decided.
+- Where a coder is among the units (`walk.test.ts`), and the file that units are made from
+  (`import-source.test.ts`): the last thing one does counts.
 - Renderer registry: unique ids, valid option specs. The highlighter: made and loaded once, and
   again after that failed (`highlight.test.ts`).
 - The look (`theme.test.ts`, `palette.test.ts`) and the small modules (`helpers.test.ts`).
@@ -729,7 +749,8 @@ coders in one browser take turns; two people each have a browser context of thei
 
 Scenarios:
 
-- create a project from each fixture source file and importer;
+- create a project from each fixture source file and importer, with every kind of option
+  (`test_importers.py`);
 - code units in each layout; bulk apply; comments and flags; search and highlighting;
 - codebook: create, rename, recolor, move, reorder, delete, restore, merge, unmerge;
 - codebooks: copy, edit a copy, switch to it and review what waits, lock and unlock, what
@@ -742,7 +763,10 @@ Scenarios:
   every export equals its golden file (via Playwright's download API);
 - projects as files, and projects in the browser (`test_project_file.py`);
 - merging: with two clicks, with conflicts by keyboard, finished later, undone, refused, dropped,
-  when storage fails (`test_merge.py`); a whole study by three people (`test_study.py`).
+  when storage fails (`test_merge.py`); every way to decide (`test_deciding.py`); a whole study by
+  three people (`test_study.py`);
+- leaving a project at a bad moment: right after typing, twice, with unsaved changes, or while
+  another tab takes it (`test_leaving.py`).
 
 All of it runs in Chromium, Firefox and WebKit; WebKit on a stand-in for OPFS (§10).
 
@@ -752,8 +776,7 @@ console error, throws, violates the Content-Security-Policy (recorded through
 was confirmed to catch each kind of problem in all three browsers. Tests that provoke a
 violation on purpose carry the `expects_violations` marker.
 
-`test_accessibility.py` runs axe-core on every screen and dialog in both themes
-(Chromium); `test_security.py` tries to get past the policy in all three browsers.
+`test_accessibility.py` runs axe-core on every screen and dialog in both themes; `test_security.py` tries to get past the policy in all three browsers.
 
 ### 14.3 By hand
 

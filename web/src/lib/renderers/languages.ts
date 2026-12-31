@@ -27,5 +27,5 @@ export type Highlighted = Exclude<Language, "plain">;
 
 /** Values larger than this are shown without colors, so a huge value cannot stall the page. */
 export const MAX_HIGHLIGHT_CHARS = 200_000;
-/** Lines longer than this are left uncolored (Shiki's `tokenizeMaxLineLength`). */
+/** Lines this long, or longer, are left uncolored (Shiki's `tokenizeMaxLineLength`). */
 export const MAX_HIGHLIGHT_LINE = 1_000;

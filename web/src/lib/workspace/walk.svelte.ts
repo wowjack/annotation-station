@@ -28,7 +28,10 @@ export class Walk {
 	 */
 	private keep = $state<string[]>([]);
 	activeUnit = $state<string | null>(null);
-	search = $state("");
+	private searched = $state("");
+	/** What is in the search field, a moment ahead of what is searched. */
+	typed = $state("");
+	private typing: ReturnType<typeof setTimeout> | undefined;
 	/** The groups one stays in: a value for some of the grouping fields (SPEC §4.8). */
 	private chosen = $state<Record<string, string>>({});
 	/** What the filter menu is set to (SPEC §4.9). */
@@ -172,13 +175,19 @@ export class Walk {
 		};
 	}
 
-	/** Shows the page holding the unit at `position` and, if asked, makes it active. */
+	/**
+	 * Shows the page holding the unit at `position` and, if asked, makes it active. After the last
+	 * unit, that one is meant.
+	 */
 	goToPosition(position: number, activate = true): void {
 		this.keep = [];
 		this.page = Math.floor(position / this.view.page_size);
-		const units = this.result.page?.units ?? [];
+		const shown = this.result.page;
+		this.page = shown?.page ?? 0;
+		const units = shown?.units ?? [];
 		this.keep = units.map((u) => u.id);
-		this.activeUnit = (activate && units.find((u) => u.position === position)?.id) || null;
+		const at = units.find((u) => u.position === position) ?? units.at(-1);
+		this.activeUnit = (activate && at?.id) || null;
 	}
 
 	/**
@@ -192,9 +201,34 @@ export class Walk {
 		this.goToPosition(at ?? 0, at !== null);
 	}
 
+	/** What only units that have it are shown for; empty for all. */
+	get search(): string {
+		return this.searched;
+	}
+
+	/** Searches for this from now on, whatever was being typed. */
+	private set search(text: string) {
+		clearTimeout(this.typing);
+		this.searched = text;
+		this.typed = text;
+	}
+
 	setSearch(text: string): void {
 		this.search = text;
 		this.goToPosition(0, false);
+	}
+
+	/** Searches for what is typed once nothing more was for a moment. */
+	type(text: string): void {
+		clearTimeout(this.typing);
+		this.typed = text;
+		this.typing = setTimeout(() => this.setSearch(text), 200);
+	}
+
+	/** For when the search field goes away: what was just typed is not searched for any more. */
+	stopTyping(): void {
+		clearTimeout(this.typing);
+		this.typed = this.searched;
 	}
 
 	setFilters(filters: Filter[]): void {
@@ -276,13 +310,18 @@ export class Walk {
 
 	/**
 	 * The values a filter on a field can have, with the units each would leave given
-	 * everything but the filter itself: all values with none if the rest leaves nothing.
+	 * everything but the filter itself: all values with none if the rest leaves nothing. There are
+	 * none if the filters cannot be used, which `result.error` is about.
 	 */
 	filterValues(field: string, filter: number): ValueInfo[] {
 		const others = this.filters.filter((_, i) => i !== filter);
-		const left = this.values(field, this.viewWith(others, this.within));
-		if (left.length > 0) return left;
-		return this.values(field, this.everything).map((v) => ({ ...v, units: 0 }));
+		try {
+			const left = this.values(field, this.viewWith(others, this.within));
+			if (left.length > 0) return left;
+			return this.values(field, this.everything).map((v) => ({ ...v, units: 0 }));
+		} catch {
+			return [];
+		}
 	}
 
 	private values(field: string, view: View): ValueInfo[] {
@@ -337,9 +376,22 @@ export class Walk {
 		const now = this.result.page;
 		const next = (now?.page ?? 0) + step;
 		if (!now || next < 0 || next >= now.pages) return;
-		// By unit, not by number: what was coded on this page may leave it now.
-		const there = this.app.query({ query: "page", view: this.view, keep: this.keep, page: next });
-		const first = there.units[0];
-		this.goToPosition((first && this.locate(first.id, this.view)) ?? 0, false);
+		this.goToPosition(this.startOf(next, step, now) ?? (step > 0 ? now.total : 0), false);
+	}
+
+	/**
+	 * Where the first unit of a page is once the page is turned: what was coded on the one shown
+	 * can leave it then. So can all of the next one, if others came before them meanwhile; then it
+	 * is the page after that.
+	 */
+	private startOf(page: number, step: -1 | 1, { pages }: PageInfo): number | null {
+		const { view, keep } = this;
+		for (let at = page; at >= 0 && at < pages; at += step) {
+			for (const unit of this.app.query({ query: "page", view, keep, page: at }).units) {
+				const position = this.locate(unit.id, view);
+				if (position !== null) return position;
+			}
+		}
+		return null;
 	}
 }

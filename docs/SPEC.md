@@ -395,7 +395,8 @@ others and these have merged it.
 - **Everything** and each kind have them for all that is in the list, or all of it by one coder.
   What has to be decided stays so. **To decide** has them for just that. **Unlike mine** has none:
   leaving out whoever disagrees would make agreement look better than it is.
-- A conflict shows the values to choose from. Nothing is preset.
+- A conflict shows the values to choose from. Nothing is preset. A name or description can also be
+  written anew; an empty name decides nothing.
 - A new code or group comes in as one of its own, is **the same as one of yours**, chosen from a
   list with the likely ones first, or is left out. **Take in** takes it as it is proposed: one that
   is preset to be the same stays that, with the file's description if both have one.
@@ -481,7 +482,7 @@ the unit step to the previous and next unit, as `←` and `→` do; my flag is b
   "Deleted comment", so they keep their place; otherwise it is gone. Last is a box to write a
   new comment, posted with **Comment** or Ctrl+Enter. What I typed there and did not post
   stays while I look at other units, until the project is closed. In the table, the comments
-  column counts them and opens them with the flag in a dialog.
+  column counts them and opens them with the flag in a dialog, also where there are none yet.
 
 **Code references.** Text can name a code as `[[name]]`, for example "I added
 [[draws_on_c_cpp]] because…". Where the name is that of a live code of the codebook in use,
@@ -538,7 +539,8 @@ stored, exported and searched as the text they are, and coding never changes the
 | `/` | Focus the search box |
 | `Esc` | Close picker or dialog; clear search |
 
-Keys act only when focus is not in a text field. There are no per-code hotkeys.
+Keys act only when focus is not in a text field, a menu or a dialog. While I look at another
+codebook than mine (§5.7), those that code (`c`, `0`, `s`) do nothing. There are no per-code hotkeys.
 
 When a screen takes the place of another, and what I pressed to get there is gone, the keyboard goes
 on from its title: from what came of a merge, or from what was added, if that is what is new. In a

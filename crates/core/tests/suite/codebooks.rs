@@ -660,6 +660,42 @@ fn merging_a_copy_back_takes_what_changed_in_it() {
     );
 }
 
+/// A code whose group is deleted shows in the group around that, in a merged codebook as in the one
+/// that deleted it.
+#[test]
+fn merging_leaves_a_code_in_the_group_around_a_deleted_one() {
+    let (mut s, [_, joy, ..]) = start();
+    let topics = create(&mut s, 120, "group", "Topics", None);
+    let loops = create(&mut s, 121, "group", "Loops", Some(&topics));
+    let nested = create(&mut s, 122, "code", "Nested", Some(&loops));
+    let merge = json!({"command": "merge_node", "from": nested, "into": joy});
+    run(&mut s, 123, merge);
+    let original = CodebookId::original();
+    let v2 = make(&mut s, 130, "Version 2", Some(&original));
+    s.set_viewing(Some(v2.clone())).unwrap();
+    // Nobody sees the merged code when the group is deleted, so it stays, and can come back.
+    run(&mut s, 131, json!({"command": "delete_node", "id": loops}));
+    run(
+        &mut s,
+        132,
+        json!({"command": "unmerge_node", "id": nested}),
+    );
+    let place = |s: &Session, book: &CodebookId| {
+        let node = s.effective_of(book).node(&nested).unwrap().clone();
+        node.displayed_parent.map(NodeId::Group)
+    };
+    assert_eq!(place(&s, &v2), Some(topics.clone()));
+    for (a, b) in [(&original, &v2), (&v2, &original)] {
+        let made = run(
+            &mut s,
+            140,
+            json!({"command": "merge_codebooks", "a": a, "b": b, "name": "Version 3"}),
+        );
+        let both = CodebookId::parse(&made.created[0]).unwrap();
+        assert_eq!(place(&s, &both), Some(topics.clone()));
+    }
+}
+
 #[test]
 fn the_codes_column_counts_in_its_own_codebook() {
     use annotation_station_core::setup::{CodesColumn, Setup};

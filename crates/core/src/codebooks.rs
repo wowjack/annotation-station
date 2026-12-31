@@ -408,6 +408,27 @@ fn later_order<T: Clone>(a: Option<&T>, b: Option<&T>, t: fn(&T) -> u64, since: 
     }
 }
 
+/// Where a merge puts what was in a group that it leaves out: in the nearest group around it that is
+/// `present`, as the side says that moved each of them last.
+fn around(
+    sides: [&Effective; 2],
+    left_out: &GroupId,
+    present: &BTreeSet<NodeId>,
+) -> Option<GroupId> {
+    let mut seen = BTreeSet::new();
+    let mut at = left_out.clone();
+    while seen.insert(at.clone()) {
+        let id = NodeId::Group(at);
+        let nodes = sides.iter().filter_map(|eff| eff.node(&id));
+        let moved_last = nodes.max_by_key(|node| (node.parent_stamp, &node.parent))?;
+        at = moved_last.parent.clone()?;
+        if present.contains(&NodeId::Group(at.clone())) {
+            return Some(at);
+        }
+    }
+    None
+}
+
 /// Checks that two codebooks can be merged. Returns when their histories went apart.
 pub fn can_be_merged(eff: &Effective, a: &CodebookId, b: &CodebookId) -> Result<u64> {
     eff.kept_book(a)?;
@@ -599,8 +620,8 @@ pub fn merge(a: &Effective, b: &Effective, since: u64, choices: &[MergeChoice]) 
     let present: BTreeSet<NodeId> = out.nodes.keys().cloned().collect();
     for won in out.nodes.values_mut().flat_map(BTreeMap::values_mut) {
         match &mut won.v {
-            Said::Parent(group) => {
-                group.take_if(|group| !present.contains(&NodeId::Group(group.clone())));
+            Said::Parent(Some(group)) if !present.contains(&NodeId::Group(group.clone())) => {
+                won.v = Said::Parent(around([a, b], group, &present));
             }
             Said::MergedInto(into) => {
                 into.take_if(|into| !present.contains(into));

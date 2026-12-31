@@ -23,6 +23,7 @@
 	let query = $state("");
 	let highlighted = $state(0);
 	let list = $state<HTMLElement | null>(null);
+	const id = $props.id();
 
 	const steps = $derived(open ? ws.walk.beside(i) : []);
 	const found = $derived(
@@ -100,6 +101,11 @@
 				class="z-50 flex max-h-(--bits-popover-content-available-height) w-72 max-w-[95vw] flex-col gap-2 rounded-lg bg-popover p-2 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10"
 			>
 				<Input
+					role="combobox"
+					aria-expanded="true"
+					aria-controls={`${id}-list`}
+					aria-activedescendant={listed.length > 0 ? `${id}-${highlighted}` : undefined}
+					aria-autocomplete="list"
 					aria-label={`Find ${name}`}
 					placeholder="Type to find"
 					class="h-8"
@@ -109,6 +115,7 @@
 				/>
 				<ul
 					bind:this={list}
+					id={`${id}-list`}
 					class="flex max-h-72 flex-col overflow-y-auto"
 					role="listbox"
 					aria-label={name}
@@ -117,6 +124,7 @@
 					{#each listed as step, at (step.unit)}
 						{@const done = step.coded === step.units}
 						<li
+							id={`${id}-${at}`}
 							role="option"
 							aria-selected={at === highlighted}
 							aria-current={step.unit === level.here.unit}

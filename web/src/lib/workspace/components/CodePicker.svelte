@@ -7,6 +7,7 @@
 	import { Input } from "$lib/components/ui/input";
 	import type { Nothing, WorkspaceState } from "../state.svelte";
 	import CodeChip from "./CodeChip.svelte";
+	import Refusal from "./Refusal.svelte";
 
 	let {
 		ws,
@@ -30,6 +31,12 @@
 
 	let query = $state("");
 	let highlighted = $state(0);
+	let list = $state<HTMLElement | null>(null);
+	const id = $props.id();
+
+	$effect(() => {
+		list?.children[highlighted]?.scrollIntoView({ block: "nearest" });
+	});
 
 	const NOTHING = "Nothing applies";
 	const found = (name: string) => name.toLowerCase().includes(query.trim().toLowerCase());
@@ -83,16 +90,29 @@
 				Enter adds or removes what is highlighted.
 			</Dialog.Description>
 		</Dialog.Header>
+		<Refusal {ws} {open} />
 		<Input
+			role="combobox"
+			aria-expanded="true"
+			aria-controls={`${id}-list`}
+			aria-activedescendant={entries.length > 0 ? `${id}-${highlighted}` : undefined}
+			aria-autocomplete="list"
 			aria-label="Find a code"
 			placeholder="Find a code"
 			bind:value={query}
 			onkeydown={keydown}
 		/>
-		<ul class="flex max-h-80 flex-col overflow-y-auto" role="listbox" aria-label="Codes">
+		<ul
+			bind:this={list}
+			id={`${id}-list`}
+			class="flex max-h-80 flex-col overflow-y-auto"
+			role="listbox"
+			aria-label="Codes"
+		>
 			{#each entries as code, i (code?.id ?? NOTHING)}
 				{@const state = stateOf(code?.id)}
 				<li
+					id={`${id}-${i}`}
 					role="option"
 					aria-selected={i === highlighted}
 					aria-disabled={!code && nothing === "coded"}
@@ -117,7 +137,9 @@
 					{/if}
 				</li>
 			{:else}
-				<li class="px-2 py-1 text-sm text-muted-foreground">No code matches.</li>
+				<li class="px-2 py-1 text-sm text-muted-foreground" role="presentation">
+					No code matches.
+				</li>
 			{/each}
 		</ul>
 	</Dialog.Content>

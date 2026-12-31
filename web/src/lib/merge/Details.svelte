@@ -19,6 +19,10 @@
 	let { ws, review, detail }: { ws: WorkspaceState; review: Review; detail: MergeDetail } =
 		$props();
 
+	/** The note as it is in its field, if somebody wrote in it, and why it cannot be kept so. */
+	let written = $state<string | null>(null);
+	let refused = $state<string | null>(null);
+
 	const item = $derived(detail.item);
 	const about = $derived(item.about);
 	const nameOf = (coder: string) =>
@@ -85,9 +89,16 @@
 				id="merge-note"
 				maxlength={10000}
 				placeholder="Becomes a comment of yours here when you merge."
-				value={detail.note}
-				onchange={(e) => review.note(on, e.currentTarget.value)}
+				value={written ?? detail.note}
+				aria-invalid={refused !== null}
+				oninput={(e) => {
+					written = e.currentTarget.value;
+					refused = review.note(on, written);
+				}}
 			/>
+			{#if refused}
+				<p class="text-sm text-destructive" role="alert">This note is not kept: {refused}.</p>
+			{/if}
 		</div>
 	{/if}
 

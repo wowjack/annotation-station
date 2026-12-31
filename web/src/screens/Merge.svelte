@@ -103,7 +103,9 @@
 
 	function keydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || !review || dialogOpen()) return;
-		if (isForField(e) && e.key !== "Escape") return;
+		if (e.defaultPrevented || merge.busy !== null) return;
+		// Escape leaves a field, but in a list of choices it closes that.
+		if (isForField(e) && (e.key !== "Escape" || e.target instanceof HTMLSelectElement)) return;
 		switch (e.key) {
 			case "ArrowDown":
 				review.move(1);
@@ -164,10 +166,27 @@
 		<Alert.Root variant="destructive" role="alert" data-testid="merge-error">
 			<Alert.Description class="flex flex-wrap items-center gap-2">
 				<span class="min-w-0 break-words">{merge.error}</span>
-				{#if merge.unfinished && !review}
+				{#if (merge.unfinished || merge.unreadable) && !review}
 					<Button variant="outline" size="xs" onclick={() => merge.discard()}
 						>Discard the file</Button
 					>
+				{/if}
+			</Alert.Description>
+		</Alert.Root>
+	{/if}
+{/snippet}
+
+{#snippet nothingNew()}
+	{#if merge.nothingNew}
+		{@const { file, from, unseen } = merge.nothingNew}
+		<Alert.Root role="status" data-testid="nothing-new">
+			<Alert.Title>Nothing new in {file}</Alert.Title>
+			<Alert.Description>
+				Your copy has everything that is in it.
+				{#if unseen > 0}
+					{from === null ? "The file does not have" : `${from} had not seen`}
+					{count(unseen, "change")}
+					of yours: send your project, so that they get them.
 				{/if}
 			</Alert.Description>
 		</Alert.Root>
@@ -245,6 +264,7 @@
 					</p>
 				{/if}
 				{@render problem()}
+				{@render nothingNew()}
 			</div>
 		</div>
 		<div class="flex min-h-0 flex-1">
@@ -277,20 +297,7 @@
 				and decide what comes in. Your project does not change before you confirm.
 			</p>
 			{@render problem()}
-			{#if merge.nothingNew}
-				{@const { file, from, unseen } = merge.nothingNew}
-				<Alert.Root role="status" data-testid="nothing-new">
-					<Alert.Title>Nothing new in {file}</Alert.Title>
-					<Alert.Description>
-						Your copy has everything that is in it.
-						{#if unseen > 0}
-							{from === null ? "The file does not have" : `${from} had not seen`}
-							{count(unseen, "change")}
-							of yours: send your project, so that they get them.
-						{/if}
-					</Alert.Description>
-				</Alert.Root>
-			{/if}
+			{@render nothingNew()}
 			<div class="flex flex-wrap items-center gap-3">
 				<Button onclick={() => fileInput?.click()}>Choose a project file…</Button>
 				<span class="text-sm text-muted-foreground">or drop one anywhere in this window</span>

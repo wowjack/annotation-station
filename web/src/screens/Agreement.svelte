@@ -7,6 +7,7 @@
 		AgreementInfo,
 		CodeAgreement,
 		OverallAgreement,
+		PairAgreement,
 		Spread,
 		Stat,
 		Undefined,
@@ -37,11 +38,17 @@
 		}
 	});
 	const compared = $derived(chosen ?? result.info?.coders ?? []);
-	const pairs = $derived(
-		pairsOf !== null && result.info
-			? ws.app.query({ query: "agreement_pairs", scope, coders, code: pairsOf }).pairs
-			: [],
-	);
+	/** With two coders there is only one pair, whose figure is the code's. */
+	const inPairs = $derived((result.info?.coders.length ?? 0) > 2);
+	const pairs = $derived.by((): { pairs: PairAgreement[]; error: string | null } => {
+		if (pairsOf === null || !inPairs) return { pairs: [], error: null };
+		try {
+			const query = { query: "agreement_pairs", scope, coders, code: pairsOf } as const;
+			return { pairs: ws.app.query(query).pairs, error: null };
+		} catch (e) {
+			return { pairs: [], error: messageOf(e) };
+		}
+	});
 
 	type Column = { key: keyof CodeAgreement & keyof OverallAgreement; label: string; n: string };
 	const columns: Column[] = [
@@ -178,7 +185,7 @@
 							{#each columns as column (column.key)}
 								<Table.Cell class="align-top" data-testid={column.key}>
 									{@render stat(row[column.key], column.n, column.key === "percent")}
-									{#if column.key === "cohen" && info.coders.length > 2}
+									{#if column.key === "cohen" && inPairs}
 										<Button
 											variant="outline"
 											size="xs"
@@ -191,11 +198,14 @@
 								</Table.Cell>
 							{/each}
 						</Table.Row>
-						{#if pairsOf === row.code}
+						{#if inPairs && pairsOf === row.code}
 							<Table.Row data-testid="pairs">
 								<Table.Cell colspan={columns.length + 1}>
+									{#if pairs.error}
+										<p class="text-destructive" role="alert">{pairs.error}</p>
+									{/if}
 									<ul class="flex flex-wrap gap-4 pl-4">
-										{#each pairs as pair (`${pair.a} ${pair.b}`)}
+										{#each pairs.pairs as pair (`${pair.a} ${pair.b}`)}
 											<li data-testid="pair">
 												<span class="text-xs">{ws.nameOf(pair.a)} and {ws.nameOf(pair.b)}</span>
 												<span class="block">{@render stat(pair.cohen, "unit", false)}</span>

@@ -110,7 +110,7 @@
 	/** Takes up a project file, to go through what is new in it (SPEC §3.9). */
 	function takeUp(files: File[]) {
 		const [file, ...more] = files;
-		if (!file) return;
+		if (!file || ws.merge.busy !== null) return;
 		shown = "merge";
 		if (more.length > 0) ws.merge.error = "Merge one project file at a time.";
 		else void ws.merge.choose(file);
@@ -183,6 +183,8 @@
 
 	function keydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || shown !== "units") return;
+		// Something else has used the key already, or what it would act on is being replaced.
+		if (e.defaultPrevented || ws.merge.busy !== null) return;
 		if (e.key === "Escape") {
 			if (!dialogOpen() && (e.target === searchBox || ws.walk.search)) {
 				ws.walk.setSearch("");
@@ -223,6 +225,7 @@
 				ws.toggleSelected(ws.walk.activeUnit, false);
 				break;
 			case "c":
+				if (!ws.codebook.mine) return;
 				ws.pickerOpen = true;
 				break;
 			case "d":
@@ -230,9 +233,11 @@
 				ws.fullCode = !ws.fullCode;
 				break;
 			case "0":
+				if (!ws.codebook.mine) return;
 				ws.toggleNothing();
 				break;
 			case "s":
+				if (!ws.codebook.mine) return;
 				ws.sayRight(ws.target());
 				break;
 			case "n":

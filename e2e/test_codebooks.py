@@ -214,3 +214,69 @@ def test_two_copies_merge_into_a_new_codebook(page: Page, app_url: str) -> None:
     for name in ["Joyfulness", "Worry", "Calm", "Anger"]:
         expect(node(page, name)).to_be_visible()
     expect(node(page, "Fear")).to_have_count(0)
+
+
+def test_keys_that_code_are_for_ones_own_codebook(page: Page, app_url: str) -> None:
+    me = create_project(page, app_url)
+    add_node(page, "code", "Joy")
+    codebooks(page)
+    new_codebook(page, "Second", "Codebook", use=False)
+    edit(page, "Second")
+    go_to(page, "r2")
+    for key in ["c", "0", "s"]:
+        page.keyboard.press(key)
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    # The others still work.
+    page.keyboard.press("n")
+    expect(page.get_by_role("dialog").get_by_label("Write a comment")).to_be_focused()
+    page.keyboard.press("Escape")
+    saved(page)
+    assert "codes" not in coder_file(page, me).get("units", {}).get("r2", {})
+    page.get_by_role("button", name="Back to your codebook").click()
+    go_to(page, "r2")
+    page.keyboard.press("c")
+    expect(page.get_by_label("Find a code")).to_be_focused()
+
+
+def test_codebooks_are_renamed_copied_and_compared(page: Page, app_url: str) -> None:
+    create_project(page, app_url)
+    add_node(page, "code", "Joy")
+    codebooks(page)
+    dialog = page.get_by_role("dialog")
+    status = page.get_by_test_id("codebooks-status")
+    # As long as a name can be: a copy is called as much of it as fits.
+    long = "Codes " * 33
+    row(page, "Codebook").get_by_role("button", name="Rename…").click()
+    dialog.get_by_label("Name").fill(long)
+    dialog.get_by_role("button", name="Rename").click()
+    expect(dialog).to_have_count(0)
+    expect(status).to_contain_text("Renamed")
+    first = page.get_by_test_id("codebook").first
+    first.get_by_role("button", name="Copy…").click()
+    expect(dialog.get_by_label("Name")).to_have_value(f"Copy of {long}"[:200])
+    dialog.get_by_label("Code with it from now on").uncheck()
+    dialog.get_by_role("button", name="Make it").click()
+    expect(dialog).to_have_count(0)
+    expect(page.get_by_test_id("codebook")).to_have_count(2)
+
+    # What cannot be is said where one can put it right.
+    last = page.get_by_test_id("codebook").last
+    last.get_by_role("button", name="Rename…").click()
+    dialog.get_by_label("Name").evaluate(
+        """(field) => {
+          field.value = "bell \\u0007";
+          field.dispatchEvent(new InputEvent("input", { bubbles: true }));
+        }"""
+    )
+    dialog.get_by_role("button", name="Rename").click()
+    expect(dialog.get_by_test_id("refusal")).to_contain_text("control characters")
+    dialog.get_by_label("Name").fill("Second")
+    dialog.get_by_role("button", name="Rename").click()
+    expect(dialog).to_have_count(0)
+
+    expect(page.get_by_test_id("no-changes")).to_be_visible()
+    page.get_by_label("From", exact=True).select_option(label="Second")
+    page.get_by_label("to", exact=True).select_option(label="Second")
+    expect(page.get_by_text("Choose two different codebooks.")).to_be_visible()
+    page.get_by_label("From", exact=True).select_option(index=0)
+    expect(page.get_by_test_id("no-changes")).to_be_visible()
