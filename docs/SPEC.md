@@ -632,7 +632,8 @@ coder's own, remembered in this browser, and never part of a project.
 - **Appearance**: light, dark, or as the system is set.
 - **Theme**: four colors, from a list or any four one types or pastes, in any order. In the dark the
   darkest is the background and the lightest the text; in the light the reverse.
-- **Accent**: one color for main buttons, focus, and what is pressed or checked; from a list or any.
+- **Accent**: one color for main buttons, focus, and what is chosen, pressed or checked; from a list
+  or any.
 - Text stays readable with any colors: one that would have too little contrast is adjusted.
 
 AC: a choice shows at once, after a reload and in other tabs; every theme meets WCAG AA in the light

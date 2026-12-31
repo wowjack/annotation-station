@@ -2,11 +2,11 @@
 
 What changed in each release. Version numbers follow [`docs/VERSIONING.md`](docs/VERSIONING.md).
 
-## 1.0.1
+## 1.1.0
 
-Fixes only. The file formats are the same, so everyone's projects open as they are. Three rules that
-[`docs/FORMATS.md`](docs/FORMATS.md) left open are now fixed. They can change what a project shows
-or counts:
+A calmer look, and many fixes. The file formats are the same, so everyone's projects open as they
+are. Three rules that [`docs/FORMATS.md`](docs/FORMATS.md) left open are now fixed. They can change
+what a project shows or counts:
 
 - If all codes of a coding were deleted in its codebook, the unit does not count as coded when
   another codebook is looked at, either.
@@ -14,6 +14,16 @@ or counts:
   earliest of them begins it.
 - When two people rename codes that have the same name, the later renaming decides which of them the
   data's own column of codes means.
+
+### Look
+
+- A new theme, "Slate and paper", is the usual one: a pale page, on which buttons, borders and cards
+  stand out. The earlier one is still there as "Slate and sand", and colors chosen in Settings stay.
+- What is current, chosen or pressed has a tint of the accent color.
+- What differs or needs a look is marked in clay, which is not mistaken for a code's color as easily
+  as the amber was.
+- In the light, main buttons always have white text, on an accent as dark as that needs. In the dark,
+  borders and controls are no longer brownish.
 
 ### Merging
 
@@ -43,7 +53,6 @@ or counts:
 - When something is refused, the dialog that asked for it says so.
 - Keys no longer move through the units behind an open menu.
 - Numbers in the options of an import can be cleared and typed anew.
-- The accent color is slightly darker in the light theme, so that everything in it can be seen well.
 - If the app stops because of an error, it always says so and offers the project for download.
 - A computer's clock that is a few minutes ahead is no longer said to be "0 hours" ahead.
 

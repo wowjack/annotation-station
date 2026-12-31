@@ -221,7 +221,7 @@
 								data-testid="compare-row"
 								data-unit={unit.id}
 								data-differs={disagreement}
-								class={disagreement ? "bg-amber-500/10" : ""}
+								class={disagreement ? "bg-attention/14" : ""}
 							>
 								<Table.Cell class="align-top">
 									{#if disagreement}

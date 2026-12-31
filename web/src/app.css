@@ -20,6 +20,7 @@
 	--color-border: var(--border);
 	--color-destructive: var(--destructive);
 	--color-warning: var(--warning);
+	--color-attention: var(--attention);
 	--color-code: var(--code);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);

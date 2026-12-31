@@ -17,6 +17,10 @@ const WHITE = "#ffffff";
 const TEXT = 4.6;
 /** What controls need (WCAG 1.4.11). */
 const CONTROL = 3;
+/** Marks what differs or needs a look: far from the usual accent and from the first code colors. */
+const ATTENTION = "#d9694a";
+/** How much of it is in a row that differs, in Compare (`bg-attention/14`). */
+export const DIFFERS = 0.14;
 
 /** Red, green and blue of `#rrggbb`, from 0 to 255; an error for anything else. */
 function channels(color: string): [number, number, number] {
@@ -71,28 +75,43 @@ const moved = (color: string, toward: string, against: string[], ratio: number):
 export function tokens({ theme, accent }: Colors, dark: boolean): Record<string, string> {
 	const [c1, c2, c3, c4] = [...theme].sort((a, b) => luminance(a) - luminance(b)) as FourColors;
 	const background = dark ? moved(c1, BLACK, [WHITE], 11) : moved(c4, WHITE, [BLACK], 11);
-	// What is pointed at, pressed or set apart.
+	// What is pointed at or set apart.
 	const surface = dark ? moved(c2, background, [WHITE], 6.5) : mix(background, c3, 0.15);
 	const card = dark ? mix(background, surface, 0.4) : mix(background, WHITE, 0.5);
 	// The syntax colors are made for a white or nearly black page.
 	const code = dark ? moved(background, BLACK, ["#ff9492"], 7) : WHITE;
-	const tinted = [
-		mix(background, "#f59e0b", 0.1), // rows that differ, in Compare
-		mix(code, "#22c55e", dark ? 0.15 : 0.1), // added and removed lines
-		mix(code, "#ef4444", dark ? 0.15 : 0.08),
-	];
 	const pages = [background, card, surface];
 
 	const text = dark ? moved(c4, WHITE, pages, 5.5) : moved(c1, BLACK, pages, 7);
+	const attention = moved(ATTENTION, text, pages, CONTROL);
+	const differing = mix(background, attention, DIFFERS);
+	const tinted = [
+		differing,
+		mix(code, "#22c55e", dark ? 0.15 : 0.1), // added and removed lines
+		mix(code, "#ef4444", dark ? 0.15 : 0.08),
+	];
 	const quiet = moved(dark ? c3 : mix(c2, c3, 0.5), text, [...pages, code, ...tinted], TEXT);
-	const primary = moved(accent, text, pages, CONTROL);
+	// In the light, buttons have white text.
+	const primary = firstMoved(
+		accent,
+		text,
+		(c) =>
+			pages.every((page) => contrast(c, page) >= CONTROL) && (dark || contrast(c, WHITE) >= TEXT),
+	);
+	// What is current, chosen or pressed: as much of the accent as leaves everything on it readable.
+	const chosen = firstMoved(
+		mix(background, primary, dark ? 0.26 : 0.18),
+		background,
+		(c) =>
+			contrast(primary, c) >= CONTROL && [text, quiet].every((other) => contrast(other, c) >= TEXT),
+	);
 	/**
 	 * A color with a meaning, also on a faint area of itself, as on a "Delete" button. Such an area
 	 * is never on a surface that is set apart, where red would have to be nearly white in the dark.
 	 */
 	const signal = (color: string) => {
 		const readable = (c: string) =>
-			[...pages, ...[background, card].map((page) => mix(page, c, 0.2))].every(
+			[...pages, chosen, differing, ...[background, card].map((page) => mix(page, c, 0.2))].every(
 				(other) => contrast(c, other) >= TEXT,
 			);
 		return firstMoved(color, dark ? WHITE : BLACK, readable);
@@ -113,12 +132,14 @@ export function tokens({ theme, accent }: Colors, dark: boolean): Record<string,
 		"secondary-foreground": text,
 		muted: surface,
 		"muted-foreground": quiet,
-		accent: surface,
+		accent: chosen,
 		"accent-foreground": text,
 		destructive: signal(dark ? "#ff6467" : "#c10007"),
 		warning: signal(dark ? "#fbbf24" : "#92400e"),
-		border: mix(surface, c3, dark ? 0.3 : 0.35),
-		input: mix(surface, c3, dark ? 0.5 : 0.6),
+		attention,
+		// In the dark, a warm `c3` would turn the controls on a cool page brown.
+		border: dark ? mix(surface, text, 0.12) : mix(surface, c3, 0.35),
+		input: dark ? mix(surface, text, 0.22) : mix(surface, c3, 0.6),
 		ring: primary,
 		code,
 	};

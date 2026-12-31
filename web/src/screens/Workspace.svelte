@@ -270,7 +270,7 @@
 
 {#snippet dot(testid: string, label: string, title: string)}
 	<span
-		class="size-2 rounded-full bg-amber-500"
+		class="size-2 rounded-full bg-attention"
 		role="img"
 		aria-label={`(${label})`}
 		{title}

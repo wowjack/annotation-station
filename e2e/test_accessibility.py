@@ -6,6 +6,7 @@ import json
 import re
 from collections.abc import Callable
 from pathlib import Path
+from typing import Literal
 
 import pytest
 from playwright.sync_api import Locator, Page, expect
@@ -146,6 +147,12 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
     open_fixture(page, app_url)
     expect(page.get_by_test_id("unit")).to_have_count(1)
     audit.check("one unit at a time")
+    flag = page.get_by_role("button", name="Flag", exact=True)
+    flag.click()
+    expect(flag).to_have_attribute("aria-pressed", "true")
+    audit.check("a flagged unit")
+    flag.click()
+    expect(flag).to_have_attribute("aria-pressed", "false")
     choose_layout(page, "table")
     expect(page.get_by_test_id("unit")).to_have_count(7)
     page.get_by_label("Select unit r1", exact=True).click()
@@ -458,12 +465,12 @@ def test_light_or_dark_can_be_chosen_and_is_remembered(page: Page, app_url: str)
 def test_the_colors_can_be_chosen_and_are_remembered(page: Page, app_url: str) -> None:
     page.emulate_media(color_scheme="dark")
     page.goto(app_url)
-    expect(page.locator("body")).to_have_css("background-color", "rgb(34, 40, 49)")
+    expect(page.locator("body")).to_have_css("background-color", "rgb(31, 38, 48)")
     dialog = settings(page)
-    sand = dialog.get_by_role("button", name="Slate and sand")
-    expect(sand).to_have_attribute("aria-pressed", "true")
+    usual = dialog.get_by_role("button", name="Slate and paper")
+    expect(usual).to_have_attribute("aria-pressed", "true")
     dialog.get_by_role("button", name="Neutral").click()
-    expect(sand).to_have_attribute("aria-pressed", "false")
+    expect(usual).to_have_attribute("aria-pressed", "false")
     expect(page.locator("body")).to_have_css("background-color", "rgb(10, 10, 10)")
     dialog.get_by_role("button", name="Orange").click()
     done = dialog.get_by_role("button", name="Done")
@@ -488,6 +495,28 @@ def test_the_colors_can_be_chosen_and_are_remembered(page: Page, app_url: str) -
     other.goto(app_url)
     settings(other).get_by_role("button", name="Plum").click()
     expect(page.locator("html")).to_have_attribute("style", re.compile("--background: #352f44"))
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_what_is_chosen_is_tinted_also_under_the_pointer(
+    page: Page, app_url: str, scheme: Literal["light", "dark"]
+) -> None:
+    page.emulate_media(color_scheme=scheme)
+    open_fixture(page, app_url)
+    choose_layout(page, "table")
+    tint = "rgb({}, {}, {})".format(*bytes.fromhex(token(page, "accent")[1:]))
+    row = page.locator("[data-testid=unit][data-unit=r2]")
+    expect(row).not_to_have_css("background-color", tint)
+    row.click(position={"x": 60, "y": 5})  # and the pointer stays there
+    expect(row).to_have_css("background-color", tint)
+    beside = page.get_by_role("button", name="Side by side")
+    if beside.get_attribute("aria-pressed") != "true":
+        beside.click()
+    beside.hover()
+    expect(beside).to_have_css("background-color", tint)
+    beside.click()
+    expect(beside).to_have_attribute("aria-pressed", "false")
+    expect(beside).not_to_have_css("background-color", tint)
 
 
 def test_every_theme(audit: Audit, page: Page, app_url: str) -> None:
@@ -697,6 +726,8 @@ def test_what_there_is_to_say_about_files(
     expect(page.get_by_role("dialog", name="Merge second.zip instead?")).to_be_visible()
     audit.check("another file instead")
     page.get_by_role("button", name="Merge the new one").click()
+    # Until then the note is that of the first file, and goes with it.
+    expect(page.get_by_text("second.zip, saved")).to_be_visible()
     note = page.get_by_label("A note for Bo")
     note.evaluate("""(field) => {
       field.value = "bell \\u0007";

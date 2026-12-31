@@ -9,6 +9,7 @@ import { store, stored } from "./storage/local";
 export type Appearance = "system" | "light" | "dark";
 
 export const THEMES: { name: string; colors: FourColors }[] = [
+	{ name: "Slate and paper", colors: ["#1f2630", "#333c49", "#a3917a", "#f4ede1"] },
 	{ name: "Slate and sand", colors: ["#222831", "#393e46", "#948979", "#dfd0b8"] },
 	{ name: "Neutral", colors: ["#0a0a0a", "#262626", "#a1a1a1", "#ffffff"] },
 	{ name: "Forest", colors: ["#1a3636", "#40534c", "#677d6a", "#e8dfca"] },
@@ -28,7 +29,7 @@ export const ACCENTS: { name: string; color: string }[] = [
 
 /** Made anew each time, so that nobody changes them for the others. */
 const usual = (): Colors => ({
-	theme: ["#222831", "#393e46", "#948979", "#dfd0b8"],
+	theme: ["#1f2630", "#333c49", "#a3917a", "#f4ede1"],
 	accent: "#00adb5",
 });
 

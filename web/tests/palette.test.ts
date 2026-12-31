@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { contrast, type FourColors, luminance, mix, textOn, tokens } from "../src/lib/palette";
+import {
+	contrast,
+	DIFFERS,
+	type FourColors,
+	luminance,
+	mix,
+	textOn,
+	tokens,
+} from "../src/lib/palette";
 import { ACCENTS, fourColors, parseColors, THEMES } from "../src/lib/theme";
 import { PALE } from "../src/lib/workspace/colors";
 
@@ -31,9 +39,14 @@ function unreadable(theme: FourColors, accent: string, dark: boolean): string[] 
 	for (const page of ["background", "card", "popover", "secondary", "muted", "accent", "code"])
 		for (const text of ["foreground", "muted-foreground"])
 			check(of(text), of(page), 4.5, `${text} on ${page}`);
-	for (const page of ["background", "card", "secondary"]) {
-		for (const text of ["destructive", "warning"]) check(of(text), of(page), 4.5, `${text}`);
-	}
+	for (const page of ["background", "card", "secondary", "accent"])
+		for (const text of ["destructive", "warning"])
+			check(of(text), of(page), 4.5, `${text} on ${page}`);
+	const differing = mix(of("background"), of("attention"), DIFFERS);
+	for (const text of ["foreground", "muted-foreground", "destructive", "warning"])
+		check(of(text), differing, 4.5, `${text} on a row that differs`);
+	for (const page of ["background", "card", "secondary"])
+		check(of("attention"), of(page), 3, `attention on ${page}`);
 	for (const page of ["background", "card"])
 		check(of("destructive"), mix(of(page), of("destructive"), 0.2), 4.5, "destructive button");
 	for (const button of ["primary", "primary-hover"])
@@ -70,6 +83,25 @@ describe("tokens", () => {
 					expect(unreadable(colors, accent.color, dark), `${name} ${accent.name} ${dark}`).toEqual(
 						[],
 					);
+	});
+
+	it("has white text on buttons in the light, whatever the accent", () => {
+		for (const { name, colors } of THEMES)
+			for (const { name: accent, color } of ACCENTS) {
+				const { "primary-foreground": text } = tokens({ theme: colors, accent: color }, false);
+				expect(text, `${name} ${accent}`).toBe("#ffffff");
+			}
+	});
+
+	it("sets what is chosen apart from the page and from what is only pointed at", () => {
+		for (const { name, colors } of THEMES)
+			for (const { name: accent, color } of ACCENTS)
+				for (const dark of [true, false]) {
+					const t = tokens({ theme: colors, accent: color }, dark) as Record<string, string>;
+					const what = `${name} ${accent} ${dark}`;
+					expect(t.accent, what).not.toBe(t.muted);
+					expect(contrast(t.accent as string, t.background as string), what).toBeGreaterThan(1.1);
+				}
 	});
 
 	it("keeps everything readable with any colors", () => {

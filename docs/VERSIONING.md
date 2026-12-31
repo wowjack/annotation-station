@@ -18,7 +18,7 @@ the app's major.
 | Release | File formats | Projects from before |
 |---|---|---|
 | Patch (`1.0.0` → `1.0.1`) | Stay as they are. Bug fixes only | Open |
-| Minor (`1.0` → `1.1`) | May get additions. The format version becomes `1.1` | Open as they are |
+| Minor (`1.0` → `1.1`) | May get additions; only then does the format version become `1.1` | Open as they are |
 | Major (`1.x` → `2.0`) | May change in any way. The format version becomes `2.0` | Have to be ported, with [the tool that comes with the release](#breaking-changes-come-with-a-tool) |
 
 A change is **breaking**, and needs a major version, if a project made before it would no longer open,

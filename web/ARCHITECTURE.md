@@ -661,9 +661,12 @@ opened. **Download** then packs the files as they are (`packFiles`), without rea
   the dark the darkest is the page and the lightest the text, in the light the reverse; the two
   between are surfaces, borders and quiet text. The accent is for main buttons, focus, checked and
   pressed controls and progress. To add a theme, add four colors to `THEMES` in `lib/theme.ts`.
+- `bg-accent`, a tint of the accent, is for what is current, chosen or pressed; `bg-muted` is for
+  what is only pointed at or set apart. Three colors are fixed but for their contrast: `destructive`
+  and `warning` are for text, `attention` marks what differs or needs a look.
 - `tokens()` moves a color toward black or white only as far as text needs to meet WCAG AA, on every
-  surface it is used on, and the accent as far as controls need (3:1). `palette.test.ts` checks this
-  for each theme and accent and for thousands of random palettes. So components use tokens
+  surface it is used on, and the accent as far as controls need (3:1) and, in the light, white text on
+  it. `palette.test.ts` checks this for each theme and accent and for thousands of random palettes. So components use tokens
   (`text-warning`, `bg-code`), not fixed colors that only suit one background. Code is shown on
   white or a near-black page, which Shiki's colors are made for.
 - `lib/theme.ts` sets the tokens and the `dark` class on the root element before the app is mounted,

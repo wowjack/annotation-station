@@ -64,7 +64,7 @@
 				<button
 					type="button"
 					class={[
-						"flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted aria-[current=true]:bg-secondary aria-[current=true]:font-medium",
+						"flex w-full items-baseline justify-between gap-2 rounded-md px-2 py-1 text-left text-sm hover:bg-muted aria-[current=true]:bg-accent aria-[current=true]:font-medium",
 						kind.within && "pl-5",
 					]}
 					aria-current={isShown(kind)}

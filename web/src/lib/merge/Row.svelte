@@ -59,7 +59,7 @@
 	<li>
 		<button
 			type="button"
-			class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted aria-[current=true]:bg-secondary"
+			class="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted aria-[current=true]:bg-accent"
 			style:padding-left={`${item.depth + 0.5}rem`}
 			tabindex={shown ? 0 : -1}
 			aria-current={shown}

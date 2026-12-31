@@ -28,7 +28,7 @@
 	>{#each pieces as piece, i (i)}
 		{#if piece.differs}
 			<mark
-				class="rounded-sm bg-amber-500/25 text-inherit underline decoration-dotted underline-offset-4"
+				class="rounded-sm bg-attention/25 text-inherit underline decoration-dotted underline-offset-4"
 				>{piece.text}</mark
 			>
 		{:else}

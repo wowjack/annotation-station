@@ -205,7 +205,7 @@
 								id={`unit-${unit.id}`}
 								data-testid="unit"
 								data-unit={unit.id}
-								class={ws.walk.activeUnit === unit.id ? "bg-accent" : ""}
+								class={ws.walk.activeUnit === unit.id ? "bg-accent hover:bg-accent" : ""}
 								onclick={() => (ws.walk.activeUnit = unit.id)}
 							>
 								<Table.Cell>
