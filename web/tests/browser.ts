@@ -8,15 +8,20 @@ import { bytes, entropy, text } from "./wasm";
 
 export const T = 1_800_000_000_000;
 
-/** Web Locks as far as the app uses them: exclusive, if available. */
+/**
+ * Web Locks as far as the app uses them: exclusive, if available. As in browsers, the answer comes
+ * later, never while `request` is being called.
+ */
 function fakeLocks() {
 	const held = new Set<string>();
 	return {
 		async request(
 			name: string,
-			_options: LockOptions,
+			options: LockOptions,
 			run: (lock: { name: string } | null) => Promise<void> | undefined,
 		) {
+			if (!options.ifAvailable) throw new Error("the fake locks do not wait");
+			await Promise.resolve();
 			if (held.has(name)) return run(null);
 			held.add(name);
 			try {
@@ -28,19 +33,42 @@ function fakeLocks() {
 	};
 }
 
-/** `localStorage`: entries are the object's own properties, methods are not. */
+/** `localStorage`: entries are the object's own properties and always text; methods are not. */
 function fakeLocalStorage(): Storage {
-	return Object.create({
-		getItem(this: Record<string, string>, key: string) {
-			return this[key] ?? null;
+	const methods = {
+		getItem(this: object, key: string) {
+			return Object.hasOwn(this, key) ? (this as Record<string, string>)[key] : null;
 		},
-		setItem(this: Record<string, string>, key: string, value: string) {
-			this[key] = value;
+		setItem(this: Record<string, string>, key: string, value: unknown) {
+			this[String(key)] = String(value);
 		},
 		removeItem(this: Record<string, string>, key: string) {
 			delete this[key];
 		},
-	}) as Storage;
+		clear(this: Record<string, string>) {
+			for (const key of Object.keys(this)) delete this[key];
+		},
+		key(this: object, index: number) {
+			return Object.keys(this)[index] ?? null;
+		},
+	};
+	Object.defineProperty(methods, "length", {
+		get(this: object) {
+			return Object.keys(this).length;
+		},
+	});
+	return Object.create(methods) as Storage;
+}
+
+/** From now on the browser refuses `localStorage`, whatever is done with it. */
+export function refuseLocalStorage(): void {
+	const refuse = () => {
+		throw new DOMException("The operation is insecure.", "SecurityError");
+	};
+	vi.stubGlobal(
+		"localStorage",
+		new Proxy({}, { get: refuse, set: refuse, ownKeys: refuse, deleteProperty: refuse }),
+	);
 }
 
 /** Starts the browser with these files in it. Whatever was open before is not any more. */

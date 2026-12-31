@@ -43,6 +43,7 @@
             pkgs.biome
             python
             pkgs.ruff
+            pkgs.basedpyright
             pkgs.cargo-audit
           ];
 

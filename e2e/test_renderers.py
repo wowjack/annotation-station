@@ -1,11 +1,11 @@
-"""The code renderers (milestone M5): `code` and `diff-prev` on the snapshot fixture, and
+"""The code renderers: `code` and `diff-prev` on the snapshot fixture, and
 Shiki loaded only when a unit shows code (SPEC §6.4, web/ARCHITECTURE.md §8)."""
 
 import csv
 
 from playwright.sync_api import Locator, Page, expect
 
-from helpers import changed_setup, choose_layout, create_project, reopen_as, show_one_field
+from helpers import box, changed_setup, choose_layout, create_project, reopen_as, show_code
 
 # Rows of e2e/fixtures/snapshots.csv are out of time order; grouped by student
 # and sorted by timestamp they come as: S1 09:00, 09:10, 09:20; S2 10:00, 10:05; S3.
@@ -57,16 +57,6 @@ def shiki(urls: list[str]) -> list[str]:
 
 def unit(page: Page, unit_id: str):
     return page.locator(f"[data-testid=unit][data-unit='{unit_id}']")
-
-
-def show_code(page: Page, renderer: str, language: str) -> None:
-    """Shows the code of each unit in a list, grouped by student and in time order."""
-    with changed_setup(page) as editor:
-        editor.get_by_label("Group by", exact=True).select_option("student")
-        editor.get_by_label("Order").select_option("sorted")
-        editor.get_by_label("Sort field 1").select_option("timestamp")
-        editor.get_by_label("Layout").select_option("list")
-        show_one_field(editor, "code", renderer, language)
 
 
 def diff_rows(page: Page, unit_id: str) -> list[tuple[str, str]]:
@@ -215,21 +205,21 @@ def test_featured_text_stands_out_across_the_whole_width(page: Page, app_url: st
         editor.get_by_label("Renderer 3").select_option("featured")
     shown = page.get_by_test_id("unit")
     expect(shown).to_have_attribute("data-unit", "r2")
-    box = shown.get_by_test_id("featured")
-    expect(box).to_have_count(1)
-    expect(box).to_have_text("I liked the loops, mostly.")
+    text = shown.get_by_test_id("featured")
+    expect(text).to_have_count(1)
+    expect(text).to_have_text("I liked the loops, mostly.")
     # As wide as the unit, set off from the card by its own background, and larger.
-    assert box.bounding_box()["width"] > 0.9 * shown.bounding_box()["width"]
+    assert box(text)["width"] > 0.9 * box(shown)["width"]
     style = "(e, p) => getComputedStyle(e)[p]"
     card = shown.locator("[data-slot=card]")
-    assert box.evaluate(style, "backgroundColor") != card.evaluate(style, "backgroundColor")
+    assert text.evaluate(style, "backgroundColor") != card.evaluate(style, "backgroundColor")
     plain = shown.get_by_text("ana", exact=True)
-    assert float(box.evaluate(style, "fontSize")[:-2]) > float(
+    assert float(text.evaluate(style, "fontSize")[:-2]) > float(
         plain.evaluate(style, "fontSize")[:-2]
     )
     # Search matches are marked in it as in `text`.
     page.get_by_placeholder("Search (/)").fill("loops")
-    expect(box.locator("mark")).to_have_text("loops")
+    expect(text.locator("mark")).to_have_text("loops")
     # In the table it keeps to the size of the cell.
     page.get_by_placeholder("Search (/)").fill("")
     page.get_by_label("Layout", exact=True).select_option("table")

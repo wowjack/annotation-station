@@ -4,107 +4,40 @@ out for each decision, is tested in the core; that a merge is stored completely 
 whenever the browser closes, in web/tests/replacing.test.ts."""
 
 import json
-from collections.abc import Callable
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import FilePayload, Locator, Page, expect
 
 from helpers import (
+    FAILING_WRITES,
+    RECORD_WRITES,
     add_node,
+    agree,
     apply,
     choose_coder,
     choose_layout,
     coder_files,
-    download,
+    delete,
+    edit,
     finish_merge,
     fixture_files,
     leave,
     node,
-    node_action,
-    open_export,
     open_fixture,
     open_merge,
+    others,
     project_file,
     read_file,
+    results,
     saved,
+    screen,
     take_up,
     zipped,
     zipped_fixture,
 )
-from test_compare import RECORD_WRITES
-from test_projects import FAILING_WRITES
+from merge_screen import counts, item, listed, show, shown
 
 NAME = 'Café notes, "pilot"'  # of the export fixture
-
-
-@pytest.fixture
-def team(page: Page, new_browser: Callable[[], Page], app_url: str) -> tuple[Page, Page]:
-    """Ana's browser and Bo's, each with a copy of the project that both have coded so far."""
-    bo = new_browser()
-    for browser, name in [(page, "Ana"), (bo, "Bo")]:
-        open_fixture(browser, app_url, name)
-        choose_layout(browser, "table")
-    return page, bo
-
-
-def edit(page: Page, name: str, field: str, text: str) -> None:
-    """Writes the name or description of a code or group anew."""
-    node_action(page, name, "Edit…")
-    page.get_by_label(field, exact=True).fill(text)
-    page.get_by_role("button", name="Save").click()
-    expect(page.get_by_role("dialog")).to_have_count(0)
-
-
-def delete(page: Page, name: str) -> None:
-    node_action(page, name, "Delete…")
-    dialog = page.locator("[role=dialog], [role=alertdialog]")
-    dialog.get_by_role("button", name="Delete").click()
-    expect(dialog).to_have_count(0)
-
-
-def screen(page: Page, name: str) -> None:
-    """Opens or closes what takes the place of the units."""
-    page.get_by_role("banner").get_by_role("button", name=name).click()
-
-
-def agree(page: Page, unit: str, name: str) -> None:
-    """Sets the consensus of a unit to what a coder said."""
-    screen(page, "Compare")
-    row = page.locator(f"[data-testid=compare-row][data-unit='{unit}']")
-    row.get_by_role("button", name=f"Use {name}'s").click()
-    expect(row.get_by_test_id("consensus-by")).to_be_visible()
-    screen(page, "Compare")
-
-
-def counts(page: Page, text: str) -> None:
-    expect(page.get_by_test_id("merge-counts")).to_have_text(text)
-
-
-def show(page: Page, kind: str) -> None:
-    kinds = page.get_by_role("navigation", name="Changes")
-    kinds.get_by_role("button", name=kind).click()
-    expect(kinds.locator("[aria-current=true]")).to_contain_text(kind)
-
-
-def listed(page: Page) -> list[tuple[str, str]]:
-    """What the changes in the list are about, and what becomes of them."""
-    expect(page.get_by_test_id("merge-list")).to_be_visible()
-    read = "els => els.map(e => [e.dataset.about, e.dataset.outcome])"
-    return [(about, what) for about, what in page.get_by_test_id("merge-item").evaluate_all(read)]
-
-
-def item(page: Page, text: str) -> Locator:
-    return page.get_by_test_id("merge-item").filter(has_text=text)
-
-
-def shown(page: Page) -> Locator:
-    """The change that is shown in full."""
-    return page.get_by_test_id("merge-detail")
-
-
-def others(page: Page, unit: str) -> Locator:
-    """The codes of the others on a unit of the table."""
-    return page.locator(f"[data-testid=unit][data-unit='{unit}']").get_by_test_id("other-codes")
 
 
 def files(page: Page) -> dict[str, dict]:
@@ -112,21 +45,8 @@ def files(page: Page) -> dict[str, dict]:
     return {name: json.loads(read_file(page, f"coders/{name}")) for name in coder_files(page)}
 
 
-def results(page: Page) -> dict[str, bytes]:
-    """What comes out for a paper."""
-    dialog = open_export(page)
-    made = dict(download(page, f"Download {what}") for what in ["Codes", "Codebook"])
-    page.keyboard.press("Escape")
-    expect(dialog).to_have_count(0)
-    screen(page, "Agreement")
-    expect(page.get_by_test_id("agreement")).to_be_visible()
-    name, made_too = download(page, "Download CSV")
-    screen(page, "Agreement")
-    return made | {name: made_too}
-
-
-def test_a_file_without_conflicts_is_merged_with_two_clicks(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_file_without_conflicts_is_merged_with_two_clicks(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     add_node(bo, "code", "Relief")
     apply(bo, "Relief", "r6")
     file = project_file(bo)
@@ -149,8 +69,8 @@ def test_a_file_without_conflicts_is_merged_with_two_clicks(team: tuple[Page, Pa
     assert results(ana) == results(bo)
 
 
-def test_what_somebody_leaves_out_reaches_whoever_did_it(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_what_somebody_leaves_out_reaches_whoever_did_it(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     apply(bo, "Joy", "r6")
     take_up(ana, project_file(bo))
     shown(ana).get_by_label("Leave out").check()
@@ -184,9 +104,9 @@ def tab_to(page: Page, target: Locator, key: str = "Tab") -> None:
 
 
 def test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard(
-    team: tuple[Page, Page],
+    ana_and_bo: tuple[Page, Page],
 ) -> None:
-    ana, bo = team
+    ana, bo = ana_and_bo
     # Both describe a code; Bo deletes one that Ana renames; both make another; they agree on
     # something different for a unit.
     edit(ana, "Joy", "Description", "Being glad")
@@ -269,8 +189,8 @@ def test_conflicts_are_settled_and_a_merge_is_finished_by_keyboard(
 
 
 @pytest.mark.skip_browser("webkit")  # its stand-in for storage does not survive a reload
-def test_a_merge_can_wait_until_later(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_merge_can_wait_until_later(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     for name in ["Joy", "Process"]:
         edit(ana, name, "Description", f"What Ana says of {name}")
         edit(bo, name, "Description", f"What Bo says of {name}")
@@ -300,8 +220,8 @@ def test_a_merge_can_wait_until_later(team: tuple[Page, Page]) -> None:
     expect(ana.get_by_test_id("merge-unfinished")).to_have_count(0)
 
 
-def test_a_merge_can_be_undone_and_done_again_otherwise(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_merge_can_be_undone_and_done_again_otherwise(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     apply(bo, "Joy", "r5", "r6")
     before = files(ana)
     take_up(ana, project_file(bo))
@@ -354,7 +274,7 @@ def test_only_files_of_this_project_can_be_merged(page: Page, app_url: str) -> N
     expect(page.get_by_test_id("merge-error")).to_have_count(0)
 
 
-def drop(page: Page, *files: dict) -> None:
+def drop(page: Page, *files: FilePayload) -> None:
     """Drags files into the window and lets them go."""
     data = page.evaluate_handle(
         """(files) => {
@@ -371,12 +291,12 @@ def drop(page: Page, *files: dict) -> None:
     expect(page.get_by_text("Drop a project file to merge it")).to_have_count(0)
 
 
-def test_a_dropped_file_is_merged_and_one_waits_for_another(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_dropped_file_is_merged_and_one_waits_for_another(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     apply(bo, "Joy", "r6")
     first = project_file(bo)
     add_node(bo, "code", "Relief")
-    second = project_file(bo) | {"name": "second.zip"}
+    second: FilePayload = {**project_file(bo), "name": "second.zip"}
 
     # From wherever one is in the project.
     drop(ana, first)
@@ -402,9 +322,9 @@ def test_a_dropped_file_is_merged_and_one_waits_for_another(team: tuple[Page, Pa
     expect(ana.get_by_test_id("merge-unfinished")).to_have_count(0)
 
 
-def test_going_through_a_merge_writes_nothing_of_the_project(team: tuple[Page, Page]) -> None:
+def test_going_through_a_merge_writes_nothing_of_the_project(ana_and_bo: tuple[Page, Page]) -> None:
     """SECURITY.md §6.5, watched where the browser hands out file access."""
-    ana, bo = team
+    ana, bo = ana_and_bo
     apply(bo, "Joy", "r5", "r6")
     file = project_file(bo)
     ana.evaluate(RECORD_WRITES)
@@ -417,8 +337,8 @@ def test_going_through_a_merge_writes_nothing_of_the_project(team: tuple[Page, P
     assert set(ana.evaluate("window.__touched")) == {"theirs.zip", "merge.json"}
 
 
-def test_a_merge_that_cannot_be_stored_changes_nothing(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_merge_that_cannot_be_stored_changes_nothing(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     apply(bo, "Joy", "r6")
     take_up(ana, project_file(bo))
     counts(ana, "1 to take in · 0 left out")
@@ -433,8 +353,8 @@ def test_a_merge_that_cannot_be_stored_changes_nothing(team: tuple[Page, Page]) 
     assert files(ana) != before
 
 
-def test_a_long_list_of_changes_fits_the_window(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_a_long_list_of_changes_fits_the_window(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     add_node(bo, "code", "Relief")
     apply(bo, "Relief", "r1", "r2", "r,3", "r4", "r5", "r6", "r7")
     take_up(ana, project_file(bo))
@@ -463,8 +383,8 @@ def test_a_long_list_of_changes_fits_the_window(team: tuple[Page, Page]) -> None
     assert not steps.evaluate("e => e.scrollWidth > e.clientWidth")
 
 
-def test_one_goes_through_what_was_coded_differently(team: tuple[Page, Page]) -> None:
-    ana, bo = team
+def test_one_goes_through_what_was_coded_differently(ana_and_bo: tuple[Page, Page]) -> None:
+    ana, bo = ana_and_bo
     apply(ana, "Joy", "r6")
     apply(bo, "Frustration", "r5", "r6")
     take_up(ana, project_file(bo))

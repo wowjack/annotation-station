@@ -73,5 +73,5 @@ version is frozen, and while a frozen project does not open or says something el
 2. Set it in `Cargo.toml` and `web/package.json` (and `npm install --package-lock-only` in `web/`).
 3. If a format changed, follow the steps above.
 4. Add the release to `CHANGELOG.md`.
-5. `just ci`, then push to `main`.
+5. `just check`, then push to `main`.
 6. Tag it: `git tag v1.2.3 && git push origin v1.2.3`.

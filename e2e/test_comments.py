@@ -3,7 +3,14 @@ between Previous and Next (SPEC §4.2)."""
 
 from playwright.sync_api import Page, expect
 
-from helpers import coder_called, coder_file, create_project, join_as, saved, switch_to
+from helpers import (
+    coder_called,
+    coder_file,
+    create_project,
+    join_as,
+    saved,
+    switch_to,
+)
 
 
 def test_reviewers_comment_reply_edit_and_delete(page: Page, app_url: str) -> None:

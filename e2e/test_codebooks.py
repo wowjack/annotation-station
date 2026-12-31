@@ -5,6 +5,7 @@ from playwright.sync_api import Page, expect
 
 from helpers import (
     add_node,
+    attribute,
     code,
     coder_file,
     create_project,
@@ -60,7 +61,7 @@ def test_a_newer_codebook_takes_over_codings_and_asks_about_the_rest(
     me = create_project(page, app_url)
     for name in ["Joy", "Fear"]:
         add_node(page, "code", name)
-    unit = page.get_by_test_id("unit").first.get_attribute("data-unit")
+    unit = attribute(page.get_by_test_id("unit").first, "data-unit")
     go_to(page, unit)
     code(page, "Joy").click()
     code(page, "Fear").click()

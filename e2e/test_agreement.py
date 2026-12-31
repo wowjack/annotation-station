@@ -1,5 +1,5 @@
-"""Agreement and summaries on screen: the acceptance criteria of SPEC §8 and §9
-(milestone M7), except the CSV exports (M8). The project holds the codings of the core's
+"""Agreement and summaries on screen: the acceptance criteria of SPEC §8 and §9,
+except the CSV exports (test_export.py). The project holds the codings of the core's
 agreement fixture, so every figure shown can be compared with R's `irr`
 (crates/core/tests/fixtures/agreement/README.md)."""
 
@@ -23,10 +23,10 @@ from helpers import (
 
 FIXTURES = Path(__file__).parents[1] / "crates/core/tests/fixtures/agreement"
 CODINGS = FIXTURES / "codings.csv"
-ROWS = list(csv.DictReader(CODINGS.open()))
+ROWS = list(csv.DictReader(CODINGS.read_text().splitlines()))
 REFERENCE = {
     (r["code"], r["statistic"]): r["value"]
-    for r in csv.DictReader((FIXTURES / "reference.csv").open())
+    for r in csv.DictReader((FIXTURES / "reference.csv").read_text().splitlines())
     if r["case"] == "codings"
 }
 CODERS = {"ana-0001": "Ana", "bo-0002": "Bo", "cy-0003": "Cy", "di-0004": "Di"}

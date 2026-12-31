@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import BrowserContext, Page, expect
 
 from helpers import (
+    FAILING_WRITES,
     FIXTURES,
     add_node,
     bring_in,
@@ -177,19 +178,6 @@ def test_a_project_is_open_in_one_tab_at_a_time(context: BrowserContext, app_url
     expect(first.get_by_test_id("project")).to_be_visible()
     open_it.click()
     choose_coder(second, "Alex")
-
-
-# Makes every write fail until the page says otherwise.
-FAILING_WRITES = """() => {
-  window.__failWrites = true;
-  const original = FileSystemFileHandle.prototype.createWritable;
-  FileSystemFileHandle.prototype.createWritable = function (...args) {
-    if (window.__failWrites) {
-      return Promise.reject(new DOMException("injected failure", "QuotaExceededError"));
-    }
-    return original.apply(this, args);
-  };
-}"""
 
 
 def test_changes_that_cannot_be_saved_can_be_downloaded(

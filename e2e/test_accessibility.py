@@ -1,5 +1,5 @@
 """Every screen, in the light and the dark theme, passes axe-core's WCAG 2.1 A and AA rules
-(labels, roles, names, contrast) and works by keyboard (milestone M10). Automated rules find
+(labels, roles, names, contrast) and works by keyboard. Automated rules find
 only part of what can be wrong; TESTING.md says what else to try by hand."""
 
 import re
@@ -9,16 +9,22 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import Locator, Page, expect
 
+from adding_units import added, choose, start
 from helpers import (
+    FAILING_WRITES,
     FIXTURES,
     add_node,
+    agree,
     apply,
     changed_setup,
     choose_layout,
     code,
     create_project,
+    delete,
+    edit,
     filter_menu,
     finish_merge,
+    independently,
     leave,
     node_action,
     open_export,
@@ -27,32 +33,37 @@ from helpers import (
     open_picker,
     project_file,
     saved,
+    screen,
+    show_code,
     switch_to,
     take_up,
 )
-from test_add_units import added, choose, start
-from test_independent import independently
-from test_merge import agree, delete, edit, screen, show
-from test_projects import FAILING_WRITES
-from test_renderers import show_code
+from merge_screen import show
 
 ROOT = Path(__file__).parents[1]
 AXE = (ROOT / "web/node_modules/axe-core/axe.min.js").read_text()
 TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"]
 
-# Colors in the middle of a fade are not the ones to judge: everything goes to its end.
+# Colors in the middle of a fade are not the ones to judge: everything goes to its end. What was
+# just opened begins to fade in a frame or two later.
 SETTLE = """async () => {
   const fading = () => document.getAnimations().filter(
     (a) => a.playState !== "finished" && a.effect.getTiming().iterations !== Infinity);
+  for (let i = 0; i < 3; i++) await new Promise((done) => requestAnimationFrame(done));
   for (let left = 100; fading().length > 0; left--) {
     if (left === 0) throw new Error("the animations never end");
     for (const animation of fading()) animation.finish();
     await new Promise((done) => requestAnimationFrame(done));
   }
 }"""
+# What floats beside its button, a menu or a popover, is outside the page's landmarks on purpose.
+# Anything else that is outside them is a violation, also while such a thing is open.
 RUN = """async (tags) => (await axe.run(document, { runOnly: tags })).violations.flatMap((v) =>
-  v.nodes.map((n) => `${v.id}: ${n.target.join(" ")}\n    ${n.any.concat(n.all, n.none)
-    .map((c) => c.message).join("; ")}`))"""
+  v.nodes
+    .filter((n) => v.id !== "region" ||
+      !document.querySelector(n.target[0])?.closest("[data-bits-floating-content-wrapper]"))
+    .map((n) => `${v.id}: ${n.target.join(" ")}\n    ${n.any.concat(n.all, n.none)
+      .map((c) => c.message).join("; ")}`))"""
 
 
 class Audit:
@@ -62,16 +73,13 @@ class Audit:
         self.page = page
         self.found: list[str] = []
 
-    def check(self, screen: str, *ignored: str) -> None:
+    def check(self, screen: str) -> None:
         # A menu that something was chosen from can still be about to go.
         expect(self.page.locator("[role=menu][data-state=closed]")).to_have_count(0)
         self.page.evaluate(SETTLE)
-        self.page.evaluate(AXE)
-        self.found += [
-            f"[{screen}] {v}"
-            for v in self.page.evaluate(RUN, TAGS)
-            if v.split(":")[0] not in ignored
-        ]
+        if not self.page.evaluate("'axe' in window"):  # it is there until another page loads
+            self.page.evaluate(AXE)
+        self.found += [f"[{screen}] {v}" for v in self.page.evaluate(RUN, TAGS)]
 
 
 @pytest.fixture(params=["light", "dark"])
@@ -153,7 +161,7 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
         page.keyboard.press("Escape")
         expect(page.locator("[role=dialog], [role=alertdialog]")).to_have_count(0)
     page.get_by_role("button", name="Actions for Joy").click()
-    audit.check("code menu", "region")  # a menu floats outside the page's landmarks
+    audit.check("code menu")
     page.get_by_role("menuitem", name="Comments…").click()
     expect(page.get_by_test_id("code-comments").get_by_role("textbox")).to_be_focused()
     page.keyboard.type("Or [[Frustration]]?")
@@ -179,16 +187,16 @@ def test_workspace_screens(audit: Audit, page: Page, app_url: str) -> None:
         audit.check(layout)
     page.get_by_role("button", name="Choose condition").click()
     expect(page.get_by_role("listbox", name="condition")).to_be_visible()
-    audit.check("list of groups", "region")
+    audit.check("list of groups")
     page.keyboard.press("Escape")
     page.get_by_role("button", name="Only this condition").click()
     audit.check("within a group")
     page.get_by_role("button", name="Show all").click()
     with filter_menu(page) as menu:
-        audit.check("filter menu, empty", "region")  # like a menu, outside the landmarks
+        audit.check("filter menu, empty")
         for button in ["A specific code", "A column value", "Flagged", "Disagreement"]:
             menu.get_by_role("button", name=button).click()
-        audit.check("filter menu", "region")
+        audit.check("filter menu")
         menu.get_by_role("button", name="Clear all").click()
         menu.get_by_role("button", name="No consensus").click()
     audit.check("filtered")
@@ -319,7 +327,7 @@ def test_coding_independently(
         choose_layout(page, layout)
         audit.check(f"independently, {layout}")
     with filter_menu(page):
-        audit.check("independently, filter menu", "region")
+        audit.check("independently, filter menu")
     screen(page, "Compare")
     expect(page.get_by_test_id("not-listed")).to_be_visible()
     audit.check("independently, compare")

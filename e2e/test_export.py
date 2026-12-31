@@ -1,5 +1,5 @@
 """Exports and codebook import in the app: the acceptance criteria of SPEC §10, and the
-CSV criteria of §8 and §9 (milestone M8). The project is the core's export fixture, so
+CSV criteria of §8 and §9. The project is the core's export fixture, so
 what is downloaded here must equal the golden files `crates/core/tests/suite/export.rs` checks
 (crates/core/tests/fixtures/export)."""
 
@@ -12,13 +12,15 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, expect
 
 from helpers import (
     add_node,
+    attribute,
     coder_file,
     create_project,
     download,
+    filter_by_code,
     menu,
     open_export,
     open_fixture,
@@ -42,6 +44,20 @@ def project(page: Page, app_url: str) -> Page:
     return page
 
 
+def column(cell: str) -> int:
+    """The number of the column that a cell is in: 0 for `A1`, 26 for `AA1`."""
+    letters = re.match(r"[A-Z]+", cell)
+    assert letters, cell
+    number = 0
+    for letter in letters.group():
+        number = 26 * number + ord(letter) - ord("A") + 1
+    return number - 1
+
+
+def test_a_column_after_z_is_read_as_what_it_is() -> None:
+    assert [column(cell) for cell in ["A1", "Z9", "AA10", "AZ1", "BA1"]] == [0, 25, 26, 51, 52]
+
+
 def sheets(workbook: bytes) -> dict[str, list[list[str]]]:
     """The cells of a workbook, all of which must be strings."""
     with zipfile.ZipFile(io.BytesIO(workbook)) as z:
@@ -50,7 +66,8 @@ def sheets(workbook: bytes) -> dict[str, list[list[str]]]:
             for si in ET.fromstring(z.read("xl/sharedStrings.xml"))
         ]
         names = [
-            s.get("name") for s in ET.fromstring(z.read("xl/workbook.xml")).iter(f"{SHEET}sheet")
+            s.get("name", "")
+            for s in ET.fromstring(z.read("xl/workbook.xml")).iter(f"{SHEET}sheet")
         ]
         out = {}
         for i, name in enumerate(names, start=1):
@@ -61,8 +78,7 @@ def sheets(workbook: bytes) -> dict[str, list[list[str]]]:
                 cells = {}
                 for cell in row:
                     assert cell.get("t") == "s"
-                    column = re.match("[A-Z]", cell.get("r")).group()
-                    cells[ord(column) - ord("A")] = strings[int(cell.find(f"{SHEET}v").text)]
+                    cells[column(cell.get("r", ""))] = strings[int(cell.findtext(f"{SHEET}v", ""))]
                 out[name].append(
                     [
                         cells.get(c, "")
@@ -90,6 +106,12 @@ def test_every_project_export_equals_its_golden_file(project: Page) -> None:
 
 def rows(content: bytes) -> list[dict[str, str]]:
     return list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"), newline="")))
+
+
+def shown_row(page: Page, name: str) -> Locator:
+    """The row of a code in the table of agreement."""
+    chip = page.get_by_test_id("chip").get_by_text(name, exact=True)
+    return page.get_by_test_id("agreement-row").filter(has=chip)
 
 
 def test_agreement_csv_has_the_numbers_shown(project: Page) -> None:
@@ -124,15 +146,26 @@ def test_agreement_csv_has_the_numbers_shown(project: Page) -> None:
     for row in shown:
         check(row, row.get_by_test_id("chip").inner_text().strip(), True)
     for row in page.get_by_test_id("overall-row").all():
-        check(row, row.get_attribute("data-row"), False)
+        check(row, attribute(row, "data-row"), False)
 
-    # The file answers the question on screen, also after it changes.
+    # The file answers the question on screen, also after it changes: here to the two units that Ana
+    # coded with Frustration, on one of which Bo did not see it.
+    assert {r["units_in_scope"] for r in rows(content)} == {"7"}
+    page.get_by_role("button", name="Agreement", exact=True).click()
+    filter_by_code(page, "Frustration", "me")
+    page.get_by_role("button", name="Agreement", exact=True).click()
     page.get_by_label("Units", exact=True).select_option("view")
-    _, content = download(page, "Download CSV")
     view = page.get_by_label("Units", exact=True).locator("option:checked").inner_text()
-    assert {r["scope"] for r in rows(content)} == {
-        view.replace("Units shown (all)", "all units").replace("Units", "units", 1)
+    assert view.startswith("Units where: ")
+    expect(shown_row(page, "Frustration").get_by_test_id("percent")).to_contain_text("50.0%")
+    _, content = download(page, "Download CSV")
+    exported = {r["code"] or r["row"]: r for r in rows(content)}
+    assert {(r["scope"], r["units_in_scope"]) for r in exported.values()} == {
+        (view.replace("Units", "units", 1), "2")
     }
+    assert exported["Frustration"]["percent_agreement"] == "0.5"
+    for row in page.get_by_test_id("agreement-row").all():
+        check(row, row.get_by_test_id("chip").inner_text().strip(), True)
     # No answer, no file.
     page.get_by_label("Bo", exact=True).uncheck()
     expect(page.get_by_role("button", name="Download CSV")).to_be_disabled()

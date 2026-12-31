@@ -1,5 +1,5 @@
-"""Compare and consensus: the acceptance criteria of SPEC §7 (milestone M6), except
-summaries (M7) and exports (M8)."""
+"""Compare and consensus: the acceptance criteria of SPEC §7, except
+summaries (test_agreement.py) and exports (test_export.py)."""
 
 import csv
 import re
@@ -7,8 +7,10 @@ import re
 import pytest
 from playwright.sync_api import Page, expect
 
+from compare_screen import compare, consensus, count, row, rows
 from helpers import (
     FIXTURES,
+    RECORD_WRITES,
     add_node,
     apply,
     changed_setup,
@@ -27,10 +29,9 @@ from helpers import (
     saved,
     shown_units,
     switch_to,
-    texts,
 )
 
-ROWS = list(csv.DictReader((FIXTURES / "responses.csv").open()))
+ROWS = list(csv.DictReader((FIXTURES / "responses.csv").read_text().splitlines()))
 
 
 @pytest.fixture
@@ -47,33 +48,6 @@ def team(page: Page, app_url: str) -> tuple[Page, str, str]:
     b = coder_called(page, "Bo")
     switch_to(page, "Alex")
     return page, a, b
-
-
-def compare(page: Page, units: str | None = None, show: str | None = None) -> None:
-    """Opens Compare if it is closed, and sets its choices."""
-    button = page.get_by_role("button", name="Compare", exact=True)
-    if button.get_attribute("aria-pressed") == "false":
-        button.click()
-    if units:
-        page.get_by_label("Units", exact=True).select_option(units)
-    if show:
-        page.get_by_label("Show", exact=True).select_option(show)
-
-
-def rows(page: Page) -> list[str]:
-    return page.get_by_test_id("compare-row").evaluate_all("els => els.map(e => e.dataset.unit)")
-
-
-def row(page: Page, unit: str):
-    return page.locator(f"[data-testid=compare-row][data-unit='{unit}']")
-
-
-def consensus(page: Page, unit: str) -> list[str]:
-    return texts(row(page, unit).get_by_test_id("consensus").get_by_test_id("chip"))
-
-
-def count(page: Page, text: str) -> None:
-    expect(page.get_by_test_id("compare-count")).to_have_text(text)
 
 
 def test_compare_shows_everyone_and_marks_differences(team) -> None:
@@ -258,21 +232,6 @@ def test_consensus_appears_in_units_and_filters(team) -> None:
     with filter_menu(page) as menu:
         menu.get_by_role("button", name="No consensus").click()
     assert shown_units(page)[:3] == ["r2", "r4", "r5"]
-
-
-RECORD_WRITES = """() => {
-  window.__touched = [];
-  for (const [type, method] of [["FileSystemFileHandle", "createWritable"],
-      ["FileSystemDirectoryHandle", "removeEntry"], ["FileSystemHandle", "remove"],
-      ["FileSystemFileHandle", "move"]]) {
-    const original = window[type]?.prototype[method];
-    if (!original) continue;
-    window[type].prototype[method] = function (...args) {
-      window.__touched.push(method === "createWritable" ? this.name : `${method} ${this.name}`);
-      return original.apply(this, args);
-    };
-  }
-}"""
 
 
 def test_the_app_touches_no_file_but_the_current_coders(team) -> None:

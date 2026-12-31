@@ -1,7 +1,14 @@
 /**
  * An in-memory fake of the directory-handle API subset the app uses (web/ARCHITECTURE.md §14.1).
- * Writes replace a file only on `close()`, as browsers do.
+ * As in browsers, writes replace a file only on `close()`, a writable that was closed or aborted
+ * is of no use any more, and names that could lead out of a directory are refused.
  */
+
+/** Refuses what no entry can be called, as the File System Standard says. */
+function checkName(name: string): void {
+	if (name === "" || name === "." || name === ".." || /[/\\]/.test(name))
+		throw new TypeError(`"${name}" is not the name of a file or directory`);
+}
 
 /** Counts the changes to a file system, and can put an end to them. */
 export class FakeClock {
@@ -27,8 +34,10 @@ export class FakeFile {
 	readonly kind = "file";
 	content: Uint8Array = new Uint8Array();
 	lastModified = 0;
-	/** When set, `createWritable()` rejects with it. */
+	/** When set, `failsAt` rejects with it. */
 	failWrites: DOMException | null = null;
+	/** The step of writing at which it does. */
+	failsAt: "createWritable" | "write" | "close" = "createWritable";
 
 	constructor(
 		readonly name: string,
@@ -44,22 +53,43 @@ export class FakeFile {
 		};
 	}
 
-	async createWritable() {
-		if (this.failWrites) {
-			throw this.failWrites;
-		}
-		let pending: Uint8Array | null = null;
+	async createWritable(options?: { keepExistingData?: boolean }) {
+		const step = (at: typeof this.failsAt) => {
+			if (this.failWrites && this.failsAt === at) throw this.failWrites;
+		};
+		step("createWritable");
+		// Like the swap file of a browser: what is written goes on where the last write ended.
+		let swap = options?.keepExistingData ? this.content.slice() : new Uint8Array();
+		let position = 0;
+		let open = true;
+		const use = () => {
+			if (!open) throw new TypeError("the stream is closed or was aborted");
+		};
 		return {
 			write: async (bytes: Uint8Array) => {
-				pending = bytes.slice();
+				use();
+				try {
+					step("write");
+				} catch (e) {
+					open = false; // an error ends a stream
+					throw e;
+				}
+				const longer = new Uint8Array(Math.max(swap.length, position + bytes.length));
+				longer.set(swap);
+				longer.set(bytes, position);
+				position += bytes.length;
+				swap = longer;
 			},
 			close: async () => {
+				use();
+				open = false;
+				step("close");
 				this.clock.change();
-				this.content = pending ?? new Uint8Array();
+				this.content = swap;
 				this.lastModified = this.clock.tick();
 			},
 			abort: async () => {
-				pending = null;
+				open = false;
 			},
 		};
 	}
@@ -75,6 +105,7 @@ export class FakeDir {
 	) {}
 
 	async getDirectoryHandle(name: string, options?: { create?: boolean }): Promise<FakeDir> {
+		checkName(name);
 		const found = this.children.get(name);
 		if (found instanceof FakeDir) return found;
 		if (found || !options?.create)
@@ -86,6 +117,7 @@ export class FakeDir {
 	}
 
 	async getFileHandle(name: string, options?: { create?: boolean }): Promise<FakeFile> {
+		checkName(name);
 		const found = this.children.get(name);
 		if (found instanceof FakeFile) return found;
 		if (found || !options?.create)
@@ -97,6 +129,7 @@ export class FakeDir {
 	}
 
 	async removeEntry(name: string, options?: { recursive?: boolean }): Promise<void> {
+		checkName(name);
 		const found = this.children.get(name);
 		if (!found) throw new DOMException(name, "NotFoundError");
 		if (found instanceof FakeDir && found.children.size > 0 && !options?.recursive)
@@ -106,15 +139,16 @@ export class FakeDir {
 	}
 
 	async *entries(): AsyncIterable<[string, FakeDir | FakeFile]> {
-		for (const entry of this.children) yield entry;
+		// What is added or removed meanwhile does not matter.
+		yield* [...this.children];
 	}
 
 	/** Test helper: the file at a path, if any. */
 	file(path: string): FakeFile | undefined {
-		const [first, rest] = path.split("/", 2) as [string, string | undefined];
-		const found = this.children.get(first);
-		if (rest === undefined) return found instanceof FakeFile ? found : undefined;
-		return found instanceof FakeDir ? found.file(rest) : undefined;
+		let found: FakeDir | FakeFile | undefined = this;
+		for (const name of path.split("/"))
+			found = found instanceof FakeDir ? found.children.get(name) : undefined;
+		return found instanceof FakeFile ? found : undefined;
 	}
 
 	/** Test helper: writes a file directly, as another program would. */

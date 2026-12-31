@@ -15,6 +15,7 @@ from helpers import (
     create_project,
     filter_menu,
     join_as,
+    press_until,
     reopen_as,
     saved,
     switch_to,
@@ -98,8 +99,8 @@ def test_a_change_never_takes_the_unit_away(page: Page, app_url: str) -> None:
     start_with_the_disagreements(page)
     reopen_as(page, "reflections", "Bo")
     unit, position = page.get_by_test_id("unit"), page.get_by_test_id("position")
-    while position.inner_text() != "2 of 3":
-        page.keyboard.press("ArrowLeft" if position.inner_text() == "3 of 3" else "ArrowRight")
+    last = position.inner_text() == "3 of 3"
+    press_until(page, "ArrowLeft" if last else "ArrowRight", position, "2 of 3", 1)
     expect(unit).to_have_attribute("data-unit", "r3")
 
     # Bo agrees on r3: it no longer matches, and stays until Bo moves on.

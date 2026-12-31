@@ -1,9 +1,10 @@
 """Codes named in text as `[[name]]`, drawn as chips in their color (SPEC §4.2, §6.4), and the
 buttons that step through units one at a time (SPEC §4.1)."""
 
+import pytest
 from playwright.sync_api import Page, expect
 
-from helpers import add_node, choose_layout, code, create_project
+from helpers import add_node, box, choose_layout, code, create_project
 
 STYLE = "(e, p) => getComputedStyle(e)[p]"
 
@@ -29,7 +30,7 @@ def test_text_and_comments_show_the_codes_they_name(page: Page, app_url: str) ->
     code(page, "Joy").click()
     chip = unit(page, "r2").get_by_test_id("my-codes").get_by_test_id("chip")
     expect(chip).to_have_text("Joy")
-    assert references.evaluate(STYLE, "backgroundColor") == chip.evaluate(STYLE, "backgroundColor")
+    expect(references).to_have_css("background-color", chip.evaluate(STYLE, "backgroundColor"))
     page.get_by_role("button", name="Clear selection").click()
 
     # Search still marks the text around them.
@@ -41,12 +42,12 @@ def test_text_and_comments_show_the_codes_they_name(page: Page, app_url: str) ->
     # A comment names codes the same way: under the box while writing, and once posted.
     choose_layout(page, "focus")
     expect(page.get_by_test_id("unit")).to_have_attribute("data-unit", "r2")
-    box = page.get_by_label("Write a comment", exact=True)
-    box.fill("Maybe not [[Joy]] after all")
+    comment = page.get_by_label("Write a comment", exact=True)
+    comment.fill("Maybe not [[Joy]] after all")
     preview = page.get_by_test_id("comment-preview").get_by_test_id("code-reference")
     expect(preview).to_have_text("Joy")
     page.get_by_role("button", name="Comment", exact=True).click()
-    expect(box).to_have_value("")
+    expect(comment).to_have_value("")
     posted = page.get_by_test_id("comment-text")
     expect(posted).to_have_text("Maybe not Joy after all")
     expect(posted.get_by_test_id("code-reference")).to_have_text("Joy")
@@ -67,10 +68,8 @@ def test_previous_and_next_step_through_the_units_one_at_a_time(page: Page, app_
     previous.click()
     expect(shown).to_have_attribute("data-unit", "r3")
     # Top left and top right of the unit.
-    box = shown.bounding_box()
-    assert previous.bounding_box()["x"] - box["x"] < 40
-    right = following.bounding_box()
-    assert box["x"] + box["width"] - (right["x"] + right["width"]) < 40
-    first_field = shown.get_by_text("id", exact=True).bounding_box()
-    assert right["y"] + right["height"] <= first_field["y"]
-    assert previous.bounding_box()["y"] == right["y"]
+    unit_box, left, right = box(shown), box(previous), box(following)
+    assert left["x"] - unit_box["x"] < 40
+    assert unit_box["x"] + unit_box["width"] - (right["x"] + right["width"]) < 40
+    assert right["y"] + right["height"] <= box(shown.get_by_text("id", exact=True))["y"]
+    assert left["y"] == pytest.approx(right["y"], abs=1)

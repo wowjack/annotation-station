@@ -18,4 +18,8 @@ target-version = "py313"
 select = ["E", "F", "W", "I", "B", "UP", "PT", "SIM"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["helpers"]
+known-first-party = ["adding_units", "compare_screen", "helpers", "merge_screen"]
+
+[tool.basedpyright]
+typeCheckingMode = "standard"
+pythonVersion = "3.13"

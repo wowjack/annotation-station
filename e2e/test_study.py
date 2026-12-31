@@ -8,21 +8,25 @@ from collections.abc import Callable
 
 from playwright.sync_api import Page, expect
 
+from adding_units import added, choose
 from helpers import (
     add_node,
+    agree,
     apply,
     bring_in,
     code,
     create_project,
+    edit,
     finish_merge,
     introduce,
     node,
     project_file,
+    results,
+    screen,
     shown_units,
     take_up,
 )
-from test_add_units import added, choose
-from test_merge import agree, edit, item, results, screen, show, shown
+from merge_screen import item, show, shown
 
 
 def merge(into: Page, of: Page, came: str) -> None:

@@ -5,12 +5,15 @@ from collections.abc import Callable
 
 from playwright.sync_api import Locator, Page, expect
 
+from adding_units import choose, start
 from helpers import (
     add_node,
     apply,
     choose_layout,
     code,
     create_project,
+    delete,
+    edit,
     filter_menu,
     finish_merge,
     node_action,
@@ -18,13 +21,12 @@ from helpers import (
     project_file,
     reopen_as,
     saved,
+    screen,
     shown_units,
     switch_to,
     take_up,
     texts,
 )
-from test_add_units import choose, start
-from test_merge import delete, edit, screen
 
 
 def waiting(page: Page) -> Locator:

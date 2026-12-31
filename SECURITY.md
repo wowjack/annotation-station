@@ -108,7 +108,8 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    on any such request.
 3. No `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, `new Function`
    or `document.write` with any value derived from project files, source files or user
-   input. Enforced by `just lint` (`check-no-html-sinks`), review, and Trusted Types (item 9).
+   input, nor anything else that makes HTML or code of a string. Enforced by a search of the web app
+   for all of them (`web/tests/sinks.test.ts`), review, and Trusted Types (item 9).
 4. In the core: no `unsafe`; no `unwrap`/`expect`/indexing on external data (both denied by
    the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
    fuzz-style property tests for every parser entry point (`crates/core/tests/suite/robustness.rs`).

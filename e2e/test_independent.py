@@ -6,7 +6,9 @@ import re
 
 from playwright.sync_api import Locator, Page, expect
 
+from compare_screen import compare, consensus, count, row, rows
 from helpers import (
+    agree,
     apply,
     bring_in,
     choose_layout,
@@ -14,33 +16,20 @@ from helpers import (
     filter_by_code,
     filter_menu,
     finish_merge,
+    independently,
     introduce,
     node,
     open_export,
     open_fixture,
+    others,
     project_file,
+    results,
+    screen,
     take_up,
     texts,
     zipped_fixture,
 )
-from test_compare import compare, consensus, count, row, rows
-from test_merge import (
-    agree,
-    item,
-    listed,
-    others,
-    results,
-    screen,
-    shown,
-    team,  # noqa: F401
-)
-
-
-def independently(page: Page, on: bool = True) -> None:
-    """Turns the setting on or off."""
-    screen(page, "Project info")
-    page.get_by_label("Units are coded independently").set_checked(on)
-    screen(page, "Project info")
+from merge_screen import item, listed, shown
 
 
 def comment(page: Page, unit: str, text: str) -> None:
@@ -130,8 +119,8 @@ def test_others_work_is_shown_once_one_has_coded_the_unit(page: Page, app_url: s
     expect(unlisted(page)).to_have_count(0)
 
 
-def test_a_merge_does_not_tell_either(team: tuple[Page, Page]) -> None:  # noqa: F811
-    ana, bo = team
+def test_a_merge_does_not_tell_either(ana_and_bo: tuple[Page, Page]) -> None:  # noqa: F811
+    ana, bo = ana_and_bo
     independently(ana)
     take_up(bo, project_file(ana))
     assert listed(bo) == [("independent", "in")]

@@ -6,6 +6,11 @@
 	const fail = (name) => {
 		throw new DOMException(`fake OPFS: ${name}`, name);
 	};
+	// What the File System Standard says no entry can be called.
+	const check = (name) => {
+		if (name === "" || name === "." || name === ".." || /[/\\]/.test(name))
+			throw new TypeError(`fake OPFS: "${name}" is not a name`);
+	};
 	window.FileSystemFileHandle = class FileSystemFileHandle {
 		kind = "file";
 		#file;
@@ -16,14 +21,26 @@
 		async getFile() {
 			return this.#file;
 		}
-		async createWritable() {
+		async createWritable(options) {
+			if (options?.keepExistingData) fail("NotSupportedError"); // the app never asks for it
 			const parts = [];
+			let open = true;
+			const use = () => {
+				if (!open) throw new TypeError("fake OPFS: the stream is closed or was aborted");
+			};
 			return {
-				write: async (data) => void parts.push(data.slice()),
+				write: async (data) => {
+					use();
+					parts.push(data.slice());
+				},
 				close: async () => {
+					use();
+					open = false;
 					this.#file = new File(parts, this.name);
 				},
-				abort: async () => {},
+				abort: async () => {
+					open = false;
+				},
 			};
 		}
 	};
@@ -34,6 +51,7 @@
 			this.name = name;
 		}
 		#get(name, Type, create) {
+			check(name);
 			const found = this.#children.get(name);
 			if (found) return found instanceof Type ? found : fail("TypeMismatchError");
 			if (!create) fail("NotFoundError");
@@ -48,6 +66,7 @@
 			return this.#get(name, FileSystemFileHandle, options?.create);
 		}
 		async removeEntry(name, options) {
+			check(name);
 			const found = this.#children.get(name) ?? fail("NotFoundError");
 			if (found.kind === "directory" && found.#children.size > 0 && !options?.recursive)
 				fail("InvalidModificationError");

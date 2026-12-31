@@ -13,6 +13,7 @@ from helpers import (
     create_project,
     expect_here,
     join_as,
+    press_until,
     read_file,
     reopen_as,
     saved,
@@ -78,8 +79,7 @@ def walk(page: Page) -> list[str]:
     """The units from the first to the last, with the → key."""
     total = int(page.get_by_test_id("position").inner_text().split()[-1])
     page.get_by_test_id("position").click()  # out of the fields: keys act on the units
-    while not page.get_by_test_id("position").inner_text().startswith("1 of"):
-        page.keyboard.press("ArrowLeft")
+    press_until(page, "ArrowLeft", page.get_by_test_id("position"), f"1 of {total}", total)
     seen = []
     for i in range(total):
         expect(page.get_by_test_id("position")).to_have_text(f"{i + 1} of {total}")
@@ -161,8 +161,11 @@ def test_going_on_to_what_is_not_coded(page: Page, app_url: str) -> None:
     start(page, app_url)
     add_node(page, "code", "Typed")
     for unit in ["r6", "r7"]:
-        while page.get_by_test_id("unit").get_attribute("data-unit") != unit:
+        for _ in range(9):
+            if page.get_by_test_id("unit").get_attribute("data-unit") == unit:
+                break
             step(page, "Next", "unit")
+        is_at(page, unit)
         code(page, "Typed").click()
     expect(page.get_by_test_id("coded")).to_have_text("2 coded")
     assert choices(page, "person")[0] == "P2 2/3 coded"
@@ -172,8 +175,7 @@ def test_going_on_to_what_is_not_coded(page: Page, app_url: str) -> None:
     is_at(page, "r10")
     # From the last one it goes on at the start, past what is coded.
     page.get_by_test_id("position").click()
-    while page.get_by_test_id("position").inner_text() != "9 of 9":
-        page.keyboard.press("ArrowRight")
+    press_until(page, "ArrowRight", page.get_by_test_id("position"), "9 of 9", 9)
     page.get_by_role("button", name="Next uncoded").click()
     is_at(page, "r2")
 

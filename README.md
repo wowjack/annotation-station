@@ -52,7 +52,7 @@ just dev        # http://localhost:5173/annotation-station/
 | `just freeze-fixture` | Keep a project of a new version of the file formats for the tests |
 | `just agreement-reference` | Recompute the agreement reference values with R's `irr` (downloads R) |
 | `just audit` | Look for known vulnerabilities in the dependencies (needs the network) |
-| `just ci` | What the CI workflow runs: lint, all tests, generated types |
+| `just check` | Every check there is, as CI runs them: lint, all tests, generated types |
 | `just clean` | Remove build outputs and installed web dependencies |
 
 How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).

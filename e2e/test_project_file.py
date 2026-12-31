@@ -76,7 +76,8 @@ def progress(page: Page) -> dict[str, str]:
     """How far each coder of the only project on the home screen is."""
     expect(page.get_by_test_id("progress")).to_be_visible()  # once the project has been read
     rows = page.get_by_role("list", name="Coders of").get_by_role("listitem")
-    return dict(filter(None, text.split("\n")) for text in rows.all_inner_texts())
+    lines = [list(filter(None, text.split("\n"))) for text in rows.all_inner_texts()]
+    return {name: how_far for name, how_far in lines}
 
 
 def code_unit(page: Page, n: int, name: str) -> None:

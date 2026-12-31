@@ -10,17 +10,20 @@ from helpers import (
     apply,
     choose_layout,
     create_project,
+    delete,
+    edit,
     finish_merge,
     join_as,
     node,
     node_action,
     open_fixture,
     project_file,
+    screen,
     switch_to,
     take_up,
     texts,
 )
-from test_merge import counts, delete, edit, item, listed, screen, show, shown
+from merge_screen import counts, item, listed, show, shown
 
 
 def discussion(page: Page) -> Locator:
@@ -215,5 +218,9 @@ def test_a_code_named_in_a_comment_is_shown_as_one(page: Page, app_url: str) -> 
     # Nothing of it goes to the units, nor to who codes.
     expect(page.get_by_test_id("unit").first).not_to_contain_text("comment")
     join_as(page, "Bo")
+    expect(page.get_by_test_id("coded")).to_have_text("0 coded")
+    expect(page.get_by_test_id("unit").first).not_to_contain_text("comment")
+    expect(number(page, "Joy", 1)).to_be_visible()  # but it is there for everybody
     switch_to(page, "Ana")
+    expect(page.get_by_test_id("coded")).to_have_text("1 coded")
     expect(number(page, "Joy", 1)).to_be_visible()

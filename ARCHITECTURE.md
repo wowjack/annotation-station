@@ -189,8 +189,8 @@ needs a sentence of justification in the relevant architecture document.
 - `wasm-bindgen-cli` at exactly the version of the `wasm-bindgen` crate in `Cargo.lock`
   (the two must match; `crates/wasm/Cargo.toml` pins the crate with `=`);
 - Node.js and npm; `just`; Biome; `cargo-audit`;
-- Python with `pytest`, `playwright` and `pytest-playwright`, using nixpkgs' browser
-  builds; `ruff`.
+- Python with `pytest`, `pytest-xdist`, `playwright` and `pytest-playwright`, using nixpkgs' browser
+  builds; `ruff`, `basedpyright`.
 
 | Command | Does |
 |---|---|
@@ -198,14 +198,14 @@ needs a sentence of justification in the relevant architecture document.
 | `just build` | release WASM + production web build into `web/dist` |
 | `just test` | `cargo test` and Vitest |
 | `just test-deep` | the core's property tests at 10 000 cases (release) |
-| `just bench` | time the core against its budgets in a release WASM build (not in `ci`) |
+| `just bench` | time the core against its budgets in a release WASM build (not in `check`) |
 | `just e2e` | build, serve, run the end-to-end tests |
-| `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32), Biome, `svelte-check` + `tsc`, `ruff`, and a check that no HTML or code sink (SECURITY.md §6.3) appears in `web/src` |
+| `just lint` | `cargo fmt --check`, `cargo clippy -- -D warnings` (native and wasm32, with every feature), Biome, `svelte-check` + `tsc`, `ruff`, `basedpyright` |
 | `just fmt` | apply rustfmt, Biome and ruff |
 | `just gen` | regenerate TypeScript types from Rust |
 | `just freeze-fixture` | keep a project of a new version of the formats for the tests (`docs/VERSIONING.md`) |
-| `just audit` | known vulnerabilities in the locked dependencies (needs the network; not in `ci`) |
-| `just ci` | what `ci.yml` runs |
+| `just audit` | known vulnerabilities in the locked dependencies (needs the network; not in `check`) |
+| `just check` | every check there is, which is what `ci.yml` runs (also as `just ci`) |
 | `just clean` | remove build outputs and `web/node_modules` |
 
 `TESTING.md` explains each kind of test and how to add one.
@@ -214,7 +214,7 @@ needs a sentence of justification in the relevant architecture document.
 `html.experimentalFullSupportEnabled` formats and lints Svelte 5 components including
 their templates (runes, snippets, `{#each}` with keys, `{@const}`, `{#await}`, `bind:`,
 `style:`, `class:`). Its output was checked to compile under `svelte-check` and to be
-stable under a second format. Configuration (`web/biome.json`):
+stable under a second format. Configuration (`biome.json`, for all JavaScript of the repository):
 
 - full Svelte support is marked experimental by Biome; without it, Biome sees only the
   `<script>` block and reports every import used only in the template as unused;
@@ -225,8 +225,8 @@ stable under a second format. Configuration (`web/biome.json`):
   matches what the shadcn-svelte CLI generates, so `just fmt` changes added components
   very little (it merges and sorts their exports).
 
-Biome has no rule against `{@html}`; `just lint` enforces SECURITY.md §6.3 with a plain
-search instead.
+Biome has no rule against `{@html}`; `web/tests/sinks.test.ts` enforces SECURITY.md §6.3 with a
+plain search instead.
 
 ## 9. Testing strategy
 
@@ -250,7 +250,7 @@ cover each acceptance criterion.
 
 GitHub Actions, using the flake for the environment:
 
-- `ci.yml` on every push and pull request: `nix develop -c just ci`.
+- `ci.yml` on every push and pull request: `nix develop -c just check`.
 - `audit.yml` on every push and pull request, and every Monday: `nix develop -c just audit`.
 - `deploy.yml` on push to `main`: `just build`, then publish `web/dist` to GitHub Pages.
 

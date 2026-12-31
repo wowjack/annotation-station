@@ -1,6 +1,6 @@
 /**
  * Syntax highlighting (web/ARCHITECTURE.md §8.3): one Shiki highlighter, created on first
- * use, with the JavaScript regex engine (no WASM, no eval) and each language loaded when
+ * use, with the JavaScript regex engine (no WASM) and each language loaded when
  * first needed. Only the code renderers import this module, and only dynamically, so a
  * project that never shows code never downloads Shiki.
  */

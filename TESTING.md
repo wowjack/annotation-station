@@ -5,7 +5,8 @@
 Everything is provided by `flake.nix` (Nix with flakes enabled; `x86_64-linux`):
 Rust (version pinned in `rust-toolchain.toml`, with the `wasm32-unknown-unknown` target,
 clippy and rustfmt), `wasm-bindgen-cli`, Node.js and npm, `just`, Biome, Python with
-pytest and Playwright (using nixpkgs' Chromium, Firefox and WebKit builds) and ruff.
+pytest with pytest-xdist and Playwright (using nixpkgs' Chromium, Firefox and WebKit builds), ruff
+and basedpyright.
 
 ```sh
 direnv allow        # once; afterwards the shell is entered on `cd`
@@ -29,16 +30,16 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just test-deep` | The core's property tests with 10 000 cases each (release build) |
 | `just bench` | The core's performance budgets, timed in a release WASM build |
 | `just e2e` | `just build`, then the end-to-end tests in Chromium, Firefox and WebKit, up to eight at a time |
-| `just lint` | `cargo fmt --check`, clippy (native and wasm32), Biome, `svelte-check` + `tsc`, ruff, and the HTML-sink check |
+| `just lint` | `cargo fmt --check`, clippy (native and wasm32, with every feature), Biome, `svelte-check` + `tsc`, ruff and basedpyright |
 | `just fmt` | Apply rustfmt, Biome and ruff fixes |
 | `just gen` | Regenerate TypeScript types from Rust into `web/src/lib/core/types.ts` |
 | `just freeze-fixture` | Keep a project of a new version of the formats for `compat.rs` (`docs/VERSIONING.md`) |
 | `just audit` | Known vulnerabilities in the locked Rust and npm dependencies (needs the network) |
-| `just ci` | What the CI workflow runs: `lint`, `test`, `test-deep`, the generated-types check, `e2e` |
+| `just check` | Every check there is, as CI runs them: `lint`, `test`, `test-deep`, the generated-types check, `e2e` (`just ci` is the same) |
 | `just clean` | Remove build outputs and `web/node_modules` |
 
-CI (`.github/workflows/ci.yml`) runs `nix develop --command just ci` on every push and
-pull request, so a green `just ci` locally means a green CI run.
+CI (`.github/workflows/ci.yml`) runs `nix develop --command just check` on every push and
+pull request, so a green `just check` locally means a green CI run.
 
 A separate workflow (`audit.yml`) runs `just audit`, also every Monday. When it fails,
 update the dependency it names (`cargo update -p <crate>`, or the exact version in
@@ -78,7 +79,7 @@ projects of released versions (`--test suite compat::`); these themselves are ne
 10 000. A failure prints the shrunk input; if shrinking stops early, rerun the one test
 with `PROPTEST_MAX_SHRINK_ITERS=100000`.
 
-The session tests (`crates/core/tests/`):
+The session tests (`crates/core/tests/suite/`):
 
 | File | Checks |
 |---|---|
@@ -120,7 +121,7 @@ cargo test --release -p annotation-station-core --test suite simulation::statist
 
 **Benchmark.** `just bench` builds `crates/bench` for WASM in release mode and times it
 under Node against `crates/core/ARCHITECTURE.md` §18; it exits non-zero if a budget is
-missed. It is not part of `just ci` (shared CI machines time too noisily); run it after
+missed. It is not part of `just check` (shared CI machines time too noisily); run it after
 changing the merge, the session or the coder file writer, and record the results there.
 
 ### Web (Vitest, `web/tests/*.test.ts`)
@@ -135,6 +136,8 @@ core panic is handled; release builds never include it.
 |---|---|
 | `core.test.ts` | The wrapper: a full import → create → open → command round trip, error conversion |
 | `trusted-types.test.ts` | The one string the default Trusted Types policy passes |
+| `sinks.test.ts` | That nothing in the web app turns a string into HTML or code (SECURITY.md §6.3) |
+| `fakes.test.ts` | That the stand-ins for the browser's storage and locks (`fake-fs.ts`, `browser.ts`) are as strict as browsers are |
 | `core-fatal.test.ts` | A real core panic: logged, reported once, every later call refused |
 | `storage.test.ts` | `ProjectStore` against `fake-fs.ts`, an in-memory directory handle |
 | `projects.test.ts` | Projects in the browser: adding one, also after an interruption or without space, opening it in one tab at a time, which of a coder's copies it is, what counts as downloaded, removing it |
@@ -160,6 +163,7 @@ Fixtures (`e2e/conftest.py`):
 | `page`, `context` | pytest-playwright's page and browser context |
 | `app_url` | URL of the served app (one server per run) |
 | `new_browser` | Makes a page in a browser of its own, for somebody else who takes part. Files pass between the two as downloads |
+| `ana_and_bo` | Two such browsers, each with a copy of the export fixture, as Ana and as Bo |
 | `core_version` | The workspace version from `Cargo.toml` |
 | `storage` | Automatic. Lets the browser keep projects: a stand-in for private storage in WebKit, nothing in the others. Tests about the browser's own storage are marked `real_storage` |
 | `pages_stay_clean` | Automatic. Fails the test if any page of its context logs a console error, throws, violates the Content-Security-Policy, or requests another origin |
@@ -178,8 +182,9 @@ the start, and Playwright waits for it for good. For the same reason a test that
 minutes ends its process and is reported by name.
 
 `e2e/test_projects.py` covers creating a project and saving (what the wizard makes, a second tab,
-failing writes); `e2e/helpers.py` has the steps the tests share, including reading and
-writing the files of the project that the browser keeps. Two coders in one browser take turns
+failing writes). `e2e/helpers.py` has the steps the tests share, including reading and
+writing the files of the project that the browser keeps; those that belong to one screen are in
+`merge_screen.py`, `compare_screen.py` and `adding_units.py`. Two coders in one browser take turns
 (`join_as`, `switch_to`); two people with a browser each pass `.zip` files (`new_browser`).
 
 `e2e/test_workspace.py` covers the workspace (SPEC §4–§6: keyboard coding, bulk apply,
@@ -273,30 +278,32 @@ files; the Safari checklist below does.
 every screen and dialog in the light and the dark theme, and covers the settings and every
 theme. When you add a screen, add a `check` for it.
 
-`e2e/test_security.py` tries to break the Content-Security-Policy in all three browsers: a
-request elsewhere, inline scripts and handlers, HTML from strings. Tests marked
+`e2e/test_security.py` tries to break the Content-Security-Policy in all three browsers: requests,
+images, scripts, frames and forms to another origin (a server that would answer), inline scripts and
+handlers, code and HTML from strings. Each attempt must be refused by the directive that is meant to,
+and the other origin must hear nothing. Tests marked
 `expects_violations` are exempt from `pages_stay_clean`.
 
 `e2e/test_platform.py` does not test the app: it pins browser behavior the design
-depends on (spikes S2 and S3 in `web/ARCHITECTURE.md` §10 and §14.2), so an engine update that breaks an
+depends on (`web/ARCHITECTURE.md` §10 and §14.2), so an engine update that breaks an
 assumption fails there by name.
 
 ### Generated types
 
-`just ci` runs `just gen` and fails if `web/src/lib/core/types.ts` changed. After changing a
-Rust type exported to TypeScript, run `just gen` and commit the result.
+`just check` makes the types anew and fails if `web/src/lib/core/types.ts` has others. After changing
+a Rust type exported to TypeScript, run `just gen`.
 
 ## Adding a test
 
 1. Decide the level: domain logic → Rust; storage, saving or wrapper logic → Vitest;
    anything a user does in the browser → end to end.
 2. Put it where the section above says, named after the behavior it checks.
-3. Run it alone, watch it fail without the change it covers, then run `just ci`.
+3. Run it alone, watch it fail without the change it covers, then run `just check`.
 
 ## Acceptance criteria and their tests
 
 Every criterion of `docs/SPEC.md`, and where it is shown to hold. Core tests are in
-`crates/core/tests/`, the others in `e2e/`.
+`crates/core/tests/suite/`, the others in `e2e/`.
 
 | SPEC | Criterion | Tests |
 |---|---|---|

@@ -14,9 +14,14 @@ export function goOnHere(element: HTMLElement): void {
 	element.focus();
 }
 
-/** A dialog stays in the page for a moment when it closes (`app.css`); only open ones count. */
+/**
+ * Whether a dialog or a menu is open, which the keys are for then. Both stay in the page for a moment
+ * when they close (`app.css`); only open ones count.
+ */
 export const dialogOpen = (): boolean =>
-	document.querySelector("[role='dialog'][data-state='open'], [role='alertdialog']") !== null;
+	document.querySelector(
+		"[role='dialog'][data-state='open'], [role='menu'][data-state='open'], [role='alertdialog']",
+	) !== null;
 
 /**
  * Whether a key is not for the screen, because what is focused needs it itself. One can go on with

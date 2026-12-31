@@ -2,10 +2,11 @@
 descriptions, and everyone's codes side by side."""
 
 import pytest
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Locator, Page, ViewportSize, expect
 
 from helpers import (
     add_node,
+    attribute,
     code,
     create_project,
     join_as,
@@ -17,21 +18,19 @@ from helpers import (
 )
 
 BLUE = "rgb(28, 113, 216)"  # the first palette color, of the group "Affect"
-WIDE = {"width": 1500, "height": 900}
+NONE = "rgba(0, 0, 0, 0)"
+WIDE: ViewportSize = {"width": 1500, "height": 900}
 
 
-def background(page: Page, name: str) -> str:
-    return (
-        node(page, name)
-        .get_by_test_id("row")
-        .evaluate("row => getComputedStyle(row).backgroundColor")
-    )
+def filled(page: Page, name: str) -> Locator:
+    """The row of a code, whose background says whether it is on the unit."""
+    return node(page, name).get_by_test_id("row")
 
 
 def applied_by(page: Page, name: str) -> list[str]:
     """Whose column has a circle in the row of a code."""
     circles = node(page, name).get_by_test_id("side-cell").get_by_role("img")
-    return [c.get_attribute("aria-label").removeprefix("Applied by ") for c in circles.all()]
+    return [attribute(c, "aria-label").removeprefix("Applied by ") for c in circles.all()]
 
 
 def go_to(page: Page, unit: str) -> None:
@@ -46,7 +45,7 @@ def two_coders(page: Page, app_url: str) -> str:
     add_node(page, "group", "Affect")
     for name in ["Joy", "Fear", "Calm"]:
         add_node(page, "code", name, inside="Affect")
-    unit = page.get_by_test_id("unit").first.get_attribute("data-unit")
+    unit = attribute(page.get_by_test_id("unit").first, "data-unit")
     go_to(page, unit)
     code(page, "Joy").click()
     code(page, "Fear").click()
@@ -62,23 +61,24 @@ def test_rows_are_filled_for_what_is_on_the_unit(page: Page, app_url: str) -> No
     expect(page.get_by_test_id("side-by-side")).to_have_count(0)
 
     # Alex's codes are pale in the group's color and say whose they are; a click makes one mine.
-    pale = background(page, "Joy")
-    assert pale not in (BLUE, "rgba(0, 0, 0, 0)")
-    assert background(page, "Calm") == "rgba(0, 0, 0, 0)"
+    expect(filled(page, "Joy")).not_to_have_css("background-color", BLUE)
+    expect(filled(page, "Joy")).not_to_have_css("background-color", NONE)
+    expect(filled(page, "Calm")).to_have_css("background-color", NONE)
+    pale = filled(page, "Joy").evaluate("row => getComputedStyle(row).backgroundColor")
     expect(node(page, "Joy")).to_contain_text("Alex")
     expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy (by Alex)")
     code(page, "Joy").click()
     expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy (applied) (by Alex)")
     code(page, "Calm").click()
     page.mouse.move(10, 10)
-    assert background(page, "Joy") == background(page, "Calm") == BLUE
-    assert background(page, "Fear") == pale
+    for name, color in [("Joy", BLUE), ("Calm", BLUE), ("Fear", pale)]:
+        expect(filled(page, name)).to_have_css("background-color", color)
 
     # They follow the current unit.
-    other = page.get_by_test_id("unit").nth(1).get_attribute("data-unit")
-    go_to(page, other)
+    go_to(page, attribute(page.get_by_test_id("unit").nth(1), "data-unit"))
     expect(code(page, "Joy")).to_have_attribute("aria-label", "Joy")
-    assert background(page, "Joy") == background(page, "Fear") == "rgba(0, 0, 0, 0)"
+    for name in ["Joy", "Fear"]:
+        expect(filled(page, name)).to_have_css("background-color", NONE)
 
 
 def test_pointing_at_a_code_shows_what_it_means(page: Page, app_url: str) -> None:
@@ -125,7 +125,7 @@ def test_everyones_codes_side_by_side(page: Page, app_url: str) -> None:
         ["Bo"],
     ]
     circle = node(page, "Joy").get_by_role("img", name="Applied by Alex")
-    assert circle.evaluate("e => getComputedStyle(e).backgroundColor") == BLUE
+    expect(circle).to_have_css("background-color", BLUE)
 
     # Every circle is under its name, whatever the row is inside of.
     middle = "e => { const b = e.getBoundingClientRect(); return b.left + b.width / 2; }"
@@ -144,7 +144,7 @@ def test_everyones_codes_side_by_side(page: Page, app_url: str) -> None:
 
 def test_who_says_that_nothing_applies(page: Page, app_url: str) -> None:
     two_coders(page, app_url)
-    other = page.get_by_test_id("unit").nth(1).get_attribute("data-unit")
+    other = attribute(page.get_by_test_id("unit").nth(1), "data-unit")
     go_to(page, other)
     row = page.get_by_test_id("nothing")
     expect(row.get_by_role("img")).to_have_count(0)

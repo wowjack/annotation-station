@@ -1,5 +1,5 @@
-"""The workspace: the acceptance criteria of SPEC §4, §5 and §6 (milestone M4), except
-those about code renderers (M5)."""
+"""The workspace: the acceptance criteria of SPEC §4, §5 and §6, except
+those about code renderers (test_renderers.py)."""
 
 import csv
 import json
@@ -31,9 +31,7 @@ from helpers import (
     write_file,
 )
 
-ROWS = list(csv.DictReader((FIXTURES / "responses.csv").open()))
-# The sync cycle (web/src/lib/session/driver.ts), plus a second for the page to redraw.
-CYCLE_MS = 6_000
+ROWS = list(csv.DictReader((FIXTURES / "responses.csv").read_text().splitlines()))
 
 
 def start(page: Page, app_url: str, name: str = "Alex") -> str:
@@ -95,6 +93,26 @@ def test_the_key_after_closing_a_dialog_is_for_the_screen(page: Page, app_url: s
     expect(page.locator("[role=dialog]")).to_have_count(0)
     page.keyboard.press("n")
     expect(page.get_by_label("Write a comment")).to_be_focused()
+
+
+def test_keys_in_an_open_menu_are_not_for_the_units(page: Page, app_url: str) -> None:
+    start(page, app_url)
+    add_node(page, "code", "Joy")
+    unit(page, "r3").click(position={"x": 60, "y": 5})
+    here = page.get_by_test_id("here")
+    expect(here).to_have_text("r3")
+    page.get_by_role("button", name="Actions for Joy").focus()
+    page.keyboard.press("Enter")
+    opened = page.locator("[role=menu][data-state=open]")
+    expect(opened.locator("[role=menuitem]:focus")).to_have_count(1)
+    for key in ["ArrowDown", "ArrowDown", "ArrowUp", "x", "f", "0", "u"]:
+        page.keyboard.press(key)
+    expect(opened).to_have_count(1)
+    page.keyboard.press("Escape")
+    expect(opened).to_have_count(0)
+    expect(here).to_have_text("r3")
+    expect(page.get_by_test_id("coded")).to_have_text("0 coded")
+    expect(page.get_by_role("button", name="Clear selection")).to_have_count(0)
 
 
 def test_the_keyboard_turns_pages_moves_and_selects(page: Page, app_url: str) -> None:

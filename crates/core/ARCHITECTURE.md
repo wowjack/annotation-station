@@ -997,7 +997,7 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   current version uses every member of every file.
 - **Type generation check**: `just gen` leaves the working tree unchanged.
 
-Property tests run 256 cases in `just test` and 10 000 in `just test-deep`, which `just ci`
+Property tests run 256 cases in `just test` and 10 000 in `just test-deep`, which `just check`
 includes.
 
 ## 18. Performance budget
@@ -1018,5 +1018,5 @@ of 2026-12-28 on a desktop x86-64 machine):
 
 On a slow laptop a command can take longer than its budget. The first response to that is to move the
 WASM instance into a Web Worker (the API is already message-shaped), not to make the merge incremental.
-`just bench` is not part of `just ci`, because timing on shared CI machines is too noisy for a
+`just bench` is not part of `just check`, because timing on shared CI machines is too noisy for a
 pass/fail gate.

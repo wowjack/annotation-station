@@ -60,7 +60,7 @@ def test_coding_everything_without_a_code_skips_nothing(page: Page, app_url: str
         expect(unit).to_have_attribute("data-unit", "r2")
     position.click()
     seen = []
-    while len(seen) < 7:
+    for _ in range(7):
         page.keyboard.press("ArrowRight")
         seen.append(unit.get_attribute("data-unit"))
         code(page, "Empty").click()

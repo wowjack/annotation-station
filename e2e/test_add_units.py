@@ -4,9 +4,11 @@ out, is tested in the core (crates/core/tests/suite/adding.rs)."""
 from collections.abc import Callable
 
 import pytest
-from playwright.sync_api import Locator, Page, expect
+from playwright.sync_api import Page, expect
 
+from adding_units import FIRST, added, choose, start, table
 from helpers import (
+    FAILING_WRITES,
     add_node,
     apply,
     bring_in,
@@ -14,49 +16,16 @@ from helpers import (
     finish_merge,
     introduce,
     list_dir,
+    others,
     project_file,
     reopen_as,
     saved,
+    screen,
     shown_units,
     take_up,
     texts,
 )
-from test_merge import counts, listed, others, screen
-from test_projects import FAILING_WRITES
-
-FIRST = "id,text\na,one\nb,two\n"
-
-
-def table(content: str, name: str = "more.csv") -> dict:
-    return {"name": name, "mimeType": "text/csv", "buffer": content.encode()}
-
-
-def start(page: Page, app_url: str, content: str = FIRST, ids: str | None = "id") -> None:
-    """Makes a project from a table, as Ana."""
-    page.goto(app_url)
-    page.get_by_role("button", name="New project").click()
-    page.set_input_files("#source-file", table(content, "study.csv"))
-    if ids is not None:
-        page.get_by_label(ids, exact=True).check()
-    page.get_by_label("Layout").select_option("table")
-    page.get_by_label("Your name").fill("Ana")
-    page.get_by_role("button", name="Create project").click()
-    page.get_by_role("button", name="Later").click()
-    expect(page.get_by_test_id("unit").first).to_be_visible()
-
-
-def choose(page: Page, content: str) -> Locator:
-    """Chooses a file whose units are to be added. Returns what the app says about them."""
-    screen(page, "Project info")
-    page.get_by_role("button", name="Add units from a file…").click()
-    page.set_input_files("#source-file", table(content))
-    found = page.get_by_test_id("found").get_by_role("listitem")
-    expect(found.first).to_be_visible()
-    return found
-
-
-def added(page: Page, text: str) -> None:
-    expect(page.get_by_test_id("added")).to_contain_text(text)
+from merge_screen import counts, listed
 
 
 @pytest.fixture
