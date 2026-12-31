@@ -73,7 +73,9 @@ web/
    │  │  └─ entropy.ts             now() and random bytes
    │  ├─ renderers/
    │  │  ├─ registry.ts            RendererDef, list of renderers, option checks ← plugin point
-   │  │  ├─ Text.svelte  Code.svelte  DiffPrev.svelte  CodeLine.svelte
+   │  │  ├─ Text.svelte  Featured.svelte  Code.svelte  DiffPrev.svelte
+   │  │  ├─ Rich.svelte  CodeLine.svelte   a text, and a line of code, as they draw it
+   │  │  ├─ references.ts          codes named in a text as `[[name]]`, and search matches
    │  │  ├─ languages.ts           the languages offered and the highlighting limits
    │  │  ├─ highlight.svelte.ts    colors that arrive after a value is drawn plain
    │  │  └─ shiki.ts               lazy highlighter (only ever imported dynamically)
@@ -109,19 +111,23 @@ web/
    │  │  ├─ added.ts               what was added, to be told once the project is open again
    │  │  └─ …                      SourceSteps (file, importer, options), UnitsTable, Notes,
    │  │                            AddUnits with WhatIsNew (SPEC §2.7)
+   │  ├─ theme.ts                  light or dark, and the colors in use (§11)
+   │  ├─ palette.ts                every color of the app from five (§11)
+   │  ├─ trusted-types.ts          the one policy of the app's own (SECURITY.md §6.1)
    │  ├─ setup-words.ts            what the columns are for, in words
    │  ├─ keys.ts                   whether a key is for the screen, and whether the focus is lost
    │  ├─ download.ts               hand a file to the browser to save
    │  ├─ errors.ts                 what an exception says, and whether something is not there
    │  ├─ text.ts                   counts and times in words
+   │  ├─ utils.ts                  what the shadcn-svelte components import
    │  └─ components/
    │     ├─ ui/                    shadcn-svelte components
    │     └─ …                      Ask (a question in a dialog), Section (a part of a page),
    │                               Problem, OptionsForm, IntegerInput, Marked (a text with what
    │                               differs marked), Banners, ProjectCard, Settings
    └─ screens/
-      Home  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement  Summary
-      Codebooks  ProjectInfo  Fatal
+      Home (BrowserProjects)  NewProject  IdentityPicker  Workspace  Merge  Compare  Agreement
+      Summary  Codebooks  ProjectInfo  Fatal
 ```
 
 `lib/core/index.ts` is the only module that imports from `pkg/`. It serializes requests,
@@ -199,9 +205,9 @@ damaged. `OpenedProject.close()` frees the session and lets go of the lock; it r
 tab can have the project, so that opening it again right after works.
 
 The identity picker is shown **every time a project is opened**. The coder last used for this
-project in this browser is preselected (kept in `localStorage`), but never resumed silently:
-several coders may share one machine and browser profile. If there is none, nobody is preselected,
-since the project most likely comes from the coder who is there. Switching the coder closes the project and
+project in this browser is preselected (kept in `localStorage`), but never resumed silently: several
+coders may share one machine and browser profile. If there is none, nobody is preselected, since the
+project most likely comes from the coder who is there. Switching the coder closes the project and
 opens it again. Identity is self-declared; nothing authenticates it.
 
 `localStorage` also keeps, for each coder, which of their copies of the project is the one here
@@ -325,14 +331,15 @@ class AppSession {
 `AppSession.view(codebook)` sees the state through another codebook (`setViewing`, core §5.2)
 and bumps the revision; `viewing` is `null` for the one I code with.
 
-Components declare what they show as `$derived(app.query({ … }))`. When a command changes
-anything, `revision` increases and the visible queries re-run. Queries are page-sized, so re-running all visible ones is cheap; there is no
-client-side cache or store of project data.
+Components declare what they show as `$derived(app.query({ … }))`. When a command changes anything,
+`revision` increases and the visible queries re-run. Queries are page-sized, so re-running all
+visible ones is cheap; there is no client-side cache or store of project data.
 
 ### 6.2 What the UI owns
 
-Purely presentational state: current screen, page, search text, filters, the
-groups one stays in and their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the project.
+Purely presentational state: current screen, page, search text, filters, the groups one stays in and
+their order, layout, selection, open dialogs, panel sizes, theme. None of it is saved to the
+project.
 
 The workspace keeps its part in one `WorkspaceState` per open session
 (`lib/workspace/state.svelte.ts`), made once when its screen is (`App.svelte` makes the screen
@@ -351,11 +358,11 @@ the units carry, for the panel and the picker, is one `Selection` query. `leaveO
 units that are gone out of the selection, and shows those now in their place.
 
 The filters start as the setup's (SPEC §6.1), and the remembered place, one among all units, is
-looked up among the units they leave. From these it makes the one `View` every query of the
-units takes: the filters of the menu (SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per group one stays in (§4.8,
-`Stepper.svelte`) and a `text` filter for the search, with the grouping, order and page
-size of the setup. `everything` is the same without filters; the place remembered for the
-next time is the one in there.
+looked up among the units they leave. From these it makes the one `View` every query of the units
+takes: the filters of the menu (SPEC §4.9, `FilterMenu.svelte`), a `field_is` filter per group one
+stays in (§4.8, `Stepper.svelte`) and a `text` filter for the search, with the grouping, order and
+page size of the setup. `everything` is the same without filters; the place remembered for the next
+time is the one in there.
 
 What is typed in the search box is `typed`, and becomes the search a moment after the last key
 (`type`). Whatever else ends or changes the search ends that wait, too, as does leaving the
@@ -417,30 +424,29 @@ it is not as expected, so no version of the app breaks on what another stored
 of the unit area inside `Workspace.svelte` (its `shown` state), under the same top bar, so the
 filters, page, search and selection are still there on return.
 
-**Which codebook is viewed** is decided in `Workspace.svelte` alone. Compare, Agreement and
-Summary have a `CodebookPicker` (shown once there are several codebooks) that calls
-`app.view`, and say how many codings it leaves out. Every other screen shows the codebook being
-edited: mine, or the one **Edit** on the Codebooks screen chose, until "Back to your codebook" in
-the panel or until Codebooks is opened again. `CodebookPanel` names the codebook, hides its
-editing controls when it is locked (one can still comment on its codes), and for codings made with
-another codebook shows (`CodebookNotices`) the current unit's `Outdated` answer with a button that
-moves it, and the count with a button that adds the "Another codebook" filter. Compare's own
-choices (scope, what to show, page) last until it is closed. Agreement and Summary send the same request to `query` and to `export`, so a
-downloaded CSV answers the question on screen. Downloads go through `download.ts` (a blob
-URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
+**Which codebook is viewed** is decided in `Workspace.svelte` alone. Compare, Agreement and Summary
+have a `CodebookPicker` (shown once there are several codebooks) that calls `app.view`, and say how
+many codings it leaves out. Every other screen shows the codebook being edited: mine, or the one
+**Edit** on the Codebooks screen chose, until "Back to your codebook" in the panel or until
+Codebooks is opened again. `CodebookPanel` names the codebook, hides its editing controls when it is
+locked (one can still comment on its codes), and for codings made with another codebook shows
+(`CodebookNotices`) the current unit's `Outdated` answer with a button that moves it, and the count
+with a button that adds the "Another codebook" filter. Compare's own choices (scope, what to show,
+page) last until it is closed. Agreement and Summary send the same request to `query` and to
+`export`, so a downloaded CSV answers the question on screen. Downloads go through `download.ts` (a
+blob URL on a link with `download`), which the Content-Security-Policy allows. The workspace's
 keyboard map is off while any of these screens is shown; Merge has one of its own. Compare,
 Agreement and Summary choose their units with the same `ScopePicker`, which `WorkspaceState.scope()`
-turns into a core scope: that of the current unit is `shownUnit`. The units of the last merge are the `done.coded` of §5.6 without those that
-do not count any more, since the core refuses a scope with units it does not have. Agreement and
-Summary only format what their queries return; Agreement asks for the pairs behind a mean κ when they
-are opened. Agreement and Compare say with `LeftOutNote`
-(`LeftOutIn`) whose codings in their scope are left out. Every row of Compare
-comes from one `Compare` query and every button is one command. Editing a consensus
-sends the whole new set (`SetConsensus`), read from a one-unit `Compare` query because
-its row may already have left the list. When an action removes the row holding the
-focused button, focus moves to the row that takes its place; when a whole screen does, to its title
-(`goOnHere` in `keys.ts`). The code picker is shared:
-`CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
+turns into a core scope: that of the current unit is `shownUnit`. The units of the last merge are
+the `done.coded` of §5.6 without those that do not count any more, since the core refuses a scope
+with units it does not have. Agreement and Summary only format what their queries return; Agreement
+asks for the pairs behind a mean κ when they are opened. Agreement and Compare say with
+`LeftOutNote` (`LeftOutIn`) whose codings in their scope are left out. Every row of Compare comes
+from one `Compare` query and every button is one command. Editing a consensus sends the whole new
+set (`SetConsensus`), read from a one-unit `Compare` query because its row may already have left the
+list. When an action removes the row holding the focused button, focus moves to the row that takes
+its place; when a whole screen does, to its title (`goOnHere` in `keys.ts`). The code picker is
+shared: `CodePicker` is told what it is for, which codes are on, whether nothing applies, and what a
 toggle of either does.
 
 **While units are coded independently** (SPEC §4.11), the core gives no answer with what is withheld
@@ -656,9 +662,10 @@ opened. **Download** then packs the files as they are (`packFiles`), without rea
   between are surfaces, borders and quiet text. The accent is for main buttons, focus, checked and
   pressed controls and progress. To add a theme, add four colors to `THEMES` in `lib/theme.ts`.
 - `tokens()` moves a color toward black or white only as far as text needs to meet WCAG AA, on every
-  surface it is used on, and the accent as far as controls need (3:1). `palette.test.ts` checks this for each theme and accent and for thousands of
-  random palettes. So components use tokens (`text-warning`, `bg-code`), not fixed colors that only
-  suit one background. Code is shown on white or a near-black page, which Shiki's colors are made for.
+  surface it is used on, and the accent as far as controls need (3:1). `palette.test.ts` checks this
+  for each theme and accent and for thousands of random palettes. So components use tokens
+  (`text-warning`, `bg-code`), not fixed colors that only suit one background. Code is shown on
+  white or a near-black page, which Shiki's colors are made for.
 - `lib/theme.ts` sets the tokens and the `dark` class on the root element before the app is mounted,
   and follows the system setting and other tabs. `Settings` (on the home screen and in the workspace's
   top bar) is where they are chosen.
@@ -679,9 +686,9 @@ opened. **Download** then packs the files as they are (`packFiles`), without rea
   the `Page` result; `SideBySideHeader` and `SideBySideCells` add the columns to the same rows,
   so there is one tree, not one per coder. `Description` is a single element for the row
   pointed at, not a tooltip per row.
-- A code's color is applied with `style:background-color` on its chip; the chip's text is
-  black or white, whichever contrasts more (`textOn` in `palette.ts`). Color is never the only carrier of meaning: chips always show
-  the code's name.
+- A code's color is applied with `style:background-color` on its chip; the chip's text is black or
+  white, whichever contrasts more (`textOn` in `palette.ts`). Color is never the only carrier of
+  meaning: chips always show the code's name.
 - Lists and tables are paginated by the core (`page_size`), so no virtual-scrolling
   library is needed.
 - An open project fills the window: the bars stay, and what is between them scrolls. It is never
@@ -776,7 +783,8 @@ console error, throws, violates the Content-Security-Policy (recorded through
 was confirmed to catch each kind of problem in all three browsers. Tests that provoke a
 violation on purpose carry the `expects_violations` marker.
 
-`test_accessibility.py` runs axe-core on every screen and dialog in both themes; `test_security.py` tries to get past the policy in all three browsers.
+`test_accessibility.py` runs axe-core on every screen and dialog in both themes; `test_security.py`
+tries to get past the policy in all three browsers.
 
 ### 14.3 By hand
 

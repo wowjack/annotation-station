@@ -1,4 +1,5 @@
-# Publishes the production build (web/dist) to GitHub Pages on every push to main.
+# On every push to main: runs all checks (ci.yml), and if they pass, publishes the production build
+# (web/dist) to GitHub Pages.
 # Requires Settings → Pages → Source: "GitHub Actions".
 name: Deploy
 
@@ -13,8 +14,16 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  # Builds from the lockfiles (`just build` fails if they do not fit) and without the cache.
   build:
+    needs: check
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -31,6 +40,7 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write

@@ -483,11 +483,11 @@ The rules are FORMATS §5. Implementation notes:
   consensus sets; a losing consensus register is invisible and creates nothing.
 - Each node also records its raw winning `parent` and `merged_into` values, which
   the commands that move and merge need (§6).
-- **Through one codebook.** `Effective::build(docs, codebook, absent)` reads that codebook's registers
-  only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`, not
-  to their codes, if they say something there (`resolved_elsewhere`). `books(docs)` collects every codebook's metadata; a locked codebook ignores
-  node and order registers stamped after the lock. The winning node registers with their
-  stamps (`regs`) are kept, for copying and merging.
+- **Through one codebook.** `Effective::build(docs, codebook, absent)` reads that codebook's
+  registers only (FORMATS §5.9). Codings made with another codebook go to each coder's `elsewhere`,
+  not to their codes, if they say something there (`resolved_elsewhere`). `books(docs)` collects
+  every codebook's metadata; a locked codebook ignores node and order registers stamped after the
+  lock. The winning node registers with their stamps (`regs`) are kept, for copying and merging.
 - `codebooks.rs` works on two such states: `translate` (a coding into another codebook),
   `compare` (what changed), and `parted` + `merge` (three-way merge without a stored base: a
   register stamped after the histories parted is a change, because copies keep stamps).
@@ -692,8 +692,9 @@ there describes a bug in `irr`'s α that this comparison uncovered, and how it i
 
 Turning a `View` into pages:
 
-1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2), and those
-   the query says to `keep`. The `text` filter is literal and case-insensitive: both sides are lowercased with Rust's `str::to_lowercase`.
+1. **Filter.** Keep units matching every filter (definitions in `SPEC.md` §6.2), and those the query
+   says to `keep`. The `text` filter is literal and case-insensitive: both sides are lowercased with
+   Rust's `str::to_lowercase`.
 2. **Group.** The group key is the unit's values of the `group_by` fields, outermost first.
    Groups are ordered by natural sort of those values, field by field, empty ones last.
 3. **Order within a group** (or over everything when ungrouped):
@@ -842,10 +843,10 @@ Formats are FORMATS §7–§9. Notes:
 - The workbook's creation time is set explicitly with
   `DocProperties::set_creation_datetime` from the export request (never left to the
   library), so that the same request always yields the same bytes (golden files).
-- `bundle::pack` writes `project.json`, every data file, one canonical, joined coder file per
-  coder, and `export.json`: who made it, and when. The request has the time and the day, since the
-  core has no clock. `bundle::unpack` returns the project and that note (`Bundle { project, origin }`).
-  It enforces the path whitelist and size limits **before** inflating each entry (declared sizes are
+- `bundle::pack` writes `project.json`, every data file, one canonical, joined coder file per coder,
+  and `export.json`: who made it, and when. The request has the time and the day, since the core has
+  no clock. `bundle::unpack` returns the project and that note (`Bundle { project, origin }`). It
+  enforces the path whitelist and size limits **before** inflating each entry (declared sizes are
   checked, and inflation stops at the limit regardless of what the header claims).
 
 As built:
@@ -896,11 +897,11 @@ space after either belongs to it but is not compared. The limits are those of th
 
 ## 15. Errors and panics
 
-- `CoreError { code, message, detail }`. `code` is a stable identifier the UI can
-  switch on: `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`,
-  `wrong_project`, `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `locked`; `message` is a
-  human-readable sentence; `detail` is a string map of structured context (`file`,
-  `row`, `option`, `node`).
+- `CoreError { code, message, detail }`. `code` is a stable identifier the UI can switch on:
+  `invalid_request`, `invalid_file`, `newer_version`, `limit_exceeded`, `wrong_project`,
+  `import_failed`, `unknown_unit`, `not_live`, `would_cycle`, `locked`; `message` is a
+  human-readable sentence; `detail` is a string map of structured context (`file`, `row`, `option`,
+  `node`).
 - An error about a file names it, in the message and as `file` in `detail`.
 - A panic means a bug in the core. `crates/wasm` installs a panic hook that logs the
   message with `console.error`; the trap surfaces in JavaScript as a `RuntimeError`.
@@ -979,31 +980,31 @@ Everything here runs with `cargo test` on the native target; no browser is neede
   - a copied codebook is the same as the original, and merging the two again gives what one of them
     changed; any two codebooks can be merged by choosing a side for each conflict, and which one is
     named first makes no difference but for the order of codes.
-- **Simulation** (`tests/suite/simulation.rs`): three people, one of them on two computers, work, add
-  units and merge each other's files by chance, deciding by chance, at once or after more work of
-  their own. A file that was merged has nothing new; what is said to be unknown to the other copy is
-  what is new there; whoever leaves everything out sees what they saw before; whatever there is to decide
-  makes a difference; a copy that has all of mine comes in as it is; and once one of them has
-  everybody's files and the others have that one's, all copies are the same. A failure tells what
-  everybody did.
-- **Adding units** (`tests/adding.rs`): every row of the table in SPEC §2.7, columns that only one
-  side has, files without ids, two people who add the same file, and limits.
-- **Merging, case by case** (`tests/suite/incoming.rs`): every row of the table in SPEC §3.8, taken in and
-  left out, and every way to settle a conflict, with the people and copies of
-  `tests/suite/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1 in
-  turn, and checks that it is then new in the other copy, or silent for a stated reason.
-  `tests/review.rs` checks what is shown before that.
+- **Simulation** (`tests/suite/simulation.rs`): three people, one of them on two computers, work,
+  add units and merge each other's files by chance, deciding by chance, at once or after more work
+  of their own. A file that was merged has nothing new; what is said to be unknown to the other copy
+  is what is new there; whoever leaves everything out sees what they saw before; whatever there is
+  to decide makes a difference; a copy that has all of mine comes in as it is; and once one of them
+  has everybody's files and the others have that one's, all copies are the same. A failure tells
+  what everybody did.
+- **Adding units** (`tests/suite/adding.rs`): every row of the table in SPEC §2.7, columns that only
+  one side has, files without ids, two people who add the same file, and limits.
+- **Merging, case by case** (`tests/suite/incoming.rs`): every row of the table in SPEC §3.8, taken
+  in and left out, and every way to settle a conflict, with the people and copies of
+  `tests/suite/common/pair.rs`. A unit test takes each register out of the example of FORMATS §4.1
+  in turn, and checks that it is then new in the other copy, or silent for a stated reason.
+  `tests/suite/review.rs` checks what is shown before that.
 - **Worked cases**: every row of FORMATS §5.8 (`tests/suite/worked_cases.rs`), with sessions that pass
   their work around through a `Pool` (`tests/suite/common/mod.rs`).
-- **Codebooks** (`tests/codebooks.rs`): copying, switching and the codings that wait for
+- **Codebooks** (`tests/suite/codebooks.rs`): copying, switching and the codings that wait for
   review, locking (including edits stamped after a lock), comparing, merging with and without
   conflicts, the codes column in its own codebook.
 - **Golden files**: importer fixtures → expected data files; every export → expected
   bytes (for the workbook, the cells read back; `tests/suite/export.rs`); agreement fixtures
   (§9.7).
-- **Frozen projects** (`tests/suite/compat.rs`): a project of every version that changed the formats, as
-  that version wrote it, still opens and says the same (`/docs/VERSIONING.md`). The one of the
-  current version uses every member of every file.
+- **Frozen projects** (`tests/suite/compat.rs`): a project of every version that changed the
+  formats, as that version wrote it, still opens and says the same (`/docs/VERSIONING.md`). The one
+  of the current version uses every member of every file.
 - **Type generation check**: `just gen` leaves the working tree unchanged.
 
 Property tests run 256 cases in `just test` and 10 000 in `just test-deep`, which `just check`
@@ -1025,7 +1026,7 @@ of 2026-12-28 on a desktop x86-64 machine):
 | `Incoming`: opening a file with 19 899 changes, what four coders did | — | 113 ms |
 | `Incoming`: finishing that merge | — | 116 ms |
 
-On a slow laptop a command can take longer than its budget. The first response to that is to move the
-WASM instance into a Web Worker (the API is already message-shaped), not to make the merge incremental.
-`just bench` is not part of `just check`, because timing on shared CI machines is too noisy for a
-pass/fail gate.
+On a slow laptop a command can take longer than its budget. The first response to that is to move
+the WASM instance into a Web Worker (the API is already message-shaped), not to make the merge
+incremental. `just bench` is not part of `just check`, because timing on shared CI machines is too
+noisy for a pass/fail gate.

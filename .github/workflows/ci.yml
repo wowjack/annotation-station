@@ -1,20 +1,50 @@
 # Runs everything `just check` runs, in the environment defined by flake.nix.
+# For `main`, deploy.yml runs it, and publishes only what passes.
 name: CI
 
 on:
   push:
+    branches-ignore: [main]
   pull_request:
+  workflow_call:
 
 permissions: {}
+
+# Only the newest state of a branch or pull request matters.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: read
+    env:
+      CARGO_INCREMENTAL: 0
+      # A picture of the page when a test fails. The text of every page is in the log.
+      PYTEST_ADDOPTS: --screenshot=only-on-failure --output=test-results
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      # What the lockfiles name, downloaded and compiled. There is no fallback to the cache of other
+      # lockfiles, so nothing piles up in it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.npm
+            target
+          key: check-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'flake.lock', 'web/package-lock.json') }}
       - run: nix develop --command just check
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: test-results
+          if-no-files-found: ignore
+          retention-days: 7

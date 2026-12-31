@@ -52,8 +52,11 @@ deliberate decision by the project owner; app-level encryption is listed as futu
 
 - Dependencies are listed with their purpose in `ARCHITECTURE.md` §7 and
   `crates/core/ARCHITECTURE.md` §16. Adding one requires a written justification there.
-- `Cargo.lock` and `package-lock.json` are committed. CI fails if `Cargo.lock` does not fit
-  the manifests (`just lint`) and installs npm packages with `npm ci`.
+- `Cargo.lock` and `package-lock.json` are committed. Every build and test uses them exactly
+  (`cargo --locked`, `npm ci`) and fails if they do not fit the manifests.
+- What is published was built after `just check` passed on the same commit, without anything from
+  the cache that the checks use. The jobs of the workflows get the permissions they need and no
+  more, and the actions they use are pinned to commits.
 - `just audit` (`cargo audit`, `npm audit`) runs on every push and every Monday. Known
   vulnerabilities and withdrawn crates fail it.
 - shadcn-svelte components are copied into the repository and reviewed like any other
@@ -70,10 +73,10 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    default-src 'none';
    script-src 'self' 'wasm-unsafe-eval';
    style-src 'self' 'unsafe-inline';
-   img-src 'self' data: blob:;
+   img-src 'self' data:;
    font-src 'self';
    connect-src 'self';
-   worker-src 'self';
+   worker-src 'none';
    form-action 'none';
    base-uri 'none';
    require-trusted-types-for 'script';
@@ -87,21 +90,18 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    styles is the one relaxation. With this policy no screen causes a violation in Chromium,
    Firefox or WebKit, which every end-to-end test checks.
 
-   - **Why `'unsafe-inline'` is needed.** Positioning is *not* the reason: styles set
-     from JavaScript through the style object (`style.cssText`, `setProperty`), which is
-     how Svelte 5 applies dynamic `style` values and how floating-ui, paneforge
-     and the scroll lock work, are not governed by `style-src`. Without
-     `'unsafe-inline'` there are two violations: bits-ui's Command has a static
-     `style="display: contents;"` in its markup, which Svelte creates from an HTML
-     template (Firefox then drops the style); and paneforge adds a `<style>` element to
-     force the resize cursor while a pane is dragged. The Vite dev server also injects
-     all CSS as `<style>` elements.
-   - **Alternative considered.** `'unsafe-hashes'` plus the hashes of those exact
-     strings (eight of them) gave zero violations in production. It was rejected: the
-     hashes depend on string literals inside third-party libraries, so any upgrade can
-     silently break styling, and development would need a different policy. Inline
-     styles cannot execute script, so the risk accepted is limited to CSS injection,
-     which the text-only rendering rule (item 3) already prevents.
+   - **Why `'unsafe-inline'` is needed.** For one thing: paneforge adds a `<style>` element to
+     force the resize cursor while a pane is dragged. Without `'unsafe-inline'`, that is the only
+     violation in any of the three browsers (checked with all end-to-end tests on 2026-12-31).
+     Positioning is *not* a reason: styles set from JavaScript through the style object
+     (`style.cssText`, `setProperty`), which is how Svelte 5 applies dynamic `style` values and how
+     floating-ui, paneforge and the scroll lock work, are not governed by `style-src`. In
+     development, the Vite server also injects all CSS as `<style>` elements.
+   - **Alternative considered.** `'unsafe-hashes'` or the hashes of those exact strings. It was
+     rejected: the hashes depend on string literals inside third-party libraries, so any upgrade can
+     silently break styling, and development would need a different policy. Inline styles cannot
+     execute script, so the risk accepted is limited to CSS injection, which the text-only
+     rendering rule (item 3) already prevents.
    - **Do not use** a component that injects an inline `<script>`, such as mode-watcher's: the
      policy blocks it.
 2. No run-time request to any origin other than the app's own. Every end-to-end test fails
@@ -114,13 +114,13 @@ deliberate decision by the project owner; app-level encryption is listed as futu
    the compiler and clippy, `Cargo.toml`); limits from `docs/FORMATS.md` §1.6 enforced;
    fuzz-style property tests for every parser entry point (`crates/core/tests/suite/robustness.rs`).
 5. What saves in the background (`web/src/lib/session/saver.ts`) gets a function that writes one
-   file, and no access to storage. There are two: the current coder's own file, and what they decided
-   about the file they are merging, which is not part of the project. End-to-end tests record every
-   file the app writes or deletes over a session, and while somebody goes through a merge: only
-   these, and the file to merge itself.
-6. The only code that deletes, `web/src/lib/storage/`, reaches nothing but the directories of projects
-   in OPFS (`web/ARCHITECTURE.md` §4). The files of a project are deleted only with the project, or when
-   all of them are replaced, and then the state before is kept.
+   file, and no access to storage. There are two: the current coder's own file, and what they
+   decided about the file they are merging, which is not part of the project. End-to-end tests
+   record every file the app writes or deletes over a session, and while somebody goes through a
+   merge: only these, and the file to merge itself.
+6. The only code that deletes, `web/src/lib/storage/`, reaches nothing but the directories of
+   projects in OPFS (`web/ARCHITECTURE.md` §4). The files of a project are deleted only with the
+   project, or when all of them are replaced, and then the state before is kept.
 7. No study data in `localStorage` or IndexedDB. OPFS is used only for the projects and what belongs
    to them: their earlier states and the files being merged. Removing a project removes these too
    (`docs/SPEC.md` §11).

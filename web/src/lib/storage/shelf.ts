@@ -1,5 +1,5 @@
 /**
- * Whole files that are kept beside a project (web/ARCHITECTURE.md §4.2), by name. The directory is
+ * Whole files that are kept beside a project (web/ARCHITECTURE.md §4.3), by name. The directory is
  * made with the first one.
  */
 import { isNotFound } from "$lib/errors";

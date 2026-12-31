@@ -71,10 +71,10 @@ How to run, write and debug each kind of test: [`TESTING.md`](TESTING.md).
 | [`web/ARCHITECTURE.md`](web/ARCHITECTURE.md)                 | The web app: storage, saving, renderer plugin interface, screens               |
 | [`SECURITY.md`](SECURITY.md)                                 | Trust boundaries, threats, accepted risks                                      |
 | [`TESTING.md`](TESTING.md)                                   | Development environment and tests                                              |
-| [`CLAUDE.md`](CLAUDE.md)                                     | Development conventions for this repository                                    |
 
 ## Deployment
 
-Every push to `main` publishes `web/dist` to GitHub Pages (`.github/workflows/deploy.yml`).
+Every push to `main` that passes `just check` is published to GitHub Pages
+(`.github/workflows/deploy.yml`).
 Version numbers, what each kind of release may change and how to release:
 [`docs/VERSIONING.md`](docs/VERSIONING.md).

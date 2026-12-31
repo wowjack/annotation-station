@@ -2,11 +2,12 @@
 
 ## Development environment
 
-Everything is provided by `flake.nix` (Nix with flakes enabled; `x86_64-linux`):
+Everything is provided by `flake.nix` (Nix with flakes enabled):
 Rust (version pinned in `rust-toolchain.toml`, with the `wasm32-unknown-unknown` target,
 clippy and rustfmt), `wasm-bindgen-cli`, Node.js and npm, `just`, Biome, Python with
-pytest with pytest-xdist and Playwright (using nixpkgs' Chromium, Firefox and WebKit builds), ruff
-and basedpyright.
+pytest, pytest-xdist and Playwright (using nixpkgs' Chromium, Firefox and WebKit builds), ruff
+and basedpyright. It has shells for Linux (x86-64 and ARM) and macOS (Apple silicon). Only the one
+for x86-64 Linux is in use, by CI, too; the others have never been tried.
 
 ```sh
 direnv allow        # once; afterwards the shell is entered on `cd`
@@ -38,8 +39,10 @@ Start the app with `just dev`, then open <http://localhost:5173/annotation-stati
 | `just check` | Every check there is, as CI runs them: `lint`, `test`, `test-deep`, the generated-types check, `e2e` (`just ci` is the same) |
 | `just clean` | Remove build outputs and `web/node_modules` |
 
-CI (`.github/workflows/ci.yml`) runs `nix develop --command just check` on every push and
-pull request, so a green `just check` locally means a green CI run.
+CI (`.github/workflows/ci.yml`) runs `nix develop --command just check` on every pull request and
+push, so a green `just check` locally means a green CI run. For a push to `main`, `deploy.yml` runs
+it, and publishes the app only if it passes. When a browser test fails in CI, its log has the text of
+every page, and the run keeps a picture of the first one for a week, under "Artifacts".
 
 A separate workflow (`audit.yml`) runs `just audit`, also every Monday. When it fails,
 update the dependency it names (`cargo update -p <crate>`, or the exact version in
@@ -189,10 +192,11 @@ minutes ends its process and is reported by name.
 
 `e2e/test_projects.py` covers creating a project and saving (what the wizard makes, a second tab,
 failing writes), `e2e/test_importers.py` every importer and every kind of option, and
-`e2e/test_leaving.py` closing a project or changing the coder at a bad moment. `e2e/helpers.py` has the steps the tests share, including reading and
-writing the files of the project that the browser keeps; those that belong to one screen are in
-`merge_screen.py`, `compare_screen.py` and `adding_units.py`. Two coders in one browser take turns
-(`join_as`, `switch_to`); two people with a browser each pass `.zip` files (`new_browser`).
+`e2e/test_leaving.py` closing a project or changing the coder at a bad moment. `e2e/helpers.py` has
+the steps the tests share, including reading and writing the files of the project that the browser
+keeps; those that belong to one screen are in `merge_screen.py`, `compare_screen.py` and
+`adding_units.py`. Two coders in one browser take turns (`join_as`, `switch_to`); two people with a
+browser each pass `.zip` files (`new_browser`).
 
 `e2e/test_workspace.py` covers the workspace (SPEC §4–§6: keyboard coding, bulk apply,
 search, the codebook panel by mouse and keyboard, delete/restore and merge/unmerge with
@@ -230,13 +234,13 @@ stop matching (SPEC §4.9), until one moves on.
 `crates/core/tests/suite/starting_filters.rs` checks the setup's filters in
 `project.json` and coder files, and that one that does not fit the data is refused.
 
-`e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name,
-a draft kept while other units are shown, replies (a reply to a reply joins the thread),
-editing and deleting only one's own, a deleted comment kept for its replies, and the flag
-between Previous and Next. `e2e/test_code_comments.py` covers those on codes and groups (§5.8):
-beside the units, with a code that is merged, deleted, copied or locked, and with a merge.
-`crates/core/tests/suite/comments.rs` covers the commands, the threads as they are listed, two copies of
-one coder's file, and what was said about a code wherever the code goes.
+`e2e/test_comments.py` covers comments (SPEC §4.2) with two coders: posting under one's name, a
+draft kept while other units are shown, replies (a reply to a reply joins the thread), editing and
+deleting only one's own, a deleted comment kept for its replies, and the flag between Previous and
+Next. `e2e/test_code_comments.py` covers those on codes and groups (§5.8): beside the units, with a
+code that is merged, deleted, copied or locked, and with a merge.
+`crates/core/tests/suite/comments.rs` covers the commands, the threads as they are listed, two
+copies of one coder's file, and what was said about a code wherever the code goes.
 
 Tests that look at several units start the project in the table layout
 (`create_project(..., layout="table")`, the helper's default), since new projects start one
@@ -267,9 +271,9 @@ code, after a merge that changes codes in every way, and after units got other v
 `crates/core/tests/suite/recheck.rs` covers which units these are, for every kind of change.
 
 `e2e/test_independent.py` covers coding independently (SPEC §4.11): what the workspace, Compare, a
-merge and the list of what is left out say of others' work before and after one has coded a unit, and
-that figures and exports are the same either way. `crates/core/tests/suite/independent.rs` covers each rule,
-and property tests that no answer, command or merge tells what is withheld.
+merge and the list of what is left out say of others' work before and after one has coded a unit,
+and that figures and exports are the same either way. `crates/core/tests/suite/independent.rs`
+covers each rule, and property tests that no answer, command or merge tells what is withheld.
 
 `e2e/test_merge.py` covers merging a file (SPEC §3.8–§3.10) with two people who each have a
 browser: with two clicks, with conflicts and by keyboard only, left for later, undone and done
@@ -375,12 +379,13 @@ mouse, and once in each theme:
 
 1. Ana creates a project from a table, makes some groups and codes, and exports it. Bo and Cy open the
    file and say who they are.
-2. All three code on their own: some units differently, some with **Nothing applies**, with comments on
-   units and codes. Two make a code with the same name and describe it differently.
-3. Ana merges both files, settles what has to be decided, goes through the units coded differently, sets
-   a consensus and re-checks.
-4. Ana adds units, has units coded independently from now on, and exports. Bo merges that, codes the new
-   units, leaves out one of Ana's codings and sends their file back. Ana does not agree, and says why.
+2. All three code on their own: some units differently, some with **Nothing applies**, with comments
+   on units and codes. Two make a code with the same name and describe it differently.
+3. Ana merges both files, settles what has to be decided, goes through the units coded differently,
+   sets a consensus and re-checks.
+4. Ana adds units, has units coded independently from now on, and exports. Bo merges that, codes the
+   new units, leaves out one of Ana's codings and sends their file back. Ana does not agree, and
+   says why.
 5. When everybody has merged the last file, `codes.csv`, `codebook.json` and the agreement CSV are the
    same in all three copies.
 

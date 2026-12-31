@@ -2,12 +2,12 @@
 
 Annotation Station follows [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. The version
 is kept in two places that must agree: `version` in `[workspace.package]` of `Cargo.toml` and in
-`web/package.json` (a core unit test and a web unit test check this). Home and Project info show it.
+`web/package.json` (a web unit test checks this). Home and Project info show it.
 
-Every push to `main` is deployed, and a reload always fetches the newest app, so everyone who reloads
-works with the same version. What a version number tells is what a release means for the projects
-that people have. These live on in `.zip` files and in each browser's storage, long after the version
-that made them.
+Every push to `main` that passes all checks is deployed, and a reload always fetches the newest app,
+so everyone who reloads works with the same version. What a version number tells is what a release
+means for the projects that people have. These live on in `.zip` files and in each browser's storage,
+long after the version that made them.
 
 ## What each kind of release may change
 
@@ -30,8 +30,8 @@ Whatever the release:
 - A file that cannot be read is never written over, and can be downloaded as it is.
 
 A project of each version that changed the formats is kept as that version wrote it
-(`crates/core/tests/fixtures/compat/`), and `crates/core/tests/suite/compat.rs` checks that it opens and
-still says the same.
+(`crates/core/tests/fixtures/compat/`), and `crates/core/tests/suite/compat.rs` checks that it opens
+and still says the same.
 
 Data that is **not** in project files (in the browser's `localStorage`: the last coder, the place,
 the layout, panel sizes, the theme, download digests) is disposable. Reading it checks every value
@@ -71,6 +71,9 @@ version is frozen, and while a frozen project does not open or says something el
 
 1. Choose the number by the table above; one release may hold several changes.
 2. Set it in `Cargo.toml` and `web/package.json` (and `npm install --package-lock-only` in `web/`).
+   The importers' golden files name it, too:
+   `BLESS=1 cargo test -p annotation-station-core --test suite import::`. Nothing else in them may
+   change.
 3. If a format changed, follow the steps above.
 4. Add the release to `CHANGELOG.md`.
 5. `just check`, then push to `main`.

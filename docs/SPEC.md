@@ -36,7 +36,7 @@ results.
 | **Setup** | What the project says its data's columns are for: which ones group and order the units, which are shown and with which renderer, and which one holds codes. Shared by the team. |
 | **Filter** | A condition on the units one coder looks at, for example "not coded by me". Personal and never saved. |
 | **Layout** | How units are presented: `focus` (one at a time), `list` (cards) or `table` (rows). |
-| **Renderer** | A module that draws one field of one unit (`text`, `code`, `diff-prev`). |
+| **Renderer** | A module that draws one field of one unit (`text`, `featured`, `code`, `diff-prev`). |
 | **Scope** | A set of units an analysis runs on: all units, the units shown, a selection, the current unit, or those coded in the last merge. |
 
 ## 2. Importing data

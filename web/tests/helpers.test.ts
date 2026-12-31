@@ -7,7 +7,7 @@ import { focusLost, goOnHere } from "$lib/keys";
 import { entropy, now, today } from "$lib/session/entropy";
 import { setupInWords } from "$lib/setup-words";
 import { canKeepProjects, mayDeleteStoredData } from "$lib/storage/capabilities";
-import { count, moment } from "$lib/text";
+import { count, duration, moment } from "$lib/text";
 import { installDefaultPolicy } from "$lib/trusted-types";
 import { type Remembered, remember, remembered } from "$lib/workspace/remembered";
 import { newBrowser, refuseLocalStorage, saved } from "./browser";
@@ -128,6 +128,16 @@ describe("words", () => {
 	it("count", () => {
 		expect([0, 1, 2].map((n) => count(n, "unit"))).toEqual(["0 units", "1 unit", "2 units"]);
 		expect([1, 2].map((n) => count(n, "copy", "copies"))).toEqual(["1 copy", "2 copies"]);
+		const minutes = [1, 5, 29.6, 89, 90, 150, 3000];
+		expect(minutes.map((n) => duration(n * 60_000))).toEqual([
+			"1 minute",
+			"5 minutes",
+			"30 minutes",
+			"89 minutes",
+			"2 hours",
+			"3 hours",
+			"50 hours",
+		]);
 	});
 
 	it("tell a moment to the minute", () => {

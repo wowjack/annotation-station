@@ -17,6 +17,11 @@ ATTEMPTS: dict[str, tuple[str, str]] = {
     "a request": ("fetch(ELSEWHERE).catch(() => {})", "connect-src"),
     "a beacon": ("navigator.sendBeacon(ELSEWHERE, 'x')", "connect-src"),
     "an image": ("document.body.append(Object.assign(new Image(), { src: ELSEWHERE }))", "img-src"),
+    "a picture made here": (
+        """document.body.append(Object.assign(new Image(),
+             { src: URL.createObjectURL(new Blob(["<svg/>"], { type: "image/svg+xml" })) }))""",
+        "img-src",
+    ),
     "a script of another origin": (
         """{ const s = document.createElement("script"); s.async = true;
              s.setAttribute("src", ELSEWHERE); document.head.append(s); }""",

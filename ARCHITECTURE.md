@@ -47,7 +47,7 @@ These decide most questions before they are asked.
 ┌───────────────────────────────────────────────────────────────────────────────────────┐
 │ web/   Svelte 5 + TypeScript                                                          │
 │   screens/    home · new project · identity · workspace · merge · compare · …         │
-│   renderers/  text · code · diff-prev                         ← plugin point (Svelte) │
+│   renderers/  text · featured · code · diff-prev              ← plugin point (Svelte) │
 │   merge/      what is new in a teammate's file, and what I decide about it            │
 │   session/    open a project, save my own file, replace all files after a merge       │
 │   storage/    the projects kept in this browser                                       │
@@ -125,10 +125,9 @@ copy in §5.14.
 ## 5. Repository layout
 
 ```
-ARCHITECTURE.md  SECURITY.md  README.md  CLAUDE.md
-TESTING.md
+README.md  ARCHITECTURE.md  SECURITY.md  TESTING.md  CHANGELOG.md
 flake.nix  flake.lock  .envrc
-justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock  clippy.toml
+justfile  rust-toolchain.toml  Cargo.toml  Cargo.lock  clippy.toml  biome.json
 crates/
   core/     ARCHITECTURE.md  src/  tests/ (fixtures, golden files)
   wasm/     src/lib.rs
@@ -146,31 +145,30 @@ docs/       SPEC.md  FORMATS.md  VERSIONING.md  USER_GUIDE.md  TODO.md
 | Static web app, no backend | Study data must stay under the lab's control; nothing to host or maintain | A hosted backend with accounts and live sync (rejected: hosting, maintenance, data on a server) |
 | One file per coder, all in one `.zip` | Works with any transport, never conflicts, human-readable | Single project file with manual merging; SQLite; an operation log; an off-the-shelf CRDT library (rejected: opaque formats or needless machinery at this scale) |
 | Rust core compiled to WASM | Preferred language; one artifact shared by web, a future desktop shell and a future CLI; untrusted files parsed in a memory-safe language; property-testable | All-JavaScript core; TypeScript core; Rust UI framework |
-| Svelte 5 + TypeScript + Vite | Chosen by the project owner for the UI. Types generated from Rust keep the boundary checked | Vanilla JS with web components (the `CLAUDE.md` default); other frameworks |
+| Svelte 5 + TypeScript + Vite | Chosen by the project owner for the UI. Types generated from Rust keep the boundary checked | Vanilla JS with web components; other frameworks |
 | shadcn-svelte | Accessible components whose source lives in the repo | Headless Bits UI only; Flowbite Svelte |
 | Shiki, loaded on demand | Token output (no HTML strings); only downloaded when a code renderer is used | syntect inside the core (larger WASM for everyone); highlight.js |
 | GitHub Pages | Free static hosting, deploys from `main` | A lab server |
-| Nix flake for the toolchain | Reproducible environment, required by `CLAUDE.md` | — |
+| Nix flake for the toolchain | Reproducible environment, the same for everyone and in CI | — |
 | Python `pytest-playwright` for end-to-end tests | nixpkgs ships it matched to its browser builds | `@playwright/test` (needs version pinning against nixpkgs) |
-
-Two of these depart from the defaults in `CLAUDE.md` (vanilla HTML/CSS/JS for web
-projects; minimal dependencies) by explicit decision of the project owner: the Svelte +
-TypeScript UI and the component kit. Everything else follows it.
 
 ## 7. Dependencies
 
 Core crates and their justification are listed in `crates/core/ARCHITECTURE.md` §16.
 
-Web runtime packages: `svelte`, `bits-ui` and the small helpers shadcn-svelte components
-import (`cn`, shadcn's replacement for `clsx` + `tailwind-merge`; `tailwind-variants`; the
-icon package `@lucide/svelte`), `paneforge`, `shiki`. Build-time:
+Web runtime packages (`dependencies` in `web/package.json`): `svelte`, `bits-ui` and the small
+helpers shadcn-svelte components import (`cn`, shadcn's replacement for `clsx` + `tailwind-merge`;
+`tailwind-variants`; the icon package `@lucide/svelte`), `paneforge`, `shiki`. npm also installs
+`@internationalized/date`, which `bits-ui` asks for as a peer, for calendars that the app does not
+have. Build-time:
 `vite`, `@sveltejs/vite-plugin-svelte`, `typescript`, `svelte-check`, `tailwindcss`,
 `@tailwindcss/vite`, `vitest`, `@tsconfig/svelte`, `@types/node` (Vitest and the Vite
 config run in Node), `shadcn-svelte` (its `tailwind.css` defines the variants and
 animations the components use; it also provides the CLI that adds components) and
 `tw-animate-css` (the components' enter/exit animations). Tests only: `axe-core` (the
-accessibility rules the end-to-end tests run; MPL-2.0, no dependencies, not in the build). shadcn-svelte's default font
-package is deliberately not used: the system font stack needs no download.
+accessibility rules the end-to-end tests run; MPL-2.0, no dependencies, not in the build).
+shadcn-svelte's default font package is deliberately not used: the system font stack needs no
+download.
 
 TypeScript is pinned to 6.0: `svelte-check` 4.7 does not support TypeScript 7.
 
@@ -182,12 +180,12 @@ needs a sentence of justification in the relevant architecture document.
 
 ## 8. Toolchain and commands
 
-`flake.nix` provides the whole environment:
+`flake.nix` provides the whole environment, for Linux (x86-64, ARM) and macOS (Apple silicon):
 
 - Rust (stable, pinned by `rust-toolchain.toml`) with the `wasm32-unknown-unknown`
   target, clippy and rustfmt, through `rust-overlay`;
 - `wasm-bindgen-cli` at exactly the version of the `wasm-bindgen` crate in `Cargo.lock`
-  (the two must match; `crates/wasm/Cargo.toml` pins the crate with `=`);
+  (the two must match; the `Cargo.toml` of the workspace pins the crate with `=`);
 - Node.js and npm; `just`; Biome; `cargo-audit`;
 - Python with `pytest`, `pytest-xdist`, `playwright` and `pytest-playwright`, using nixpkgs' browser
   builds; `ruff`, `basedpyright`.
@@ -236,7 +234,7 @@ plain search instead.
 | Core: taking in another copy | Every kind of change taken in and left out; a simulation of people who work, merge each other's files and decide by chance, and must end up with the same project | `crates/core` |
 | Core: importers, exports | Fixture files compared with golden outputs | `crates/core/tests/fixtures` |
 | Core: agreement | Published reference values, cross-checked against an independent implementation | `crates/core/tests/fixtures/agreement` |
-| Rust ↔ TypeScript types | `just gen` must leave the tree unchanged | CI |
+| Rust ↔ TypeScript types | `types.ts` must be what `just gen` gives | `just check` |
 | Web: storage, saving, wrapper | Vitest with fakes and the real WASM core | `web/tests` |
 | Accessibility | axe-core on every screen in both themes; by hand with a screen reader (`TESTING.md`) | `e2e/test_accessibility.py` |
 | Content-Security-Policy, Trusted Types | Attempts to break the policy in all three browsers | `e2e/test_security.py` |
@@ -250,9 +248,11 @@ cover each acceptance criterion.
 
 GitHub Actions, using the flake for the environment:
 
-- `ci.yml` on every push and pull request: `nix develop -c just check`.
+- `ci.yml` on every pull request and every push to another branch than `main`:
+  `nix develop -c just check`. The pictures of failed browser tests are kept for a week.
 - `audit.yml` on every push and pull request, and every Monday: `nix develop -c just audit`.
-- `deploy.yml` on push to `main`: `just build`, then publish `web/dist` to GitHub Pages.
+- `deploy.yml` on every push to `main`: runs `ci.yml`, and only if that passes, `just build`, and
+  publishes `web/dist` to GitHub Pages.
 
 Vite's `base` is the repository path. Assets are content-hashed; `index.html` is not, so
 a reload always fetches the current app. There is no service worker.
